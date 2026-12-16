@@ -1113,6 +1113,19 @@
     recomputeAndRender();
 
     const sp = Data.SPECIES_BY_ID[starter.speciesId];
+    refreshPartnerSpriteNow();
+    // Kick off gentle initial wild spawns right after the player creates their Trainer Profile!
+    spawnGraceUntil = Date.now() + 1500;
+    setTimeout(function () {
+      if (isGameStarted() && $('ctrl-auto-spawn-map') && $('ctrl-auto-spawn-map').checked && mapSpawns.length < 2 && !activeEncounter && !encounterLocked) {
+        spawnWildOnMap(false);
+        setTimeout(function () {
+          if (isGameStarted() && $('ctrl-auto-spawn-map') && $('ctrl-auto-spawn-map').checked && mapSpawns.length < 2 && !activeEncounter && !encounterLocked) {
+            spawnWildOnMap(false);
+          }
+        }, 1800);
+      }
+    }, 1800);
     setStatus(
       'Profile "' + name + '" created! Starter: ' + (starter.shiny ? 'SHINY ' : '') + sp.name +
       ' (Lv.5, ' + starter.heightMeters + ' m [' + formatDeltaPct(starter.sizeDeltaPct) + ' · ' + starter.sizeCode + '], ' +
@@ -1552,16 +1565,22 @@
     };
   }
 
+  function isGameStarted() {
+    return !!(state && state.started && state.trainerName);
+  }
+
   function startMapSpawner() {
     const graceMs = Math.max(500, Math.round((debugConfig.startupGraceSec || 2.5) * 1000));
     spawnGraceUntil = Date.now() + graceMs;
 
-    // Reliably seed 2 wild Pokémon right after the brief startup grace delay!
+    // Reliably seed 2 wild Pokémon right after the brief startup grace delay (ONLY once Trainer Profile is created!)
     setTimeout(function () {
+      if (!isGameStarted()) return;
       cleanupExpiredMapSpawns();
       if ($('ctrl-auto-spawn-map') && $('ctrl-auto-spawn-map').checked && mapSpawns.length < 2 && !activeEncounter && !encounterLocked) {
         spawnWildOnMap(false);
         setTimeout(function () {
+          if (!isGameStarted()) return;
           cleanupExpiredMapSpawns();
           if ($('ctrl-auto-spawn-map') && $('ctrl-auto-spawn-map').checked && mapSpawns.length < 2 && !activeEncounter && !encounterLocked) {
             spawnWildOnMap(false);
@@ -1586,7 +1605,7 @@
         const nowCheck = Date.now();
         const cap = getEffectiveSpawnCap();
         const autoOn = !$('ctrl-auto-spawn-map') || $('ctrl-auto-spawn-map').checked;
-        if (!document.hidden && nowCheck >= spawnGraceUntil && !activeEncounter && !encounterLocked && autoOn && mapSpawns.length < cap) {
+        if (isGameStarted() && !document.hidden && nowCheck >= spawnGraceUntil && !activeEncounter && !encounterLocked && autoOn && mapSpawns.length < cap) {
           // Always spawn when area is empty/sparse (<2); mild organic pacing above 2 so population breathes naturally!
           if (mapSpawns.length < 2 || lureActive || flashBoost || Math.random() < 0.78) {
             spawnWildOnMap(false);
@@ -2581,8 +2600,8 @@
   }
 
   function checkMapSpawnCollisions(lat, lon) {
-    // Never pop up wild map encounters when browsing Storage, Pokédex, Mart, Ecology, or Species Editor!
-    if (activeTab !== 'play' || activeEncounter || encounterLocked || !mapSpawns.length) return;
+    // Never pop up wild map encounters before Trainer Profile is created or when browsing non-Play tabs!
+    if (!isGameStarted() || activeTab !== 'play' || activeEncounter || encounterLocked || !mapSpawns.length) return;
     const now = Date.now();
     // 1-Hour Repel: lets Red walk straight through wild Pokémon without triggering automatic encounters!
     if (now < (state.repelUntil || 0)) return;
@@ -2601,7 +2620,7 @@
   }
 
   function triggerMapSpawnEncounter(spawnObj, triggerReason) {
-    if (activeTab !== 'play' || activeEncounter || encounterLocked) return;
+    if (!isGameStarted() || activeTab !== 'play' || activeEncounter || encounterLocked) return;
     const enc = spawnObj.encounter;
     const wasSleeping = spawnObj.moveState === 'sleeping';
     if (wasSleeping) {
@@ -3666,7 +3685,7 @@
 
   // When entering a new 100m tile, roll a chance for 1, 2, or 3 wild Pokémon already living in that tile!
   function populateTileWildPokemon(lat, lon) {
-    if (!walker || !lastTableResult || !lastTableResult.rows.length) return;
+    if (!isGameStarted() || !walker || !lastTableResult || !lastTableResult.rows.length) return;
     if ($('ctrl-auto-spawn-map') && !$('ctrl-auto-spawn-map').checked) return;
     const bounds = WorldApi.getGridCellBounds(lat, lon);
     if (Math.random() > 0.82) return; // 82% chance a newly entered tile already has wild Pokémon waiting!
@@ -5443,7 +5462,7 @@
     }
 
     // Biome-Specific Sustained Stillness Encounters: stay calmly still (< 0.35 m/s) for ~42s to draw out shy/patient Pokémon!
-    if (activeTab === 'play' && !document.hidden && !activeEncounter && !encounterLocked && walker && map && Date.now() >= spawnGraceUntil) {
+    if (isGameStarted() && activeTab === 'play' && !document.hidden && !activeEncounter && !encounterLocked && walker && map && Date.now() >= spawnGraceUntil) {
       if (tick.speedMs < 0.35 && (!walker.joyVec || (walker.joyVec.x === 0 && walker.joyVec.y === 0))) {
         stillnessAccumSec += tick.dtSec;
         const stillCooldownOk = (now - lastStillnessSpawnAt) > 75000;
@@ -5864,7 +5883,7 @@
       }
       // Rare Weather-Triggered Common Migration / Overhead Bird Flock (1.2% chance + 45-min natural cooldown!)
       const nowMig = Date.now();
-      if (!activeMigration && (nowMig - lastAutoMigrationAt > 45 * 60000) && Math.random() < 0.012 && $('ctrl-auto-spawn-map').checked) {
+      if (isGameStarted() && !activeMigration && (nowMig - lastAutoMigrationAt > 45 * 60000) && Math.random() < 0.012 && $('ctrl-auto-spawn-map').checked) {
         lastAutoMigrationAt = nowMig;
         triggerWeatherMigration(false);
       }

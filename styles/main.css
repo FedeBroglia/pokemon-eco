@@ -1427,6 +1427,7 @@ body.play-mode {
   padding: 0;
   overflow: hidden;
   height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
 }
@@ -1480,9 +1481,10 @@ body.play-mode .setup-panel {
 
 .play-screen {
   position: relative;
-  flex: 1;
+  flex: 1 1 0;
   width: 100%;
-  height: calc(100vh - 46px);
+  height: auto;
+  min-height: 0;
   overflow: hidden;
   --horizon-pct: 62%;
   --fog-fade-pct: 22%;
@@ -3187,23 +3189,25 @@ body.play-mode .setup-panel {
   padding: 0 !important;
   border: none !important;
   border-radius: 0 !important;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
+  background: transparent !important;
+  display: block !important;
+  overflow: hidden !important;
 }
-.enc-stage-full {
-  flex: 1 1 auto;
-  width: 100% !important;
+.enc-stage.pogo-stage.enc-stage-full {
+  display: block !important;
+  position: relative !important;
+  width: 100vw !important;
   height: 100dvh !important;
   min-height: 100dvh !important;
+  max-height: 100dvh !important;
   margin: 0 !important;
+  padding: 0 !important;
   border: none !important;
   border-radius: 0 !important;
-  position: relative;
-  overflow: hidden;
+  overflow: hidden !important;
 }
 .enc-top-bar {
-  position: absolute;
+  position: absolute !important;
   top: max(12px, env(safe-area-inset-top));
   left: 12px;
   right: 12px;
@@ -3244,15 +3248,25 @@ body.play-mode .setup-panel {
   font-size: 15px;
 }
 .enc-stage-full .pogo-wild-center {
-  top: 43% !important;
+  position: absolute !important;
+  left: 50% !important;
+  top: 42% !important;
+  width: 210px !important;
+  height: 170px !important;
+  margin-left: -105px !important;
+  margin-top: -85px !important;
+  z-index: 8;
 }
 .enc-stage-full .enc-catch-ball-stage {
-  top: 47% !important;
+  position: absolute !important;
+  left: 50% !important;
+  top: 46% !important;
+  z-index: 10;
 }
 .enc-floating-dialogue {
-  position: absolute;
+  position: absolute !important;
   left: 50%;
-  bottom: 126px;
+  bottom: calc(122px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   width: min(520px, calc(100vw - 28px));
   background: rgba(15, 23, 42, 0.70);
@@ -3278,10 +3292,10 @@ body.play-mode .setup-panel {
   line-height: 1.25;
 }
 .enc-bottom-bar {
-  position: absolute;
+  position: absolute !important;
   left: 14px;
   right: 14px;
-  bottom: max(14px, env(safe-area-inset-bottom));
+  bottom: calc(14px + env(safe-area-inset-bottom));
   display: flex;
   align-items: flex-end;
   justify-content: space-between;

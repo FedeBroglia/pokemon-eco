@@ -1,0 +1,26 @@
+{
+  "id": "/pokemon-eco/",
+  "name": "Pokémon Eco — FireRed Overworld RPG",
+  "short_name": "Pokémon Eco",
+  "description": "Real-world ecological Pokémon exploration game with live OpenStreetMap biomes, weather, animated sprites, and Pokémon GO-style catching.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1e293b",
+  "theme_color": "#1e293b",
+  "icons": [
+    {
+      "src": "assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
