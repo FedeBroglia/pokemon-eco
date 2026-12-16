@@ -12,6 +12,33 @@
   const MUSIC_MAP_KEY = 'pokeeco_music_assignments_v1';
   const CRY_LEGACY_BASE = 'https://raw.githubusercontent.com/PokeAPI/cries/main/cries/pokemon/legacy/';
   const CRY_LATEST_BASE = 'https://raw.githubusercontent.com/PokeAPI/cries/main/cries/pokemon/latest/';
+  const OFFICIAL_SFX_BASE = 'https://raw.githubusercontent.com/pagefaultgames/pokerogue-assets/main/audio/';
+  const OFFICIAL_SFX_URLS = {
+    heal: OFFICIAL_SFX_BASE + 'bgm/heal.mp3',
+    cut: OFFICIAL_SFX_BASE + 'battle_anims/PRSFX-%20Cut.wav',
+    rock_smash: OFFICIAL_SFX_BASE + 'battle_anims/PRSFX-%20Rock%20Smash.wav',
+    headbutt: OFFICIAL_SFX_BASE + 'battle_anims/PRSFX-%20Headbutt1.wav',
+    dig: OFFICIAL_SFX_BASE + 'battle_anims/PRSFX-%20Dig1.wav',
+    flash: OFFICIAL_SFX_BASE + 'battle_anims/PRSFX-%20Flash.wav',
+    sweet_scent: OFFICIAL_SFX_BASE + 'battle_anims/PRSFX-%20Aromatherapy.wav',
+    teleport: OFFICIAL_SFX_BASE + 'battle_anims/PRSFX-%20Psychic.wav',
+    ball_throw: OFFICIAL_SFX_BASE + 'se/pb_throw.wav',
+    ball_hit: OFFICIAL_SFX_BASE + 'se/pb_bounce_1.wav',
+    ball_bounce: OFFICIAL_SFX_BASE + 'se/pb_bounce_2.wav',
+    ball_shake: OFFICIAL_SFX_BASE + 'se/pb_move.wav',
+    ball_lock: OFFICIAL_SFX_BASE + 'se/pb_lock.wav',
+    ball_catch: OFFICIAL_SFX_BASE + 'se/pb_catch.wav',
+    ball_breakout: OFFICIAL_SFX_BASE + 'se/pb_rel.wav',
+    wild_escape: OFFICIAL_SFX_BASE + 'se/flee.wav',
+    item_pickup: OFFICIAL_SFX_BASE + 'se/item_fanfare.wav',
+    evo_fanfare: OFFICIAL_SFX_BASE + 'se/level_up_fanfare.wav',
+    fossil_revive: OFFICIAL_SFX_BASE + 'se/shine.wav',
+    spawn_rustle: OFFICIAL_SFX_BASE + 'battle_anims/PRSFX-%20Leafage%201.wav',
+    sparkle: OFFICIAL_SFX_BASE + 'se/sparkle.wav'
+  };
+  const sfxBufferCache = new Map();
+  const sfxFetchInFlight = new Map();
+  let sfxPreloaded = false;
 
   let ctx = null;
   let musicGainNode = null;
@@ -328,6 +355,7 @@
     if (ctx && ctx.state === 'suspended') {
       try { ctx.resume(); } catch (e) { /* ignore */ }
     }
+    if (ctx && ctx.state === 'running') preloadCommonOfficialSfx();
     return ctx;
   }
 
@@ -666,15 +694,122 @@
     else trigger();
   }
 
+  async function loadSfxBuffer(key) {
+    const url = OFFICIAL_SFX_URLS[key];
+    if (!url) return null;
+    if (sfxBufferCache.has(key)) {
+      const cached = sfxBufferCache.get(key);
+      return cached === 'failed' ? null : cached;
+    }
+    if (sfxFetchInFlight.has(key)) return sfxFetchInFlight.get(key);
+    const p = (async function () {
+      const ac = getContext();
+      if (!ac) return null;
+      try {
+        const resp = await fetch(url, { mode: 'cors' });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const arr = await resp.arrayBuffer();
+        const buf = await ac.decodeAudioData(arr.slice(0));
+        sfxBufferCache.set(key, buf);
+        return buf;
+      } catch (e) {
+        sfxBufferCache.set(key, 'failed');
+        return null;
+      }
+    })().finally(function () {
+      sfxFetchInFlight.delete(key);
+    });
+    sfxFetchInFlight.set(key, p);
+    return p;
+  }
+
+  function preloadCommonOfficialSfx() {
+    if (sfxPreloaded) return;
+    sfxPreloaded = true;
+    ['heal', 'cut', 'rock_smash', 'headbutt', 'dig', 'flash', 'ball_throw', 'ball_hit', 'ball_bounce', 'ball_shake', 'ball_catch', 'ball_breakout', 'wild_escape', 'item_pickup', 'spawn_rustle', 'sparkle'].forEach(function (k) {
+      loadSfxBuffer(k);
+    });
+  }
+
+  function playOfficialSfx(key, opts, fallbackFn) {
+    if (settings.muted || settings.sfxVol <= 0.005) return;
+    const o = opts || {};
+    const url = OFFICIAL_SFX_URLS[key];
+    if (!url) {
+      if (typeof fallbackFn === 'function') fallbackFn();
+      return;
+    }
+    const delayMs = Math.max(0, o.delayMs || 0);
+    const vol = Math.max(0.02, Math.min(0.95, (o.volume != null ? o.volume : 0.55) * settings.sfxVol));
+    const pitch = o.pitch != null ? o.pitch : 1.0;
+
+    const trigger = function () {
+      if (settings.muted || settings.sfxVol <= 0.005) return;
+      const ac = getContext();
+      if (ac && ac.state === 'running') {
+        preloadCommonOfficialSfx();
+        const cached = sfxBufferCache.get(key);
+        if (cached && cached !== 'failed') {
+          try {
+            const src = ac.createBufferSource();
+            const gain = ac.createGain();
+            src.buffer = cached;
+            src.playbackRate.value = pitch;
+            gain.gain.value = vol;
+            src.connect(gain);
+            gain.connect(ac.destination);
+            src.start();
+            return;
+          } catch (e) { /* fall through */ }
+        }
+        loadSfxBuffer(key).then(function (buf) {
+          if (settings.muted || settings.sfxVol <= 0.005) return;
+          if (buf) {
+            try {
+              const src = ac.createBufferSource();
+              const gain = ac.createGain();
+              src.buffer = buf;
+              src.playbackRate.value = pitch;
+              gain.gain.value = vol;
+              src.connect(gain);
+              gain.connect(ac.destination);
+              src.start();
+              return;
+            } catch (e) { /* fall through */ }
+          }
+          if (typeof fallbackFn === 'function') fallbackFn();
+        });
+        return;
+      }
+      // HTMLAudio fallback if AudioContext isn't running yet
+      try {
+        const audio = new Audio(url);
+        audio.volume = vol;
+        if ('preservesPitch' in audio) audio.preservesPitch = false;
+        audio.playbackRate = pitch;
+        audio.play().catch(function () {
+          if (typeof fallbackFn === 'function') fallbackFn();
+        });
+      } catch (e) {
+        if (typeof fallbackFn === 'function') fallbackFn();
+      }
+    };
+
+    if (delayMs > 0) setTimeout(trigger, delayMs);
+    else trigger();
+  }
+
   function playSpawnChime(opts) {
     if (settings.muted || settings.sfxVol <= 0.005) return;
     const o = opts || {};
-    const delaySec = Math.max(0, (o.delayMs || 0) / 1000);
-    const pMult = 0.92 + Math.random() * 0.16;
+    const delayMs = Math.max(0, o.delayMs || 0);
+    const pMult = 0.90 + Math.random() * 0.20;
     const volScale = o.volume != null ? o.volume : 1.0;
-    playNoise({ filterType: 'bandpass', freq: 1850 * pMult, freqEnd: 950, delay: delaySec, dur: 0.085, vol: 0.07 * volScale });
-    playTone({ type: 'triangle', freq: 523.25 * pMult, freqEnd: 698.46 * pMult, exp: true, delay: delaySec + 0.02, dur: 0.08, vol: 0.085 * volScale });
-    playTone({ type: 'sine', freq: 783.99 * pMult, delay: delaySec + 0.085, dur: 0.11, vol: 0.075 * volScale });
+    playOfficialSfx('spawn_rustle', { delayMs: delayMs, volume: 0.26 * volScale, pitch: pMult }, function () {
+      const delaySec = delayMs / 1000;
+      playNoise({ filterType: 'bandpass', freq: 1850 * pMult, freqEnd: 950, delay: delaySec, dur: 0.085, vol: 0.07 * volScale });
+      playTone({ type: 'triangle', freq: 523.25 * pMult, freqEnd: 698.46 * pMult, exp: true, delay: delaySec + 0.02, dur: 0.08, vol: 0.085 * volScale });
+    });
   }
 
   function playHerdSpawnChimes(count, baseVol) {
@@ -689,108 +824,133 @@
   }
 
   function playTeleport() {
-    [320, 540, 820, 1240, 1780].forEach(function (f, i) {
-      playTone({ type: 'sine', freq: f, freqEnd: f * 1.45, exp: true, delay: i * 0.055, dur: 0.11, vol: 0.11 });
-      playTone({ type: 'triangle', freq: f * 0.5, freqEnd: f * 0.8, exp: true, delay: i * 0.055, dur: 0.09, vol: 0.06 });
+    playOfficialSfx('teleport', { volume: 0.55 }, function () {
+      [320, 540, 820, 1240, 1780].forEach(function (f, i) {
+        playTone({ type: 'sine', freq: f, freqEnd: f * 1.45, exp: true, delay: i * 0.055, dur: 0.11, vol: 0.11 });
+      });
     });
   }
 
   function playWildEscape() {
-    playNoise({ filterType: 'bandpass', freq: 650, freqEnd: 2400, dur: 0.24, vol: 0.14 });
-    playTone({ type: 'triangle', freq: 440, freqEnd: 170, exp: true, dur: 0.22, vol: 0.11 });
+    playOfficialSfx('wild_escape', { volume: 0.60 }, function () {
+      playNoise({ filterType: 'bandpass', freq: 650, freqEnd: 2400, dur: 0.24, vol: 0.14 });
+      playTone({ type: 'triangle', freq: 440, freqEnd: 170, exp: true, dur: 0.22, vol: 0.11 });
+    });
   }
 
   function playHealJingle() {
-    const notes = [
-      { f: 493.88, d: 0.00, len: 0.16 },
-      { f: 493.88, d: 0.21, len: 0.16 },
-      { f: 493.88, d: 0.42, len: 0.16 },
-      { f: 415.30, d: 0.63, len: 0.18 },
-      { f: 659.25, d: 0.85, len: 0.46 }
-    ];
-    notes.forEach(function (n) {
-      playTone({ type: 'square', freq: n.f, delay: n.d, dur: n.len, vol: 0.11 });
-      playTone({ type: 'triangle', freq: n.f * 0.5, delay: n.d, dur: n.len * 1.05, vol: 0.10 });
+    playOfficialSfx('heal', { volume: 0.65 }, function () {
+      const notes = [
+        { f: 493.88, d: 0.00, len: 0.16 },
+        { f: 493.88, d: 0.21, len: 0.16 },
+        { f: 493.88, d: 0.42, len: 0.16 },
+        { f: 415.30, d: 0.63, len: 0.18 },
+        { f: 659.25, d: 0.85, len: 0.46 }
+      ];
+      notes.forEach(function (n) {
+        playTone({ type: 'square', freq: n.f, delay: n.d, dur: n.len, vol: 0.11 });
+        playTone({ type: 'triangle', freq: n.f * 0.5, delay: n.d, dur: n.len * 1.05, vol: 0.10 });
+      });
     });
   }
 
   function playBallThrow() {
-    playTone({ type: 'triangle', freq: 260, freqEnd: 780, exp: true, dur: 0.16, vol: 0.11 });
-    playNoise({ filterType: 'bandpass', freq: 900, freqEnd: 2400, dur: 0.14, vol: 0.08 });
+    playOfficialSfx('ball_throw', { volume: 0.58 }, function () {
+      playTone({ type: 'triangle', freq: 260, freqEnd: 780, exp: true, dur: 0.16, vol: 0.11 });
+    });
   }
 
   function playBallHit() {
-    playTone({ type: 'square', freq: 520, freqEnd: 210, exp: true, dur: 0.09, vol: 0.12 });
-    playTone({ type: 'triangle', freq: 587.33, freqEnd: 1174.66, exp: true, delay: 0.09, dur: 0.22, vol: 0.11 });
-    playTone({ type: 'square', freq: 880, freqEnd: 1318.5, exp: true, delay: 0.16, dur: 0.16, vol: 0.07 });
+    playOfficialSfx('ball_hit', { volume: 0.60 }, function () {
+      playTone({ type: 'square', freq: 520, freqEnd: 210, exp: true, dur: 0.09, vol: 0.12 });
+    });
   }
 
   function playBallBounceOff() {
-    playTone({ type: 'square', freq: 340, freqEnd: 150, exp: true, dur: 0.12, vol: 0.13 });
+    playOfficialSfx('ball_bounce', { volume: 0.60 }, function () {
+      playTone({ type: 'square', freq: 340, freqEnd: 150, exp: true, dur: 0.12, vol: 0.13 });
+    });
   }
 
   function playBallShake() {
-    playTone({ type: 'triangle', freq: 290, freqEnd: 410, exp: true, delay: 0.0, dur: 0.09, vol: 0.13 });
-    playTone({ type: 'square', freq: 210, freqEnd: 165, exp: true, delay: 0.09, dur: 0.09, vol: 0.08 });
-    playNoise({ filterType: 'bandpass', freq: 650, freqEnd: 380, delay: 0.02, dur: 0.08, vol: 0.05 });
+    playOfficialSfx('ball_shake', { volume: 0.60 }, function () {
+      playTone({ type: 'triangle', freq: 290, freqEnd: 410, exp: true, delay: 0.0, dur: 0.09, vol: 0.13 });
+    });
   }
 
   function playCatchSuccess() {
-    playTone({ type: 'square', freq: 1046.5, freqEnd: 1568, delay: 0.0, dur: 0.07, vol: 0.12 });
-    const fanfare = [
-      { f: 523.25, d: 0.14, len: 0.11 },
-      { f: 659.25, d: 0.26, len: 0.11 },
-      { f: 783.99, d: 0.38, len: 0.11 },
-      { f: 1046.50, d: 0.52, len: 0.42 }
-    ];
-    fanfare.forEach(function (n) {
-      playTone({ type: 'square', freq: n.f, delay: n.d, dur: n.len, vol: 0.11 });
-      playTone({ type: 'triangle', freq: n.f * 0.5, delay: n.d, dur: n.len, vol: 0.09 });
+    playOfficialSfx('ball_lock', { volume: 0.55 });
+    playOfficialSfx('ball_catch', { delayMs: 140, volume: 0.65 }, function () {
+      const fanfare = [
+        { f: 523.25, d: 0.14, len: 0.11 },
+        { f: 659.25, d: 0.26, len: 0.11 },
+        { f: 783.99, d: 0.38, len: 0.11 },
+        { f: 1046.50, d: 0.52, len: 0.42 }
+      ];
+      fanfare.forEach(function (n) {
+        playTone({ type: 'square', freq: n.f, delay: n.d, dur: n.len, vol: 0.11 });
+      });
     });
   }
 
   function playBallBreakout() {
-    playNoise({ filterType: 'highpass', freq: 1100, freqEnd: 320, dur: 0.18, vol: 0.13 });
-    playTone({ type: 'sawtooth', freq: 620, freqEnd: 190, exp: true, dur: 0.20, vol: 0.11 });
+    playOfficialSfx('ball_breakout', { volume: 0.62 }, function () {
+      playNoise({ filterType: 'highpass', freq: 1100, freqEnd: 320, dur: 0.18, vol: 0.13 });
+    });
+  }
+
+  function playCurveSparkle() {
+    playOfficialSfx('sparkle', { volume: 0.32, pitch: 1.05 + Math.random() * 0.12 }, function () {
+      playTone({ type: 'sine', freq: 1174.66, freqEnd: 1568, exp: true, dur: 0.09, vol: 0.06 });
+    });
   }
 
   function playFieldMove(moveId) {
     if (moveId === 'cut') {
-      playNoise({ filterType: 'highpass', freq: 3400, freqEnd: 700, dur: 0.16, vol: 0.18 });
-      playTone({ type: 'sawtooth', freq: 1600, freqEnd: 320, exp: true, dur: 0.15, vol: 0.12 });
-      playTone({ type: 'square', freq: 1200, freqEnd: 260, exp: true, delay: 0.07, dur: 0.12, vol: 0.08 });
+      playOfficialSfx('cut', { volume: 0.65 }, function () {
+        playNoise({ filterType: 'highpass', freq: 3400, freqEnd: 700, dur: 0.16, vol: 0.18 });
+      });
     } else if (moveId === 'rock_smash') {
-      playTone({ type: 'square', freq: 170, freqEnd: 52, exp: true, dur: 0.20, vol: 0.18 });
-      playNoise({ filterType: 'lowpass', freq: 1200, freqEnd: 220, dur: 0.28, vol: 0.22 });
-      playNoise({ filterType: 'bandpass', freq: 2100, freqEnd: 600, delay: 0.10, dur: 0.18, vol: 0.12 });
+      playOfficialSfx('rock_smash', { volume: 0.68 }, function () {
+        playTone({ type: 'square', freq: 170, freqEnd: 52, exp: true, dur: 0.20, vol: 0.18 });
+      });
     } else if (moveId === 'headbutt') {
-      playTone({ type: 'triangle', freq: 165, freqEnd: 62, exp: true, dur: 0.16, vol: 0.20 });
-      playNoise({ filterType: 'bandpass', freq: 1500, freqEnd: 700, delay: 0.11, dur: 0.22, vol: 0.12 });
+      playOfficialSfx('headbutt', { volume: 0.65 }, function () {
+        playTone({ type: 'triangle', freq: 165, freqEnd: 62, exp: true, dur: 0.16, vol: 0.20 });
+      });
     } else if (moveId === 'dig') {
-      [0, 0.11, 0.22].forEach(function (d) {
-        playNoise({ filterType: 'bandpass', freq: 720, freqEnd: 280, delay: d, dur: 0.09, vol: 0.16 });
-        playTone({ type: 'triangle', freq: 210, freqEnd: 95, exp: true, delay: d, dur: 0.08, vol: 0.10 });
+      playOfficialSfx('dig', { volume: 0.65 }, function () {
+        [0, 0.11, 0.22].forEach(function (d) {
+          playNoise({ filterType: 'bandpass', freq: 720, freqEnd: 280, delay: d, dur: 0.09, vol: 0.16 });
+        });
       });
     } else if (moveId === 'flash') {
-      [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568].forEach(function (f, i) {
-        playTone({ type: 'sine', freq: f, delay: i * 0.04, dur: 0.34, vol: 0.09 });
-        playTone({ type: 'triangle', freq: f * 1.5, delay: i * 0.04, dur: 0.26, vol: 0.05 });
+      playOfficialSfx('flash', { volume: 0.65 }, function () {
+        [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568].forEach(function (f, i) {
+          playTone({ type: 'sine', freq: f, delay: i * 0.04, dur: 0.34, vol: 0.09 });
+        });
       });
     } else if (moveId === 'sweet_scent') {
-      [440, 554.37, 659.25, 880, 1108.73].forEach(function (f, i) {
-        playTone({ type: 'sine', freq: f, delay: i * 0.08, dur: 0.28, vol: 0.09 });
+      playOfficialSfx('sweet_scent', { volume: 0.60 }, function () {
+        [440, 554.37, 659.25, 880, 1108.73].forEach(function (f, i) {
+          playTone({ type: 'sine', freq: f, delay: i * 0.08, dur: 0.28, vol: 0.09 });
+        });
       });
     } else if (moveId === 'fish_cast') {
       playTone({ type: 'sine', freq: 420, freqEnd: 180, exp: true, dur: 0.11, vol: 0.11 });
       playNoise({ filterType: 'bandpass', freq: 1200, freqEnd: 500, delay: 0.07, dur: 0.12, vol: 0.09 });
     } else if (moveId === 'fish_bite') {
-      playTone({ type: 'square', freq: 880, delay: 0.0, dur: 0.07, vol: 0.14 });
-      playTone({ type: 'square', freq: 1318.5, delay: 0.075, dur: 0.12, vol: 0.14 });
+      playOfficialSfx('sparkle', { volume: 0.60, pitch: 1.15 }, function () {
+        playTone({ type: 'square', freq: 880, delay: 0.0, dur: 0.07, vol: 0.14 });
+        playTone({ type: 'square', freq: 1318.5, delay: 0.075, dur: 0.12, vol: 0.14 });
+      });
     } else if (moveId === 'fish_miss') {
       playTone({ type: 'triangle', freq: 360, freqEnd: 170, exp: true, dur: 0.22, vol: 0.11 });
     } else if (moveId === 'berry_pick' || moveId === 'item_pickup') {
-      playTone({ type: 'square', freq: 587.33, delay: 0.0, dur: 0.08, vol: 0.10 });
-      playTone({ type: 'square', freq: 880.0, delay: 0.085, dur: 0.15, vol: 0.10 });
+      playOfficialSfx('item_pickup', { volume: 0.55 }, function () {
+        playTone({ type: 'square', freq: 587.33, delay: 0.0, dur: 0.08, vol: 0.10 });
+        playTone({ type: 'square', freq: 880.0, delay: 0.085, dur: 0.15, vol: 0.10 });
+      });
     }
   }
 
@@ -799,23 +959,26 @@
   }
 
   function playEvoFanfare() {
-    const notes = [
-      { f: 523.25, d: 0.00, len: 0.12 },
-      { f: 587.33, d: 0.13, len: 0.12 },
-      { f: 659.25, d: 0.26, len: 0.12 },
-      { f: 783.99, d: 0.39, len: 0.18 },
-      { f: 659.25, d: 0.59, len: 0.12 },
-      { f: 1046.50, d: 0.73, len: 0.55 }
-    ];
-    notes.forEach(function (n) {
-      playTone({ type: 'square', freq: n.f, delay: n.d, dur: n.len, vol: 0.11 });
-      playTone({ type: 'triangle', freq: n.f * 0.5, delay: n.d, dur: n.len, vol: 0.10 });
+    playOfficialSfx('evo_fanfare', { volume: 0.65 }, function () {
+      const notes = [
+        { f: 523.25, d: 0.00, len: 0.12 },
+        { f: 587.33, d: 0.13, len: 0.12 },
+        { f: 659.25, d: 0.26, len: 0.12 },
+        { f: 783.99, d: 0.39, len: 0.18 },
+        { f: 659.25, d: 0.59, len: 0.12 },
+        { f: 1046.50, d: 0.73, len: 0.55 }
+      ];
+      notes.forEach(function (n) {
+        playTone({ type: 'square', freq: n.f, delay: n.d, dur: n.len, vol: 0.11 });
+      });
     });
   }
 
   function playFossilRevive() {
-    [220, 277.18, 329.63, 440, 554.37, 659.25, 880].forEach(function (f, i) {
-      playTone({ type: 'triangle', freq: f, delay: i * 0.09, dur: 0.22, vol: 0.10 });
+    playOfficialSfx('fossil_revive', { volume: 0.62 }, function () {
+      [220, 277.18, 329.63, 440, 554.37, 659.25, 880].forEach(function (f, i) {
+        playTone({ type: 'triangle', freq: f, delay: i * 0.09, dur: 0.22, vol: 0.10 });
+      });
     });
   }
 
@@ -844,6 +1007,7 @@
     playBallShake: playBallShake,
     playCatchSuccess: playCatchSuccess,
     playBallBreakout: playBallBreakout,
+    playCurveSparkle: playCurveSparkle,
     playFieldMove: playFieldMove,
     playEvoTick: playEvoTick,
     playEvoFanfare: playEvoFanfare,

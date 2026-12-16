@@ -15,11 +15,12 @@
   const SoundFx = PokeEco.SoundFx;
   const Ecology = PokeEco.Ecology;
 
-  const DEBUG_CONFIG_KEY = 'pokeeco_debug_tuning_v3';
+  const DEBUG_CONFIG_KEY = 'pokeeco_debug_tuning_v4';
   const DEFAULT_DEBUG_CONFIG = {
-    maxMapSpawns: 6,
-    spawnMinSec: 7.5,
-    spawnMaxSec: 13.5,
+    maxMapSpawns: 5,
+    spawnMinSec: 18,
+    spawnMaxSec: 34,
+    postEncounterCooldownSec: 22,
     stayMinMin: 5.0,
     stayMaxMin: 8.0,
     spawnRingMinM: 28,
@@ -32,8 +33,8 @@
     minSeparationM: 10.0,
     flockSpeedMs: 22,
     wildSpeedMult: 1.0,
-    stillnessSec: 42,
-    startupGraceSec: 2.5,
+    stillnessSec: 65,
+    startupGraceSec: 3.5,
     shinyDenom: 4096,
     dittoDenom: 128
   };
@@ -79,6 +80,7 @@
   }
 
   let spawnGraceUntil = Date.now() + Math.max(0, (debugConfig.startupGraceSec || 4) * 1000);
+  let postEncounterCooldownUntil = 0;
   let activityTargetCount = 3;
   let activityWaveNextAt = Date.now() + 50000;
   let lastMusicSyncTs = 0;
@@ -365,9 +367,10 @@
   }
   window.addEventListener('resize', positionToastStack);
 
-  // Smoothly Stacked, Gently Fading FireRed Notifications (never overlap header, migration banner, or map controls!)
-  function showToast(msg, variant, itemIconId) {
+  // Smoothly Stacked, Gently Fading FireRed Notifications (muted while catching so spawn toasts never distract!)
+  function showToast(msg, variant, itemIconId, opts) {
     if (!msg) return;
+    if (isCatchScreenActive() && !(opts && opts.allowInEncounter)) return;
     const stack = $('toast-stack');
     if (!stack) return;
     positionToastStack();
@@ -1018,6 +1021,7 @@
       activeEncounter = null;
       activeBerry = null;
       $('encounter-box').hidden = true;
+      markEncounterFinished();
       syncActiveMusicContext();
       setStatus('Left the wild ' + name + ' alone.');
       showToast('Got away safely from wild ' + name + '.');
@@ -1133,18 +1137,13 @@
 
     const sp = Data.SPECIES_BY_ID[starter.speciesId];
     refreshPartnerSpriteNow();
-    // Kick off gentle initial wild spawns right after the player creates their Trainer Profile!
-    spawnGraceUntil = Date.now() + 1500;
+    // Kick off 1 gentle initial wild spawn right after the player creates their Trainer Profile!
+    spawnGraceUntil = Date.now() + 2500;
     setTimeout(function () {
-      if (isGameStarted() && $('ctrl-auto-spawn-map') && $('ctrl-auto-spawn-map').checked && mapSpawns.length < 2 && !activeEncounter && !encounterLocked) {
+      if (isGameStarted() && !isAnyUiOverlayOpen() && $('ctrl-auto-spawn-map') && $('ctrl-auto-spawn-map').checked && mapSpawns.length < 1) {
         spawnWildOnMap(false);
-        setTimeout(function () {
-          if (isGameStarted() && $('ctrl-auto-spawn-map') && $('ctrl-auto-spawn-map').checked && mapSpawns.length < 2 && !activeEncounter && !encounterLocked) {
-            spawnWildOnMap(false);
-          }
-        }, 1800);
       }
-    }, 1800);
+    }, 2700);
     setStatus(
       'Profile "' + name + '" created! Starter: ' + (starter.shiny ? 'SHINY ' : '') + sp.name +
       ' (Lv.5, ' + starter.heightMeters + ' m [' + formatDeltaPct(starter.sizeDeltaPct) + ' · ' + starter.sizeCode + '], ' +
@@ -1518,8 +1517,9 @@
   // --- General Live Debug & Gameplay Tuning Menu (No Hardcoding Needed!) ---
   const DEBUG_FIELD_SPECS = [
     { key: 'maxMapSpawns',    label: 'Max Wild Pokémon On Screen',      min: 1,  max: 20,    step: 1 },
-    { key: 'spawnMinSec',     label: 'Auto-Spawn Min Delay (sec)',      min: 2,  max: 60,    step: 0.5 },
-    { key: 'spawnMaxSec',     label: 'Auto-Spawn Max Delay (sec)',      min: 3,  max: 90,    step: 0.5 },
+    { key: 'spawnMinSec',     label: 'Auto-Spawn Min Delay (sec)',      min: 4,  max: 90,    step: 1 },
+    { key: 'spawnMaxSec',     label: 'Auto-Spawn Max Delay (sec)',      min: 6,  max: 140,   step: 1 },
+    { key: 'postEncounterCooldownSec', label: 'Post-Catch Spawn Cooldown (sec)', min: 0, max: 90, step: 2 },
     { key: 'stayMinMin',      label: 'Wild Stay Min Before Walk-Away (min)', min: 0.5, max: 30, step: 0.5 },
     { key: 'stayMaxMin',      label: 'Wild Stay Max Before Walk-Away (min)', min: 1,   max: 45, step: 0.5 },
     { key: 'spawnRingMinM',   label: 'Spawn Ring Min Distance (m)',     min: 12, max: 80,    step: 2 },
@@ -1588,34 +1588,56 @@
     return !!(state && state.started && state.trainerName);
   }
 
+  function isCatchScreenActive() {
+    return !!(activeEncounter || encounterLocked || ($('encounter-box') && !$('encounter-box').hidden));
+  }
+
+  function isAnyUiOverlayOpen() {
+    if (activeTab !== 'play' || isCatchScreenActive()) return true;
+    const uiIds = [
+      'pokecenter-modal',
+      'fossil-modal',
+      'area-info-popup',
+      'music-config-modal',
+      'debug-tuning-modal',
+      'evo-modal',
+      'fishing-minigame',
+      'setup-panel',
+      'audio-mixer-popover'
+    ];
+    for (let i = 0; i < uiIds.length; i++) {
+      const el = $(uiIds[i]);
+      if (el && !el.hidden) return true;
+    }
+    return false;
+  }
+
+  function markEncounterFinished() {
+    const cdSec = Math.max(0, typeof debugConfig.postEncounterCooldownSec === 'number' ? debugConfig.postEncounterCooldownSec : 22);
+    postEncounterCooldownUntil = Date.now() + cdSec * 1000;
+  }
+
   function startMapSpawner() {
-    const graceMs = Math.max(500, Math.round((debugConfig.startupGraceSec || 2.5) * 1000));
+    const graceMs = Math.max(500, Math.round((debugConfig.startupGraceSec || 3.5) * 1000));
     spawnGraceUntil = Date.now() + graceMs;
 
-    // Reliably seed 2 wild Pokémon right after the brief startup grace delay (ONLY once Trainer Profile is created!)
+    // Gently seed 1 starter wild Pokémon after startup grace delay (ONLY once Trainer Profile is created & no UI modal is open!)
     setTimeout(function () {
-      if (!isGameStarted()) return;
+      if (!isGameStarted() || isAnyUiOverlayOpen()) return;
       cleanupExpiredMapSpawns();
-      if ($('ctrl-auto-spawn-map') && $('ctrl-auto-spawn-map').checked && mapSpawns.length < 2 && !activeEncounter && !encounterLocked) {
+      if ($('ctrl-auto-spawn-map') && $('ctrl-auto-spawn-map').checked && mapSpawns.length < 1) {
         spawnWildOnMap(false);
-        setTimeout(function () {
-          if (!isGameStarted()) return;
-          cleanupExpiredMapSpawns();
-          if ($('ctrl-auto-spawn-map') && $('ctrl-auto-spawn-map').checked && mapSpawns.length < 2 && !activeEncounter && !encounterLocked) {
-            spawnWildOnMap(false);
-          }
-        }, 1600);
       }
-    }, graceMs + 150);
+    }, graceMs + 250);
 
     function scheduleNext() {
       const nowS = Date.now();
       const lureActive = nowS < (state.lureUntil || 0);
       const flashBoost = !!(env.flashActive && env.time === 'night' && nowS < flashUntil);
-      const minMs = Math.max(2000, Math.round((debugConfig.spawnMinSec || 7.5) * 1000));
-      const maxMs = Math.max(minMs + 1000, Math.round((debugConfig.spawnMaxSec || 13.5) * 1000));
+      const minMs = Math.max(4000, Math.round((debugConfig.spawnMinSec || 18) * 1000));
+      const maxMs = Math.max(minMs + 2000, Math.round((debugConfig.spawnMaxSec || 34) * 1000));
       const delayMs = lureActive
-        ? Math.round(minMs * 0.55 + Math.random() * (maxMs - minMs) * 0.55)
+        ? Math.round(minMs * 0.58 + Math.random() * (maxMs - minMs) * 0.58)
         : flashBoost
           ? Math.round(minMs * 0.72 + Math.random() * (maxMs - minMs) * 0.72)
           : (minMs + Math.floor(Math.random() * (maxMs - minMs)));
@@ -1624,9 +1646,9 @@
         const nowCheck = Date.now();
         const cap = getEffectiveSpawnCap();
         const autoOn = !$('ctrl-auto-spawn-map') || $('ctrl-auto-spawn-map').checked;
-        if (isGameStarted() && !document.hidden && nowCheck >= spawnGraceUntil && !activeEncounter && !encounterLocked && autoOn && mapSpawns.length < cap) {
-          // Always spawn when area is empty/sparse (<2); mild organic pacing above 2 so population breathes naturally!
-          if (mapSpawns.length < 2 || lureActive || flashBoost || Math.random() < 0.78) {
+        if (isGameStarted() && !document.hidden && nowCheck >= spawnGraceUntil && nowCheck >= postEncounterCooldownUntil && !isAnyUiOverlayOpen() && autoOn && mapSpawns.length < cap) {
+          // Relaxed organic pacing so wild Pokémon never overwhelm you immediately after catches
+          if (mapSpawns.length < 1 || lureActive || flashBoost || Math.random() < 0.65) {
             spawnWildOnMap(false);
           }
         }
@@ -1859,7 +1881,7 @@
       const now = Date.now();
       const dtSec = Math.min(0.12, Math.max(0.015, (now - lastTickTs) / 1000));
       lastTickTs = now;
-      if (document.hidden || !mapSpawns.length || activeEncounter || encounterLocked) return;
+      if (document.hidden || !mapSpawns.length || isAnyUiOverlayOpen()) return;
       let anyMoved = false;
 
       const fadeInfo = getFadeDistancesNow();
@@ -2603,10 +2625,10 @@
           reason: isHerdSentinelLead ? (enc.species.name + ' Grazing Herd') : (enc.species.name + ' Flock')
         });
       }
-      if (SoundFx && activeTab === 'play') {
+      if (SoundFx && activeTab === 'play' && !isCatchScreenActive()) {
         SoundFx.playHerdSpawnChimes(herdCryIds.length, 0.85);
       }
-    } else if (SoundFx && activeTab === 'play' && !(opts && opts.silentCry)) {
+    } else if (SoundFx && activeTab === 'play' && !isCatchScreenActive() && !(opts && opts.silentCry)) {
       const distVol = Math.max(0.45, Math.min(1.0, 1.0 - (pt.distM || 35) * 0.005));
       SoundFx.playSpawnChime({ volume: distVol });
     }
@@ -2619,8 +2641,8 @@
   }
 
   function checkMapSpawnCollisions(lat, lon) {
-    // Never pop up wild map encounters before Trainer Profile is created or when browsing non-Play tabs!
-    if (!isGameStarted() || activeTab !== 'play' || activeEncounter || encounterLocked || !mapSpawns.length) return;
+    // Never pop up wild map encounters before Trainer Profile is created or while ANY UI/modal (Nurse Joy, PokéNav, etc.) is open!
+    if (!isGameStarted() || isAnyUiOverlayOpen() || !mapSpawns.length) return;
     const now = Date.now();
     // 1-Hour Repel: lets Red walk straight through wild Pokémon without triggering automatic encounters!
     if (now < (state.repelUntil || 0)) return;
@@ -2639,7 +2661,7 @@
   }
 
   function triggerMapSpawnEncounter(spawnObj, triggerReason) {
-    if (!isGameStarted() || activeTab !== 'play' || activeEncounter || encounterLocked) return;
+    if (!isGameStarted() || isAnyUiOverlayOpen()) return;
     const enc = spawnObj.encounter;
     const wasSleeping = spawnObj.moveState === 'sleeping';
     if (wasSleeping) {
@@ -2668,7 +2690,6 @@
       arrival = Ecology.buildEncounterArrivalText(enc);
     }
     if (SoundFx) SoundFx.playCry(enc.speciesId, { volume: 0.40, pitchSpread: 0.06 });
-    showToast(arrival, 'encounter');
     renderActiveEncounter(arrival, 'Choose a Berry or throw a Poké Ball!');
     setStatus('Map Encounter (' + triggerReason + '): ' + arrival);
   }
@@ -2961,6 +2982,7 @@
 
   function buildPartnerHtml() {
     return '<div class="partner-sprite-pin" title="Click to talk to your Partner Pokémon!">' +
+      '<button type="button" class="partner-flash-bubble" hidden title="Tap to have your Partner use Flash!">✦ Flash</button>' +
       '<span class="partner-emote" hidden>♥</span>' +
       '<canvas class="partner-sprite-canvas wild-sprite-canvas" width="160" height="200"></canvas>' +
       '<div class="sprite-hitbox"></div>' +
@@ -3355,6 +3377,22 @@
       }
     }
 
+    // Nighttime Partner Flash Dialogue Bubble: appears whenever it's Night & Partner can use Flash (not active / not on cooldown)!
+    const flashBtn = el.querySelector('.partner-flash-bubble');
+    if (flashBtn) {
+      const flashMo = Ecology.getPartnerMoStatus(partner, 'flash');
+      const flashActiveNow = !!(env.flashActive && now < flashUntil);
+      const flashReadyNow = !!(
+        state.started &&
+        env.time === 'night' &&
+        !flashActiveNow &&
+        now >= (state.flashCooldownUntil || 0) &&
+        flashMo.unlocked &&
+        !emoteActive
+      );
+      flashBtn.hidden = !flashReadyNow;
+    }
+
     const animPrefs = (abilityReady || emoteActive)
       ? ['Hop', 'Idle', 'Walk']
       : partnerState === 'walk'
@@ -3702,16 +3740,17 @@
     }
   }
 
-  // When entering a new 100m tile, roll a chance for 1, 2, or 3 wild Pokémon already living in that tile!
+  // When entering a new 100m tile, roll a relaxed chance for 1 or 2 wild Pokémon already living in that tile!
   function populateTileWildPokemon(lat, lon) {
-    if (!isGameStarted() || !walker || !lastTableResult || !lastTableResult.rows.length) return;
+    if (!isGameStarted() || isAnyUiOverlayOpen() || !walker || !lastTableResult || !lastTableResult.rows.length) return;
+    if (Date.now() < postEncounterCooldownUntil) return;
     if ($('ctrl-auto-spawn-map') && !$('ctrl-auto-spawn-map').checked) return;
     const bounds = WorldApi.getGridCellBounds(lat, lon);
-    if (Math.random() > 0.82) return; // 82% chance a newly entered tile already has wild Pokémon waiting!
-    const r = Math.random();
-    const count = r < 0.45 ? 1 : r < 0.80 ? 2 : 3; // 1, 2, or 3 Pokémon!
+    if (Math.random() > 0.48) return; // Relaxed 48% chance a newly entered tile has waiting wild Pokémon
+    const count = Math.random() < 0.70 ? 1 : 2;
+    const cap = getEffectiveSpawnCap();
     for (let i = 0; i < count; i++) {
-      if (mapSpawns.length < MAX_MAP_SPAWNS) {
+      if (mapSpawns.length < cap) {
         spawnWildOnMap(false, bounds);
       }
     }
@@ -4721,7 +4760,7 @@
         reason: mig.title
       });
     }
-    if (SoundFx && activeTab === 'play') SoundFx.playHerdSpawnChimes(migCryIds.length, 0.90);
+    if (SoundFx && activeTab === 'play' && !isCatchScreenActive()) SoundFx.playHerdSpawnChimes(migCryIds.length, 0.90);
     showToast(mig.title + (hasEvoLeader ? ' (Led by an evolved Pokémon!)' : ''), 'encounter');
     setTimeout(function () {
       if (activeMigration && Date.now() >= activeMigration.expiresAt && $('migration-banner')) {
@@ -5191,12 +5230,22 @@
       applyCameraPerspective(false);
     });
 
-    // Following Partner Pokémon marker (Lead Party Pokémon — UPRIGHT 2D + CLICKABLE!)
+    // Following Partner Pokémon marker (Lead Party Pokémon — UPRIGHT 2D + CLICKABLE + Nighttime Flash Bubble!)
     partnerMarker = createGlMarker(walker.lat - 0.0001, walker.lon, buildPartnerHtml(), {
       zIndex: 150,
       flat: false,
       onClick: function () { handlePartnerClick(); }
     });
+    if (partnerMarker && partnerMarker.getElement()) {
+      const pEl = partnerMarker.getElement();
+      const fBubble = pEl.querySelector('.partner-flash-bubble');
+      if (fBubble) {
+        fBubble.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          handleFieldFlash(false);
+        });
+      }
+    }
 
     // Player = Official pret/pokefirered Red Sprite (UPRIGHT 2D, ALWAYS on top!)
     redLastLat = walker.lat;
@@ -5482,12 +5531,12 @@
       Storage.save(state);
     }
 
-    // Biome-Specific Sustained Stillness Encounters: stay calmly still (< 0.35 m/s) for ~42s to draw out shy/patient Pokémon!
-    if (isGameStarted() && activeTab === 'play' && !document.hidden && !activeEncounter && !encounterLocked && walker && map && Date.now() >= spawnGraceUntil) {
+    // Biome-Specific Sustained Stillness Encounters: stay calmly still (< 0.35 m/s) for ~65s to draw out shy/patient Pokémon!
+    if (isGameStarted() && !document.hidden && !isAnyUiOverlayOpen() && walker && map && now >= spawnGraceUntil && now >= postEncounterCooldownUntil) {
       if (tick.speedMs < 0.35 && (!walker.joyVec || (walker.joyVec.x === 0 && walker.joyVec.y === 0))) {
         stillnessAccumSec += tick.dtSec;
-        const stillCooldownOk = (now - lastStillnessSpawnAt) > 75000;
-        const targetStillSec = Math.max(8, debugConfig.stillnessSec || 42);
+        const stillCooldownOk = (now - lastStillnessSpawnAt) > 145000;
+        const targetStillSec = Math.max(12, debugConfig.stillnessSec || 65);
         if (stillnessAccumSec >= targetStillSec && stillCooldownOk && $('ctrl-auto-spawn-map') && $('ctrl-auto-spawn-map').checked) {
           stillnessAccumSec = 0;
           lastStillnessSpawnAt = now;
@@ -5904,7 +5953,7 @@
       }
       // Rare Weather-Triggered Common Migration / Overhead Bird Flock (1.2% chance + 45-min natural cooldown!)
       const nowMig = Date.now();
-      if (isGameStarted() && !activeMigration && (nowMig - lastAutoMigrationAt > 45 * 60000) && Math.random() < 0.012 && $('ctrl-auto-spawn-map').checked) {
+      if (isGameStarted() && !isAnyUiOverlayOpen() && !activeMigration && (nowMig - lastAutoMigrationAt > 60 * 60000) && Math.random() < 0.008 && $('ctrl-auto-spawn-map').checked) {
         lastAutoMigrationAt = nowMig;
         triggerWeatherMigration(false);
       }
@@ -6357,17 +6406,17 @@
     }
   }
 
-  // Size-matched catching circle diameter based on the Pokémon's real rolled height!
+  // Size-matched catching circle diameter based on the Pokémon's real rolled height (scaled to match larger catch sprites!)
   function getEncounterRingDiameter(enc) {
     const h = (enc && enc.size && typeof enc.size.actualHeightM === 'number')
       ? enc.size.actualHeightM
       : ((enc && enc.species && enc.species.heightDm ? enc.species.heightDm / 10 : 0.8));
-    if (h <= 0.35) return 78;
-    if (h <= 0.55) return 90;
-    if (h <= 0.95) return 104;
-    if (h <= 1.45) return 118;
-    if (h <= 2.20) return 132;
-    return 146;
+    if (h <= 0.35) return 96;
+    if (h <= 0.55) return 112;
+    if (h <= 0.95) return 128;
+    if (h <= 1.45) return 146;
+    if (h <= 2.20) return 164;
+    return 182;
   }
 
   function scheduleNextWildAttack() {
@@ -6527,51 +6576,91 @@
     if ($('enc-target-outer')) $('enc-target-outer').classList.remove('attack-hidden');
   }
 
-  // True Newtonian 3D Projectile Physics (Gravity + Gentle Curveball Magnus Acceleration + Ground Bounces on Miss!)
+  // True 3D Perspective Pokémon GO Projectile Simulation:
+  // Fluid 60fps depth scaling (F/(F+z)), smooth gravity arc, genuine sweeping Magnus curveball bend, & fading 3D flight trail!
+  function clearBallTrailDots() {
+    document.querySelectorAll('.pogo-ball-trail-dot').forEach(function (d) {
+      if (d.parentNode) d.parentNode.removeChild(d);
+    });
+  }
+
   function launchPogoBallArc(startDx, startDy, vxPxMs, vyUpPxMs, isCurveball, spinDir) {
     if (!activeEncounter || !state.started || pogoThrowing) return;
     const bid = ensureValidSelectedBall();
     if ((state.bag[bid] || 0) <= 0) {
-      showToast('Out of Poké Balls! Buy more in Online Mart.');
+      showToast('Out of Poké Balls! Buy more in Online Mart.', null, null, { allowInEncounter: true });
       return;
     }
 
     pogoThrowing = true;
     const ballEl = $('enc-throw-ball');
+    const ballImg = $('enc-throw-ball-img');
     const gradeEl = $('enc-throw-grade');
     const curveEl = $('enc-curve-badge');
+    const stageEl = $('enc-stage');
 
-    // Measure exact live target ring center relative to the resting Poké Ball so hitbox matches the visible ring 100%!
+    if (ballEl) {
+      ballEl.classList.remove('is-dragging');
+      ballEl.classList.add('is-flying');
+      ballEl.style.transition = 'none';
+    }
+
+    // Measure exact resting center & live target ring center in viewport pixels!
+    let restX = global.innerWidth / 2;
+    let restY = global.innerHeight - 64;
     let targetX = 0;
-    let targetY = -138;
+    let targetY = -280;
     const ringOuter = $('enc-target-outer');
-    if (ringOuter && ballEl) {
-      const rRect = ringOuter.getBoundingClientRect();
-      const bRect = ballEl.getBoundingClientRect();
-      if (rRect.width > 0 && bRect.width > 0) {
-        targetX = (rRect.left + rRect.width / 2) - (bRect.left + bRect.width / 2 - startDx);
-        targetY = (rRect.top + rRect.height / 2) - (bRect.top + bRect.height / 2 - startDy);
+    if (ballEl) {
+      const bParentRect = ballEl.parentElement ? ballEl.parentElement.getBoundingClientRect() : null;
+      if (bParentRect && bParentRect.width > 0) {
+        restX = bParentRect.left + bParentRect.width / 2;
+        restY = bParentRect.top + 34;
       }
     }
+    if (ringOuter) {
+      const rRect = ringOuter.getBoundingClientRect();
+      if (rRect.width > 0) {
+        targetX = (rRect.left + rRect.width / 2) - restX;
+        targetY = (rRect.top + rRect.height / 2) - restY;
+      }
+    }
+
     const ringDiam = getEncounterRingDiameter(activeEncounter);
-    const outerHitRadius = Math.max(40, ringDiam * 0.50);
-    const innerRingRadius = Math.max(12, ringDiam * 0.47 * pogoRingScale);
+    const outerHitRadius = Math.max(48, ringDiam * 0.54);
+    const innerRingRadius = Math.max(15, ringDiam * 0.48 * pogoRingScale);
     const snapRingScale = pogoRingScale;
     let deflected = false;
 
-    // Pokémon GO-style calibrated velocity & perpendicular Magnus curveball acceleration!
-    // Normal upward flick (~0.65–0.90 px/ms) lands cleanly on the Pokémon; weak/wild throws naturally fall short or overshoot & bounce!
-    const clampedVy = Math.max(0.20, Math.min(1.45, vyUpPxMs));
-    const power = 0.44 + clampedVy * 0.74;
-    let x = startDx * 0.62;
-    let z = 0;
-    let h = Math.max(14, 22 - startDy * 0.34);
-    let vx = Math.max(-240, Math.min(240, vxPxMs * 225));
-    let vz = 1.88 * power;
-    let vh = 208 + 86 * power;
-    const g = 920;
-    // Perpendicular Magnus spin force (spinDir: +1 clockwise bends right, -1 counter-clockwise bends left)
+    // Calibrated 3D depth-space launch parameters:
+    // u = z / Z_TARGET (0 at player's hand -> 1.0 at the Pokémon's depth plane)
+    const clampedVy = Math.max(0.22, Math.min(1.65, vyUpPxMs));
+    const power = Math.max(0.46, Math.min(1.52, 0.34 + clampedVy * 0.86));
+    let x = startDx;
+    let u = 0; // Normalized 3D depth (0..1+)
+    let h = 0; // Height above ground plane (starts seamlessly at release point!)
+    let vx = Math.max(-520, Math.min(520, vxPxMs * 310));
+    let vu = 1.62 * power; // Depth speed (reaches u=1 in ~0.62s at power=1.0)
+    let vh = 560 + 255 * power;
+    const g = 1850;
+    // Strong, unmistakable Pokémon GO Magnus curveball lateral acceleration!
+    // Spin clockwise (+1) + throw up-left -> visibly arcs left then sweeps dramatically back right into the Pokémon!
     let spinStrength = isCurveball ? (spinDir >= 0 ? 1.0 : -1.0) : 0;
+
+    // 7-dot pooled 3D sparkle trail so the curved mid-air arc is crystal clear!
+    const trailDots = [];
+    clearBallTrailDots();
+    if (stageEl) {
+      for (let ti = 0; ti < 7; ti++) {
+        const dot = document.createElement('div');
+        dot.className = 'pogo-ball-trail-dot' + (isCurveball ? '' : ' is-normal');
+        dot.style.opacity = '0';
+        stageEl.appendChild(dot);
+        trailDots.push({ el: dot, x: restX + x, y: restY + startDy, s: 1, o: 0 });
+      }
+    }
+    let trailIdx = 0;
+    let trailTimer = 0;
 
     let bounces = 0;
     let missedReason = '';
@@ -6581,17 +6670,21 @@
     const startT = lastT;
     if (SoundFx) SoundFx.playBallThrow();
 
-    function groundYAtZ(zVal) {
-      return 22 + (targetY + 24) * Math.min(1.30, zVal);
+    function groundYAtU(uVal) {
+      // Smoothly slopes from exact release height (u=0) to the Pokémon's ground plane (u=1)
+      const clampedU = Math.min(1.38, Math.max(-0.2, uVal));
+      return startDy * (1 - clampedU) + (targetY + 52) * clampedU;
     }
 
     function finishThrowReset() {
+      clearBallTrailDots();
       if (ballEl) {
-        ballEl.style.transition = 'transform 0.18s ease, opacity 0.18s ease';
+        ballEl.classList.remove('is-flying', 'is-dragging', 'curve-charged');
+        ballEl.style.transition = 'transform 0.16s ease, opacity 0.16s ease';
         ballEl.style.transform = '';
         ballEl.style.opacity = '1';
-        ballEl.classList.remove('curve-charged');
       }
+      if (ballImg) ballImg.style.transform = '';
       if (gradeEl) gradeEl.hidden = true;
       if (curveEl) curveEl.hidden = true;
       pogoThrowing = false;
@@ -6602,42 +6695,63 @@
       lastT = now;
       const elapsed = (now - startT) / 1000;
 
-      // Master Ball gently homes in so it never misses!
       if (bid === 'master_ball') {
-        vx += (targetX - x) * 9 * dt;
-        vz = Math.max(1.85, vz);
+        vx += (targetX - x) * 10 * dt;
+        vu = Math.max(1.85, vu);
       } else if (spinStrength !== 0) {
-        // True perpendicular Magnus curve acceleration: bends laterally proportional to forward flight speed (vz) + mild air drag!
-        const magnusAx = spinStrength * 165 * Math.max(0.55, vz);
-        vx = (vx + magnusAx * dt) * (1 - 0.18 * dt);
+        // Real Magnus-effect lateral curve force proportional to depth velocity!
+        const magnusAx = spinStrength * 740 * Math.max(0.55, vu / 1.6);
+        vx = (vx + magnusAx * dt) * (1 - 0.14 * dt);
       } else {
-        vx *= (1 - 0.12 * dt);
+        vx *= (1 - 0.10 * dt);
       }
 
       x += vx * dt;
-      z += vz * dt;
+      u += vu * dt;
       vh -= g * dt;
       h += vh * dt;
-      rotDeg += (isCurveball ? (spinDir >= 0 ? 920 : -920) : 340) * dt;
+      rotDeg += (isCurveball ? (spinDir >= 0 ? 1180 : -1180) : 420) * dt;
 
-      const screenY = groundYAtZ(z) - h;
-      const scale = Math.max(0.36, 1.0 - Math.min(1.25, z) * 0.44);
+      // True 3D perspective foreshortening: 1 / (1 + 1.05 * u)
+      const scale = Math.max(0.32, Math.min(1.15, 1 / (1 + 1.05 * Math.max(0, u))));
+      const screenY = groundYAtU(u) - h * scale;
 
       if (ballEl) {
-        ballEl.style.transition = 'none';
-        ballEl.style.transform = 'translate(' + x.toFixed(1) + 'px, ' + screenY.toFixed(1) + 'px) scale(' + scale.toFixed(2) + ') rotate(' + rotDeg.toFixed(0) + 'deg)';
+        ballEl.style.transform = 'translate3d(' + x.toFixed(1) + 'px, ' + screenY.toFixed(1) + 'px, 0) scale(' + scale.toFixed(3) + ')';
+      }
+      if (ballImg) {
+        ballImg.style.transform = 'rotate(' + rotDeg.toFixed(0) + 'deg)';
       }
 
-      // Check collision as the ball crosses the Pokémon's depth plane (z = 0.86 .. 1.16) — tracks moving Pokémon LIVE!
-      if (!hitDone && !deflected && bounces === 0 && z >= 0.86 && z <= 1.16) {
+      // Emit smooth fading trail dots to accentuate the 3D curveball arc!
+      trailTimer += dt;
+      if (trailDots.length && trailTimer >= 0.028) {
+        trailTimer = 0;
+        const td = trailDots[trailIdx % trailDots.length];
+        trailIdx++;
+        td.x = restX + x;
+        td.y = restY + screenY;
+        td.s = Math.max(0.45, scale * 1.15);
+        td.o = isCurveball ? 0.92 : 0.45;
+      }
+      for (let ti = 0; ti < trailDots.length; ti++) {
+        const td = trailDots[ti];
+        if (td.o > 0.01) {
+          td.o = Math.max(0, td.o - dt * 3.1);
+          td.el.style.left = td.x.toFixed(1) + 'px';
+          td.el.style.top = td.y.toFixed(1) + 'px';
+          td.el.style.opacity = td.o.toFixed(2);
+          td.el.style.transform = 'translate(-50%, -50%) scale(' + (td.s * (0.4 + td.o * 0.7)).toFixed(2) + ')';
+        }
+      }
+
+      // Collision check as the ball passes through the Pokémon's 3D depth plane (u = 0.85 .. 1.16)
+      if (!hitDone && !deflected && bounces === 0 && u >= 0.85 && u <= 1.16) {
         let curTargetX = targetX;
         let curTargetY = targetY;
-        if (ringOuter && ballEl) {
+        if (ringOuter) {
           const rRect = ringOuter.getBoundingClientRect();
-          const bParentRect = ballEl.parentElement ? ballEl.parentElement.getBoundingClientRect() : null;
-          if (rRect.width > 0 && bParentRect) {
-            const restX = bParentRect.left + bParentRect.width / 2;
-            const restY = bParentRect.top + 27;
+          if (rRect.width > 0) {
             curTargetX = (rRect.left + rRect.width / 2) - restX;
             curTargetY = (rRect.top + rRect.height / 2) - restY;
           }
@@ -6646,14 +6760,13 @@
         const dyT = screenY - curTargetY;
         const dist = Math.hypot(dxT, dyT);
         if (bid === 'master_ball' || dist <= outerHitRadius) {
-          // If the wild Pokémon is mid-Attack, it knocks the Poké Ball right back!
           if (encAttacking && bid !== 'master_ball') {
             deflected = true;
-            vz = -1.15;
-            vh = 215;
-            vx = (dxT >= 0 ? 1 : -1) * 145;
+            vu = -1.25;
+            vh = 460;
+            vx = (dxT >= 0 ? 1 : -1) * 210;
             spinStrength = 0;
-            missedReason = activeEncounter.species.name + ' attacked and deflected your ' + Data.ITEMS[bid].name + '! Wait for its attack to end.';
+            missedReason = activeEncounter.species.name + ' attacked and deflected your ' + Data.ITEMS[bid].name + '!';
             if (gradeEl) {
               gradeEl.textContent = 'DEFLECTED!';
               gradeEl.hidden = false;
@@ -6681,34 +6794,35 @@
             setTimeout(function () {
               finishThrowReset();
               handleThrowBall(bid, { grade: grade, mult: mult, bonusXp: bonusXp });
-            }, 180);
+            }, 150);
             return;
           }
-        } else if (!missedReason && z >= 1.02) {
-          if (dyT < -46) missedReason = 'Overshot! Use a slightly gentler flick.';
-          else if (isCurveball && dxT > 34) missedReason = 'Curved past the RIGHT — aim slightly left when spinning clockwise!';
-          else if (isCurveball && dxT < -34) missedReason = 'Curved past the LEFT — aim slightly right when spinning counter-clockwise!';
+        } else if (!missedReason && u >= 1.04) {
+          if (dyT < -58) missedReason = 'Overshot! Use a slightly gentler flick.';
+          else if (isCurveball && dxT > 38) missedReason = 'Curved past the RIGHT — aim slightly left when spinning clockwise!';
+          else if (isCurveball && dxT < -38) missedReason = 'Curved past the LEFT — aim slightly right when spinning counter-clockwise!';
           else if (dxT > 0) missedReason = 'Missed wide to the right!';
           else missedReason = 'Missed wide to the left!';
         }
       }
 
       // Ground bounce physics!
-      if (h <= 0) {
+      if (h <= 0 && elapsed > 0.06) {
         h = 0;
         if (bounces === 0 && !missedReason) {
-          if (z < 0.86) missedReason = 'Fell short and bounced! Flick a little faster.';
+          if (u < 0.85) missedReason = 'Fell short and bounced! Flick a little faster.';
           else missedReason = 'Bounced past the Pokémon!';
         }
         bounces += 1;
+        if (bounces === 1 && SoundFx) SoundFx.playBallBounceOff();
         vh = Math.abs(vh) * 0.44;
-        vx *= 0.62;
-        vz *= 0.48;
+        vx *= 0.60;
+        vu *= 0.46;
         spinStrength = 0;
       }
 
-      // Stop smoothly after 2 bounces or 1.15s max (never flies off for a minute!)
-      if (bounces >= 2 && h <= 2 && Math.abs(vh) < 55 || elapsed >= 1.15 || Math.abs(x) > 240) {
+      const maxEdge = Math.max(260, global.innerWidth * 0.65);
+      if ((bounces >= 2 && h <= 3 && Math.abs(vh) < 110) || elapsed >= 1.20 || Math.abs(x) > maxEdge) {
         state.bag[bid] = Math.max(0, (state.bag[bid] || 0) - 1);
         Storage.save(state);
         if (gradeEl) {
@@ -6723,7 +6837,7 @@
           finishThrowReset();
           renderEncounterControls();
           updatePogoBallCircle();
-        }, 320);
+        }, 280);
         return;
       }
 
@@ -6735,110 +6849,183 @@
 
   function bindPogoThrowCircle() {
     const ballEl = $('enc-throw-ball');
+    const ballImg = $('enc-throw-ball-img');
     if (!ballEl) return;
     let dragging = false;
-    let originX = 0, originY = 0;
+    let activePtrId = null;
+    let restCenterX = 0, restCenterY = 0;
     let curDx = 0, curDy = 0;
-    let prevAngle = null;
-    let cumAngle = 0;
+    let targetDx = 0, targetDy = 0;
+    let lastX = 0, lastY = 0;
+    let prevSegDx = 0, prevSegDy = 0;
+    let hasPrevSeg = false;
+    let spinEnergy = 0;       // Signed accumulated spin momentum (positive = clockwise, negative = counter-clockwise)
     let spinVisualDeg = 0;
     let curveCharged = false;
     let spinDir = 1;
     let recentPts = [];
+    let dragRafId = null;
+    let lastDragFrameT = 0;
+
+    function stopDragRaf() {
+      if (dragRafId) {
+        global.cancelAnimationFrame(dragRafId);
+        dragRafId = null;
+      }
+    }
+
+    function runDragRaf(now) {
+      if (!dragging) { dragRafId = null; return; }
+      const dt = Math.min(0.05, Math.max(0.004, (now - lastDragFrameT) / 1000));
+      lastDragFrameT = now;
+
+      // Ultra-fluid low-latency follow + continuous spin momentum even when circling freely anywhere on screen!
+      curDx += (targetDx - curDx) * Math.min(1, dt * 36);
+      curDy += (targetDy - curDy) * Math.min(1, dt * 36);
+
+      // Gentle spin decay if finger pauses, while preserving silky curveball momentum during circles
+      spinEnergy *= Math.pow(0.28, dt);
+      if (Math.abs(spinEnergy) < 0.02) spinEnergy = 0;
+
+      const absSpin = Math.abs(spinEnergy);
+      if (absSpin >= 1.85) {
+        const wasCharged = curveCharged;
+        curveCharged = true;
+        spinDir = spinEnergy >= 0 ? 1 : -1;
+        ballEl.classList.add('curve-charged');
+        const cb = $('enc-curve-badge');
+        if (cb) {
+          cb.textContent = spinDir >= 0 ? 'CURVE ↻ ×1.7 · aim left' : 'CURVE ↺ ×1.7 · aim right';
+          cb.hidden = false;
+        }
+        if (!wasCharged && SoundFx && SoundFx.playCurveSparkle) {
+          SoundFx.playCurveSparkle();
+        }
+      } else if (curveCharged && absSpin < 0.55) {
+        curveCharged = false;
+        ballEl.classList.remove('curve-charged');
+        if ($('enc-curve-badge')) $('enc-curve-badge').hidden = true;
+      }
+
+      if (absSpin > 0.08) {
+        const visualRpmDegPerSec = Math.max(-1450, Math.min(1450, spinEnergy * 340));
+        spinVisualDeg += visualRpmDegPerSec * dt;
+      }
+
+      ballEl.style.transform = 'translate3d(' + curDx.toFixed(1) + 'px, ' + curDy.toFixed(1) + 'px, 0)';
+      if (ballImg) {
+        ballImg.style.transform = 'rotate(' + spinVisualDeg.toFixed(0) + 'deg)';
+      }
+
+      dragRafId = global.requestAnimationFrame(runDragRaf);
+    }
 
     ballEl.addEventListener('pointerdown', function (ev) {
       if (!activeEncounter || pogoThrowing || encounterLocked) return;
-      // Master Ball is NEVER flung — simply clicking it guarantees an instant catch with zero chance to miss!
       if (ensureValidSelectedBall() === 'master_ball' && (state.bag.master_ball || 0) > 0) {
         handleThrowBall('master_ball', { grade: 'MASTER BALL ★', mult: 100, bonusXp: 100 });
         return;
       }
+      ev.preventDefault();
       dragging = true;
-      originX = ev.clientX;
-      originY = ev.clientY;
-      curDx = 0;
-      curDy = 0;
-      prevAngle = null;
-      cumAngle = 0;
+      activePtrId = ev.pointerId;
+      const bRect = ballEl.getBoundingClientRect();
+      restCenterX = bRect.left + bRect.width / 2;
+      restCenterY = bRect.top + bRect.height / 2;
+      curDx = ev.clientX - restCenterX;
+      curDy = ev.clientY - restCenterY;
+      targetDx = curDx;
+      targetDy = curDy;
+      lastX = ev.clientX;
+      lastY = ev.clientY;
+      prevSegDx = 0;
+      prevSegDy = 0;
+      hasPrevSeg = false;
+      spinEnergy = 0;
       spinVisualDeg = 0;
       curveCharged = false;
       recentPts = [{ x: ev.clientX, y: ev.clientY, t: performance.now() }];
       ballEl.style.transition = 'none';
+      ballEl.classList.add('is-dragging');
       try { ballEl.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+      lastDragFrameT = performance.now();
+      stopDragRaf();
+      dragRafId = global.requestAnimationFrame(runDragRaf);
     });
 
     ballEl.addEventListener('pointermove', function (ev) {
-      if (!dragging) return;
+      if (!dragging || (activePtrId !== null && ev.pointerId !== activePtrId)) return;
+      ev.preventDefault();
       const now = performance.now();
-      curDx = Math.max(-120, Math.min(120, ev.clientX - originX));
-      curDy = Math.max(-130, Math.min(48, ev.clientY - originY));
+      // Full-screen freedom: drag & spin ANYWHERE inside the viewport!
+      const margin = 28;
+      const clampedClientX = Math.max(margin, Math.min(global.innerWidth - margin, ev.clientX));
+      const clampedClientY = Math.max(margin, Math.min(global.innerHeight - margin, ev.clientY));
+      targetDx = clampedClientX - restCenterX;
+      targetDy = clampedClientY - restCenterY;
 
-      recentPts.push({ x: ev.clientX, y: ev.clientY, t: now });
-      while (recentPts.length > 7) recentPts.shift();
-
-      const rad = Math.hypot(curDx, curDy);
-      if (rad > 10) {
-        const ang = Math.atan2(curDy, curDx);
-        if (prevAngle !== null) {
-          let dAng = ang - prevAngle;
-          if (dAng > Math.PI) dAng -= Math.PI * 2;
-          if (dAng < -Math.PI) dAng += Math.PI * 2;
-          cumAngle += dAng;
-          spinVisualDeg += dAng * (180 / Math.PI) * 1.8;
-          if (Math.abs(cumAngle) >= 3.0) {
-            curveCharged = true;
-            spinDir = cumAngle >= 0 ? 1 : -1;
-            ballEl.classList.add('curve-charged');
-            const cb = $('enc-curve-badge');
-            if (cb) {
-              cb.textContent = spinDir >= 0 ? 'CURVE ↻ ×1.7 · aim left' : 'CURVE ↺ ×1.7 · aim right';
-              cb.hidden = false;
-            }
+      const sdx = clampedClientX - lastX;
+      const sdy = clampedClientY - lastY;
+      const segLen = Math.hypot(sdx, sdy);
+      if (segLen >= 3) {
+        if (hasPrevSeg) {
+          // Signed turning angle via 2D cross product — works cleanly no matter WHERE on screen you spin!
+          const cross = prevSegDx * sdy - prevSegDy * sdx;
+          const dot = prevSegDx * sdx + prevSegDy * sdy;
+          const turnRad = Math.atan2(cross, dot);
+          if (Math.abs(turnRad) < 1.9) {
+            spinEnergy = Math.max(-5.5, Math.min(5.5, spinEnergy + turnRad * 1.45));
           }
         }
-        prevAngle = ang;
+        prevSegDx = sdx;
+        prevSegDy = sdy;
+        hasPrevSeg = true;
+        lastX = clampedClientX;
+        lastY = clampedClientY;
       }
 
-      ballEl.style.transform = 'translate(' + curDx.toFixed(1) + 'px, ' + curDy.toFixed(1) + 'px) rotate(' + spinVisualDeg.toFixed(0) + 'deg)';
+      recentPts.push({ x: clampedClientX, y: clampedClientY, t: now });
+      while (recentPts.length > 12 || (recentPts.length > 2 && now - recentPts[0].t > 120)) {
+        recentPts.shift();
+      }
     });
 
     function finishDrag(ev) {
-      if (!dragging) return;
+      if (!dragging || (activePtrId !== null && ev.pointerId !== activePtrId)) return;
       dragging = false;
+      activePtrId = null;
+      stopDragRaf();
+      try { ballEl.releasePointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+      ballEl.classList.remove('is-dragging');
+
       const now = performance.now();
-      // Pokémon GO-style Exponential Moving Average (EMA, alpha=0.45) over the last 4 pointer segments for smooth, jitter-free throws!
-      const pts = recentPts.slice(-5);
-      pts.push({ x: ev.clientX, y: ev.clientY, t: now });
-      let emaVx = 0;
-      let emaVyUp = 0;
-      let hasSample = false;
-      const alpha = 0.45;
-      for (let i = 1; i < pts.length; i++) {
-        const dtSeg = pts[i].t - pts[i - 1].t;
-        if (dtSeg < 2) continue;
-        const svx = (pts[i].x - pts[i - 1].x) / dtSeg;
-        const svy = (pts[i - 1].y - pts[i].y) / dtSeg;
-        if (!hasSample) {
-          emaVx = svx;
-          emaVyUp = svy;
-          hasSample = true;
-        } else {
-          emaVx = alpha * svx + (1 - alpha) * emaVx;
-          emaVyUp = alpha * svy + (1 - alpha) * emaVyUp;
-        }
+      // Compute smooth release velocity over the last ~85ms of actual finger motion (never killed by a brief lift pause!)
+      const activePts = recentPts.filter(function (p) { return (now - p.t) <= 95; });
+      if (activePts.length < 2) activePts.push({ x: ev.clientX, y: ev.clientY, t: now });
+
+      let sumW = 0, sumVx = 0, sumVyUp = 0;
+      for (let i = 1; i < activePts.length; i++) {
+        const dtSeg = activePts[i].t - activePts[i - 1].t;
+        if (dtSeg < 1.5) continue;
+        const w = i; // Weight the most recent release frames highest
+        sumVx += ((activePts[i].x - activePts[i - 1].x) / dtSeg) * w;
+        sumVyUp += ((activePts[i - 1].y - activePts[i].y) / dtSeg) * w;
+        sumW += w;
       }
-      const vxPxMs = hasSample ? emaVx : 0;
-      const vyUpPxMs = hasSample ? emaVyUp : 0;
-      const isUpwardFlick = vyUpPxMs > 0.14 || curDy < -30;
+      const vxPxMs = sumW > 0 ? (sumVx / sumW) : 0;
+      const vyUpPxMs = sumW > 0 ? (sumVyUp / sumW) : 0;
+      const speedMag = Math.hypot(vxPxMs, vyUpPxMs);
+      const isUpwardFlick = vyUpPxMs > 0.14 || (speedMag > 0.30 && vyUpPxMs > 0.08);
 
       if (isUpwardFlick) {
-        launchPogoBallArc(curDx, curDy, vxPxMs, Math.max(0.22, vyUpPxMs), curveCharged, spinDir);
+        launchPogoBallArc(curDx, curDy, vxPxMs, Math.max(0.24, vyUpPxMs), curveCharged, spinDir);
       } else {
         if ($('enc-log') && activeEncounter) {
-          $('enc-log').textContent = 'Flick upward toward the Pokémon to throw! Spin first & aim slightly opposite your spin for a Curveball.';
+          $('enc-log').textContent = 'Spin anywhere for a Curveball, then flick upward toward the Pokémon!';
         }
         ballEl.style.transition = 'transform 0.18s ease';
         ballEl.style.transform = '';
+        if (ballImg) ballImg.style.transform = '';
         ballEl.classList.remove('curve-charged');
         if ($('enc-curve-badge')) $('enc-curve-badge').hidden = true;
       }
@@ -6874,14 +7061,17 @@
   // Guarantees the Poké Ball throw circle is ALWAYS visible, centered & ready on every new encounter!
   function resetThrowBallElement() {
     pogoThrowing = false;
+    clearBallTrailDots();
     const ballEl = $('enc-throw-ball');
+    const ballImg = $('enc-throw-ball-img');
     if (ballEl) {
       ballEl.style.visibility = '';
       ballEl.style.transition = '';
       ballEl.style.transform = '';
       ballEl.style.opacity = '1';
-      ballEl.classList.remove('curve-charged', 'throwing');
+      ballEl.classList.remove('curve-charged', 'throwing', 'is-dragging', 'is-flying');
     }
+    if (ballImg) ballImg.style.transform = '';
     const gradeEl = $('enc-throw-grade');
     if (gradeEl) gradeEl.hidden = true;
     const curveEl = $('enc-curve-badge');
@@ -6938,11 +7128,15 @@
     }
     const wildImg = $('enc-wild-sprite');
     if (wildImg) {
-      let sprScale = 1.45;
-      if (sz.code === 'HUGE ★') sprScale = 1.9;
-      else if (sz.code === 'XXL') sprScale = 1.65;
-      else if (sz.code === 'TINY ★') sprScale = 0.95;
-      else if (sz.code === 'XXS') sprScale = 1.15;
+      // Generous, vivid catch-screen scale reflecting real species height AND rolled size variation!
+      const baseM = (sz && typeof sz.baseHeightM === 'number') ? sz.baseHeightM : ((sp.heightDm || 8) / 10);
+      let heightBase = baseM <= 0.4 ? 1.75 : baseM <= 0.75 ? 1.98 : baseM <= 1.25 ? 2.20 : baseM <= 2.0 ? 2.42 : 2.62;
+      let sizeFactor = 1.0;
+      if (sz.code === 'HUGE ★') sizeFactor = 1.26;
+      else if (sz.code === 'XXL') sizeFactor = 1.13;
+      else if (sz.code === 'TINY ★') sizeFactor = 0.76;
+      else if (sz.code === 'XXS') sizeFactor = 0.88;
+      const sprScale = +(Math.max(1.32, Math.min(3.10, heightBase * sizeFactor))).toFixed(2);
       wildImg.style.setProperty('--spr-scale', String(sprScale));
       wildImg.style.transform = 'scale(' + sprScale + ')';
       wildImg.onload = function () { drawEncounterPixelShadow(performance.now()); };
@@ -7019,13 +7213,20 @@
     }
 
     const berryIds = ['razz_berry', 'pinap_berry'];
-    $('enc-berries').innerHTML = berryIds.map(function (id) {
-      const it = Data.ITEMS[id];
-      const qty = state.bag[id] || 0;
-      const isUsed = activeBerry === id;
-      return '<button type="button" data-berry="' + id + '" ' + (qty <= 0 || activeBerry ? 'disabled' : '') + '>' +
-        itemIconImg(id) + (isUsed ? 'Active: ' + it.name : 'Use ' + it.name + ' (' + qty + ')') + '</button>';
-    }).join('');
+    const availableBerries = berryIds.filter(function (id) {
+      return (state.bag[id] || 0) > 0 || activeBerry === id;
+    });
+    if (availableBerries.length === 0) {
+      $('enc-berries').innerHTML = '<span class="help-text">No Berries in your bag — collect some from wild Berry Trees!</span>';
+    } else {
+      $('enc-berries').innerHTML = availableBerries.map(function (id) {
+        const it = Data.ITEMS[id];
+        const qty = state.bag[id] || 0;
+        const isUsed = activeBerry === id;
+        return '<button type="button" data-berry="' + id + '" ' + (qty <= 0 || activeBerry ? 'disabled' : '') + '>' +
+          itemIconImg(id) + (isUsed ? 'Active: ' + it.name : 'Use ' + it.name + ' (' + qty + ')') + '</button>';
+      }).join('');
+    }
 
     $('enc-berries').querySelectorAll('button').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -7057,17 +7258,23 @@
     if ($('btn-toggle-enc-balls')) {
       $('btn-toggle-enc-balls').innerHTML = itemIconImg(curBid, 22) + ' Balls (' + curBallQty + ')';
     }
-    $('enc-balls').innerHTML = Data.POKE_BALL_IDS.map(function (id) {
-      const it = Data.ITEMS[id];
-      const qty = state.bag[id] || 0;
-      const info = Ecology.computeCatchBallInfo(activeEncounter, id, activeBerry, catchCtx);
-      const pct = Math.round(info.chance * 100);
-      const isBoosted = info.mult > 1.5;
-      const isSelected = id === curBid;
-      return '<button type="button" class="ball-btn' + (isBoosted ? ' boosted' : '') + (isSelected ? ' selected-ball' : '') + '" data-ball="' + id + '" title="' + escapeHtml(it.desc) + '" ' + (qty <= 0 ? 'disabled' : '') + '>' +
-        itemIconImg(id) + '<strong>' + escapeHtml(it.name) + '</strong> (' + qty + ') — <strong>' + pct + '%</strong><br/>' +
-        '<span class="modifiers-cell">' + escapeHtml(info.note) + '</span></button>';
-    }).join('');
+    // Only display Poké Ball types the player actually owns (qty > 0 — hide unavailable balls cleanly!)
+    const ownedBallIds = Data.POKE_BALL_IDS.filter(function (id) { return (state.bag[id] || 0) > 0; });
+    if (ownedBallIds.length === 0) {
+      $('enc-balls').innerHTML = '<span class="help-text">No Poké Balls left in your bag — visit the Online Mart!</span>';
+    } else {
+      $('enc-balls').innerHTML = ownedBallIds.map(function (id) {
+        const it = Data.ITEMS[id];
+        const qty = state.bag[id] || 0;
+        const info = Ecology.computeCatchBallInfo(activeEncounter, id, activeBerry, catchCtx);
+        const pct = Math.round(info.chance * 100);
+        const isBoosted = info.mult > 1.5;
+        const isSelected = id === curBid;
+        return '<button type="button" class="ball-btn' + (isBoosted ? ' boosted' : '') + (isSelected ? ' selected-ball' : '') + '" data-ball="' + id + '" title="' + escapeHtml(it.desc) + '">' +
+          itemIconImg(id) + '<strong>' + escapeHtml(it.name) + '</strong> (' + qty + ') — <strong>' + pct + '%</strong><br/>' +
+          '<span class="modifiers-cell">' + escapeHtml(info.note) + '</span></button>';
+      }).join('');
+    }
 
     $('enc-balls').querySelectorAll('button').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -7227,7 +7434,8 @@
       if ($('btn-enc-flee')) $('btn-enc-flee').textContent = 'Close';
       $('enc-log').textContent = fleeMsg;
       setStatus(fleeMsg);
-      showToast(fleeMsg);
+      markEncounterFinished();
+      showToast(fleeMsg, null, null, { allowInEncounter: true });
 
       // Play visible Escape Animation (Teleport warp, Sky Swoop, or Swift Side Dash!) before hiding sprite!
       const wc = $('enc-wild-center');
@@ -7366,7 +7574,7 @@
     updatePlayHudBadge();
     if (activeTab === 'storage') renderStorage();
     setStatus(msg.replace(/\n/g, ' '));
-    showToast(msg.split('\n')[0], 'encounter');
+    markEncounterFinished();
 
     if (catchCloseTimerId) clearTimeout(catchCloseTimerId);
     catchCloseTimerId = setTimeout(function () {
@@ -7377,6 +7585,7 @@
       $('encounter-box').hidden = true;
       encounterLocked = false;
       syncActiveMusicContext();
+      showToast(msg.split('\n')[0], 'encounter');
     }, 1500);
   }
 
