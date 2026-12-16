@@ -121,7 +121,7 @@ main:not(.play-screen) {
 }
 
 .toast-msg {
-  font-size: 20px !important;
+  font-size: 14px !important;
 }
 
 .modifiers-cell, .help-text, .enc-hud-meta, .pogo-throw-hint {
@@ -1666,35 +1666,35 @@ body.play-mode .setup-panel {
   color: #64748b;
 }
 
-/* Floating Top Notification Toast Popups — Official FireRed Frame + Clean Non-Overlapping Stack + Smooth Fade! */
+/* Compact Floating Top Notification Popups — Strictly Below Top Tabs + Smaller Box & Font! */
 .toast-stack {
   position: fixed;
-  top: 54px;
+  top: 64px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 2600;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  width: min(560px, calc(100vw - 24px));
+  gap: 4px;
+  width: min(390px, calc(100vw - 24px));
   pointer-events: none;
 }
 
 .toast-msg {
   pointer-events: auto;
   cursor: pointer;
-  background: #f8f8f8;
+  background: rgba(248, 250, 252, 0.95);
   color: #182018;
-  border: 10px solid #2b3a4a;
+  border: 6px solid #2b3a4a;
   border-image-source: var(--fr-frame-std);
   border-image-slice: 16 fill;
   border-image-repeat: stretch;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
-  padding: 5px 12px;
-  font-size: 16px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+  padding: 2px 9px;
+  font-size: 14px !important;
   font-weight: 700;
-  line-height: 1.3;
+  line-height: 1.25;
   text-align: center;
   max-width: 100%;
   display: flex;
@@ -3234,23 +3234,28 @@ body.play-mode .setup-panel {
 .enc-stage-full .enc-wild-hud.pogo-hud {
   position: static !important;
   transform: none !important;
-  flex: 0 1 360px;
+  flex: 0 1 320px;
+  min-width: 0 !important;
   text-align: center;
-  background: rgba(15, 23, 42, 0.68);
-  color: #f8fafc;
-  border: 2px solid rgba(255, 255, 255, 0.55);
+  background: rgba(15, 23, 42, 0.72) !important;
+  color: #f8fafc !important;
+  border: 2px solid rgba(255, 255, 255, 0.65) !important;
   border-radius: 12px;
-  padding: 6px 12px;
+  padding: 5px 12px;
   backdrop-filter: blur(4px);
 }
+.enc-stage-full .enc-wild-hud .enc-hud-top {
+  color: #ffffff !important;
+  font-size: 20px !important;
+}
 .enc-stage-full .enc-hud-meta {
-  color: #e2e8f0;
-  font-size: 15px;
+  color: #e2e8f0 !important;
+  font-size: 14px !important;
 }
 .enc-stage-full .pogo-wild-center {
   position: absolute !important;
   left: 50% !important;
-  top: 42% !important;
+  top: 44% !important;
   width: 210px !important;
   height: 170px !important;
   margin-left: -105px !important;
@@ -3260,35 +3265,42 @@ body.play-mode .setup-panel {
 .enc-stage-full .enc-catch-ball-stage {
   position: absolute !important;
   left: 50% !important;
-  top: 46% !important;
+  top: 47% !important;
   z-index: 10;
 }
 .enc-floating-dialogue {
   position: absolute !important;
   left: 50%;
-  bottom: calc(122px + env(safe-area-inset-bottom));
+  bottom: calc(120px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
-  width: min(520px, calc(100vw - 28px));
-  background: rgba(15, 23, 42, 0.70);
+  width: min(460px, calc(100vw - 24px));
+  background: rgba(15, 23, 42, 0.72);
   color: #f8fafc;
   border: 2px solid rgba(255, 255, 255, 0.35);
   border-radius: 12px;
-  padding: 7px 14px;
+  padding: 6px 12px;
   text-align: center;
   z-index: 20;
   pointer-events: none;
   backdrop-filter: blur(3px);
 }
 .enc-floating-dialogue .enc-announcement {
-  font-size: 17px;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  font-size: 16px !important;
   font-weight: 700;
-  color: #fef08a;
+  color: #fef08a !important;
   line-height: 1.2;
 }
 .enc-floating-dialogue .enc-log {
-  font-size: 16px;
-  color: #f8fafc;
-  margin-top: 2px;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  margin: 2px 0 0 !important;
+  font-size: 15px !important;
+  color: #f8fafc !important;
   line-height: 1.25;
 }
 .enc-bottom-bar {

@@ -352,6 +352,12 @@
     if (!msg) return;
     const stack = $('toast-stack');
     if (!stack) return;
+    // Always position notifications cleanly UNDER the top header tabs (even when header wraps on mobile!)
+    const hdr = document.querySelector('.page-header');
+    if (hdr) {
+      const hBottom = Math.round(hdr.getBoundingClientRect().bottom);
+      if (hBottom > 0) stack.style.top = (hBottom + 6) + 'px';
+    }
 
     function fadeRemoveToast(node) {
       if (!node || !node.parentNode || node.dataset.fading === '1') return;
@@ -6895,7 +6901,7 @@
     // Populate Pokémon GO-Style Gen 5 Animated Catch Stage
     const stage = $('enc-stage');
     if (stage) {
-      stage.className = 'enc-stage pogo-stage biome-' + (env.biome || 'park') + ' stage-' + (env.time || 'day');
+      stage.className = 'enc-stage pogo-stage enc-stage-full biome-' + (env.biome || 'park') + ' stage-' + (env.time || 'day');
     }
     if ($('enc-hud-name')) {
       $('enc-hud-name').textContent = (enc.shiny ? '★ ' : '') + sp.name + genderTag;
