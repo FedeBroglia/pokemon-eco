@@ -1,0 +1,1666 @@
+/* ==========================================================================
+ * Pokémon Eco — Fully Trait- & Data-Driven Ecological Engine (V0.3.6)
+ * 15 Biomes · 44 OSM Tag Hooks · Open-Meteo + Air Quality + Calendar + Device
+ * 15 Editable Species Traits · 4 Escape Behaviors · Mainline Evolutions
+ * ========================================================================== */
+(function (global) {
+  'use strict';
+
+  const PokeEco = (global.PokeEco = global.PokeEco || {});
+
+  // 5 Inherent Species Rarity Tiers (combined with the 1-2-3 Evolution Pyramid)
+  const RARITY_TIERS = {
+    abundant:   { label: 'Abundant',   mult: 0.95 },
+    common:     { label: 'Common',     mult: 0.72 },
+    uncommon:   { label: 'Uncommon',   mult: 0.38 },
+    rare:       { label: 'Rare',       mult: 0.13 },
+    ultra_rare: { label: 'Ultra-Rare', mult: 0.025 }
+  };
+
+  const WEATHER_BOOSTS = {
+    clear:         { label: 'Sunny / Clear', types: ['Fire', 'Grass', 'Ground'] },
+    rain:          { label: 'Rain',          types: ['Water', 'Electric', 'Bug'] },
+    partly_cloudy: { label: 'Partly Cloudy', types: ['Normal', 'Rock'] },
+    cloudy:        { label: 'Cloudy',        types: ['Fairy', 'Fighting', 'Poison'] },
+    windy:         { label: 'Windy',         types: ['Dragon', 'Flying', 'Psychic'] },
+    snow:          { label: 'Snow',          types: ['Ice', 'Steel'] },
+    fog:           { label: 'Fog',           types: ['Ghost', 'Dark'] }
+  };
+
+  // All 15 OSM-Derived Game Biomes
+  const BIOME_META = {
+    park:       { name: 'Park',             osmHint: 'leisure=park / garden / nature_reserve' },
+    forest:     { name: 'Forest',           osmHint: 'natural=wood / landuse=forest' },
+    freshwater: { name: 'Freshwater',       osmHint: 'water=pond/lake/river / waterway=*' },
+    saltwater:  { name: 'Saltwater / Coast',osmHint: 'natural=bay/reef/coastline / water=sea' },
+    grassland:  { name: 'Grassland',        osmHint: 'natural=grassland / landuse=meadow' },
+    city:       { name: 'City / Urban',     osmHint: 'landuse=residential / commercial' },
+    beach:      { name: 'Beach',            osmHint: 'natural=beach / sand' },
+    mountain:   { name: 'Mountain',         osmHint: 'natural=peak / cliff / ridge' },
+    wetland:    { name: 'Wetland / Marsh',  osmHint: 'natural=wetland' },
+    cave:       { name: 'Cave',             osmHint: 'natural=cave_entrance' },
+    desert:     { name: 'Desert / Scrub',   osmHint: 'natural=desert / scrub / heath / dune / bare_rock' },
+    farmland:   { name: 'Farmland / Rural', osmHint: 'landuse=farmland / farmyard / pasture' },
+    industrial: { name: 'Industrial / Quarry', osmHint: 'landuse=industrial / quarry / mineshaft' },
+    glacier:    { name: 'Glacier / Tundra', osmHint: 'natural=glacier / fell / tundra' },
+    volcanic:   { name: 'Volcanic / Geothermal', osmHint: 'natural=volcano / hot_spring / geyser' }
+  };
+
+  // All 44 OpenStreetMap Hotspot Tag Hooks
+  const OSM_HOOK_DEFINITIONS = [
+    { id: 'tree',            osm: 'natural=tree',                         desc: 'Individual trees (Cut/Headbutt, Bugs, Birds, Exeggcute)' },
+    { id: 'hedge_row',       osm: 'natural=tree_row / barrier=hedge',     desc: 'Tree rows & hedges (Bugs, Grass, Ekans)' },
+    { id: 'fountain',        osm: 'natural=spring / amenity=fountain',    desc: 'Fountains & springs (Urban Water micro-oasis)' },
+    { id: 'pond_river',      osm: 'water=pond / lake / river',            desc: 'Calm ponds & rivers (Poliwag, Psyduck, Goldeen, Dratini)' },
+    { id: 'waterfall',       osm: 'waterway=waterfall',                   desc: 'Waterfalls (Dratini, Magikarp, Gyarados)' },
+    { id: 'orchard',         osm: 'landuse=orchard / vineyard',           desc: 'Orchards (Caterpie, Bellsprout, Tangela, Scyther)' },
+    { id: 'garden',          osm: 'leisure=garden / shop=florist',        desc: 'Botanical gardens & florists (Rare Grass/Fairy/Bug)' },
+    { id: 'cave_entrance',   osm: 'natural=cave_entrance',                desc: 'Cave entrances (Zubat, Geodude, Onix, Paras)' },
+    { id: 'quarry',          osm: 'landuse=quarry / man_made=mineshaft',  desc: 'Quarries & mines (Rock, Ground, Fossils)' },
+    { id: 'hot_spring',      osm: 'natural=hot_spring / geyser / volcano',desc: 'Hot springs & geothermal vents (Fire, Magmar, Slowpoke)' },
+    { id: 'bridge',          osm: 'bridge=* / man_made=bridge',           desc: 'Mapped bridges & spans (Massive Snorlax Bridge Blocker surge!)' },
+    { id: 'viewpoint',       osm: 'tourism=viewpoint / historic=monument',desc: 'Viewpoints & monuments (Soaring Flying/Dragon)' },
+    { id: 'cemetery',        osm: 'landuse=cemetery / amenity=grave_yard',desc: 'Cemeteries (Gastly, Haunter, Cubone)' },
+    { id: 'ruins',           osm: 'historic=ruins / archaeological_site', desc: 'Historic ruins (Cubone, Abra, Gastly, Fossils)' },
+    { id: 'place_of_worship',osm: 'amenity=place_of_worship / historic=castle', desc: 'Temples, churches & castles (Ghost, Psychic, Cubone)' },
+    { id: 'museum',          osm: 'tourism=museum',                       desc: 'Museums (Fossils: Omanyte, Kabuto, Aerodactyl)' },
+    { id: 'zoo',             osm: 'tourism=zoo',                          desc: 'Zoos (Exotic / Safari rares: Kangaskhan, Tauros, Scyther)' },
+    { id: 'aquarium',        osm: 'tourism=aquarium',                     desc: 'Aquariums (Lapras, Seel, Horsea, Staryu, Dratini)' },
+    { id: 'library',         osm: 'amenity=library / shop=books / university', desc: 'Libraries, bookstores & campuses (Abra, Drowzee, Porygon)' },
+    { id: 'school',          osm: 'amenity=school / college',             desc: 'Schools & colleges (Pidgey, Pikachu, Eevee, Abra)' },
+    { id: 'power',           osm: 'power=substation / tower / plant',     desc: 'Power stations (Magnemite, Voltorb, Electabuzz)' },
+    { id: 'industrial',      osm: 'landuse=industrial',                   desc: 'Industrial areas (Grimer, Koffing, Voltorb)' },
+    { id: 'electronics',     osm: 'shop=electronics / amenity=charging_station', desc: 'Electronics shops & EV chargers (Porygon, Magnemite, Pikachu)' },
+    { id: 'pitch',           osm: 'leisure=pitch / fitness_centre',       desc: 'Sports fields & gyms (Machop, Mankey, Hitmons)' },
+    { id: 'golf_stadium',    osm: 'leisure=golf_course / stadium',        desc: 'Golf courses & stadiums (Runners, Fighting, Tauros)' },
+    { id: 'swimming_pool',   osm: 'leisure=swimming_pool / sport=swimming', desc: 'Swimming pools (Urban Water micro-habitat)' },
+    { id: 'hospital',        osm: 'amenity=hospital / pharmacy',          desc: 'Hospitals & pharmacies (Ultra-rare Chansey)' },
+    { id: 'pet_vet',         osm: 'amenity=veterinary / shop=pet',        desc: 'Vet clinics & pet shops (Eevee, Growlithe, Vulpix, Meowth)' },
+    { id: 'fire_station',    osm: 'amenity=fire_station',                 desc: 'Fire stations (Squirtle, Growlithe, Charmander)' },
+    { id: 'police',          osm: 'amenity=police',                       desc: 'Police stations (Growlithe, Arcanine, Machop)' },
+    { id: 'post_office',     osm: 'amenity=post_office',                  desc: 'Post offices (Delivery flyers: Pidgey, Dragonite, Farfetch\'d)' },
+    { id: 'cafe',            osm: 'amenity=cafe / shop=bakery / marketplace', desc: 'Cafés, bakeries & markets (Meowth, Snorlax)' },
+    { id: 'restaurant',      osm: 'amenity=restaurant / fast_food / ice_cream', desc: 'Restaurants & diners (Snorlax, Lickitung, Meowth, Krabby)' },
+    { id: 'vending_machine', osm: 'amenity=vending_machine',              desc: 'Vending machines (Meowth, Pikachu, Voltorb, Fresh Water)' },
+    { id: 'pier',            osm: 'man_made=pier / leisure=marina',       desc: 'Piers & marinas (Tentacool, Staryu, Lapras)' },
+    { id: 'lighthouse',      osm: 'man_made=lighthouse / water_tower',    desc: 'Lighthouses & towers (Magnemite, Dragonite)' },
+    { id: 'railway_station', osm: 'railway=station / public_transport=station', desc: 'Train & transit stations (Traveler Pokémon & NPC Traders)' },
+    { id: 'aerodrome',       osm: 'aeroway=aerodrome / helipad',          desc: 'Airports & helipads (Soaring Flying/Dragon/Aerodactyl)' },
+    { id: 'tunnel',          osm: 'tunnel=yes',                           desc: 'Tunnels & underpasses (Zubat, Geodude, Diglett)' },
+    { id: 'bench',           osm: 'amenity=bench',                        desc: 'Park benches (Stillness boost: Abra, Eevee, Dratini)' },
+    { id: 'dog_park',        osm: 'leisure=dog_park / playground',        desc: 'Dog parks & playgrounds (Growlithe, Vulpix, Eevee, Pikachu)' },
+    { id: 'cinema',          osm: 'amenity=cinema / theatre',             desc: 'Cinemas & theaters (Jigglypuff, Mr. Mime, Clefairy)' },
+    { id: 'recycling',       osm: 'amenity=recycling / waste_basket',     desc: 'Recycling spots & bins (Grimer, Koffing, Meowth)' },
+    { id: 'clock',           osm: 'amenity=clock',                        desc: 'Clock towers (Abra, Drowzee)' }
+  ];
+
+  const OSM_BY_ID = {};
+  OSM_HOOK_DEFINITIONS.forEach(function (d) { OSM_BY_ID[d.id] = d; });
+
+  // All 18 Editable Special Traits / Peculiarities (Zero Hardcoding!)
+  const TRAIT_DEFINITIONS = [
+    { id: 'strictly_nocturnal',  label: 'Strictly Nocturnal',          desc: 'Only spawns during Dusk or Night (never daytime).' },
+    { id: 'strictly_diurnal',    label: 'Strictly Diurnal',            desc: 'Only spawns during Dawn or Day (never night).' },
+    { id: 'mt_moon_alpine',      label: 'Mt. Moon / Alpine Affinity',  desc: 'Mountain & Mt. Moon native (Clefairy, Zubat, Geodude, Paras, Onix) — boosted in Highlands (1,000–1,999m ×1.5) & Alpine peaks (≥2,000m ×2.3).' },
+    { id: 'swimming_only',       label: 'Swimming-Only (Requires Water)', desc: 'Blocked on dry inland areas far from water biomes or water OSM tags (even in rain).' },
+    { id: 'disguise_only',       label: 'Disguise-Only (No Direct Spawn)', desc: 'Never spawns directly; revealed via catch disguise (Ditto / future Zorua).' },
+    { id: 'fossil_revival_only', label: 'Fossil Revival Only (No Wild Spawn)', desc: 'Never spawns in the wild; reserved for Fossil discovery & Museum Revival mechanics.' },
+    { id: 'sleeping_blocker',    label: 'Sleeping Bridge Blocker',     desc: 'Massive ×240–×360 spawn surge anywhere along mapped bridges (bridge=* / man_made=bridge — classic Snorlax roadblock!).' },
+    { id: 'charging_easter_egg', label: 'Device Charging Easter Egg',  desc: 'Unlocked & boosted (×2.5) while phone/PC is plugged in & charging.' },
+    { id: 'dig_capable',         label: 'Dig Field Move Capable',      desc: 'Grants extra daily Dig Field Move charges when in your Party.' },
+    { id: 'pickup_capable',      label: 'Pickup Passive',              desc: 'Finds extra coins, Berries, and treasures while walking (V2).' },
+    { id: 'basking_uv',          label: 'High-UV Basker',              desc: 'Boosted (×1.7) when live UV Index ≥ 6.' },
+    { id: 'pollen_lover',        label: 'High-Pollen Thrives',         desc: 'Boosted (×1.7) when Air Quality pollen count ≥ 30.' },
+    { id: 'dust_smog_lover',     label: 'Dust / Smog Thrives',         desc: 'Boosted (×1.75) when PM10 ≥ 50 or Dust ≥ 30.' },
+    { id: 'soil_burrower',       label: 'Damp Soil Burrower',          desc: 'Boosted (×1.6) when live Soil Moisture ≥ 0.32.' },
+    { id: 'seasonal_spring',     label: 'Spring Migration Surge',      desc: 'Boosted (×1.5) during local Spring.' },
+    { id: 'seasonal_summer',     label: 'Summer Migration Surge',      desc: 'Boosted (×1.5) during local Summer.' },
+    { id: 'seasonal_autumn',     label: 'Autumn Migration Surge',      desc: 'Boosted (×1.5) during local Autumn.' },
+    { id: 'seasonal_winter',     label: 'Winter Migration Surge',      desc: 'Boosted (×1.5) during local Winter.' }
+  ];
+
+  const ESCAPE_BEHAVIOR_DEFINITIONS = [
+    { id: 'standard',      label: 'Standard (Mainline Base Speed)' },
+    { id: 'teleport',      label: 'Teleports on Failed Catch (Abra-style)' },
+    { id: 'skittish',      label: 'Skittish / High Flee (×1.75 escape)' },
+    { id: 'stands_ground', label: 'Stands Ground (Never Flees — 0%)' }
+  ];
+
+  const NEST_CANDIDATES = [1,4,7,25,27,29,32,37,43,54,56,58,60,63,66,69,77,79,81,84,92,98,100,102,104,111,116,120,123,127,133];
+
+  function getParkNestSpeciesId(parkName) {
+    if (!parkName) return null;
+    const fortnight = Math.floor(Date.now() / (14 * 86400000));
+    const seed = parkName + '::' + fortnight;
+    let h = 0;
+    for (let i = 0; i < seed.length; i++) {
+      h = ((h << 5) - h) + seed.charCodeAt(i);
+      h |= 0;
+    }
+    return NEST_CANDIDATES[Math.abs(h) % NEST_CANDIDATES.length];
+  }
+
+  function hasBoostedType(sp, weatherId) {
+    const wb = WEATHER_BOOSTS[weatherId];
+    if (!wb) return false;
+    return sp.types.some(function (t) { return wb.types.indexOf(t) !== -1; });
+  }
+
+  function hasTrait(sp, traitId) {
+    return Array.isArray(sp.traits) && sp.traits.indexOf(traitId) !== -1;
+  }
+
+  const WATER_BIOMES = { freshwater: true, saltwater: true, beach: true, wetland: true, glacier: true };
+  const WATER_OSM_TAGS = { pond_river: true, waterfall: true, pier: true, fountain: true, swimming_pool: true, aquarium: true };
+
+  function hasNearbyWater(biome, osmTags, nearWaterFlag) {
+    if (nearWaterFlag) return true;
+    if (WATER_BIOMES[biome]) return true;
+    return (osmTags || []).some(function (t) { return !!WATER_OSM_TAGS[t]; });
+  }
+
+  function isWaterRelatedSpecies(sp) {
+    return sp.types.indexOf('Water') !== -1 ||
+      sp.biomes.indexOf('freshwater') !== -1 ||
+      sp.biomes.indexOf('saltwater') !== -1 ||
+      hasTrait(sp, 'swimming_only');
+  }
+
+  // Ecological Habitat Exclusion Gate:
+  // - On Open Water (freshwater / saltwater): GUARANTEES Water-type / native aquatic spawns!
+  // - Dry Inland (no water biome, no water OSM tag, nearWater=false): BLOCKS swimming-only species!
+  // - Near Water (shoreline): unlocks & strongly boosts Water-type / aquatic spawns alongside land species!
+  function isAllowedInBiome(sp, biome, osmTags, nearWaterFlag, coldSnap, snowOnGround) {
+    const isWaterRelated = isWaterRelatedSpecies(sp);
+    const isIceType = sp.types.indexOf('Ice') !== -1;
+    const isFireType = sp.types.indexOf('Fire') !== -1;
+    const isGrassOrBug = sp.types.indexOf('Grass') !== -1 || sp.types.indexOf('Bug') !== -1;
+    const nativeToBiome = sp.biomes.indexOf(biome) !== -1;
+
+    // Land far away from water blocks swimming-only Pokémon (even during Rain / Cold Snaps!)
+    if (hasTrait(sp, 'swimming_only') && !hasNearbyWater(biome, osmTags, nearWaterFlag)) {
+      return false;
+    }
+
+    if (biome === 'freshwater' || biome === 'saltwater') {
+      // Sleeping Bridge Blockers (Snorlax) can ALWAYS appear on bridges spanning over water!
+      if (hasTrait(sp, 'sleeping_blocker') && (osmTags || []).indexOf('bridge') !== -1) return true;
+      // Being ON water guarantees water-type or native aquatic species (plus Ice on frozen water in Cold Snap)
+      if (nativeToBiome || isWaterRelated) return true;
+      if ((coldSnap || snowOnGround) && isIceType) return true;
+      return false;
+    }
+
+    if (biome === 'cave') {
+      if (hasTrait(sp, 'strictly_diurnal')) return false;
+      if (sp.biomes.indexOf('saltwater') !== -1 && !nativeToBiome) return false;
+      return true;
+    }
+
+    if (biome === 'glacier') {
+      if (isFireType || hasTrait(sp, 'basking_uv')) return false;
+      return true;
+    }
+
+    if (biome === 'volcanic') {
+      if (isIceType) return false;
+      if (isGrassOrBug && !nativeToBiome) return false;
+      return true;
+    }
+
+    return true;
+  }
+
+  function getBiomeFilterDescription(biome, osmTags, nearWaterFlag) {
+    const notes = [];
+    const nearW = hasNearbyWater(biome, osmTags, nearWaterFlag);
+    if (biome === 'freshwater' || biome === 'saltwater') {
+      notes.push('On Water (Guaranteed Aquatic): 100% Water-type & aquatic species only');
+    } else if (nearW) {
+      notes.push('Near Water (Shoreline Proximity): Water-type & aquatic species unlocked & heavily boosted (×3.0)');
+    } else {
+      notes.push('Dry Inland Gate: Swimming-only Pokémon blocked (far from water)');
+    }
+    if (biome === 'cave') {
+      notes.push('Cave Gate: Diurnal outdoor flyers/bugs & open-ocean species blocked');
+    } else if (biome === 'glacier') {
+      notes.push('Glacier Gate: Fire-types & UV-basking reptiles blocked');
+    } else if (biome === 'volcanic') {
+      notes.push('Volcanic Gate: Ice-types & non-native Grass/Bug species blocked');
+    }
+    return notes.join(' · ');
+  }
+
+  function computeSpawnTable(env) {
+    const speciesList = PokeEco.Data.SPECIES_LIST;
+    const weatherId = env.weather || 'partly_cloudy';
+    const tempC = typeof env.tempC === 'number' ? env.tempC : 20;
+    const humidity = typeof env.humidity === 'number' ? env.humidity : 55;
+    const elevationM = typeof env.elevationM === 'number' ? env.elevationM : 40;
+    const uvIndex = typeof env.uvIndex === 'number' ? env.uvIndex : 3;
+    const snowDepthM = typeof env.snowDepthM === 'number' ? env.snowDepthM : 0;
+    const rainMm = typeof env.rainMm === 'number' ? env.rainMm : 0;
+    const windGustKmh = typeof env.windGustKmh === 'number' ? env.windGustKmh : 12;
+    const cloudCoverPct = typeof env.cloudCoverPct === 'number' ? env.cloudCoverPct : 30;
+    const soilMoisture = typeof env.soilMoisture === 'number' ? env.soilMoisture : 0.2;
+    const pollen = typeof env.pollen === 'number' ? env.pollen : 10;
+    const pm10 = typeof env.pm10 === 'number' ? env.pm10 : 12;
+    const dust = typeof env.dust === 'number' ? env.dust : 5;
+
+    const biome = env.biome || 'park';
+    const time = env.time || 'day';
+    const moon = env.moon || 'waxing_gibbous';
+    const season = env.season || 'Spring';
+    const astroEvent = env.astroEvent || null;
+    const deviceCharging = !!env.deviceCharging;
+    const birthdayActive = !!env.birthdayActive;
+    const anniversaryActive = !!env.anniversaryActive;
+    const daysPlayed = typeof env.daysPlayed === 'number' ? env.daysPlayed : 0;
+    const osmTags = env.osmTags || [];
+    const movement = env.movement || 'walking';
+    const unchartedRoll = !!env.uncharted;
+    const incenseActive = !!env.incense;
+    const nestId = biome === 'park' ? getParkNestSpeciesId(env.parkName || env.areaName) : null;
+
+    const isWaterBiome = biome === 'freshwater' || biome === 'saltwater' || biome === 'beach';
+    const nearWater = hasNearbyWater(biome, osmTags, !!env.nearWater);
+    const onOpenWater = biome === 'freshwater' || biome === 'saltwater';
+    const coldSnap = tempC < 5 || (tempC < 8 && (isWaterBiome || nearWater));
+    const coolDay = !coldSnap && tempC < 13;
+    const warmDay = tempC >= 24 && tempC <= 30;
+    const snowOnGround = snowDepthM >= 0.02;
+    const heatwave = tempC > 30;
+    const humidAir = humidity >= 75;
+    const flashNightActive = !!env.flashActive && time === 'night';
+    const highlands = elevationM >= 1000 && elevationM < 2000;
+    const alpine = elevationM >= 2000 && elevationM < 3000;
+    const extremeSummit = elevationM >= 3000;
+    const highAltitude = elevationM >= 1000;
+    const elevationTier = extremeSummit
+      ? 'Extreme Summit (≥3,000m — Almost Exclusively Rock, Flying & Mountain)'
+      : alpine
+        ? 'Alpine Peaks (2,000–2,999m — Mt. Moon, Mountain, Flying, Dragon/Ice Boost)'
+        : highlands
+          ? 'Highlands (1,000–1,999m — Mountain, Mt. Moon & Flying Boost)'
+          : 'Lowlands (<1,000m — Standard)';
+    const highUv = uvIndex >= 6 && time === 'day';
+    const lowUvShade = uvIndex <= 2 && time === 'day';
+    const heavyDownpour = rainMm >= 4;
+    const gustSurge = windGustKmh >= 35;
+    const heavyOvercast = cloudCoverPct >= 80;
+    const dampSoil = soilMoisture >= 0.32;
+    const highPollen = pollen >= 30;
+    const highDustSmog = pm10 >= 50 || dust >= 30;
+    const benchStillness = movement === 'still' && osmTags.indexOf('bench') !== -1;
+
+    const rows = [];
+
+    speciesList.forEach(function (sp) {
+      const reasons = [];
+
+      // Trait-driven: Disguise-Only (Ditto/Zorua) & Fossil Revival Only (#138-142) never spawn directly
+      if (hasTrait(sp, 'disguise_only')) return;
+      if (hasTrait(sp, 'fossil_revival_only')) return;
+
+      // Ecological Legendary conditions
+      if (sp.stage === 0) {
+        if (sp.id === 145 && (env.thunderstorm || (heavyDownpour && gustSurge))) {
+          rows.push({ species: sp, weight: 0.45, weatherBoost: true, reasons: ['Thunderstorm / Severe Storm Legendary Trigger (0.45)'] });
+        } else if (sp.id === 144 && (coldSnap || snowOnGround) && (weatherId === 'snow' || biome === 'glacier')) {
+          rows.push({ species: sp, weight: 0.35, weatherBoost: true, reasons: ['Deep Freeze / Glacier Legendary Trigger (0.35)'] });
+        } else if (sp.id === 146 && (heatwave && (highAltitude || biome === 'volcanic'))) {
+          rows.push({ species: sp, weight: 0.35, weatherBoost: true, reasons: ['Heatwave Summit / Volcanic Trigger (0.35)'] });
+        } else if (sp.id === 151 && (birthdayActive || anniversaryActive)) {
+          rows.push({
+            species: sp,
+            weight: anniversaryActive ? 0.55 : 0.30,
+            weatherBoost: false,
+            reasons: [anniversaryActive ? '1-Year+ Journey Anniversary Mythical Encounter (0.55)' : 'Player Birthday Mythical Cameo (0.30)']
+          });
+        }
+        return;
+      }
+
+      // Trait- & Rule-driven Hard Ecological Gates
+      if (!isAllowedInBiome(sp, biome, osmTags, nearWater, coldSnap, snowOnGround)) return;
+      if (sp.moon === 'full' && time !== 'night') return;
+
+      const inBiome = sp.biomes.indexOf(biome) !== -1;
+      const matchedOsm = sp.osm.filter(function (tag) { return osmTags.indexOf(tag) !== -1; });
+      const osmHit = matchedOsm.length > 0;
+      // Near freshwater/park ponds should NOT unlock pure-ocean swimming_only species (like Tentacool/Seel/Lapras)!
+      const isCoastalEnv = biome === 'saltwater' || biome === 'beach' || osmTags.indexOf('pier') !== -1 || osmTags.indexOf('lighthouse') !== -1;
+      const isSaltwaterOnlySwimmer = hasTrait(sp, 'swimming_only') && sp.biomes.indexOf('freshwater') === -1 && sp.biomes.indexOf('saltwater') !== -1;
+      const shorelineWaterUnlock = nearWater && !onOpenWater && isWaterRelatedSpecies(sp) && (!isSaltwaterOnlySwimmer || isCoastalEnv);
+      // Rain unlocks & boosts amphibious / walking Water-types inland (Krabby, Squirtle, Psyduck, Poliwag, Slowpoke) — NEVER swimming-only fish!
+      const isAmphibiousWater = sp.types.indexOf('Water') !== -1 && !hasTrait(sp, 'swimming_only');
+      const rainAmphibiousUnlock = (weatherId === 'rain' || heavyDownpour) && !onOpenWater && isAmphibiousWater && sp.rarityTier !== 'ultra_rare';
+      const coldIceUnlock = (coldSnap || snowOnGround) && (sp.types.indexOf('Ice') !== -1 || sp.temp === 'cold');
+      const hotFireUnlock = heatwave && sp.types.indexOf('Fire') !== -1;
+      const isMtMoonAlpine = hasTrait(sp, 'mt_moon_alpine');
+      const altitudeUnlock = highAltitude && (isMtMoonAlpine || sp.types.indexOf('Rock') !== -1 || sp.types.indexOf('Flying') !== -1 || sp.biomes.indexOf('mountain') !== -1 || ((alpine || extremeSummit) && (sp.types.indexOf('Dragon') !== -1 || sp.types.indexOf('Ice') !== -1)));
+      const incenseUnlock = incenseActive && sp.behavior === 'incense';
+      const chargingUnlock = deviceCharging && hasTrait(sp, 'charging_easter_egg');
+      const birthdayUnlock = birthdayActive && [25, 35, 113, 133].indexOf(sp.id) !== -1;
+      const anniversaryUnlock = anniversaryActive && [1, 4, 7, 25, 35, 113, 133].indexOf(sp.id) !== -1;
+      const nestMatch = nestId && sp.id === nestId;
+
+      // Gentle Cross-Biome Land Spillover: regular land species can still appear rarely outside their core biome
+      // (NEVER bypasses ocean/lake water locks, swimming-only locks, or ultra-rare/legendary exclusivity!)
+      const isRegularLandBiome = !onOpenWater && biome !== 'glacier' && biome !== 'volcanic';
+      const isLandSpecies = !hasTrait(sp, 'swimming_only') && sp.biomes.some(function (b) {
+        return b !== 'freshwater' && b !== 'saltwater';
+      });
+      const gentleLandSpillover = isRegularLandBiome && isLandSpecies && sp.stage <= 2 && sp.rarityTier !== 'ultra_rare' && !sp.moon;
+
+      if (!inBiome && !osmHit && !shorelineWaterUnlock && !rainAmphibiousUnlock && !coldIceUnlock && !hotFireUnlock && !altitudeUnlock && !incenseUnlock && !chargingUnlock && !birthdayUnlock && !anniversaryUnlock && !nestMatch && !gentleLandSpillover) {
+        return;
+      }
+
+      // 1-2-3 Evolution Pyramid base weight × Species Inherent Rarity Tier
+      let weight = sp.stage === 1 ? 10 : sp.stage === 2 ? 2.6 : 0.65;
+      const rTier = RARITY_TIERS[sp.rarityTier] || RARITY_TIERS.common;
+      weight *= rTier.mult;
+      reasons.push('Stage ' + sp.stage + ' · ' + rTier.label + ' (×' + rTier.mult + ')');
+
+      if (inBiome) {
+        reasons.push('Biome: ' + biome);
+      } else if (shorelineWaterUnlock) {
+        // Being right next to a body of water naturally unlocks & strongly boosts Water-types!
+        weight *= 3.0;
+        reasons.push('Near Water (Shoreline) ×3.0');
+      } else if (rainAmphibiousUnlock) {
+        const rainWalkMult = heavyDownpour ? 1.35 : 0.95;
+        weight *= rainWalkMult;
+        reasons.push('Rain Amphibious Water ×' + rainWalkMult);
+      } else if (osmHit || coldIceUnlock || hotFireUnlock || altitudeUnlock || incenseUnlock || chargingUnlock || birthdayUnlock || anniversaryUnlock || nestMatch) {
+        weight *= 0.45;
+        reasons.push('Non-native unlock ×0.45');
+      } else if (gentleLandSpillover) {
+        const spillMult = (sp.stage === 1 && (sp.rarityTier === 'abundant' || sp.rarityTier === 'common')) ? 0.11 : 0.05;
+        weight *= spillMult;
+        reasons.push('Cross-biome wanderer ×' + spillMult);
+      }
+
+      if (inBiome && shorelineWaterUnlock) {
+        weight *= 2.0;
+        reasons.push('Near Water Bonus ×2.0');
+      }
+
+      if (osmHit) {
+        weight *= 2.4;
+        const labels = matchedOsm.slice(0, 3).map(function (t) { return OSM_BY_ID[t] ? OSM_BY_ID[t].osm : t; });
+        reasons.push('OSM [' + labels.join(', ') + '] ×2.4');
+      }
+
+      // Sleeping Bridge Blocker (Snorlax): dramatically prominent anywhere along mapped bridges!
+      if (hasTrait(sp, 'sleeping_blocker') && osmTags.indexOf('bridge') !== -1) {
+        const bridgeMult = env.onBridge ? 1150 : 750;
+        weight *= bridgeMult;
+        reasons.push((env.onBridge ? 'On Bridge Span · Sleeping Blocker ×' : 'Near Mapped Bridge · Sleeping Blocker ×') + bridgeMult);
+      }
+
+      if (nestMatch) {
+        weight *= 3.0;
+        reasons.push('Bi-Weekly Park Nest ×3.0');
+      }
+
+      const weatherBoost = hasBoostedType(sp, weatherId);
+      if (weatherBoost) {
+        weight *= 1.85;
+        reasons.push('Weather Boost (' + WEATHER_BOOSTS[weatherId].label + ') ×1.85');
+      }
+
+      if (coldSnap && (sp.types.indexOf('Ice') !== -1 || sp.temp === 'cold')) {
+        weight *= 2.4;
+        reasons.push('Cold Snap (<' + (isWaterBiome ? '8' : '5') + '°C) ×2.4');
+      }
+      if (snowOnGround && (sp.types.indexOf('Ice') !== -1 || sp.temp === 'cold')) {
+        weight *= 2.0;
+        reasons.push('Snow on Ground (' + snowDepthM + 'm) ×2.0');
+      }
+      if (hotFireUnlock) {
+        weight *= 2.1;
+        reasons.push('Heatwave (>30°C) ×2.1');
+      } else if (warmDay) {
+        if (sp.temp === 'hot' || sp.types.indexOf('Fire') !== -1 || sp.types.indexOf('Bug') !== -1 || sp.types.indexOf('Grass') !== -1) {
+          weight *= 1.38;
+          reasons.push('Warm Day (' + tempC + '°C) ×1.38');
+        } else if (sp.types.indexOf('Ice') !== -1 || sp.temp === 'cold') {
+          weight *= 0.55;
+          reasons.push('Warm Day suppresses Cold ×0.55');
+        }
+      } else if (coolDay) {
+        if (sp.types.indexOf('Ice') !== -1 || sp.temp === 'cold' || sp.types.indexOf('Rock') !== -1 || sp.types.indexOf('Steel') !== -1) {
+          weight *= 1.35;
+          reasons.push('Cool Weather (' + tempC + '°C) ×1.35');
+        } else if (sp.temp === 'hot' || sp.types.indexOf('Fire') !== -1) {
+          weight *= 0.72;
+          reasons.push('Cool Weather softens Heat ×0.72');
+        }
+      }
+      if (heatwave && (sp.types.indexOf('Ice') !== -1 || sp.temp === 'cold')) {
+        weight *= 0.25;
+        reasons.push('Heatwave suppresses Cold ×0.25');
+      }
+      // Forest & Humid Rainforest Bug-Type Surge!
+      if ((biome === 'forest' || (biome === 'wetland' && humidAir)) && sp.types.indexOf('Bug') !== -1) {
+        const isRainforest = humidAir || weatherId === 'rain' || tempC >= 22;
+        const bugMult = isRainforest ? 2.25 : 1.85;
+        weight *= bugMult;
+        reasons.push((isRainforest ? 'Rainforest / Humid Forest Bug Surge ×' : 'Forest Bug Surge ×') + bugMult);
+      }
+      // Nighttime Move Flash Light Attraction!
+      if (flashNightActive && [12, 25, 35, 43, 46, 48, 49, 63, 81, 92, 100, 120].indexOf(sp.id) !== -1) {
+        weight *= 2.4;
+        reasons.push('Nighttime Flash Light Halo ×2.4');
+      }
+      if (humidAir && (sp.temp === 'humid' || sp.types.indexOf('Bug') !== -1)) {
+        weight *= 1.5;
+        reasons.push('High Humidity (≥75%) ×1.5');
+      }
+      if (heavyDownpour && (sp.types.indexOf('Water') !== -1 || sp.types.indexOf('Electric') !== -1)) {
+        weight *= 1.5;
+        reasons.push('Heavy Downpour (' + rainMm + 'mm) ×1.5');
+      }
+      if (gustSurge && (sp.types.indexOf('Flying') !== -1 || sp.types.indexOf('Dragon') !== -1)) {
+        weight *= 1.45;
+        reasons.push('Wind Gust Surge (' + windGustKmh + ' km/h) ×1.45');
+      }
+      if (heavyOvercast && (sp.types.indexOf('Ghost') !== -1 || sp.types.indexOf('Poison') !== -1 || sp.types.indexOf('Fairy') !== -1)) {
+        weight *= 1.2;
+        reasons.push('Heavy Overcast (' + cloudCoverPct + '%) ×1.2');
+      }
+      if (highUv && hasTrait(sp, 'basking_uv')) {
+        weight *= 1.7;
+        reasons.push('High UV Basker (UV ' + uvIndex + ') ×1.7');
+      }
+      if (lowUvShade && (sp.biomes.indexOf('cave') !== -1 || sp.types.indexOf('Ghost') !== -1)) {
+        weight *= 1.25;
+        reasons.push('Low UV Shade (UV ' + uvIndex + ') ×1.25');
+      }
+      if (dampSoil && hasTrait(sp, 'soil_burrower')) {
+        weight *= 1.6;
+        reasons.push('Damp Soil Burrower (' + soilMoisture + ') ×1.6');
+      }
+      if (highPollen && hasTrait(sp, 'pollen_lover')) {
+        weight *= 1.7;
+        reasons.push('High Pollen (' + pollen + ') ×1.7');
+      }
+      if (highDustSmog && hasTrait(sp, 'dust_smog_lover')) {
+        weight *= 1.75;
+        reasons.push('High Dust/PM10 ×1.75');
+      }
+
+      // 4-Tier Real-World Terrain Elevation Modifiers (Lowlands -> Highlands -> Alpine -> Extreme Summit ≥3,000m)
+      const isMountainNative = sp.types.indexOf('Rock') !== -1 || sp.biomes.indexOf('mountain') !== -1;
+      const isFlying = sp.types.indexOf('Flying') !== -1;
+      const isAlpineBonus = sp.types.indexOf('Dragon') !== -1 || sp.types.indexOf('Ice') !== -1;
+      const isSummitRelated = isMountainNative || isFlying || isMtMoonAlpine || isAlpineBonus;
+      if (extremeSummit) {
+        if (isSummitRelated) {
+          if (isMtMoonAlpine) { weight *= 2.6; reasons.push('Extreme Summit (≥3,000m · Mt. Moon Affinity) ×2.6'); }
+          if (isMountainNative) { weight *= 2.6; reasons.push('Extreme Summit (≥3,000m · Mountain/Rock) ×2.6'); }
+          if (isFlying) { weight *= 2.3; reasons.push('Extreme Summit (≥3,000m · Flying) ×2.3'); }
+          if (isAlpineBonus) { weight *= 1.8; reasons.push('Extreme Summit (≥3,000m · Dragon/Ice) ×1.8'); }
+        } else {
+          weight *= 0.025;
+          reasons.push('Extreme Summit (≥3,000m · Non-mountain suppressed) ×0.025');
+        }
+      } else if (alpine) {
+        if (isMtMoonAlpine) { weight *= 2.3; reasons.push('Alpine Peaks (2,000–2,999m · Mt. Moon Affinity) ×2.3'); }
+        if (isMountainNative) { weight *= 2.2; reasons.push('Alpine Peaks (2,000–2,999m · Mountain/Rock) ×2.2'); }
+        if (isFlying) { weight *= 1.9; reasons.push('Alpine Peaks (2,000–2,999m · Flying) ×1.9'); }
+        if (isAlpineBonus) { weight *= 1.5; reasons.push('Alpine Peaks (2,000–2,999m · Dragon/Ice) ×1.5'); }
+      } else if (highlands) {
+        if (isMtMoonAlpine) { weight *= 1.5; reasons.push('Highlands (1,000–1,999m · Mt. Moon Affinity) ×1.5'); }
+        if (isMountainNative) { weight *= 1.6; reasons.push('Highlands (1,000–1,999m · Mountain/Rock) ×1.6'); }
+        if (isFlying) { weight *= 1.45; reasons.push('Highlands (1,000–1,999m · Flying) ×1.45'); }
+      }
+
+      // Seasonal Migrations & Type Shifts
+      const seasonTrait = 'seasonal_' + season.toLowerCase();
+      if (hasTrait(sp, seasonTrait)) {
+        weight *= 1.5;
+        reasons.push(season + ' Migration ×1.5');
+      } else if (season === 'Winter' && (sp.types.indexOf('Ice') !== -1 || sp.types.indexOf('Steel') !== -1)) {
+        weight *= 1.25;
+        reasons.push('Winter Season ×1.25');
+      } else if (season === 'Spring' && (sp.types.indexOf('Grass') !== -1 || sp.types.indexOf('Bug') !== -1)) {
+        weight *= 1.2;
+        reasons.push('Spring Bloom ×1.2');
+      }
+
+      // Solstice / Equinox Celestial Surge
+      if (astroEvent && (sp.types.indexOf('Fairy') !== -1 || sp.types.indexOf('Psychic') !== -1 || sp.types.indexOf('Dragon') !== -1 || sp.id === 133)) {
+        weight *= 1.8;
+        reasons.push(astroEvent + ' Surge ×1.8');
+      }
+
+      // Device Charging & Player Birthday Easter Eggs
+      if (chargingUnlock) {
+        weight *= 2.5;
+        reasons.push('Device Charging Easter Egg ×2.5');
+      }
+      if (birthdayUnlock) {
+        weight *= 3.0;
+        reasons.push('Player Birthday Bonus ×3.0');
+      }
+      if (anniversaryUnlock) {
+        weight *= 3.2;
+        reasons.push('1-Year+ Journey Anniversary Surge ×3.2');
+      }
+      if (daysPlayed >= 365 && sp.stage >= 3) {
+        weight *= 1.15;
+        reasons.push('1-Year Veteran Rarity Bonus ×1.15');
+      }
+
+      if (sp.time) {
+        if (sp.time === time) {
+          const tMult = (time === 'dawn' || time === 'dusk') ? 1.95 : 1.65;
+          weight *= tMult;
+          reasons.push(((time === 'dawn' || time === 'dusk') ? 'Golden Hour (' + time + ') ×' : 'Time (' + time + ') ×') + tMult);
+        } else if ((sp.time === 'night' && time === 'day') || (sp.time === 'day' && time === 'night')) {
+          const strictOff = (sp.time === 'night' && hasTrait(sp, 'strictly_nocturnal')) || (sp.time === 'day' && hasTrait(sp, 'strictly_diurnal'));
+          const offMult = strictOff ? 0.14 : 0.25;
+          weight *= offMult;
+          reasons.push('Off-hours sleeping (' + sp.time + ' preferred) ×' + offMult);
+        } else if (sp.time === 'dawn' || sp.time === 'dusk') {
+          weight *= 0.78;
+          reasons.push('Prefers ' + sp.time + ' golden hour ×0.78');
+        }
+      }
+
+      if (sp.moon === 'full' && moon === 'full' && time === 'night') {
+        weight *= 4.5;
+        reasons.push('Full Moon Night Surge ×4.5');
+      }
+      if (moon === 'new' && time === 'night' && sp.types.indexOf('Ghost') !== -1) {
+        weight *= 2.6;
+        reasons.push('New Moon Ghost Boost ×2.6');
+      }
+
+      if (sp.behavior === 'shy') {
+        if (movement === 'still') {
+          const mult = benchStillness ? 4.0 : 3.2;
+          weight *= mult;
+          reasons.push((benchStillness ? 'Bench Stillness' : 'Stillness') + ' (Shy) ×' + mult);
+        } else if (movement === 'brisk') {
+          weight *= 0.15;
+          reasons.push('Brisk pace spooks shy ×0.15');
+        } else {
+          weight *= 0.65;
+          reasons.push('Shy species ×0.65');
+        }
+      }
+
+      if (sp.behavior === 'runner') {
+        if (movement === 'brisk') {
+          weight *= 3.0;
+          reasons.push('Brisk Walking (Runner) ×3.0');
+        } else {
+          weight *= 0.5;
+          reasons.push('Runner (prefers brisk) ×0.5');
+        }
+      }
+
+      if (incenseActive && sp.behavior === 'incense') {
+        weight *= 3.5;
+        reasons.push('Daily Walking Incense ×3.5');
+      }
+
+      if (unchartedRoll) {
+        if (sp.stage >= 2 || sp.catchRate <= 75) {
+          weight *= 1.55;
+          reasons.push('Uncharted 100m Tile Bonus ×1.55');
+        } else {
+          weight *= 0.85;
+          reasons.push('Uncharted Tile (slight rare nudge) ×0.85');
+        }
+      }
+
+      if (typeof sp.weightMult === 'number' && sp.weightMult !== 1.0) {
+        weight *= sp.weightMult;
+        reasons.push('Abundance Multiplier ×' + sp.weightMult.toFixed(2));
+      }
+
+      if (weight > 0.01) {
+        rows.push({
+          species: sp,
+          weight: weight,
+          weatherBoost: weatherBoost,
+          reasons: reasons
+        });
+      }
+    });
+
+    let totalWeight = 0;
+    for (let i = 0; i < rows.length; i++) totalWeight += rows[i].weight;
+
+    rows.forEach(function (r) {
+      r.percent = totalWeight > 0 ? (r.weight / totalWeight) * 100 : 0;
+    });
+
+    rows.sort(function (a, b) { return b.weight - a.weight; });
+
+    return {
+      rows: rows,
+      totalWeight: totalWeight,
+      derived: {
+        weatherBoostTypes: (WEATHER_BOOSTS[weatherId] || WEATHER_BOOSTS.partly_cloudy).types,
+        coldSnap: coldSnap,
+        snowOnGround: snowOnGround,
+        heatwave: heatwave,
+        humidAir: humidAir,
+        highAltitude: highAltitude,
+        highlands: highlands,
+        alpine: alpine,
+        extremeSummit: extremeSummit,
+        elevationTier: elevationTier,
+        highUv: highUv,
+        lowUvShade: lowUvShade,
+        heavyDownpour: heavyDownpour,
+        gustSurge: gustSurge,
+        heavyOvercast: heavyOvercast,
+        dampSoil: dampSoil,
+        highPollen: highPollen,
+        highDustSmog: highDustSmog,
+        benchStillness: benchStillness,
+        bridgeSnorlaxActive: osmTags.indexOf('bridge') !== -1,
+        onOpenWater: onOpenWater,
+        nearWater: nearWater,
+        veteranBonusActive: daysPlayed >= 365,
+        biomeFilterDesc: getBiomeFilterDescription(biome, osmTags, !!env.nearWater),
+        nestSpecies: nestId ? PokeEco.Data.SPECIES_BY_ID[nestId] : null
+      }
+    };
+  }
+
+  // --- Mainline Shiny & Ditto Disguise Constants (Editable Live via Debug Tuning!) ---
+  let SHINY_DENOMINATOR = 4096;
+  let DITTO_DISGUISE_DENOMINATOR = 128;
+
+  function setDebugOdds(opts) {
+    if (!opts) return;
+    if (typeof opts.shinyDenom === 'number' && opts.shinyDenom >= 1) {
+      SHINY_DENOMINATOR = Math.round(opts.shinyDenom);
+      PokeEco.Ecology.SHINY_DENOMINATOR = SHINY_DENOMINATOR;
+    }
+    if (typeof opts.dittoDenom === 'number' && opts.dittoDenom >= 1) {
+      DITTO_DISGUISE_DENOMINATOR = Math.round(opts.dittoDenom);
+      PokeEco.Ecology.DITTO_DISGUISE_DENOMINATOR = DITTO_DISGUISE_DENOMINATOR;
+    }
+  }
+
+  function rollCatchDisguise(species) {
+    if (!species || !species.canBeDitto) return null;
+    if (Math.floor(Math.random() * DITTO_DISGUISE_DENOMINATOR) === 0) {
+      return { disguisedAsId: species.id, disguisedAsName: species.name, actualSpeciesId: 132, actualName: 'Ditto' };
+    }
+    return null;
+  }
+
+  function buildEncounterArrivalText(encounter) {
+    const sp = encounter.species;
+    const sz = encounter.size;
+    const parts = [];
+    if (encounter.shiny) {
+      parts.push('A wild SHINY ' + sp.name + ' appeared! It gleams with ultra-rare coloration!');
+    } else {
+      parts.push('A wild ' + sp.name + ' appeared!');
+    }
+
+    if (sz.code === 'HUGE ★') {
+      parts.push("Whoa — it's HUGE! (" + sz.actualHeightM.toFixed(2) + ' m, +' + sz.deltaPct.toFixed(1) + '% above average!)');
+    } else if (sz.code === 'XXL') {
+      parts.push("It's huge! (" + sz.actualHeightM.toFixed(2) + ' m, +' + sz.deltaPct.toFixed(1) + '% above average)');
+    } else if (sz.code === 'XL') {
+      parts.push('It looks slightly larger than usual.');
+    } else if (sz.code === 'TINY ★') {
+      parts.push("Whoa — it's TINY! (" + sz.actualHeightM.toFixed(2) + ' m, ' + sz.deltaPct.toFixed(1) + '% below average!)');
+    } else if (sz.code === 'XXS') {
+      parts.push("It's tiny! (" + sz.actualHeightM.toFixed(2) + ' m, ' + sz.deltaPct.toFixed(1) + '% below average)');
+    } else if (sz.code === 'XS') {
+      parts.push('It looks slightly smaller than usual.');
+    }
+
+    return parts.join(' ');
+  }
+
+  // --- 100% Data-Driven Escape Behavior Formula ---
+  function computeWildFleeChance(encounter, env, berryId) {
+    const sp = encounter.species;
+    const baseSpeed = (sp.stats && typeof sp.stats.speed === 'number') ? sp.stats.speed : 50;
+    const movement = (env && env.movement) || 'walking';
+    const esc = sp.escapeBehavior || 'standard';
+
+    if (esc === 'stands_ground') {
+      return { chance: 0, baseSpeed: baseSpeed, behavior: esc, method: 'Stands Ground (Never Flees)' };
+    }
+
+    if (esc === 'teleport') {
+      let tpFlee = movement === 'still' ? 0.20 : movement === 'brisk' ? 0.85 : 0.65;
+      if (berryId === 'razz_berry') tpFlee *= 0.55;
+      return {
+        chance: Math.max(0.08, Math.min(0.90, tpFlee)),
+        baseSpeed: baseSpeed,
+        behavior: esc,
+        method: 'Teleports on Failed Catch (Mainline Teleport + Pace)'
+      };
+    }
+
+    let flee = Math.min(0.45, Math.max(0.03, (baseSpeed * 2) / 680));
+    if (esc === 'skittish') flee *= 1.75;
+    if (movement === 'still') flee *= 0.65;
+    if (movement === 'brisk') flee *= 1.30;
+    if (berryId === 'razz_berry') flee *= 0.55;
+
+    return {
+      chance: Math.max(0.02, Math.min(0.75, flee)),
+      baseSpeed: baseSpeed,
+      behavior: esc,
+      method: (esc === 'skittish' ? 'Skittish (×1.75) · ' : '') + 'Mainline Base Speed (' + baseSpeed + ')' + (berryId === 'razz_berry' ? ' · Calmed by Berry' : '')
+    };
+  }
+
+  // --- Full Mainline Evolution Engine ---
+  function normalizeEvoRules(sp) {
+    if (!sp || !sp.evo) return [];
+    return Array.isArray(sp.evo) ? sp.evo : [sp.evo];
+  }
+
+  function describeEvoRule(rule) {
+    const target = PokeEco.Data.SPECIES_BY_ID[rule.to];
+    const targetName = target ? target.name : ('#' + rule.to);
+    const reqs = [];
+    if (rule.level) reqs.push('Lv. ' + rule.level);
+    if (rule.stone) reqs.push(rule.stone.charAt(0).toUpperCase() + rule.stone.slice(1) + ' Stone');
+    if (rule.trade) reqs.push('Trade (Linking Cord / NPC Traveler)');
+    if (rule.friendship) reqs.push('High Friendship (' + rule.friendship + '+)');
+    if (rule.time) reqs.push('Time: ' + rule.time);
+    if (rule.weather) reqs.push('Weather: ' + rule.weather);
+    return targetName + ' (' + reqs.join(' + ') + ')';
+  }
+
+  function describeSpeciesEvolutions(sp) {
+    const rules = normalizeEvoRules(sp);
+    if (!rules.length) return 'Final stage / Does not evolve';
+    return rules.map(describeEvoRule).join(' or ');
+  }
+
+  function getEvolutionOptions(mon, bag, env) {
+    const sp = PokeEco.Data.SPECIES_BY_ID[mon.speciesId];
+    const rules = normalizeEvoRules(sp);
+    const opts = [];
+
+    rules.forEach(function (rule) {
+      const target = PokeEco.Data.SPECIES_BY_ID[rule.to];
+      if (!target) return;
+
+      let ready = true;
+      let consumeItemId = null;
+      const missing = [];
+
+      if (rule.level && mon.level < rule.level) {
+        ready = false;
+        missing.push('Needs Lv.' + rule.level + ' (now Lv.' + mon.level + ')');
+      }
+      if (rule.stone) {
+        consumeItemId = rule.stone + '_stone';
+        if (!bag || (bag[consumeItemId] || 0) <= 0) {
+          ready = false;
+          missing.push('Needs ' + (PokeEco.Data.ITEMS[consumeItemId] ? PokeEco.Data.ITEMS[consumeItemId].name : consumeItemId));
+        }
+      }
+      if (rule.trade) {
+        consumeItemId = 'linking_cord';
+        if (!bag || (bag.linking_cord || 0) <= 0) {
+          ready = false;
+          missing.push('Needs Linking Cord (or NPC Traveler trade)');
+        }
+      }
+      if (rule.friendship && (mon.friendship || 70) < rule.friendship) {
+        ready = false;
+        missing.push('Needs Friendship ' + rule.friendship + '+');
+      }
+      if (rule.time && env && env.time !== rule.time) {
+        ready = false;
+        missing.push('Must be ' + rule.time);
+      }
+
+      opts.push({
+        toId: target.id,
+        toName: target.name,
+        rule: rule,
+        label: describeEvoRule(rule),
+        ready: ready,
+        consumeItemId: consumeItemId,
+        missing: missing
+      });
+    });
+
+    return opts;
+  }
+
+  function evolvePokemonInstance(mon, toId, bag, consumeItemId) {
+    const oldSp = PokeEco.Data.SPECIES_BY_ID[mon.speciesId];
+    const nextSp = PokeEco.Data.SPECIES_BY_ID[toId];
+    if (!nextSp) return null;
+    if (consumeItemId && bag) {
+      if ((bag[consumeItemId] || 0) <= 0) return null;
+      bag[consumeItemId] -= 1;
+    }
+    const oldName = oldSp ? oldSp.name : ('#' + mon.speciesId);
+    mon.speciesId = nextSp.id;
+    mon.baseHeightM = +(nextSp.heightDm / 10).toFixed(2);
+    mon.heightMeters = Math.max(0.05, +(mon.baseHeightM * (mon.sizeMult || 1)).toFixed(2));
+    return { fromId: oldSp ? oldSp.id : null, fromName: oldName, toId: nextSp.id, toName: nextSp.name };
+  }
+
+  // --- Size Variation Algorithm ---
+  function gaussianRandom() {
+    let u = 0;
+    let v = 0;
+    while (u === 0) u = Math.random();
+    while (v === 0) v = Math.random();
+    return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+  }
+
+  function rollSizeVariation(baseHeightDm) {
+    const baseHeightM = +(baseHeightDm / 10).toFixed(2);
+    const ultraRoll = Math.floor(Math.random() * 256);
+    let deltaPct;
+    let code;
+    let label;
+    let isUltraRare = false;
+
+    if (ultraRoll === 0) {
+      deltaPct = -(35 + Math.random() * 15);
+      code = 'TINY ★';
+      label = 'Ultra-Rare Tiny';
+      isUltraRare = true;
+    } else if (ultraRoll === 1) {
+      deltaPct = 35 + Math.random() * 25;
+      code = 'HUGE ★';
+      label = 'Ultra-Rare Huge';
+      isUltraRare = true;
+    } else {
+      deltaPct = gaussianRandom() * 9.5;
+      if (deltaPct < -34.9) deltaPct = -34.9;
+      if (deltaPct > 34.9) deltaPct = 34.9;
+      if (deltaPct <= -20) { code = 'XXS'; label = 'Very Small'; }
+      else if (deltaPct <= -8) { code = 'XS'; label = 'Slightly Smaller'; }
+      else if (deltaPct < 8) { code = 'M'; label = 'Average'; }
+      else if (deltaPct < 20) { code = 'XL'; label = 'Slightly Larger'; }
+      else { code = 'XXL'; label = 'Very Large'; }
+    }
+
+    deltaPct = Math.round(deltaPct * 10) / 10;
+    const multiplier = +(1 + deltaPct / 100).toFixed(4);
+    const actualHeightM = Math.max(0.05, +(baseHeightM * multiplier).toFixed(2));
+
+    return {
+      code: code,
+      label: label,
+      deltaPct: deltaPct,
+      multiplier: multiplier,
+      baseHeightM: baseHeightM,
+      actualHeightM: actualHeightM,
+      isUltraRare: isUltraRare
+    };
+  }
+
+  function rollNature() {
+    const list = PokeEco.Data.NATURES_DETAIL;
+    return list[Math.floor(Math.random() * list.length)];
+  }
+
+  function rollCharacteristic() {
+    const list = PokeEco.Data.CHARACTERISTICS;
+    return list[Math.floor(Math.random() * list.length)];
+  }
+
+  function rollSampleSpawn(tableResult) {
+    const rows = tableResult.rows;
+    if (!rows.length) return null;
+    let r = Math.random() * tableResult.totalWeight;
+    for (let i = 0; i < rows.length; i++) {
+      r -= rows[i].weight;
+      if (r <= 0) return rows[i];
+    }
+    return rows[rows.length - 1];
+  }
+
+  function rollGender(genderRate) {
+    if (genderRate === -1) return ''; // No "Genderless" tag shown on Pokémon!
+    if (genderRate === 0) return '♂';
+    if (genderRate === 8) return '♀';
+    return Math.random() < (genderRate / 8) ? '♀' : '♂';
+  }
+
+  function formatGenderRatio(genderRate) {
+    if (genderRate === -1) return '—';
+    if (genderRate === 0) return '100% ♂';
+    if (genderRate === 8) return '100% ♀';
+    const fPct = +(genderRate * 12.5).toFixed(1);
+    const mPct = +(100 - fPct).toFixed(1);
+    return mPct + '% ♂ / ' + fPct + '% ♀';
+  }
+
+  function rollAbility(sp) {
+    const list = sp.abilities || [];
+    if (!list.length) return 'None';
+    const normal = list.filter(function (a) { return !a.hidden; });
+    const hidden = list.filter(function (a) { return a.hidden; });
+    if (hidden.length && Math.random() < 0.05) return hidden[0].name + ' (Hidden)';
+    const pool = normal.length ? normal : list;
+    return pool[Math.floor(Math.random() * pool.length)].name;
+  }
+
+  function createEncounterFromTable(tableResult, env) {
+    const hit = rollSampleSpawn(tableResult);
+    if (!hit) return null;
+    const sp = hit.species;
+    const baseLevel = sp.stage === 1 ? 3 + Math.floor(Math.random() * 10)
+      : sp.stage === 2 ? 15 + Math.floor(Math.random() * 12)
+      : sp.stage === 3 ? 28 + Math.floor(Math.random() * 12)
+      : 45 + Math.floor(Math.random() * 6);
+    const level = Math.min(60, baseLevel + (hit.weatherBoost ? 4 : 0));
+    const shiny = Math.floor(Math.random() * SHINY_DENOMINATOR) === 0;
+
+    return {
+      speciesId: sp.id,
+      species: sp,
+      level: level,
+      gender: rollGender(sp.genderRate),
+      ability: rollAbility(sp),
+      shiny: shiny,
+      size: rollSizeVariation(sp.heightDm),
+      nature: rollNature(),
+      characteristic: rollCharacteristic(),
+      weatherBoost: !!hit.weatherBoost,
+      spawnPercent: hit.percent,
+      spawnWeight: hit.weight,
+      reasons: hit.reasons.slice(),
+      throwsMade: 0,
+      spawnedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    };
+  }
+
+  function createStarterPokemon(speciesId, env) {
+    const sp = PokeEco.Data.SPECIES_BY_ID[speciesId];
+    const size = rollSizeVariation(sp.heightDm);
+    const nature = rollNature();
+    const shiny = Math.floor(Math.random() * SHINY_DENOMINATOR) === 0;
+    return {
+      uid: PokeEco.Storage.makeUid(),
+      speciesId: sp.id,
+      nickname: '',
+      level: 5,
+      xp: 0,
+      friendship: typeof sp.baseHappiness === 'number' ? sp.baseHappiness : 70,
+      gender: rollGender(sp.genderRate),
+      ability: rollAbility(sp),
+      caughtBall: 'poke_ball',
+      shiny: shiny,
+      sizeCode: size.code,
+      sizeLabel: size.label,
+      sizeDeltaPct: size.deltaPct,
+      sizeMult: size.multiplier,
+      baseHeightM: size.baseHeightM,
+      heightMeters: size.actualHeightM,
+      isUltraRareSize: size.isUltraRare,
+      nature: nature.name,
+      natureEffect: nature.effectText,
+      characteristic: rollCharacteristic(),
+      caughtAt: new Date().toLocaleDateString(),
+      caughtArea: 'Starter Choice',
+      caughtBiome: env ? env.biome : 'park',
+      caughtWeather: env ? env.weatherLabel : 'Partly Cloudy',
+      caughtTempC: env ? env.tempC : 20,
+      caughtMoon: env ? env.moonName : 'Waxing Gibbous',
+      note: 'Starter Pokémon'
+    };
+  }
+
+  // Moon Stone family IDs for Moon Ball (Nidoran F/M lines, Clefairy, Jigglypuff)
+  const MOON_BALL_SPECIES = { 29:1,30:1,31:1,32:1,33:1,34:1,35:1,36:1,39:1,40:1 };
+
+  // Full 21-Ball Mainline Catch Rate Calculator
+  function computeCatchBallInfo(encounter, ballId, berryId, ctx) {
+    const ball = PokeEco.Data.ITEMS[ballId] || PokeEco.Data.ITEMS.poke_ball;
+    const berry = berryId ? PokeEco.Data.ITEMS[berryId] : null;
+    const sp = encounter.species;
+    const c = ctx || {};
+    const e = c.env || {};
+    const throwsMade = encounter.throwsMade || 0;
+
+    if (ballId === 'master_ball') {
+      return { chance: 1.0, mult: 255, note: 'Guaranteed 100% catch!' };
+    }
+
+    let mult = ball.mult || 1.0;
+    let note = mult.toFixed(1) + '×';
+
+    if (ballId === 'quick_ball') {
+      mult = throwsMade === 0 ? 5.0 : 1.0;
+      note = throwsMade === 0 ? '5.0× (1st throw!)' : '1.0× (turn ' + (throwsMade + 1) + ')';
+    } else if (ballId === 'timer_ball') {
+      mult = Math.min(4.0, +(1.0 + throwsMade * 0.3).toFixed(2));
+      note = mult.toFixed(1) + '× (throw #' + (throwsMade + 1) + ')';
+    } else if (ballId === 'repeat_ball') {
+      const owned = !!(c.pokedex && c.pokedex[sp.id] && c.pokedex[sp.id].caught);
+      mult = owned ? 3.5 : 1.0;
+      note = owned ? '3.5× (already caught)' : '1.0× (new species)';
+    } else if (ballId === 'nest_ball') {
+      mult = Math.max(1.0, Math.min(4.0, +((41 - encounter.level) / 10).toFixed(2)));
+      note = mult.toFixed(1) + '× (Lv.' + encounter.level + ')';
+    } else if (ballId === 'net_ball') {
+      const hit = sp.types.indexOf('Water') !== -1 || sp.types.indexOf('Bug') !== -1;
+      mult = hit ? 3.5 : 1.0;
+      note = hit ? '3.5× (Water/Bug)' : '1.0×';
+    } else if (ballId === 'dusk_ball') {
+      const hit = e.time === 'night' || e.time === 'dusk' || e.biome === 'cave';
+      mult = hit ? 3.0 : 1.0;
+      note = hit ? '3.0× (Night/Dusk/Cave)' : '1.0× (daytime)';
+    } else if (ballId === 'dive_ball') {
+      const waterBiome = ['freshwater', 'saltwater', 'beach', 'wetland'].indexOf(e.biome) !== -1;
+      const waterOsm = (e.osmTags || []).some(function (t) { return t === 'pond_river' || t === 'waterfall' || t === 'pier' || t === 'fountain'; });
+      mult = (waterBiome || waterOsm) ? 3.5 : 1.0;
+      note = (waterBiome || waterOsm) ? '3.5× (water habitat)' : '1.0×';
+    } else if (ballId === 'fast_ball') {
+      const spd = (sp.stats && sp.stats.speed) || 50;
+      mult = spd >= 100 ? 4.0 : 1.0;
+      note = spd >= 100 ? '4.0× (Speed ' + spd + '≥100)' : '1.0× (Speed ' + spd + ')';
+    } else if (ballId === 'heavy_ball') {
+      const kg = sp.weightHg ? sp.weightHg / 10 : 30;
+      if (kg >= 300) { mult = 3.5; note = '3.5× (' + kg.toFixed(0) + ' kg!)'; }
+      else if (kg >= 200) { mult = 2.5; note = '2.5× (' + kg.toFixed(0) + ' kg)'; }
+      else if (kg >= 100) { mult = 1.6; note = '1.6× (' + kg.toFixed(0) + ' kg)'; }
+      else if (kg < 20) { mult = 0.65; note = '0.65× (light ' + kg.toFixed(1) + ' kg)'; }
+      else { mult = 1.0; note = '1.0× (' + kg.toFixed(1) + ' kg)'; }
+    } else if (ballId === 'moon_ball') {
+      if (MOON_BALL_SPECIES[sp.id]) { mult = 4.0; note = '4.0× (Moon Stone line)'; }
+      else if (e.moon === 'full' && e.time === 'night') { mult = 2.5; note = '2.5× (Full Moon)'; }
+      else { mult = 1.0; note = '1.0×'; }
+    } else if (ballId === 'lure_ball') {
+      const hit = ['freshwater', 'saltwater'].indexOf(e.biome) !== -1 || !!e.incense || (e.osmTags || []).indexOf('pier') !== -1;
+      mult = hit ? 4.0 : 1.0;
+      note = hit ? '4.0× (Water/Incense)' : '1.0×';
+    } else if (ballId === 'love_ball') {
+      const partner = c.partner || null;
+      const sameSpecies = partner && partner.speciesId === sp.id;
+      const oppGender = sameSpecies && partner.gender && encounter.gender &&
+        partner.gender !== 'Genderless' && encounter.gender !== 'Genderless' &&
+        partner.gender !== encounter.gender;
+      if (oppGender) { mult = 8.0; note = '8.0× (same species, opp. gender!)'; }
+      else if (sameSpecies) { mult = 2.5; note = '2.5× (same species)'; }
+      else { mult = 1.0; note = '1.0×'; }
+    } else if (ballId === 'level_ball') {
+      const pLv = (c.partner && c.partner.level) || 5;
+      if (pLv >= encounter.level * 4) { mult = 8.0; note = '8.0× (Partner Lv.' + pLv + ')'; }
+      else if (pLv >= encounter.level * 2) { mult = 4.0; note = '4.0× (Partner Lv.' + pLv + ')'; }
+      else if (pLv > encounter.level) { mult = 2.0; note = '2.0× (Partner Lv.' + pLv + ')'; }
+      else { mult = 1.0; note = '1.0× (Partner Lv.' + pLv + ')'; }
+    } else if (ballId === 'luxury_ball') {
+      note = '1.0× (+Friendship)';
+    } else if (ballId === 'heal_ball') {
+      note = '1.0× (Full Heal)';
+    }
+
+    const baseRatio = Math.max(0.06, Math.min(0.88, sp.catchRate / 260));
+    const levelPenalty = Math.max(0.68, 1 - encounter.level * 0.006);
+    const berryMult = berry && berry.mult ? berry.mult : 1.0;
+    const chance = Math.max(0.08, Math.min(0.98, baseRatio * mult * berryMult * levelPenalty));
+
+    return { chance: chance, mult: mult, note: note };
+  }
+
+  function computeCatchChance(encounter, ballId, berryId, ctx) {
+    return computeCatchBallInfo(encounter, ballId, berryId, ctx).chance;
+  }
+
+  function xpForNextLevel(level) {
+    return Math.floor(35 + level * level * 4.2);
+  }
+
+  function awardSharedCatchXp(party, encounter, berryId) {
+    const berry = berryId ? PokeEco.Data.ITEMS[berryId] : null;
+    const sizeBonus = encounter.size.isUltraRare ? 1.5
+      : (encounter.size.code === 'XXS' || encounter.size.code === 'XXL') ? 1.25 : 1.0;
+    const boostBonus = encounter.weatherBoost ? 1.2 : 1.0;
+    const xpMult = (berry && berry.xpMult ? berry.xpMult : 1.0) * sizeBonus * boostBonus;
+    const gained = Math.max(25, Math.round((encounter.species.baseXp * (0.65 + encounter.level * 0.07)) * xpMult));
+
+    const events = [];
+    party.forEach(function (mon) {
+      const friendGain = mon.caughtBall === 'luxury_ball' ? 6 : 3;
+      mon.friendship = Math.min(255, (mon.friendship || 70) + friendGain);
+      if (mon.level >= 100) return;
+      mon.xp = (mon.xp || 0) + gained;
+      let leveled = false;
+      while (mon.level < 100 && mon.xp >= xpForNextLevel(mon.level)) {
+        mon.xp -= xpForNextLevel(mon.level);
+        mon.level += 1;
+        leveled = true;
+        events.push({
+          type: 'levelup',
+          uid: mon.uid,
+          name: mon.nickname || PokeEco.Data.SPECIES_BY_ID[mon.speciesId].name,
+          level: mon.level
+        });
+      }
+      if (leveled) {
+        const sp = PokeEco.Data.SPECIES_BY_ID[mon.speciesId];
+        normalizeEvoRules(sp).forEach(function (rule) {
+          if (rule.level && mon.level >= rule.level) {
+            const nextSp = PokeEco.Data.SPECIES_BY_ID[rule.to];
+            if (nextSp) {
+              events.push({
+                type: 'evo_ready',
+                uid: mon.uid,
+                name: mon.nickname || sp.name,
+                toId: nextSp.id,
+                toName: nextSp.name
+              });
+            }
+          }
+        });
+      }
+    });
+
+    return { gained: gained, events: events };
+  }
+
+  // --- Partner-Only Friendship-Unlocked Field Abilities (MOs) ---
+  // MOs don't occupy battle slots: your active Partner unlocks its natural field abilities by walking & bonding with you!
+  const PARTNER_MO_FRIENDSHIP = {
+    cut: 80,
+    sweet_scent: 80,
+    flash: 85,
+    headbutt: 95,
+    dig: 100,
+    rock_smash: 115
+  };
+
+  function getPartnerMoStatus(partner, moveId) {
+    const req = PARTNER_MO_FRIENDSHIP[moveId] || 90;
+    if (!partner) {
+      return { canLearn: false, unlocked: false, friendship: 0, required: req, reason: 'No active Partner set.' };
+    }
+    const sp = PokeEco.Data.SPECIES_BY_ID[partner.speciesId];
+    const pName = partner.nickname || (sp ? sp.name : 'Your Partner');
+    let canLearn = false;
+    if (moveId === 'dig') {
+      canLearn = !!(sp && hasTrait(sp, 'dig_capable'));
+    } else {
+      const list = (PokeEco.Data.FIELD_MOVE_LEARNERS && PokeEco.Data.FIELD_MOVE_LEARNERS[moveId]) || [];
+      canLearn = list.indexOf(partner.speciesId) !== -1;
+    }
+    const friend = typeof partner.friendship === 'number' ? partner.friendship : 70;
+    if (!canLearn) {
+      return {
+        canLearn: false,
+        unlocked: false,
+        friendship: friend,
+        required: req,
+        reason: pName + ' cannot naturally use ' + moveId.replace('_', ' ') + '. Switch your active Partner in Storage!'
+      };
+    }
+    if (friend < req) {
+      return {
+        canLearn: true,
+        unlocked: false,
+        friendship: friend,
+        required: req,
+        reason: pName + ' needs ♥' + req + ' Friendship to unlock ' + moveId.replace('_', ' ') + ' (currently ♥' + friend + ' — walk/run together or visit Nurse Joy!).'
+      };
+    }
+    return { canLearn: true, unlocked: true, friendship: friend, required: req, reason: '' };
+  }
+
+  function getMaxDailyDigs(party) {
+    return 3;
+  }
+
+  function getFieldMoveStatus(party, moveId) {
+    const list = (PokeEco.Data.FIELD_MOVE_LEARNERS && PokeEco.Data.FIELD_MOVE_LEARNERS[moveId]) || [];
+    const learners = (party || []).filter(function (m) {
+      return list.indexOf(m.speciesId) !== -1;
+    });
+    const maxUses = learners.length > 0 ? 3 : 0;
+    return {
+      learners: learners,
+      learnerCount: learners.length,
+      canUse: learners.length > 0,
+      maxUses: maxUses
+    };
+  }
+
+  // Balanced Field Move Loot Tables: mostly modest Pokédollars ONLY (~56%), sometimes an Item/Treasure ONLY (~22%), sometimes a wild Encounter (~22%)!
+  function rollDigOutcome(env, tableResult) {
+    const biome = (env && env.biome) || 'park';
+    const roll = Math.random();
+
+    if (roll < 0.56) {
+      const coins = 45 + Math.floor(Math.random() * 10) * 10; // ₽45–₽135 only (not OP!)
+      return { type: 'coins', coins: coins, text: 'Dug up ₽' + coins + ' buried in the soil!' };
+    }
+    if (roll < 0.78) {
+      if (Math.random() < 0.55) {
+        const matching = PokeEco.Data.TREASURES.filter(function (t) {
+          if (biome === 'freshwater' || biome === 'saltwater') return t.biomes.indexOf('water') !== -1 || t.biomes.indexOf('beach') !== -1;
+          return t.biomes.indexOf(biome) !== -1;
+        });
+        const pool = matching.length ? matching : PokeEco.Data.TREASURES;
+        const treasure = pool[Math.floor(Math.random() * pool.length)];
+        return { type: 'treasure', coins: 0, treasure: treasure, text: 'Unearthed a ' + treasure.name + '!' };
+      }
+      const rareStone = Math.random() < 0.12;
+      const itemPool = rareStone
+        ? ['fire_stone', 'water_stone', 'thunder_stone', 'leaf_stone', 'moon_stone']
+        : ['poke_ball', 'great_ball', 'dusk_ball', 'net_ball', 'razz_berry', 'pinap_berry'];
+      const itemId = itemPool[Math.floor(Math.random() * itemPool.length)];
+      return { type: 'item', coins: 0, item: PokeEco.Data.ITEMS[itemId], qty: 1, text: 'Unearthed 1× ' + PokeEco.Data.ITEMS[itemId].name + '!' };
+    }
+    const burrowers = [50, 27, 74, 46, 95, 104];
+    const speciesId = burrowers[Math.floor(Math.random() * burrowers.length)];
+    return { type: 'encounter', coins: 0, encounter: createSpecialEncounter(speciesId, env, 'Unearthed via Dig!') };
+  }
+
+  // --- Special Field Moves Engine (Headbutt, Cut, Rock Smash, Fishing Rods, Ground Item Balls, Itemfinder, Sweet Scent) ---
+  function createSpecialEncounter(speciesId, env, reasonText) {
+    const sp = PokeEco.Data.SPECIES_BY_ID[speciesId];
+    if (!sp) return null;
+    const fakeTable = {
+      totalWeight: 1,
+      rows: [{
+        species: sp,
+        weight: 1,
+        percent: 100,
+        weatherBoost: hasBoostedType(sp, env && env.weather),
+        reasons: [reasonText || 'Special Field Move Encounter']
+      }]
+    };
+    return createEncounterFromTable(fakeTable, env);
+  }
+
+  function pickWeightedId(entries) {
+    let total = 0;
+    for (let i = 0; i < entries.length; i++) total += entries[i][1];
+    let r = Math.random() * total;
+    for (let i = 0; i < entries.length; i++) {
+      r -= entries[i][1];
+      if (r <= 0) return entries[i][0];
+    }
+    return entries[0][0];
+  }
+
+  function rollHeadbuttOutcome(env) {
+    const roll = Math.random();
+    if (roll < 0.44) {
+      const coins = 30 + Math.floor(Math.random() * 8) * 10;
+      return { type: 'coins', coins: coins, text: 'Shook the tree and found ₽' + coins + '!' };
+    }
+    if (roll < 0.66) {
+      const berryId = Math.random() < 0.65 ? 'razz_berry' : 'pinap_berry';
+      return { type: 'item', item: PokeEco.Data.ITEMS[berryId], qty: 1, text: 'Shook the tree — found 1× ' + PokeEco.Data.ITEMS[berryId].name + '!' };
+    }
+    const pool = [
+      [10, 18], [13, 18], [16, 16], [21, 14], [11, 8], [14, 8],
+      [23, 10], [56, 10], [69, 10], [102, 12], [25, 8], [123, 3], [127, 3]
+    ];
+    const sid = pickWeightedId(pool);
+    return { type: 'encounter', encounter: createSpecialEncounter(sid, env, 'Dropped from Headbutt Tree!') };
+  }
+
+  function rollCutOutcome(env) {
+    const roll = Math.random();
+    if (roll < 0.54) {
+      const coins = 35 + Math.floor(Math.random() * 8) * 10;
+      return { type: 'coins', coins: coins, text: 'Cleared the thorny bush and found ₽' + coins + '!' };
+    }
+    if (roll < 0.74) {
+      const rareLeaf = Math.random() < 0.10;
+      const itemId = rareLeaf ? 'leaf_stone' : (Math.random() < 0.6 ? 'razz_berry' : 'pinap_berry');
+      return {
+        type: 'item',
+        item: PokeEco.Data.ITEMS[itemId],
+        qty: 1,
+        coins: 0,
+        text: 'Found 1× ' + PokeEco.Data.ITEMS[itemId].name + '!'
+      };
+    }
+    const pool = [
+      [43, 18], [69, 18], [10, 14], [13, 14], [46, 12], [102, 10],
+      [114, 7], [1, 5], [123, 4], [127, 4]
+    ];
+    const sid = pickWeightedId(pool);
+    return { type: 'encounter', encounter: createSpecialEncounter(sid, env, 'Flushed out by Cut!') };
+  }
+
+  function rollRockSmashOutcome(env) {
+    const roll = Math.random();
+    if (roll < 0.48) {
+      const coins = 40 + Math.floor(Math.random() * 9) * 10;
+      return { type: 'coins', coins: coins, text: 'Shattered the boulder and found ₽' + coins + '!' };
+    }
+    if (roll < 0.63) {
+      // Unearth a genuine ancient Fossil (Helix Fossil, Dome Fossil, or Old Amber)!
+      const fossils = ['helix_fossil', 'dome_fossil', 'old_amber'];
+      const fId = fossils[Math.floor(Math.random() * fossils.length)];
+      const fItem = PokeEco.Data.ITEMS[fId];
+      return {
+        type: 'item',
+        item: fItem,
+        qty: 1,
+        coins: 0,
+        text: 'Whoa!! Unearthed a rare ' + fItem.name + '! Bring it to the Fossil Maniac!'
+      };
+    }
+    if (roll < 0.78) {
+      if (Math.random() < 0.22) {
+        const stones = ['fire_stone', 'water_stone', 'thunder_stone', 'moon_stone'];
+        const stId = stones[Math.floor(Math.random() * stones.length)];
+        return { type: 'item', item: PokeEco.Data.ITEMS[stId], qty: 1, coins: 0, text: 'Found 1× ' + PokeEco.Data.ITEMS[stId].name + '!' };
+      }
+      const rockTreasures = PokeEco.Data.TREASURES.filter(function (t) {
+        return t.id === 'mineral' || t.id === 'stardust' || t.id === 'nugget' || t.id === 'seashell';
+      });
+      const tr = rockTreasures[Math.floor(Math.random() * rockTreasures.length)];
+      return { type: 'treasure', treasure: tr, coins: 0, text: 'Found ' + tr.name + '!' };
+    }
+    const nearW = env && (env.nearWater || env.biome === 'beach' || env.biome === 'saltwater');
+    const pool = nearW
+      ? [[98, 28], [74, 20], [90, 12], [27, 10], [95, 7], [66, 8], [99, 4]]
+      : [[74, 30], [27, 16], [50, 14], [66, 12], [104, 10], [95, 8], [111, 7], [75, 4]];
+    const sid = pickWeightedId(pool);
+    return { type: 'encounter', encounter: createSpecialEncounter(sid, env, 'Startled by Rock Smash!') };
+  }
+
+  // --- Aggressive Wake-Up Check (Species Temperament + Aggressive Natures) ---
+  const AGGRESSIVE_WAKE_SPECIES = {
+    5: 1, 6: 1, 15: 1, 21: 1, 22: 1, 24: 1, 30: 1, 31: 1, 33: 1, 34: 1,
+    56: 1, 57: 1, 58: 1, 59: 1, 67: 1, 68: 1, 95: 1, 106: 1, 107: 1,
+    111: 1, 112: 1, 123: 1, 125: 1, 126: 1, 127: 1, 128: 1, 130: 1
+  };
+  const AGGRESSIVE_NATURES = {
+    Adamant: 1, Brave: 1, Naughty: 1, Lonely: 1, Rash: 1, Hasty: 1, Impish: 1
+  };
+
+  function isAggressiveNature(natureName) {
+    return !!(natureName && AGGRESSIVE_NATURES[natureName]);
+  }
+
+  function shouldWakeUpAggressive(species, natureName, provokedByFlash) {
+    if (!species) return false;
+    const isAggSp = !!AGGRESSIVE_WAKE_SPECIES[species.id];
+    const isAggNat = isAggressiveNature(natureName);
+    let chance = provokedByFlash ? 0.14 : 0.08;
+    if (isAggSp) chance += provokedByFlash ? 0.56 : 0.44;
+    if (isAggNat) chance += provokedByFlash ? 0.24 : 0.18;
+    return Math.random() < Math.min(0.92, chance);
+  }
+
+  // --- Biome-Specific Sustained Stillness Encounters (with Gentle Cross-Biome Fallback) ---
+  function rollStillnessEncounter(env) {
+    const e = env || {};
+    const biome = e.biome || 'grassland';
+    const onWater = !!e.onWater || biome === 'saltwater' || biome === 'freshwater' || biome === 'water';
+    const nearWater = onWater || !!e.nearWater || biome === 'beach' || biome === 'wetland';
+    const isNight = e.timeOfDay === 'night';
+
+    // Strict water-only pool when physically on open water
+    if (onWater) {
+      const waterPool = [[147, 18], [79, 22], [54, 18], [131, 10], [120, 14], [116, 12], [55, 8], [148, 4]];
+      const sid = pickWeightedId(waterPool);
+      return createSpecialEncounter(sid, e, 'Emerged during Sustained Stillness on the water!');
+    }
+
+    // Biome-specific stillness pools (much higher chance in native biomes!)
+    const biomePools = {
+      park:      [[133, 24], [63, 22], [113, 12], [143, 8], [1, 12], [39, 14], [123, 8], [127, 8], [25, 10]],
+      forest:    [[123, 18], [127, 18], [1, 16], [133, 14], [63, 14], [25, 14], [48, 12], [114, 10], [143, 6]],
+      rainforest:[[123, 20], [127, 18], [1, 18], [114, 14], [48, 12], [102, 14], [25, 10], [143, 6]],
+      grassland: [[133, 24], [63, 20], [113, 14], [143, 10], [39, 14], [77, 12], [128, 10], [115, 8]],
+      farmland:  [[133, 22], [128, 16], [77, 16], [113, 14], [143, 12], [63, 12], [83, 12]],
+      beach:     [[79, 24], [54, 20], [147, 14], [120, 16], [131, 8], [102, 14], [133, 8]],
+      wetland:   [[79, 22], [54, 20], [147, 16], [114, 14], [108, 12], [143, 8], [48, 12]],
+      urban:     [[63, 26], [133, 22], [52, 18], [137, 12], [113, 12], [122, 12], [143, 8], [108, 10]],
+      city:      [[63, 26], [133, 22], [52, 18], [137, 14], [113, 12], [122, 12], [143, 8]],
+      mountain:  [[35, isNight ? 28 : 10], [4, 16], [95, 16], [106, 12], [107, 12], [108, 12], [115, 10], [143, 8], [63, 10]],
+      alpine:    [[35, isNight ? 30 : 12], [4, 18], [95, 16], [124, 14], [147, 10], [106, 10], [107, 10], [143, 8]],
+      desert:    [[27, 22], [104, 22], [115, 16], [4, 14], [77, 14], [113, 10], [133, 10]],
+      cave:      [[35, 24], [95, 18], [63, 16], [104, 14], [92, 16], [108, 10], [143, 6]],
+      tundra:    [[124, 22], [86, 18], [131, 10], [35, 16], [133, 14], [113, 10], [143, 8]]
+    };
+
+    // Gentle cross-biome pool (lower chance, strictly land-safe!)
+    const gentleGeneral = [[133, 16], [63, 16], [113, 10], [143, 7], [39, 12], [108, 10], [122, 8]];
+    if (nearWater) gentleGeneral.push([79, 14], [54, 12], [147, 8]);
+
+    const nativePool = biomePools[biome] || biomePools.grassland;
+    // 82% native biome stillness pool, 18% gentle cross-biome visitor
+    const chosenPool = Math.random() < 0.82 ? nativePool : gentleGeneral;
+    const sid = pickWeightedId(chosenPool);
+    return createSpecialEncounter(sid, e, 'Curious wild Pokémon approached during Sustained Stillness!');
+  }
+
+  function createRevivedFossilPokemon(speciesId, env) {
+    const sp = PokeEco.Data.SPECIES_BY_ID[speciesId];
+    if (!sp) return null;
+    const size = rollSizeVariation(sp.heightDm);
+    const nature = rollNature();
+    const shiny = Math.floor(Math.random() * SHINY_DENOMINATOR) === 0;
+    const lvl = 15 + Math.floor(Math.random() * 6);
+    const mon = {
+      uid: PokeEco.Storage.makeUid(),
+      speciesId: sp.id,
+      nickname: '',
+      level: lvl,
+      xp: 0,
+      friendship: typeof sp.baseHappiness === 'number' ? sp.baseHappiness : 70,
+      shiny: shiny,
+      heightMeters: size.actualHeightM,
+      baseHeightM: size.baseHeightM,
+      sizeMult: size.multiplier,
+      sizeDeltaPct: size.deltaPct,
+      sizeCode: size.code,
+      sizeLabel: size.label,
+      isUltraRareSize: size.isUltraRare,
+      nature: nature.name,
+      natureEffect: nature.effectText || 'Neutral',
+      gender: rollGender(sp.genderRate),
+      ability: rollAbility(sp),
+      caughtBall: 'poke_ball',
+      caughtAt: new Date().toLocaleDateString(),
+      caughtArea: 'Revived by Fossil Maniac' + (env && env.areaName ? ' (' + env.areaName + ')' : ''),
+      caughtBiome: (env && env.biome) || 'urban',
+      caughtWeather: (env && env.weatherLabel) || 'Clear',
+      note: 'Restored from an ancient fossil by the Fossil Maniac!'
+    };
+    return mon;
+  }
+
+  function rollFishingOutcome(rodId, env) {
+    // Non-zero chance to catch nothing — reduced significantly with better Rods!
+    const missChance = rodId === 'super_rod' ? 0.07 : (rodId === 'good_rod' ? 0.16 : 0.28);
+    if (Math.random() < missChance) {
+      return { type: 'nothing', text: 'Not even a nibble... Reeled in an empty hook.' };
+    }
+    // Fishing can occasionally reel up a lost item/treasure (~16%) or a tiny handful of coins (~10%) instead of a Pokémon!
+    const fRoll = Math.random();
+    if (fRoll < 0.10) {
+      const coins = 15 + Math.floor(Math.random() * 7) * 5; // ₽15–₽45 tiny catch
+      return { type: 'coins', coins: coins, text: 'Reeled up ₽' + coins + ' from the bottom!' };
+    }
+    if (fRoll < 0.26) {
+      if (Math.random() < 0.45) {
+        const seaT = PokeEco.Data.TREASURES_BY_ID.pearl || PokeEco.Data.TREASURES_BY_ID.seashell || PokeEco.Data.TREASURES[0];
+        return { type: 'treasure', treasure: seaT, text: 'Fished up a ' + seaT.name + '!' };
+      }
+      const waterItems = ['dive_ball', 'net_ball', 'lure_ball', 'fishing_lure', 'water_stone'];
+      const id = waterItems[Math.random() < 0.10 ? 4 : Math.floor(Math.random() * 4)];
+      return { type: 'item', item: PokeEco.Data.ITEMS[id], qty: 1, text: 'Fished up 1× ' + PokeEco.Data.ITEMS[id].name + '!' };
+    }
+
+    const isSalt = env && (env.biome === 'saltwater' || env.biome === 'beach');
+    let pool;
+    if (rodId === 'super_rod') {
+      pool = isSalt
+        ? [[117, 14], [99, 14], [121, 12], [73, 14], [91, 10], [130, 14], [131, 8], [147, 8], [148, 3], [80, 9]]
+        : [[130, 18], [119, 16], [61, 16], [55, 14], [80, 12], [147, 12], [148, 4], [131, 6], [129, 8]];
+    } else if (rodId === 'good_rod') {
+      pool = isSalt
+        ? [[72, 20], [98, 18], [116, 18], [120, 16], [90, 14], [86, 10], [129, 18]]
+        : [[60, 22], [118, 22], [54, 18], [79, 14], [98, 10], [61, 8], [129, 22]];
+    } else {
+      pool = isSalt
+        ? [[129, 65], [72, 18], [98, 12], [116, 8]]
+        : [[129, 68], [60, 16], [118, 14], [54, 6]];
+    }
+    const sid = pickWeightedId(pool);
+    const rodName = PokeEco.Data.ITEMS[rodId] ? PokeEco.Data.ITEMS[rodId].name : 'Old Rod';
+    return { type: 'encounter', encounter: createSpecialEncounter(sid, env, 'Hooked with ' + rodName + '!') };
+  }
+
+  function rollGroundItemBall(env, customRates) {
+    // Much more common to find Pokédollars (Coins ~68%) than full items (~32%)!
+    if (Math.random() < 0.68) {
+      const bigStash = Math.random() < 0.14;
+      const coins = bigStash
+        ? (350 + Math.floor(Math.random() * 21) * 10)  // ₽350–₽550 lucky coin stash!
+        : (80 + Math.floor(Math.random() * 19) * 10);  // ₽80–₽260 everyday coin pickup
+      return { kind: 'coins', coins: coins };
+    }
+
+    const r = customRates || {};
+    const wStone = typeof r.lootStone === 'number' ? r.lootStone : 8;
+    const wBerry = typeof r.lootBerry === 'number' ? r.lootBerry : 26;
+    const wLure  = typeof r.lootLure  === 'number' ? r.lootLure  : 11;
+    const wBall  = typeof r.lootBall  === 'number' ? r.lootBall  : 55;
+    const total = Math.max(1, wStone + wBerry + wLure + wBall);
+    const roll = Math.random() * total;
+
+    if (roll < wStone) {
+      const rarePool = ['fire_stone', 'water_stone', 'thunder_stone', 'leaf_stone', 'moon_stone', 'linking_cord'];
+      const id = rarePool[Math.floor(Math.random() * rarePool.length)];
+      return { kind: 'item', item: PokeEco.Data.ITEMS[id], qty: 1 };
+    }
+    if (roll < wStone + wBerry) {
+      const berryId = Math.random() < 0.6 ? 'razz_berry' : 'pinap_berry';
+      return { kind: 'item', item: PokeEco.Data.ITEMS[berryId], qty: 2 + Math.floor(Math.random() * 2) };
+    }
+    if (roll < wStone + wBerry + wLure) {
+      const r2 = Math.random();
+      if (r2 < 0.45) return { kind: 'item', item: PokeEco.Data.ITEMS.fishing_lure, qty: 2 };
+      if (r2 < 0.75) return { kind: 'item', item: PokeEco.Data.ITEMS.repel, qty: 1 };
+      return { kind: 'item', item: PokeEco.Data.ITEMS.honey_lure, qty: 1 };
+    }
+    const ballPool = [
+      'poke_ball', 'poke_ball', 'great_ball', 'great_ball', 'ultra_ball',
+      'quick_ball', 'dusk_ball', 'dive_ball', 'net_ball', 'nest_ball',
+      'timer_ball', 'repeat_ball', 'luxury_ball', 'premier_ball'
+    ];
+    const bid = ballPool[Math.floor(Math.random() * ballPool.length)];
+    const qty = bid === 'ultra_ball' ? 1 : (bid === 'poke_ball' ? 3 : 2);
+    return { kind: 'item', item: PokeEco.Data.ITEMS[bid], qty: qty };
+  }
+
+  // Deterministic 150m-cell Itemfinder Hidden Item generator (same spot in real-world coords!)
+  function getHiddenItemForCell(lat, lon) {
+    const latStep = 0.00135; // ~150m
+    const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+    const lonStep = 0.00135 / cosLat;
+    const gx = Math.floor(lat / latStep);
+    const gy = Math.floor(lon / lonStep);
+    const cellId = gx + ':' + gy;
+
+    // Simple deterministic hash from cell coordinates + current week so hidden items refresh weekly!
+    const week = Math.floor(Date.now() / (7 * 86400000));
+    const seed = 'if_' + cellId + '_' + week;
+    let h = 2166136261;
+    for (let i = 0; i < seed.length; i++) {
+      h ^= seed.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    const u1 = ((h >>> 0) % 1000) / 1000;
+    const h2 = Math.imul(h ^ 0x9e3779b9, 2246822519);
+    const u2 = ((h2 >>> 0) % 1000) / 1000;
+    const h3 = Math.imul(h2 ^ 0x85ebca6b, 3266489917);
+    const u3 = ((h3 >>> 0) % 1000) / 1000;
+
+    // Place hidden item inside the middle 70% of the 150m cell
+    const itemLat = (gx + 0.15 + u1 * 0.70) * latStep;
+    const itemLon = (gy + 0.15 + u2 * 0.70) * lonStep;
+
+    let reward;
+    if (u3 < 0.16) {
+      const stones = ['fire_stone', 'water_stone', 'thunder_stone', 'leaf_stone', 'moon_stone', 'linking_cord'];
+      const st = stones[Math.floor((u3 / 0.16) * stones.length) % stones.length];
+      reward = { kind: 'item', item: PokeEco.Data.ITEMS[st], qty: 1 };
+    } else if (u3 < 0.45) {
+      const tr = PokeEco.Data.TREASURES[Math.floor(((u3 - 0.16) / 0.29) * PokeEco.Data.TREASURES.length) % PokeEco.Data.TREASURES.length];
+      reward = { kind: 'treasure', treasure: tr, coins: 200 };
+    } else {
+      const balls = ['ultra_ball', 'quick_ball', 'heavy_ball', 'moon_ball', 'lure_ball', 'fast_ball', 'luxury_ball', 'premier_ball', 'great_ball'];
+      const b = balls[Math.floor(((u3 - 0.45) / 0.55) * balls.length) % balls.length];
+      reward = { kind: 'item', item: PokeEco.Data.ITEMS[b], qty: 2 };
+    }
+
+    return {
+      cellKey: cellId + '@' + week,
+      lat: itemLat,
+      lon: itemLon,
+      reward: reward
+    };
+  }
+
+  PokeEco.Ecology = {
+    SHINY_DENOMINATOR: SHINY_DENOMINATOR,
+    DITTO_DISGUISE_DENOMINATOR: DITTO_DISGUISE_DENOMINATOR,
+    setDebugOdds: setDebugOdds,
+    RARITY_TIERS: RARITY_TIERS,
+    WEATHER_BOOSTS: WEATHER_BOOSTS,
+    BIOME_META: BIOME_META,
+    OSM_HOOK_DEFINITIONS: OSM_HOOK_DEFINITIONS,
+    OSM_BY_ID: OSM_BY_ID,
+    TRAIT_DEFINITIONS: TRAIT_DEFINITIONS,
+    ESCAPE_BEHAVIOR_DEFINITIONS: ESCAPE_BEHAVIOR_DEFINITIONS,
+    computeSpawnTable: computeSpawnTable,
+    rollSampleSpawn: rollSampleSpawn,
+    rollSizeVariation: rollSizeVariation,
+    rollNature: rollNature,
+    rollGender: rollGender,
+    formatGenderRatio: formatGenderRatio,
+    rollAbility: rollAbility,
+    rollCatchDisguise: rollCatchDisguise,
+    buildEncounterArrivalText: buildEncounterArrivalText,
+    computeWildFleeChance: computeWildFleeChance,
+    describeSpeciesEvolutions: describeSpeciesEvolutions,
+    getEvolutionOptions: getEvolutionOptions,
+    evolvePokemonInstance: evolvePokemonInstance,
+    createEncounterFromTable: createEncounterFromTable,
+    createSpecialEncounter: createSpecialEncounter,
+    createStarterPokemon: createStarterPokemon,
+    computeCatchBallInfo: computeCatchBallInfo,
+    computeCatchChance: computeCatchChance,
+    xpForNextLevel: xpForNextLevel,
+    awardSharedCatchXp: awardSharedCatchXp,
+    getMaxDailyDigs: getMaxDailyDigs,
+    getFieldMoveStatus: getFieldMoveStatus,
+    getPartnerMoStatus: getPartnerMoStatus,
+    PARTNER_MO_FRIENDSHIP: PARTNER_MO_FRIENDSHIP,
+    rollDigOutcome: rollDigOutcome,
+    rollHeadbuttOutcome: rollHeadbuttOutcome,
+    rollCutOutcome: rollCutOutcome,
+    rollRockSmashOutcome: rollRockSmashOutcome,
+    rollFishingOutcome: rollFishingOutcome,
+    rollGroundItemBall: rollGroundItemBall,
+    getHiddenItemForCell: getHiddenItemForCell,
+    isAggressiveNature: isAggressiveNature,
+    shouldWakeUpAggressive: shouldWakeUpAggressive,
+    rollStillnessEncounter: rollStillnessEncounter,
+    createRevivedFossilPokemon: createRevivedFossilPokemon
+  };
+})(window);

@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#1e293b" />
+  <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body class="play-mode">
+  <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
+  <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+  <header class="page-header">
+    <div class="header-top">
+      <h1>Pokémon Eco</h1>
+      <div class="view-tabs" id="view-tabs">
+        <button type="button" class="tab-btn active" data-tab="play">1. Play</button>
+        <button type="button" class="tab-btn" data-tab="ecology">2. Ecology &amp; Dev</button>
+        <button type="button" class="tab-btn" data-tab="storage" id="tab-storage-btn">3. Storage (0)</button>
+        <button type="button" class="tab-btn" data-tab="pokedex" id="tab-pokedex-btn">4. Pokédex (0/151)</button>
+        <button type="button" class="tab-btn" data-tab="mart" id="tab-mart-btn">5. Online Mart</button>
+        <button type="button" class="tab-btn" data-tab="editor" id="tab-editor-btn">6. Species Editor</button>
+      </div>
+      <div class="audio-menu-wrap">
+        <button type="button" class="header-audio-btn" id="btn-audio-menu" title="Open Audio &amp; Music Volume Mixer">🔊 Audio</button>
+        <div id="audio-mixer-popover" class="audio-mixer-popover" hidden>
+          <div class="audio-mixer-head">
+            <strong>Audio &amp; Music</strong>
+            <button type="button" id="btn-toggle-sound">Mute All</button>
+          </div>
+          <label class="audio-slider-row">
+            <span>Music (Route 101) <strong id="val-vol-music">35%</strong></span>
+            <input type="range" id="ctrl-vol-music" min="0" max="100" step="5" value="35" />
+          </label>
+          <label class="audio-slider-row">
+            <span>Pokémon Cries <strong id="val-vol-cry">75%</strong></span>
+            <input type="range" id="ctrl-vol-cry" min="0" max="100" step="5" value="75" />
+          </label>
+          <label class="audio-slider-row">
+            <span>Game &amp; Move SFX <strong id="val-vol-sfx">75%</strong></span>
+            <input type="range" id="ctrl-vol-sfx" min="0" max="100" step="5" value="75" />
+          </label>
+          <button type="button" id="btn-open-music-config" class="primary-btn" style="width:100%; margin-top:4px;">🎵 Customize Area &amp; Action Music</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Trainer Profile Bar -->
+    <div id="trainer-bar" class="trainer-bar" hidden>
+      <span id="trainer-summary"></span>
+      <div class="trainer-actions">
+        <button type="button" id="btn-rename-trainer">Change Username</button>
+        <button type="button" id="btn-set-birthday">Set Birthday</button>
+        <button type="button" id="btn-export-save">Export Save (.json)</button>
+        <button type="button" id="btn-import-save">Import Save</button>
+        <button type="button" id="btn-reset-save">Reset Save</button>
+      </div>
+    </div>
+    <input type="file" id="file-import-save" accept=".json" hidden />
+    <input type="file" id="file-import-species" accept=".json" hidden />
+
+    <div id="status-line" class="status-line">Ready.</div>
+  </header>
+
+  <!-- FIRST-RUN SETUP: USERNAME + BIRTHDAY + STARTER CHOICE -->
+  <section id="setup-panel" class="panel setup-panel" hidden>
+    <h2>Create Local Save Profile &amp; Choose Starter</h2>
+    <p class="help-text">
+      Saves locally in your browser (with 1-click JSON export/import backup). Pick a trainer username, optional birthday (for the Birthday Easter egg), and one classic Gen 1 starter.
+    </p>
+    <div class="setup-row">
+      <label>
+        Trainer Username
+        <input type="text" id="setup-username" maxlength="24" placeholder="Enter your username..." />
+      </label>
+      <label>
+        Birthday (Optional MM-DD)
+        <input type="text" id="setup-birthday" maxlength="5" placeholder="e.g. 07-14" style="width:110px;" />
+      </label>
+      <label>
+        Classic Gen 1 Starter
+        <select id="setup-starter">
+          <option value="1">#001 Bulbasaur (Grass / Poison · 0.7 m avg)</option>
+          <option value="4">#004 Charmander (Fire · 0.6 m avg)</option>
+          <option value="7">#007 Squirtle (Water · 0.5 m avg)</option>
+          <option value="25">#025 Pikachu (Electric · 0.4 m avg)</option>
+        </select>
+      </label>
+      <button type="button" id="btn-start-profile">Create Save &amp; Start</button>
+      <button type="button" id="btn-setup-import">Or Import Existing Save (.json)</button>
+    </div>
+  </section>
+
+  <!-- TAB 1: FULL-SCREEN GAMEPLAY WORLD VIEW -->
+  <main id="tab-play" class="play-screen view-25d">
+    <div id="sky-backdrop" class="sky-backdrop"></div>
+    <div id="map-window" class="map-window map-fullscreen">Loading FireRed Overworld...</div>
+    <div id="elevation-tint-overlay" class="elevation-tint-overlay"></div>
+    <div id="weather-palette-shader" class="weather-palette-shader"></div>
+    <div id="flash-light-overlay" class="flash-light-overlay" hidden></div>
+    <div id="sky-horizon" class="sky-horizon"></div>
+
+    <!-- Weather-Triggered Common Migration Alert Banner -->
+    <div id="migration-banner" class="migration-banner" hidden></div>
+
+    <!-- Traveling Nurse Joy Interaction Popup -->
+    <div id="pokecenter-modal" class="encounter-modal" hidden>
+      <div class="pokecenter-card">
+        <div class="encounter-head">
+          <strong id="pc-modal-title">Traveling Nurse Joy</strong>
+          <button type="button" id="btn-close-pokecenter">✕</button>
+        </div>
+        <div id="pc-modal-body" class="pc-modal-body"></div>
+        <div class="toolbar" style="margin-top:10px; margin-bottom:0; justify-content:center;">
+          <button type="button" id="btn-pc-heal" class="primary-btn">Heal Party &amp; Boost Friendship</button>
+          <button type="button" id="btn-pc-supplies">Accept Field Care Supplies</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Traveling Fossil Maniac Revival Popup -->
+    <div id="fossil-modal" class="encounter-modal" hidden>
+      <div class="pokecenter-card fossil-card">
+        <div class="encounter-head">
+          <strong id="fossil-modal-title">Traveling Fossil Maniac</strong>
+          <button type="button" id="btn-close-fossil">✕</button>
+        </div>
+        <div id="fossil-modal-body" class="pc-modal-body"></div>
+        <div id="fossil-choice-grid" class="fossil-choice-grid"></div>
+      </div>
+    </div>
+
+    <!-- Classic FireRed HM Field Move Slide-In Cut-In Banner -->
+    <div id="hm-cutin-banner" class="hm-cutin-banner" hidden>
+      <div class="hm-cutin-stripes"></div>
+      <img id="hm-cutin-sprite" class="hm-cutin-sprite" alt="Partner Field Move" />
+      <div id="hm-cutin-text" class="hm-cutin-text">Rattata used Cut!</div>
+    </div>
+
+    <!-- Classic FireRed Fishing "!" Timing Minigame Popup -->
+    <div id="fishing-minigame" class="fishing-minigame" hidden>
+      <img id="fishing-exclam-img" class="fishing-exclam-img" alt="!" hidden />
+      <div id="fishing-status-text" class="fishing-status-text">Casting line... wait for a bite!</div>
+      <div class="fishing-btn-row">
+        <button type="button" id="btn-fishing-reel" class="primary-btn" disabled>Wait...</button>
+        <button type="button" id="btn-fishing-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <!-- Compact Floating PokéNav Popup (Main Screen Spawn Grid + 3 Rare Spawns) -->
+    <div id="area-info-popup" class="area-info-popup fr-window" hidden>
+      <div class="area-info-head">
+        <strong>PokéNav — Local Radar</strong>
+        <button type="button" id="btn-close-area-info" style="font-size:15px; padding:1px 7px;">✕</button>
+      </div>
+      <div id="area-info-env" class="area-info-env">Loading area conditions...</div>
+      <div class="area-info-subhead">Most Common Nearby Pokémon</div>
+      <div id="area-info-spawns" class="pokenav-grid"></div>
+      <div class="area-info-subhead pokenav-rares-head">★ 3 Rare Spawns in This Area</div>
+      <div id="area-info-rares" class="pokenav-rares-grid"></div>
+    </div>
+
+    <!-- Bottom-Left Compact Virtual Joystick -->
+    <div class="play-hud play-hud-bl fr-window">
+      <div class="play-hud-row" style="margin-bottom:4px;">
+        <button type="button" id="btn-toggle-joy" style="font-size:15px; padding:2px 7px;">Hide Joystick</button>
+        <select id="ctrl-joy-speed" style="font-size:15px; padding:2px 6px;">
+          <option value="1.45" selected>Walk</option>
+          <option value="3.1">Run</option>
+          <option value="5.5">Bike</option>
+          <option value="10.0">Transit</option>
+          <option value="35.0">Turbo Test (35 m/s)</option>
+        </select>
+      </div>
+      <div id="joy-wrap" class="joy-wrap">
+        <div id="joystick-pad" class="joystick-pad" title="Drag to walk (or use W/A/S/D / Arrow keys)">
+          <div class="joystick-cross-h"></div>
+          <div class="joystick-cross-v"></div>
+          <div id="joystick-knob" class="joystick-knob"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Unified Bottom-Right Menu (All Controls, Search, Map Settings & Dev Tools Merged!) -->
+    <div class="play-hud play-hud-br fr-window">
+      <div id="play-env-badge" class="play-env-badge">Loading world...</div>
+      <div class="play-hud-row" style="justify-content:flex-end;">
+        <button type="button" id="btn-toggle-area-info" class="primary-btn" title="Open PokéNav: local weather, common Pokémon grid, and 3 rare area spawns">PokéNav</button>
+        <button type="button" id="btn-toggle-search" title="Search a place or jump to coordinates">Search</button>
+        <button type="button" id="btn-spawn-map-now" class="primary-btn">Spawn Pokémon</button>
+        <button type="button" id="btn-spawn-asset" class="primary-btn">Spawn Item</button>
+        <button type="button" id="btn-use-repel" title="Lasts 1 hour: walk right through wild Pokémon without triggering collisions">Repel (2)</button>
+        <button type="button" id="btn-toggle-tools" class="primary-btn">Menu / Settings ▴</button>
+      </div>
+      <div id="play-search-drawer" class="play-search-drawer" hidden>
+        <div class="place-row" style="margin-bottom:4px;">
+          <input type="search" id="input-place" placeholder="Search place (Central Park, Brooklyn Bridge...)" />
+          <button type="button" id="btn-search-place">Go</button>
+        </div>
+        <div id="place-results" class="place-results" hidden></div>
+        <div class="coords-row" style="margin-top:4px;">
+          <label>Lat <input type="text" id="input-lat" placeholder="-34.60" style="width:78px;" /></label>
+          <label>Lon <input type="text" id="input-lon" placeholder="-58.38" style="width:78px;" /></label>
+          <button type="button" id="btn-fetch-coords">Jump</button>
+        </div>
+      </div>
+      <div id="play-tools-drawer" class="play-tools-drawer" hidden>
+        <div class="play-hud-row">
+          <button type="button" id="btn-live-gps">Start GPS</button>
+          <button type="button" id="btn-relock-gps" title="Force fresh high-accuracy GPS fix">Re-lock GPS</button>
+          <button type="button" id="btn-toggle-tilt" class="primary-btn" title="Toggle 2.5D Pokémon GO perspective tilt">2.5D: ON</button>
+          <button type="button" id="btn-toggle-cam-lock" class="primary-btn" title="Locked keeps Red centered (right-click still rotates!). Switch to Free Camera to pan around the map.">Camera: Locked</button>
+          <button type="button" id="btn-toggle-pixel-map" class="primary-btn" title="Toggle chunky GBA pixel-art filter over the 3D map">Pixel Map: ON</button>
+          <button type="button" id="btn-toggle-terrain" title="Toggle real-world 3D elevation hills &amp; mountains">3D Hills: OFF</button>
+        </div>
+        <div class="play-hud-row">
+          <select id="ctrl-map-tiles" title="Map tile style" style="font-size:14px; padding:2px 6px;">
+            <option value="firered_osm" selected>FireRed GBA (OSM)</option>
+            <option value="osm_fr">OSM FR (Detailed)</option>
+            <option value="esri_street">Esri Street</option>
+            <option value="opentopo">OpenTopoMap</option>
+            <option value="esri_topo">Esri Topo</option>
+            <option value="esri_imagery">Satellite</option>
+          </select>
+          <select id="ctrl-rod" title="Active Fishing Rod (uses 1× Fishing Lure per cast)" style="font-size:14px; padding:2px 5px;">
+            <option value="old_rod">Old Rod</option>
+            <option value="good_rod">Good Rod</option>
+            <option value="super_rod">Super Rod</option>
+          </select>
+          <span id="hud-field-charges" style="font-size:13px; font-weight:600; color:#1e293b;">Lures: 5</span>
+        </div>
+        <div class="play-hud-row">
+          <button type="button" id="btn-sweet-scent" title="DEV Instant: Trigger Sweet Scent immediately">Sweet Scent (Dev)</button>
+          <button type="button" id="btn-field-flash" title="DEV Instant: Trigger Flash light gradient immediately">Flash (Dev)</button>
+          <button type="button" id="btn-field-dig" title="DEV Instant: Trigger Dig immediately">Dig (Dev)</button>
+        </div>
+        <div class="play-hud-row">
+          <select id="ctrl-spawn-asset-type" style="font-size:13px; padding:2px 5px;">
+            <option value="auto">Spawn Item/Object: Auto (Biome)</option>
+            <option value="item_ball">Item Poké Ball</option>
+            <option value="headbutt_tree">Headbutt Tree</option>
+            <option value="cut_bush">Cut-Plant</option>
+            <option value="smash_rock">Rock Smash Boulder</option>
+            <option value="water_ripple">Water Ripple</option>
+            <option value="berry_tree">Wild Berry Tree</option>
+            <option value="dig_patch">Dig Dirt Patch</option>
+          </select>
+          <button type="button" id="btn-clear-assets">Clear Objects</button>
+        </div>
+        <div class="play-hud-row">
+          <button type="button" id="btn-trigger-pickup" title="Test your Partner running off to find a biome Souvenir!">Partner Pickup</button>
+          <button type="button" id="btn-trigger-migration" title="Trigger a weather-matching common Migration / Overhead Bird Flock!">Migration</button>
+        </div>
+        <div class="play-hud-row">
+          <select id="ctrl-spawn-npc" style="font-size:14px; padding:2px 6px;">
+            <option value="nurse_joy">NPC: Nurse Joy</option>
+            <option value="fossil_maniac">NPC: Fossil Maniac</option>
+          </select>
+          <button type="button" id="btn-spawn-npc" class="primary-btn" title="Spawn the selected traveling NPC nearby on open dry ground">Spawn NPC</button>
+        </div>
+        <div class="play-hud-row">
+          <button type="button" id="btn-fetch-here">Refresh Area</button>
+          <button type="button" id="btn-open-debug-menu" title="Open Live Debug &amp; Gameplay Tuning Menu">🛠️ Debug Tuning</button>
+          <label style="font-size:13px; display:flex; align-items:center; gap:3px;">
+            <input type="checkbox" id="ctrl-auto-spawn-map" checked />
+            <span>Auto (<span id="map-spawn-count">0</span>/<span id="map-spawn-cap">6</span>)</span>
+          </label>
+          <label style="font-size:13px; display:flex; align-items:center; gap:3px;">
+            <input type="checkbox" id="ctrl-mystery-pins" autocomplete="off" />
+            <span>? Pins</span>
+          </label>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- TAB 2: ECOLOGY INSPECTOR & DEV CONTROLS (100% PRESERVED) -->
+  <main id="tab-ecology" class="layout" hidden>
+    <!-- FIELD 1: ACTIVE SPAWN FACTORS -->
+    <section class="panel" aria-label="Current Spawn Factors">
+      <h2>1. Active Spawn Factors &amp; Telemetry</h2>
+
+      <div class="toolbar">
+        <button type="button" id="btn-reset-now">Sync Clock, Moon &amp; Battery</button>
+        <label style="display:flex; align-items:center; gap:4px; font-size:12px;">
+          <input type="checkbox" id="ctrl-auto-fetch-walk" checked />
+          <span>Auto-fetch OSM/Weather on new 100m cell</span>
+        </label>
+      </div>
+
+      <div id="field-move-log" class="field-move-log">Walk around on the Play tab or click Trees, Bushes, Rocks, Ripples, Poké Balls, Berry Trees, Dirt Patches, or your Partner Pokémon!</div>
+      <div id="walker-telemetry" class="walker-telemetry" style="margin-bottom:10px;">Waiting for movement...</div>
+
+      <h3>2.5D Pokémon GO Camera &amp; Horizon Fog Tuning</h3>
+      <div class="controls-grid" style="margin-bottom:10px;">
+        <label>
+          Camera Pitch (<span id="val-cam-pitch">60</span>°)
+          <input type="range" id="ctrl-cam-pitch" min="35" max="85" step="1" value="60" />
+        </label>
+        <label>
+          Horizon Height (<span id="val-cam-horizon">24</span>% from top)
+          <input type="range" id="ctrl-cam-horizon" min="10" max="40" step="1" value="24" />
+        </label>
+        <label style="grid-column: span 2;">
+          Fog Visibility Distance (<span id="val-cam-fog">210</span> m — lower = tighter mist)
+          <input type="range" id="ctrl-cam-fog" min="80" max="350" step="10" value="210" />
+        </label>
+      </div>
+
+      <h3>Current State Summary</h3>
+      <table class="kv-table" id="factors-summary">
+        <tbody></tbody>
+      </table>
+
+      <h3>Core Manual Overrides</h3>
+      <div class="controls-grid">
+        <label>
+          Biome (15 OSM Biomes)
+          <select id="ctrl-biome"></select>
+        </label>
+        <label>
+          Weather (7-Weather Matrix)
+          <select id="ctrl-weather">
+            <option value="clear">Sunny / Clear</option>
+            <option value="partly_cloudy">Partly Cloudy</option>
+            <option value="cloudy">Cloudy</option>
+            <option value="rain">Rain</option>
+            <option value="windy">Windy</option>
+            <option value="snow">Snow</option>
+            <option value="fog">Fog</option>
+          </select>
+        </label>
+        <label>
+          Time of Day
+          <select id="ctrl-time">
+            <option value="dawn">Dawn (Golden Hour)</option>
+            <option value="day">Day</option>
+            <option value="dusk">Dusk (Golden Hour)</option>
+            <option value="night">Night</option>
+          </select>
+        </label>
+        <label>
+          Moon Phase
+          <select id="ctrl-moon">
+            <option value="new">New Moon</option>
+            <option value="waxing_crescent">Waxing Crescent</option>
+            <option value="first_quarter">First Quarter</option>
+            <option value="waxing_gibbous">Waxing Gibbous</option>
+            <option value="full">Full Moon</option>
+            <option value="waning_gibbous">Waning Gibbous</option>
+            <option value="last_quarter">Last Quarter</option>
+            <option value="waning_crescent">Waning Crescent</option>
+          </select>
+        </label>
+        <label>
+          Temperature (°C)
+          <input type="number" id="ctrl-temp" step="1" min="-25" max="50" />
+        </label>
+        <label>
+          Humidity (%)
+          <input type="number" id="ctrl-humidity" step="1" min="0" max="100" />
+        </label>
+        <label>
+          Elevation (m · ≥1000m Highlands)
+          <input type="number" id="ctrl-elevation" step="10" min="0" max="5000" />
+        </label>
+        <label>
+          Season
+          <select id="ctrl-season">
+            <option value="Spring">Spring</option>
+            <option value="Summer">Summer</option>
+            <option value="Autumn">Autumn</option>
+            <option value="Winter">Winter</option>
+          </select>
+        </label>
+        <label style="grid-column: span 2;">
+          Movement Pace
+          <select id="ctrl-movement">
+            <option value="still">Stillness / Birdwatching</option>
+            <option value="walking">Walking</option>
+            <option value="brisk">Brisk Walking / Running</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="flags-row">
+        <label><input type="checkbox" id="ctrl-near-water" /> Near Body of Water (Shoreline ×3.0)</label>
+        <label><input type="checkbox" id="ctrl-thunderstorm" /> Thunderstorm (Zapdos)</label>
+        <label><input type="checkbox" id="ctrl-uncharted" /> Uncharted 100m Tile</label>
+        <label><input type="checkbox" id="ctrl-incense" /> Daily Walking Incense</label>
+        <label><input type="checkbox" id="ctrl-charging" /> Device Charging</label>
+        <label><input type="checkbox" id="ctrl-birthday" /> Player Birthday</label>
+        <label><input type="checkbox" id="ctrl-anniversary" /> 1-Year+ Play Anniversary</label>
+      </div>
+
+      <details class="osm-details">
+        <summary>Extra Weather, Air Quality, Soil &amp; Calendar Overrides</summary>
+        <div class="controls-grid" style="margin-top:8px;">
+          <label>
+            UV Index (≥6 High UV)
+            <input type="number" id="ctrl-uv" step="0.5" min="0" max="14" />
+          </label>
+          <label>
+            Snow Depth (m, ≥0.02 Ice)
+            <input type="number" id="ctrl-snow-depth" step="0.02" min="0" max="3" />
+          </label>
+          <label>
+            Rain Intensity (mm, ≥4 Heavy)
+            <input type="number" id="ctrl-rain-mm" step="0.5" min="0" max="50" />
+          </label>
+          <label>
+            Wind Gusts (km/h, ≥35 Surge)
+            <input type="number" id="ctrl-gusts" step="1" min="0" max="150" />
+          </label>
+          <label>
+            Cloud Cover (%, ≥80 Overcast)
+            <input type="number" id="ctrl-cloud" step="5" min="0" max="100" />
+          </label>
+          <label>
+            Soil Moisture (0–0.6, ≥0.32 Damp)
+            <input type="number" id="ctrl-soil" step="0.02" min="0" max="0.6" />
+          </label>
+          <label>
+            Pollen Count (≥30 High)
+            <input type="number" id="ctrl-pollen" step="5" min="0" max="300" />
+          </label>
+          <label>
+            PM10 / Dust (≥50 High Smog)
+            <input type="number" id="ctrl-pm10" step="5" min="0" max="300" />
+          </label>
+          <label style="grid-column: span 2;">
+            Solstice / Equinox Event
+            <select id="ctrl-astro">
+              <option value="">None</option>
+              <option value="Equinox (March)">Equinox (March)</option>
+              <option value="Solstice (June)">Solstice (June)</option>
+              <option value="Equinox (September)">Equinox (September)</option>
+              <option value="Solstice (December)">Solstice (December)</option>
+            </select>
+          </label>
+        </div>
+      </details>
+
+      <details class="osm-details" open>
+        <summary>Active OpenStreetMap (OSM) Tag Hooks (<span id="osm-count">0</span> / 44 active)</summary>
+        <div class="toolbar-small" style="display:flex; gap:6px;">
+          <input type="search" id="osm-filter" placeholder="Filter 44 OSM tags..." style="flex:1;" />
+          <button type="button" id="btn-clear-osm">Clear All</button>
+        </div>
+        <div id="osm-checkboxes" class="osm-grid"></div>
+      </details>
+    </section>
+
+    <!-- FIELD 2: SIMULATE ENCOUNTER + ELIGIBLE POKÉMON & SPAWN RATES -->
+    <section class="panel" aria-label="Eligible Pokémon and Spawn Rates">
+      <h2>2. Eligible Pokémon &amp; Spawn Rates</h2>
+
+      <div class="spawn-toolbar">
+        <span id="spawn-meta">0 species eligible</span>
+        <input type="search" id="spawn-search" placeholder="Filter by name, type, or modifier..." />
+        <button type="button" id="btn-sim-encounter" class="primary-btn">Simulate Encounter</button>
+      </div>
+
+      <!-- Note: Encounter Screen Modal now lives globally at the bottom of <body> so it pops cleanly over Play AND Ecology! -->
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Pokémon</th>
+              <th>Types</th>
+              <th>Avg Ht</th>
+              <th>Stage</th>
+              <th class="num">Spawn Rate</th>
+              <th class="num">Weight</th>
+              <th>Active Modifiers</th>
+            </tr>
+          </thead>
+          <tbody id="spawn-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- TAB 3: MAINLINE-STYLE VISUAL POKÉMON STORAGE (DRAG-AND-DROP PARTY + PC BOX GRID + CLICK ACTION MENU) -->
+  <main id="tab-storage" class="storage-layout" hidden>
+    <section class="panel fr-window" id="party-drop-panel">
+      <h2>Active Party (<span id="storage-party-count">0</span> / 6) — Drag to reorder/swap, or click for Summary</h2>
+      <div id="party-grid" class="storage-grid storage-party-grid" data-drop-zone="party"></div>
+    </section>
+
+    <section class="panel fr-window" id="box-drop-panel">
+      <h2>PC Box Storage (<span id="storage-box-count">0</span> stored) — Drag into Party or click for Summary</h2>
+      <div id="box-grid" class="storage-grid" data-drop-zone="box"></div>
+    </section>
+
+    <section class="panel fr-window">
+      <h2>Item Bag, Fossils, Souvenirs &amp; Stats</h2>
+      <div id="bag-summary" class="bag-card-grid"></div>
+      <div id="souvenirs-summary" class="souvenirs-summary"></div>
+      <div class="toolbar" style="margin-top:10px;">
+        <button type="button" id="btn-restock-test">Dev Refill Supplies (Optional Testing)</button>
+      </div>
+    </section>
+
+    <!-- Mainline-Style Expanding Action & Summary Menu Modal for Clicked Storage Pokémon -->
+    <div id="storage-mon-modal" class="encounter-modal" hidden>
+      <div class="dex-detail-card fr-window-blue">
+        <div class="encounter-head">
+          <strong id="st-modal-title">Pokémon Summary</strong>
+          <button type="button" id="btn-close-st-modal">✕</button>
+        </div>
+        <div class="dex-detail-hero">
+          <img id="st-modal-sprite" class="dex-detail-sprite" alt="Pokémon" />
+          <div id="st-modal-meta" class="dex-detail-meta"></div>
+        </div>
+        <div id="st-modal-body" class="dex-detail-body"></div>
+        <div id="st-modal-actions" class="action-cell" style="margin-top:12px; gap:6px;"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- TAB 4 (NAV): POKÉNAV-STYLE VISUAL 151 POKÉDEX GRID + DETAIL MODAL -->
+  <main id="tab-pokedex" class="storage-layout" hidden>
+    <section class="panel">
+      <h2>Kanto Ecology Pokédex — <span id="dex-summary">0 Caught · 0 Seen · 0 Shinies</span></h2>
+      <div class="spawn-toolbar">
+        <div class="toolbar" style="margin:0;">
+          <button type="button" class="dex-filter-btn primary-btn" data-dex-filter="all">All (151)</button>
+          <button type="button" class="dex-filter-btn" data-dex-filter="caught">Caught</button>
+          <button type="button" class="dex-filter-btn" data-dex-filter="seen">Seen Only</button>
+          <button type="button" class="dex-filter-btn" data-dex-filter="missing">Undiscovered</button>
+          <button type="button" class="dex-filter-btn" data-dex-filter="shiny">Shinies</button>
+        </div>
+        <input type="search" id="dex-search" placeholder="Search Pokédex by name, #id, or type..." />
+      </div>
+      <div id="dex-grid" class="dex-grid"></div>
+    </section>
+
+    <div id="dex-detail-modal" class="encounter-modal" hidden>
+      <div class="dex-detail-card">
+        <div class="encounter-head">
+          <strong id="dex-detail-title">#001 Bulbasaur</strong>
+          <button type="button" id="btn-close-dex-detail">✕</button>
+        </div>
+        <div class="dex-detail-hero">
+          <img id="dex-detail-sprite" class="dex-detail-sprite" alt="Pokémon" />
+          <div id="dex-detail-meta" class="dex-detail-meta"></div>
+        </div>
+        <div id="dex-detail-body" class="dex-detail-body"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- TAB 5 (NAV): FRIENDLY VISUAL ONLINE POKÉ MART & BIOME TREASURES -->
+  <main id="tab-mart" class="storage-layout" hidden>
+    <section class="panel fr-window">
+      <div class="mart-head-bar">
+        <h2 style="border:none; padding:0; margin:0;">Online Poké Mart — Balance: <span id="mart-balance" class="mart-balance-pill">₽0</span></h2>
+        <div class="mart-cat-bar" id="mart-cat-bar">
+          <button type="button" class="mart-cat-btn primary-btn" data-mart-cat="all">All Items</button>
+          <button type="button" class="mart-cat-btn" data-mart-cat="ball">Poké Balls</button>
+          <button type="button" class="mart-cat-btn" data-mart-cat="berry">Berries &amp; Lures</button>
+          <button type="button" class="mart-cat-btn" data-mart-cat="stone">Evolution &amp; Gear</button>
+        </div>
+      </div>
+      <p class="help-text">
+        Always accessible from the menu. Buying <strong>×10 Poké Balls</strong> awards <strong>+1 free Premier Ball</strong> (classic mainline rule).
+      </p>
+      <div id="mart-grid" class="mart-card-grid"></div>
+    </section>
+
+    <section class="panel fr-window">
+      <h2>Biome Treasures (Unearthed via Dig, Rock Smash &amp; Fishing)</h2>
+      <p class="help-text">
+        Sell your unearthed Biome Treasures here for Pokédollars!
+      </p>
+      <div id="treasure-grid" class="mart-card-grid treasure-card-grid"></div>
+    </section>
+  </main>
+
+  <!-- TAB 5: SPECIES & SPAWN TAG EDITOR (ALL 151 POKÉMON, ZERO JSON EDITING) -->
+  <main id="tab-editor" class="editor-layout" hidden>
+    <section class="panel">
+      <h2>All 151 Gen 1 Species</h2>
+      <div class="toolbar">
+        <input type="search" id="editor-search" placeholder="Search by name, #id, type, biome, trait, or tag..." style="flex:1;" />
+      </div>
+      <div class="toolbar">
+        <button type="button" id="btn-export-species">Export Config (.json)</button>
+        <button type="button" id="btn-import-species">Import Config</button>
+        <button type="button" id="btn-reset-all-species">Reset All</button>
+      </div>
+      <div id="editor-list" class="editor-list"></div>
+    </section>
+
+    <section class="panel" id="editor-detail-panel">
+      <div class="encounter-head">
+        <h2 id="ed-heading" style="border:none; padding:0; margin:0;">Select a Pokémon</h2>
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+          <span id="ed-save-badge" style="font-size:14px; color:#15803d;">Auto-saved locally</span>
+          <button type="button" id="btn-save-species-now" class="primary-btn">Save Changes</button>
+          <button type="button" id="btn-reset-one-species">Reset This Pokémon</button>
+        </div>
+      </div>
+      <table class="kv-table" id="ed-readonly-table" style="margin-top:8px;">
+        <tbody></tbody>
+      </table>
+
+      <h3>Spawn Probability, Escape &amp; Ecology Settings</h3>
+      <div class="controls-grid">
+        <label>
+          Evolution Stage (1-2-3 Pyramid)
+          <select id="ed-stage">
+            <option value="1">Stage 1 — Base (Weight 10)</option>
+            <option value="2">Stage 2 — Middle (Weight 2.6)</option>
+            <option value="3">Stage 3 — Final (Weight 0.65)</option>
+            <option value="0">Stage 0 — Legendary / Special Trigger Only</option>
+          </select>
+        </label>
+        <label>
+          Inherent Species Rarity Tier
+          <select id="ed-rarity-tier">
+            <option value="abundant">Abundant (×0.95 — Pidgey, Rattata, Magikarp)</option>
+            <option value="common">Common (×0.72 — Standard Biome Regular)</option>
+            <option value="uncommon">Uncommon (×0.42 — Pikachu, Growlithe, Abra)</option>
+            <option value="rare">Rare (×0.20 — Starters, Eevee, Dratini, Fossils)</option>
+            <option value="ultra_rare">Ultra-Rare (×0.08 — Snorlax, Lapras, Chansey)</option>
+          </select>
+        </label>
+        <label>
+          Custom Spawn Weight Multiplier (Default 1.0)
+          <input type="number" id="ed-weight-mult" step="0.1" min="0.05" max="10" />
+        </label>
+        <label>
+          Base Catch Rate (3 = hardest, 255 = easiest)
+          <input type="number" id="ed-catch-rate" step="1" min="3" max="255" />
+        </label>
+        <label>
+          Escape Behavior (On Failed Catch)
+          <select id="ed-escape"></select>
+        </label>
+        <label>
+          Time of Day Affinity
+          <select id="ed-time">
+            <option value="">Any Time</option>
+            <option value="dawn">Dawn (Golden Hour)</option>
+            <option value="day">Day</option>
+            <option value="dusk">Dusk (Golden Hour)</option>
+            <option value="night">Night</option>
+          </select>
+        </label>
+        <label>
+          Moon Phase Affinity
+          <select id="ed-moon">
+            <option value="">None</option>
+            <option value="full">Night Only · Huge Full Moon Surge (×4.5)</option>
+            <option value="new">New Moon Night Boost</option>
+          </select>
+        </label>
+        <label>
+          Temperature / Humidity Affinity
+          <select id="ed-temp">
+            <option value="">None</option>
+            <option value="cold">Cold Snap (&lt;5°C / &lt;8°C water)</option>
+            <option value="hot">Heatwave (&gt;30°C)</option>
+            <option value="humid">High Humidity (≥75%)</option>
+          </select>
+        </label>
+        <label>
+          Movement / Exploration Behavior
+          <select id="ed-behavior">
+            <option value="">None (Standard)</option>
+            <option value="shy">Shy (Boosted by Stillness / Bench)</option>
+            <option value="runner">Runner (Boosted by Brisk Walking)</option>
+            <option value="incense">Incense Wanderer (Daily Walking Incense)</option>
+            <option value="safari">Safari Rare (Large Parks)</option>
+          </select>
+        </label>
+        <label style="grid-column: span 2;">
+          <span style="display:flex; align-items:center; gap:6px;">
+            <input type="checkbox" id="ed-can-ditto" />
+            <span><strong>Can Be Ditto Disguise (1/128 on catch)</strong> — future Zorua hook too</span>
+          </span>
+        </label>
+      </div>
+
+      <h3>Special Traits &amp; Peculiarities (All 18 Editable Rules)</h3>
+      <div id="ed-traits" class="osm-grid" style="max-height:220px;"></div>
+
+      <h3>Available Biomes (All 15 Biomes)</h3>
+      <div id="ed-biomes" class="check-grid"></div>
+
+      <h3>Available OpenStreetMap (OSM) Hotspot Tags (All 44 Tags · ×2.4 Weight)</h3>
+      <div class="toolbar-small">
+        <input type="search" id="ed-osm-filter" placeholder="Filter 44 OSM tags..." style="width:100%;" />
+      </div>
+      <div id="ed-osm" class="osm-grid" style="max-height:260px;"></div>
+
+      <h3 style="margin-top:18px; border-top:2px solid #cbd5e1; padding-top:12px;">Overworld Items &amp; World Object Spawn Rates</h3>
+      <p class="help-text">Adjust how often static map objects (Poké Balls, Trees, Cut-Plants, Rocks, Berries, Dig Patches) appear per 100m tile, plus Item Poké Ball loot weights.</p>
+      <div class="controls-grid" id="ed-item-rates-grid">
+        <label>100m Tile Has ≥1 Object (%) <input type="number" id="rate-tileChancePct" min="0" max="100" step="5" /></label>
+        <label>100m Tile Has 2 Objects (%) <input type="number" id="rate-tileDoublePct" min="0" max="100" step="5" /></label>
+        <label>Item Poké Ball Weight <input type="number" id="rate-item_ball" min="0" max="20" step="0.5" /></label>
+        <label>Headbutt Tree Weight <input type="number" id="rate-headbutt_tree" min="0" max="20" step="0.5" /></label>
+        <label>Cut-Plant Weight <input type="number" id="rate-cut_bush" min="0" max="20" step="0.5" /></label>
+        <label>Rock Smash Boulder Weight <input type="number" id="rate-smash_rock" min="0" max="20" step="0.5" /></label>
+        <label>Wild Razz Berry Tree Weight <input type="number" id="rate-razz_berry_tree" min="0" max="20" step="0.5" /></label>
+        <label>Wild Pinap Berry Tree Weight <input type="number" id="rate-pinap_berry_tree" min="0" max="20" step="0.5" /></label>
+        <label>Dig Dirt Patch Weight <input type="number" id="rate-dig_patch" min="0" max="20" step="0.5" /></label>
+        <label>Max Dynamic Water Ripples <input type="number" id="rate-water_ripple_max" min="0" max="10" step="1" /></label>
+        <label>Item Ball Loot: Poké Balls <input type="number" id="rate-lootBall" min="0" max="100" step="5" /></label>
+        <label>Item Ball Loot: Berries <input type="number" id="rate-lootBerry" min="0" max="100" step="5" /></label>
+        <label>Item Ball Loot: Honey Lure <input type="number" id="rate-lootLure" min="0" max="100" step="5" /></label>
+        <label>Item Ball Loot: Evo Stones <input type="number" id="rate-lootStone" min="0" max="100" step="1" /></label>
+        <div style="display:flex; align-items:flex-end;">
+          <button type="button" id="btn-reset-item-rates">Reset Item Rates</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- GLOBAL POKÉMON GO-STYLE GEN 5 ANIMATED ENCOUNTER SCREEN MODAL -->
+  <div id="encounter-box" class="encounter-modal" hidden>
+    <div class="encounter-card">
+      <div class="encounter-head">
+        <strong id="enc-title">Wild Encounter</strong>
+        <button type="button" id="btn-enc-flee">Run</button>
+      </div>
+
+      <!-- Pokémon GO-Style Interactive Catch Stage -->
+      <div id="enc-stage" class="enc-stage pogo-stage biome-park">
+        <div class="enc-wild-hud pogo-hud">
+          <div class="enc-hud-top">
+            <strong id="enc-hud-name">Wild Pokémon</strong>
+            <span id="enc-hud-level" class="mono">Lv.5</span>
+          </div>
+          <div id="enc-hud-meta" class="enc-hud-meta"></div>
+        </div>
+
+        <!-- Centered Wild Pokémon + Pixel-Art Size-Matched Shadow + Centered Difficulty Ring -->
+        <div id="enc-wild-center" class="pogo-wild-center">
+          <canvas id="enc-wild-shadow" class="enc-pixel-shadow" width="64" height="20"></canvas>
+          <img id="enc-wild-sprite" class="enc-gen5-sprite" alt="Wild Pokémon" />
+          <div id="enc-target-outer" class="pogo-target-outer">
+            <div id="enc-target-ring" class="pogo-target-ring"></div>
+          </div>
+        </div>
+
+        <!-- Classic Mainline 1-3 Shake Poké Ball Catching Scene -->
+        <div id="enc-catch-ball-stage" class="enc-catch-ball-stage" hidden>
+          <div id="enc-catch-flash" class="enc-catch-flash" hidden></div>
+          <img id="enc-catch-ball-img" class="enc-catch-ball-img" alt="Poké Ball" />
+          <div id="enc-catch-stars" class="enc-catch-stars" hidden>★ ★ ★</div>
+        </div>
+
+        <div id="enc-catch-banner" class="pogo-catch-banner" hidden>Gotcha!</div>
+        <div id="enc-throw-grade" class="pogo-throw-grade" hidden>GREAT!</div>
+        <div id="enc-curve-badge" class="pogo-curve-badge" hidden>CURVEBALL ★ ×1.7</div>
+
+        <!-- Active Partner Pokémon Observing in Bottom-Left Corner -->
+        <div id="enc-partner-observer" class="pogo-partner-observer" hidden>
+          <img id="enc-partner-back" class="pogo-partner-back" alt="Your Partner" />
+        </div>
+
+        <!-- Official Pixel Poké Ball (Hold & Spin for Curveball, Flick Up to Throw!) -->
+        <div class="pogo-throw-zone">
+          <div id="enc-throw-ball" class="pogo-ball-circle" title="Spin in circles for Curveball, then flick upward to throw!">
+            <img id="enc-throw-ball-img" class="pogo-ball-img" alt="Poké Ball" />
+            <span id="enc-throw-ball-label">Poké Ball</span>
+          </div>
+          <div id="enc-throw-hint" class="pogo-throw-hint">Hold &amp; spin Poké Ball for Curveball, flick upward to throw!</div>
+        </div>
+      </div>
+
+      <!-- GBA / DS Dialogue Box -->
+      <div class="enc-dialogue-box">
+        <div id="enc-announcement" class="enc-announcement"></div>
+        <div id="enc-log" class="enc-log"></div>
+      </div>
+
+      <!-- Berries & Poké Ball Selector Tray -->
+      <div class="encounter-controls">
+        <div class="enc-row" id="enc-berries"></div>
+        <div class="ball-grid" id="enc-balls"></div>
+      </div>
+
+      <details class="enc-stats-details">
+        <summary>Inspect Wild Pokémon Details &amp; Modifiers</summary>
+        <table class="kv-table" id="enc-details">
+          <tbody></tbody>
+        </table>
+      </details>
+    </div>
+  </div>
+
+  <!-- CUSTOMIZABLE BIOME, TAG & ACTION MUSIC MENU MODAL -->
+  <div id="music-config-modal" class="encounter-modal" hidden>
+    <div class="dex-detail-card music-config-card">
+      <div class="encounter-head">
+        <strong>🎵 Area, Tag &amp; Action Music Customizer</strong>
+        <button type="button" id="btn-close-music-config">✕</button>
+      </div>
+      <p class="help-text" style="margin:6px 0 10px;">
+        Assign custom music tracks (or paste a direct <code>.mp3/.ogg</code> URL) for any Action, Tag, or Biome. All slots start on <strong>Route 101</strong> by default and auto-save locally!
+      </p>
+      <div id="music-config-list" class="music-config-list"></div>
+      <div class="toolbar" style="margin-top:10px; margin-bottom:0; justify-content:space-between;">
+        <button type="button" id="btn-reset-music-config">Reset All to Route 101</button>
+        <button type="button" id="btn-done-music-config" class="primary-btn">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LIVE DEBUG & GAMEPLAY TUNING MODAL (PERSISTENT MANUAL OVERRIDES) -->
+  <div id="debug-tuning-modal" class="encounter-modal" hidden>
+    <div class="dex-detail-card debug-tuning-card">
+      <div class="encounter-head">
+        <strong>🛠️ Live Debug &amp; Gameplay Tuning</strong>
+        <button type="button" id="btn-close-debug-menu">✕</button>
+      </div>
+      <p class="help-text" style="margin:6px 0 10px;">
+        Edit live game parameters without changing code. All changes take effect immediately and persist in local storage!
+      </p>
+      <div id="debug-tuning-grid" class="debug-tuning-grid"></div>
+      <div class="toolbar" style="margin-top:12px; margin-bottom:0; justify-content:space-between;">
+        <button type="button" id="btn-reset-debug-menu">Reset All Defaults</button>
+        <button type="button" id="btn-done-debug-menu" class="primary-btn">Save &amp; Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CLASSIC GBA EVOLUTION ANIMATION OVERLAY -->
+  <div id="evo-modal" class="encounter-modal evo-modal" hidden>
+    <div class="evo-stage-card">
+      <div class="evo-sky-rays"></div>
+      <div class="evo-sparkle-ring"></div>
+      <div class="evo-sprite-stage">
+        <img id="evo-sprite-old" class="evo-sprite" alt="Evolving Pokémon" />
+        <img id="evo-sprite-new" class="evo-sprite" alt="Evolved Pokémon" hidden />
+      </div>
+      <div id="evo-dialogue" class="evo-dialogue">What? Pokémon is evolving!</div>
+      <div class="toolbar" style="justify-content:center; margin-top:10px; margin-bottom:0;">
+        <button type="button" id="btn-close-evo" class="primary-btn" hidden>Awesome!</button>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script defer src="js/data/pokeapi_bundle.js"></script>
+  <script defer src="js/data/pmd_anims_bundle.js"></script>
+  <script defer src="js/data/red_sprites_bundle.js"></script>
+  <script defer src="js/data/firered_assets_bundle.js"></script>
+  <script defer src="js/data/gen1.js"></script>
+  <script defer src="js/engine/storage.js"></script>
+  <script defer src="js/engine/worldApi.js"></script>
+  <script defer src="js/engine/walker.js"></script>
+  <script defer src="js/engine/gbaAssets.js"></script>
+  <script defer src="js/engine/weatherFx.js"></script>
+  <script defer src="js/engine/pmdSprites.js"></script>
+  <script defer src="js/engine/soundFx.js"></script>
+  <script defer src="js/engine/ecology.js"></script>
+  <script defer src="js/ui/app.js"></script>
+</body>
+</html>

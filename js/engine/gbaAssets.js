@@ -1,0 +1,1253 @@
+/* ==========================================================================
+ * Pokémon Eco — FireRed GBA Visual Assets & OpenStreetMap Vector Style
+ * 1. Authentic Pokémon FireRed / LeafGreen (GBA) OpenStreetMap Vector Style
+ *    powered by OpenFreeMap (100% OSM detail, free, zero API key, CORS *).
+ * 2. Crisp Pixel-Art Sprites rendered natively on offscreen canvases:
+ *    - Red (Player): 4-direction × 3-frame animated GBA walking sprite
+ *    - 8 Interactive Field Move World Assets:
+ *      Headbutt Tree, Cut Bush, Rock Smash Boulder, Water Ripples (animated),
+ *      Overworld Item Poké Ball, Berry Trees (Razz & Pinap + Soil/Sprout/Flower),
+ *      Dig Dirt Patch, and Sweet Scent Pollen Clouds (animated).
+ * ========================================================================== */
+(function (global) {
+  'use strict';
+
+  const PokeEco = (global.PokeEco = global.PokeEco || {});
+
+  // --- 1. Pokémon FireRed GBA OpenStreetMap Vector Style (+ Optional AWS Terrarium 3D Hills + Subtle Physical Height Palette!) ---
+  function createFireRedMapStyle(timeOfDay, enableTerrain, elevationM) {
+    const t = timeOfDay || 'day';
+    const elev = typeof elevationM === 'number' ? elevationM : 0;
+    // Subtle physical-map elevation gradient: lowland lush green -> highland olive -> rocky tan -> alpine slate!
+    const bgColor = elev >= 2600 ? '#b6b0a2'
+      : elev >= 1600 ? '#a8b082'
+      : elev >= 800 ? '#92be70'
+      : '#88d068';
+    const urbanColor = elev >= 2600 ? '#c4beb2'
+      : elev >= 1600 ? '#b8be94'
+      : elev >= 800 ? '#a4c882'
+      : '#a0d878';
+    const skyColors = t === 'night'
+      ? { sky: '#0f172a', horizon: '#1e293b', fog: '#1e293b' }
+      : (t === 'dusk' || t === 'dawn')
+        ? { sky: '#f97316', horizon: '#fed7aa', fog: '#fed7aa' }
+        : { sky: '#38bdf8', horizon: '#bae6fd', fog: '#bae6fd' };
+
+    const sources = {
+      openmaptiles: {
+        type: 'vector',
+        url: 'https://tiles.openfreemap.org/planet'
+      }
+    };
+    if (enableTerrain) {
+      sources.terrarium = {
+        type: 'raster-dem',
+        tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+        encoding: 'terrarium',
+        tileSize: 256,
+        maxzoom: 14
+      };
+    }
+
+    const styleObj = {
+      version: 8,
+      name: 'Pokemon FireRed GBA (OpenStreetMap)',
+      // Leave WebGL sky transparent so #sky-backdrop (z:0) and .sky-celestial-canvas (z:5 — Stars, Sun, Moon, 3D Clouds)
+      // render cleanly BEHIND the 3D ground plane, 3D terrain hills, 3D buildings, and all sprites!
+      sources: sources,
+      layers: [
+        // Base Kanto Route Grass (subtle physical-map elevation tint!)
+        {
+          id: 'fr-background',
+          type: 'background',
+          paint: { 'background-color': bgColor }
+        },
+        // Urban / Town Ground (Pallet / Cerulean / Celadon turf)
+        {
+          id: 'fr-landuse-urban',
+          type: 'fill',
+          source: 'openmaptiles',
+          'source-layer': 'landuse',
+          filter: ['in', 'class', 'residential', 'suburb', 'neighbourhood', 'quarter'],
+          paint: { 'fill-color': urbanColor }
+        },
+        {
+          id: 'fr-landuse-plaza',
+          type: 'fill',
+          source: 'openmaptiles',
+          'source-layer': 'landuse',
+          filter: ['in', 'class', 'commercial', 'retail', 'industrial', 'school', 'university', 'hospital', 'railway'],
+          paint: { 'fill-color': '#d0ccb8' }
+        },
+        {
+          id: 'fr-landuse-cemetery',
+          type: 'fill',
+          source: 'openmaptiles',
+          'source-layer': 'landuse',
+          filter: ['==', 'class', 'cemetery'],
+          paint: { 'fill-color': '#789870' }
+        },
+        {
+          id: 'fr-landuse-farmland',
+          type: 'fill',
+          source: 'openmaptiles',
+          'source-layer': 'landuse',
+          filter: ['in', 'class', 'farmland', 'orchard', 'vineyard'],
+          paint: { 'fill-color': '#c8d868' }
+        },
+        {
+          id: 'fr-landuse-pitch',
+          type: 'fill',
+          source: 'openmaptiles',
+          'source-layer': 'landuse',
+          filter: ['in', 'class', 'pitch', 'stadium', 'playground', 'track'],
+          paint: { 'fill-color': '#68c050', 'fill-outline-color': '#387828' }
+        },
+        // Landcover: Grass, Viridian Woods, Sand, Wetland, Ice, Rock
+        {
+          id: 'fr-landcover-grass',
+          type: 'fill',
+          source: 'openmaptiles',
+          'source-layer': 'landcover',
+          filter: ['in', 'class', 'grass', 'meadow'],
+          paint: { 'fill-color': '#68c050' }
+        },
+        {
+          id: 'fr-park',
+          type: 'fill',
+          source: 'openmaptiles',
+          'source-layer': 'park',
+          paint: { 'fill-color': '#58b048', 'fill-outline-color': '#307828' }
+        },
+        {
+          id: 'fr-landuse-park',
+          type: 'fill',
+          source: 'openmaptiles',
+          'source-layer': 'landuse',
+          filter: ['in', 'class', 'park', 'garden', 'nature_reserve', 'recreation_ground'],
+          paint: { 'fill-color': '#58b048', 'fill-outline-color': '#307828' }
+        },
+        {
+          id: 'fr-landcover-wood',
+          type: 'fill',
+          source: 'openmaptiles',
+          'source-layer': 'landcover',
+          filter: ['==', 'class', 'wood'],
+          paint: { 'fill-color': '#388838', 'fill-outline-color': '#205820' }
+        },
+        {
+          id: 'fr-landcover-wetland',
+          type: 'fill',
+          source: 'openmaptiles',
+          'source-layer': 'landcover',
+          filter: ['==', 'class', 'wetland'],
+          paint: { 'fill-color': '#509878' }
+        },
+        {
+          id: 'fr-landcover-sand',
+          type: 'fill',
+          source: 'openmaptiles',
+          'source-layer': 'landcover',
+          filter: ['==', 'class', 'sand'],
+          paint: { 'fill-color': '#f0d888', 'fill-outline-color': '#c8a858' }
+        },
+        {
+          id: 'fr-landcover-rock',
+          type: 'fill',
+          source: 'openmaptiles',
+          'source-layer': 'landcover',
+          filter: ['==', 'class', 'rock'],
+          paint: { 'fill-color': '#a89070' }
+        },
+        {
+          id: 'fr-landcover-ice',
+          type: 'fill',
+          source: 'openmaptiles',
+          'source-layer': 'landcover',
+          filter: ['==', 'class', 'ice'],
+          paint: { 'fill-color': '#d8f4ff', 'fill-outline-color': '#88c8e8' }
+        },
+        // Water (Cerulean / Route 21 FireRed Sapphire Water + Light Shoreline Trim)
+        {
+          id: 'fr-water-shore',
+          type: 'line',
+          source: 'openmaptiles',
+          'source-layer': 'water',
+          paint: { 'line-color': '#2860b0', 'line-width': 3.5 }
+        },
+        {
+          id: 'fr-water',
+          type: 'fill',
+          source: 'openmaptiles',
+          'source-layer': 'water',
+          paint: { 'fill-color': '#4898f8', 'fill-outline-color': '#88d0ff' }
+        },
+        {
+          id: 'fr-waterway',
+          type: 'line',
+          source: 'openmaptiles',
+          'source-layer': 'waterway',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': '#4898f8',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 12, 2, 16, 7]
+          }
+        },
+        // Aeroways
+        {
+          id: 'fr-aeroway',
+          type: 'fill',
+          source: 'openmaptiles',
+          'source-layer': 'aeroway',
+          paint: { 'fill-color': '#c0bcb0' }
+        },
+        // Footways & Route Dirt Paths (FireRed Route 1 Sandy Tan!)
+        {
+          id: 'fr-path-casing',
+          type: 'line',
+          source: 'openmaptiles',
+          'source-layer': 'transportation',
+          filter: ['all', ['!=', 'brunnel', 'bridge'], ['in', 'class', 'path', 'track']],
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': '#a88850',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 13, 2, 17, 7]
+          }
+        },
+        {
+          id: 'fr-path-fill',
+          type: 'line',
+          source: 'openmaptiles',
+          'source-layer': 'transportation',
+          filter: ['all', ['!=', 'brunnel', 'bridge'], ['in', 'class', 'path', 'track']],
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': '#ecd498',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 13, 1.2, 17, 4.8]
+          }
+        },
+        // Town & Route Roads (Crisp Kanto Stone/Cobble with Pixel Borders)
+        {
+          id: 'fr-road-casing',
+          type: 'line',
+          source: 'openmaptiles',
+          'source-layer': 'transportation',
+          filter: ['all', ['!=', 'brunnel', 'bridge'], ['in', 'class', 'service', 'minor', 'tertiary', 'secondary', 'primary', 'trunk', 'motorway']],
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': '#686058',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 12, 2.5, 16, 12, 18, 22]
+          }
+        },
+        {
+          id: 'fr-road-minor',
+          type: 'line',
+          source: 'openmaptiles',
+          'source-layer': 'transportation',
+          filter: ['all', ['!=', 'brunnel', 'bridge'], ['in', 'class', 'service', 'minor', 'tertiary']],
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': '#e8e0c8',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1.5, 16, 9, 18, 18]
+          }
+        },
+        {
+          id: 'fr-road-major',
+          type: 'line',
+          source: 'openmaptiles',
+          'source-layer': 'transportation',
+          filter: ['all', ['!=', 'brunnel', 'bridge'], ['in', 'class', 'secondary', 'primary', 'trunk', 'motorway']],
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': '#f0e4b8',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 12, 2, 16, 10.5, 18, 20]
+          }
+        },
+        // Railways (Classic Kanto Track)
+        {
+          id: 'fr-rail',
+          type: 'line',
+          source: 'openmaptiles',
+          'source-layer': 'transportation',
+          filter: ['==', 'class', 'rail'],
+          paint: {
+            'line-color': '#605850',
+            'line-width': 2.5,
+            'line-dasharray': [2, 2]
+          }
+        },
+        // Bridges (Iconic FireRed Silence Bridge / Cycling Road Warm Planks!)
+        {
+          id: 'fr-bridge-casing',
+          type: 'line',
+          source: 'openmaptiles',
+          'source-layer': 'transportation',
+          filter: ['==', 'brunnel', 'bridge'],
+          layout: { 'line-cap': 'butt', 'line-join': 'round' },
+          paint: {
+            'line-color': '#603c18',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 13, 5, 17, 16]
+          }
+        },
+        {
+          id: 'fr-bridge-fill',
+          type: 'line',
+          source: 'openmaptiles',
+          'source-layer': 'transportation',
+          filter: ['==', 'brunnel', 'bridge'],
+          layout: { 'line-cap': 'butt', 'line-join': 'round' },
+          paint: {
+            'line-color': '#e0b868',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 13, 3, 17, 12]
+          }
+        },
+        // Buildings: Subtle Footprint + Semi-Transparent 3D FireRed Terracotta Extrusions!
+        {
+          id: 'fr-building-shadow',
+          type: 'fill',
+          source: 'openmaptiles',
+          'source-layer': 'building',
+          paint: {
+            'fill-color': '#385830',
+            'fill-opacity': 0.30,
+            'fill-translate': [2, 2]
+          }
+        },
+        {
+          id: 'fr-building',
+          type: 'fill-extrusion',
+          source: 'openmaptiles',
+          'source-layer': 'building',
+          paint: {
+            'fill-extrusion-color': '#d86858',
+            'fill-extrusion-height': [
+              'min',
+              26,
+              ['*', 0.55, ['coalesce', ['get', 'render_height'], ['get', 'height'], 8]]
+            ],
+            'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+            'fill-extrusion-opacity': 0.48,
+            'fill-extrusion-vertical-gradient': true
+          }
+        }
+      ]
+    };
+    if (enableTerrain) {
+      // Gentle 0.85x exaggeration keeps mountains readable & prevents extreme peaks from blocking Red!
+      styleObj.terrain = { source: 'terrarium', exaggeration: 0.85 };
+    }
+    return styleObj;
+  }
+
+  // --- 2. Pixel-Art Sprite Drawing Helper ---
+  // Draws a compact ASCII pixel matrix onto an offscreen canvas and returns a PNG data URL
+  const dataUrlCache = {};
+
+  function renderPixelGrid(grid, palette, scale) {
+    const s = scale || 2;
+    const h = grid.length;
+    const w = grid[0].length;
+    const c = document.createElement('canvas');
+    c.width = w * s;
+    c.height = h * s;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    for (let y = 0; y < h; y++) {
+      const row = grid[y];
+      for (let x = 0; x < w; x++) {
+        const ch = row[x];
+        if (ch === '.' || ch === ' ') continue;
+        const col = palette[ch];
+        if (!col) continue;
+        ctx.fillStyle = col;
+        ctx.fillRect(x * s, y * s, s, s);
+      }
+    }
+    return c.toDataURL('image/png');
+  }
+
+  function cachedGrid(key, grid, palette, scale) {
+    if (!dataUrlCache[key]) {
+      dataUrlCache[key] = renderPixelGrid(grid, palette, scale);
+    }
+    return dataUrlCache[key];
+  }
+
+  // --- 3. FireRed Red (Player) 4-Direction × 3-Frame Animated Pixel Sprite ---
+  const RED_PAL = {
+    K: '#181818', // dark pixel outline & hair
+    R: '#e03028', // FireRed crimson cap & jacket
+    r: '#a01818', // dark red shade
+    W: '#f8f8f8', // cap white front, collar & sleeve trim
+    S: '#f8c898', // skin
+    s: '#d89868', // skin shade
+    B: '#3868c8', // blue jeans
+    b: '#204088', // dark jeans shade
+    P: '#905828', // backpack / brown strap
+    p: '#603818', // dark brown
+    O: 'rgba(0,0,0,0.28)' // shadow
+  };
+
+  const RED_SPRITES = {
+    down: [
+      // stand
+      [
+        '....KKKKKK....',
+        '...KRRRRRRK...',
+        '..KRRWWWWRRK..',
+        '..KRRRRRRRRK..',
+        '..KKSKKKKSSK..',
+        '..KSKSSSKSSK..',
+        '..KSSSSSSSSK..',
+        '...KWWKKWWK...',
+        '..KRRWWWWWRK..',
+        '.KSRRRWWRRRSK.',
+        '.KSRRRRRRRRSK.',
+        '..KrrRRRRrrK..',
+        '...KBBBBBBK...',
+        '...KBBKBBBK...',
+        '...KbbKbbbK...',
+        '...KRRKRRRK...',
+        '..OOKKKKKKOO..'
+      ],
+      // walk step 1
+      [
+        '....KKKKKK....',
+        '...KRRRRRRK...',
+        '..KRRWWWWRRK..',
+        '..KRRRRRRRRK..',
+        '..KKSKKKKSSK..',
+        '..KSKSSSKSSK..',
+        '..KSSSSSSSSK..',
+        '...KWWKKWWK...',
+        '..KRRWWWWWRK..',
+        '.KSRRRWWRRRSK.',
+        '..KRRRRRRRRK..',
+        '...KBBBBBBK...',
+        '..KBBBK.KBBK..',
+        '..KRRRK.KbbK..',
+        '..KKKK..KKK...',
+        '....OOOOOO....',
+        '..............'
+      ],
+      // walk step 2
+      [
+        '....KKKKKK....',
+        '...KRRRRRRK...',
+        '..KRRWWWWRRK..',
+        '..KRRRRRRRRK..',
+        '..KKSKKKKSSK..',
+        '..KSKSSSKSSK..',
+        '..KSSSSSSSSK..',
+        '...KWWKKWWK...',
+        '..KRRWWWWWRK..',
+        '.KSRRRWWRRRSK.',
+        '..KRRRRRRRRK..',
+        '...KBBBBBBK...',
+        '..KBBK.KBBBK..',
+        '..KbbK.KRRRK..',
+        '...KKK..KKKK..',
+        '....OOOOOO....',
+        '..............'
+      ]
+    ],
+    up: [
+      [
+        '....KKKKKK....',
+        '...KRRRRRRK...',
+        '..KRRRRRRRRK..',
+        '..KrrRRRRrrK..',
+        '..KKKKKKKKKK..',
+        '..KKKKKKKKKK..',
+        '...KKKKKKKK...',
+        '..KRRPPPPPRK..',
+        '.KRRPPppPPPRK.',
+        '.KSRPPppPPPSK.',
+        '.KSRPPPPPPPSK.',
+        '..KrrRRRRrrK..',
+        '...KBBBBBBK...',
+        '...KBBKBBBK...',
+        '...KbbKbbbK...',
+        '...KRRKRRRK...',
+        '..OOKKKKKKOO..'
+      ],
+      [
+        '....KKKKKK....',
+        '...KRRRRRRK...',
+        '..KRRRRRRRRK..',
+        '..KrrRRRRrrK..',
+        '..KKKKKKKKKK..',
+        '..KKKKKKKKKK..',
+        '...KKKKKKKK...',
+        '..KRRPPPPPRK..',
+        '.KRRPPppPPPRK.',
+        '.KSRPPppPPPSK.',
+        '..KRPPPPPPPK..',
+        '...KBBBBBBK...',
+        '..KBBBK.KBBK..',
+        '..KRRRK.KbbK..',
+        '..KKKK..KKK...',
+        '....OOOOOO....',
+        '..............'
+      ],
+      [
+        '....KKKKKK....',
+        '...KRRRRRRK...',
+        '..KRRRRRRRRK..',
+        '..KrrRRRRrrK..',
+        '..KKKKKKKKKK..',
+        '..KKKKKKKKKK..',
+        '...KKKKKKKK...',
+        '..KRRPPPPPRK..',
+        '.KRRPPppPPPRK.',
+        '.KSRPPppPPPSK.',
+        '..KRPPPPPPPK..',
+        '...KBBBBBBK...',
+        '..KBBK.KBBBK..',
+        '..KbbK.KRRRK..',
+        '...KKK..KKKK..',
+        '....OOOOOO....',
+        '..............'
+      ]
+    ],
+    left: [
+      [
+        '....KKKKKK....',
+        '...KRRRRRRK...',
+        '.KKWWWRRRRRK..',
+        '..KRRRRRRRRK..',
+        '...KSSKKKKKK..',
+        '..KSKSSKKKK...',
+        '...KSSSSKK....',
+        '....KWWKPPK...',
+        '...KRRRWPPPK..',
+        '...KRRRWRPPK..',
+        '...KSRRRPPPK..',
+        '....KrrRRrK...',
+        '....KBBBBK....',
+        '....KBBBBK....',
+        '....KbbbbK....',
+        '...KRRRRK.....',
+        '...OOKKKKOO...'
+      ],
+      [
+        '....KKKKKK....',
+        '...KRRRRRRK...',
+        '.KKWWWRRRRRK..',
+        '..KRRRRRRRRK..',
+        '...KSSKKKKKK..',
+        '..KSKSSKKKK...',
+        '...KSSSSKK....',
+        '....KWWKPPK...',
+        '...KRRRWPPPK..',
+        '..KSRRRWPPPK..',
+        '...KRRRRPPPK..',
+        '....KBBBBK....',
+        '...KBBK.KBBK..',
+        '..KRRK..KbbK..',
+        '..KKK....KKK..',
+        '....OOOOOO....',
+        '..............'
+      ],
+      [
+        '....KKKKKK....',
+        '...KRRRRRRK...',
+        '.KKWWWRRRRRK..',
+        '..KRRRRRRRRK..',
+        '...KSSKKKKKK..',
+        '..KSKSSKKKK...',
+        '...KSSSSKK....',
+        '....KWWKPPK...',
+        '...KRRRWPPPK..',
+        '....KRRWPPPK..',
+        '...KRRRSKPPK..',
+        '....KBBBBK....',
+        '...KBBK.KBBK..',
+        '...KbbK.KRRK..',
+        '...KKK...KKK..',
+        '....OOOOOO....',
+        '..............'
+      ]
+    ],
+    right: [
+      [
+        '....KKKKKK....',
+        '...KRRRRRRK...',
+        '..KRRRRRWWWKK.',
+        '..KRRRRRRRRK..',
+        '..KKKKKKSSK...',
+        '...KKKKSSKSK..',
+        '....KKSSSSK...',
+        '...KPPKWWK....',
+        '..KPPPWWRRRK..',
+        '..KPPRWRRRK...',
+        '..KPPPRRRSK...',
+        '...KrRRrrK....',
+        '....KBBBBK....',
+        '....KBBBBK....',
+        '....KbbbbK....',
+        '.....KRRRRK...',
+        '...OOKKKKOO...'
+      ],
+      [
+        '....KKKKKK....',
+        '...KRRRRRRK...',
+        '..KRRRRRWWWKK.',
+        '..KRRRRRRRRK..',
+        '..KKKKKKSSK...',
+        '...KKKKSSKSK..',
+        '....KKSSSSK...',
+        '...KPPKWWK....',
+        '..KPPPWWRRRK..',
+        '..KPPPWWRRRSK.',
+        '..KPPPRRRRK...',
+        '....KBBBBK....',
+        '..KBBK.KBBK...',
+        '..KbbK..KRRK..',
+        '..KKK....KKK..',
+        '....OOOOOO....',
+        '..............'
+      ],
+      [
+        '....KKKKKK....',
+        '...KRRRRRRK...',
+        '..KRRRRRWWWKK.',
+        '..KRRRRRRRRK..',
+        '..KKKKKKSSK...',
+        '...KKKKSSKSK..',
+        '....KKSSSSK...',
+        '...KPPKWWK....',
+        '..KPPPWWRRRK..',
+        '..KPPPWWRRK...',
+        '..KPPKSRRRK...',
+        '....KBBBBK....',
+        '..KBBK.KBBK...',
+        '..KRRK.KbbK...',
+        '..KKK...KKK...',
+        '....OOOOOO....',
+        '..............'
+      ]
+    ]
+  };
+
+  function getRedSpriteUrl(dir, frameIdx) {
+    const d = RED_SPRITES[dir] ? dir : 'down';
+    const f = frameIdx % RED_SPRITES[d].length;
+    return cachedGrid('red_' + d + '_' + f, RED_SPRITES[d][f], RED_PAL, 2);
+  }
+
+  // --- 4. All 8 FireRed GBA Interactive World Assets ---
+  const WORLD_PAL = {
+    K: '#182018', // dark crisp outline
+    G: '#389030', // mid forest green
+    g: '#206020', // dark green shade
+    L: '#70c848', // bright leafy green
+    H: '#a0e868', // highlight lime
+    T: '#885830', // tree trunk / wood brown
+    t: '#583818', // dark brown shade
+    D: '#c08848', // soft dirt light
+    d: '#906030', // soft dirt dark
+    R: '#e03028', // Poké Ball red / Razz berry red
+    r: '#a01818', // deep red
+    W: '#f8f8f8', // white gleam / foam
+    B: '#4898f8', // water blue
+    C: '#98e0ff', // water ripple cyan
+    A: '#989088', // boulder stone mid
+    a: '#686058', // boulder stone dark
+    E: '#c8c0b0', // boulder highlight
+    Y: '#f8d030', // Pinap gold / pollen gold
+    y: '#c89818', // Pinap shade
+    P: '#f890b8', // pollen pink
+    O: 'rgba(0,0,0,0.28)'
+  };
+
+  // 1) Headbutt Tree (FireRed Kanto lush tree)
+  const TREE_GRID = [
+    '.....KKKKKK.....',
+    '...KKHLLLLLKK...',
+    '..KHLGGGGGGGLK..',
+    '.KHLGGLLLLGGGLK.',
+    '.KLGGLHLLHGGLGK.',
+    'KLLGGGGGGGGGGLLK',
+    'KLGGggGGGGggGGLK',
+    'KgGGGGGGGGGGGGgK',
+    '.KggGGGGGGGGggK.',
+    '..KgggGGGGgggK..',
+    '...KKggTTggKK...',
+    '.....KTTTTK.....',
+    '.....KTttTK.....',
+    '.....KTTTTK.....',
+    '....OKTttTKO....',
+    '...OOOKKKKOOO...'
+  ];
+
+  // 2) Cut Bush (Iconic FireRed Cuttable Thorny Plant!)
+  const CUT_BUSH_GRID = [
+    '....KKKKKKKK....',
+    '..KKHLLGGLLHKK..',
+    '.KHLGLLLLLLGLHK.',
+    'KHLLGKLLLLKGLLHK',
+    'KLGLLGGGGGGLLGLK',
+    'KGGgGGGGGGGGgGGK',
+    'KggGGgGGGGgGGggK',
+    '.KggGGGGGGGGggK.',
+    '..KggGgTTgGggK..',
+    '...KKKTTTTKKK...',
+    '...OOKKKKKKOO...'
+  ];
+
+  // 3) Rock Smash Cracked Boulder
+  const ROCK_GRID = [
+    '....KKKKKKKK....',
+    '..KKEEEAAAaAKK..',
+    '.KEEEAAKAAAAaaK.',
+    'KEEAACKKAAAaaaAK',
+    'KEAAAKAAAaKaaaAK',
+    'KAAaKKAAaKKaaaaK',
+    'KAaaAAaKKAAaaaAK',
+    '.KaaaKKAAAaaaaK.',
+    '..KaaAAAAAAaaK..',
+    '...KKKKKKKKKK...',
+    '..OOOKKKKKKOOO..'
+  ];
+
+  // 4) Overworld Item Poké Ball
+  const ITEM_BALL_GRID = [
+    '...KKKKKK...',
+    '..KRRRRRRK..',
+    '.KRRWWRRRRK.',
+    '.KRRWWRRRRK.',
+    'KRRRRRRRRRRK',
+    'KKKKKWWKKKKK',
+    'KWWWWKKWWWWK',
+    '.KWWWWWWWWK.',
+    '.KWWaaaaWWK.',
+    '..KKKKKKKK..',
+    '..OOKKKKOO..'
+  ];
+
+  // 5) Dig Loose Dirt Patch
+  const DIG_PATCH_GRID = [
+    '....KKKKKKKK....',
+    '..KKDDDDDDDDKK..',
+    '.KDDdDDDDDDdDDK.',
+    'KDDdDDdDDdDDdDDK',
+    'KDDDDdDDDDdDDDDK',
+    'KddDDDDddDDDDddK',
+    '.KdddDDDDDDdddK.',
+    '..KKddddddddKK..',
+    '....KKKKKKKK....'
+  ];
+
+  // 6) Water Ripples (3 animated frames!)
+  const RIPPLE_FRAMES = [
+    [
+      '................',
+      '.....CCCCCC.....',
+      '...CCWWWWWWCC...',
+      '..CWW......WWC..',
+      '...CCWWWWWWCC...',
+      '.....CCCCCC.....',
+      '................'
+    ],
+    [
+      '....CCCCCCCC....',
+      '..CCWWWWWWWWCC..',
+      '.CWW..CCCC..WWC.',
+      'CW...CWWWWC...WC',
+      '.CWW..CCCC..WWC.',
+      '..CCWWWWWWWWCC..',
+      '....CCCCCCCC....'
+    ],
+    [
+      '..CCCCCCCCCCCC..',
+      '.CWW........WWC.',
+      'CW...CCCCCC...WC',
+      'CW..CWW..WWC..WC',
+      'CW...CCCCCC...WC',
+      '.CWW........WWC.',
+      '..CCCCCCCCCCCC..'
+    ]
+  ];
+
+  // 7) Berry Trees (Empty Soil, Sprout, Flowering, Fruiting Razz, Fruiting Pinap)
+  const BERRY_SOIL_GRID = [
+    '....KKKKKKKK....',
+    '..KKddddddddKK..',
+    '.KddDDddDDddDDK.',
+    '.KdDDDDDDDDDDdK.',
+    '..KdddDDDDdddK..',
+    '...KKKKKKKKKK...'
+  ];
+
+  const BERRY_SPROUT_GRID = [
+    '......KKKK......',
+    '....KKHLLHKK....',
+    '...KHLLKKLLHK...',
+    '....KKGKKGKK....',
+    '......KGGK......',
+    '..KKddddddddKK..',
+    '.KddDDDDDDDDddK.',
+    '..KKKKKKKKKKKK..'
+  ];
+
+  const BERRY_FLOWER_GRID = [
+    '....KKWKKWKK....',
+    '...KWYWKKWYWK...',
+    '..KKLLWLLWLLKK..',
+    '.KHLGGGGGGGGLHK.',
+    '..KggGGTTGGggK..',
+    '..KKddTTTTddKK..',
+    '.KddDDDDDDDDddK.',
+    '..KKKKKKKKKKKK..'
+  ];
+
+  function makeFruitingBerryGrid(fruitChar, shadeChar) {
+    const F = fruitChar;
+    const f = shadeChar;
+    return [
+      '....KKKKKKKK....',
+      '..KKHLLLLLLHKK..',
+      '.KHLG' + F + F + 'GG' + F + F + 'GLHK.',
+      'KHLGG' + F + f + 'GG' + F + f + 'GGLHK',
+      'KLGGGGGGGGGGGGLK',
+      'KgG' + F + F + 'GGGG' + F + F + 'GGgK',
+      '.Kg' + F + f + 'GGTTGG' + F + f + 'gK.',
+      '..KKggTTTTggKK..',
+      '..KKddTTTTddKK..',
+      '.KddDDDDDDDDddK.',
+      '..KKKKKKKKKKKK..'
+    ];
+  }
+
+  // 8) Sweet Scent Pollen Cloud (2 animated frames!)
+  const POLLEN_FRAMES = [
+    [
+      '....YY....PP....',
+      '..YYYYY..PPPP...',
+      '.YYWWYYYYPPWWPP.',
+      '..YYYYPPPPPYY...',
+      '....PPPPWWPPP...',
+      '..PPYYPPPPYYPP..',
+      '...YYYY..YYYY...',
+      '.....YY....PP...'
+    ],
+    [
+      '..PP....YY......',
+      '.PPPP..YYYYY....',
+      'PPWWPPYYWWYYYY..',
+      '..YYPPPPPYYYY...',
+      '..PPPWWPPPP.....',
+      'PPYYPPPPYYPP....',
+      '..YYYY..YYYY....',
+      '....PP....YY....'
+    ]
+  ];
+
+  // Rain Puddles (animated raindrop ripples) & Ocean Shoreline Waves (saltwater coasts only!)
+  const PUDDLE_PAL = { 'A': '#60a5fa', 'B': '#3b82f6', 'W': '#e0f2fe', 'D': '#1d4ed8' };
+  const PUDDLE_FRAMES = [
+    [
+      '....BBBBBB......',
+      '..BBAAAAAABB....',
+      '.BAAAWAWAAAAB...',
+      '.BAAAWWWAAAAB...',
+      '..BBAAAAAABB....',
+      '....DDDDDD......'
+    ],
+    [
+      '....BBBBBB......',
+      '..BBAAWAAABB....',
+      '.BAAWAAAWAAAB...',
+      '.BAAAWAWAAAAB...',
+      '..BBAAAAAABB....',
+      '....DDDDDD......'
+    ]
+  ];
+  const WAVE_PAL = { 'W': '#f0f9ff', 'C': '#bae6fd', 'B': '#38bdf8' };
+  const WAVE_FRAMES = [
+    [
+      '....WWWWWW......',
+      '..WWCCCCCCWW....',
+      '.WCCBBBBBBCCW...',
+      '..BBBBBBBBBB....'
+    ],
+    [
+      '..WWWWWWWWWW....',
+      '.WCCCCCCCCCCW...',
+      '..BBBBBBBBBB....',
+      '................'
+    ],
+    [
+      '................',
+      '...WWWWWWWW.....',
+      '..WCCCCCCCCW....',
+      '...BBBBBBBB.....'
+    ]
+  ];
+  const EXCLAM_PAL = { 'K': '#182018', 'W': '#ffffff', 'R': '#e03028' };
+  const EXCLAM_GRID = [
+    '..KKKKKKKK..',
+    '.KWWWWWWWWK.',
+    'KWWWRRWWWWWK',
+    'KWWWRRWWWWWK',
+    'KWWWRRWWWWWK',
+    'KWWWRRWWWWWK',
+    'KWWWWWWWWWWK',
+    'KWWWRRWWWWWK',
+    '.KWWWWWWWWK.',
+    '..KKKWWKKK..',
+    '....KWWK....',
+    '.....KK.....'
+  ];
+
+  // Authentic GBA FireRed Poké Center Landmark Building Sprite (Red roof, white Poké Ball emblem, glowing doors)
+  const PC_PAL = {
+    'K': '#182018', 'R': '#d83028', 'r': '#981818', 'P': '#f86858',
+    'W': '#f8f8f0', 'g': '#d0d8e0', 'B': '#3898f8', 'b': '#1858a8', 'Y': '#f8d848'
+  };
+  const POKE_CENTER_GRID = [
+    '....KKKKKKKKKKKKKKKK....',
+    '..KKPPPPPPPPPPPPPPPPKK..',
+    '.KRRRRRRKKWWWWKKRRRRRRK.',
+    'KRRRRRRKWWWRRWWWKRRRRRRK',
+    'KRRRRRRKRRKKKKRRKRRRRRRK',
+    'KrrrrrrKWWKWWKWWKrrrrrrK',
+    'KrrrrrrrKKWWWWKKrrrrrrrK',
+    'KKKKKKKKKKKKKKKKKKKKKKKK',
+    '.KWWWWWWWWWWWWWWWWWWWWK.',
+    '.KWWBBBWKKKKKKKKWBBBWWK.',
+    '.KWWBbBWKBBKKBBKWbBBWWK.',
+    '.KWWBbBWKBbKKbBKWbBBWWK.',
+    '.KWWgGGWKbBKKBbKWGggWWK.',
+    '.KWWWWWWKBBKKBBKWWWWWWK.',
+    '.KggggggKYYKKYYKggggggK.',
+    '.KKKKKKKKKKKKKKKKKKKKKK.'
+  ];
+
+  function getItemIconUrl(itemId) {
+    const b = PokeEco.FireRedAssetsBundle;
+    if (b && b.items && b.items[itemId]) return b.items[itemId];
+    return '';
+  }
+
+  function getWorldAssetUrl(kind, subType, frameIdx) {
+    const ow = PokeEco.FireRedAssetsBundle && PokeEco.FireRedAssetsBundle.overworld;
+    if (kind === 'cut_bush' && ow && ow.cut_bush) return ow.cut_bush;
+    if (kind === 'smash_rock' && ow && ow.smash_rock) return ow.smash_rock;
+    if (kind === 'item_ball' && ow && ow.item_ball) return ow.item_ball;
+    if (kind === 'poke_center') return cachedGrid('ast_poke_center', POKE_CENTER_GRID, PC_PAL, 2);
+    if (kind === 'exclam') return cachedGrid('ast_exclam', EXCLAM_GRID, EXCLAM_PAL, 2);
+    if (kind === 'rain_puddle') {
+      const f = (frameIdx || 0) % PUDDLE_FRAMES.length;
+      return cachedGrid('ast_puddle_' + f, PUDDLE_FRAMES[f], PUDDLE_PAL, 2);
+    }
+    if (kind === 'ocean_wave') {
+      const f = (frameIdx || 0) % WAVE_FRAMES.length;
+      return cachedGrid('ast_wave_' + f, WAVE_FRAMES[f], WAVE_PAL, 2);
+    }
+    if (kind === 'headbutt_tree') return cachedGrid('ast_tree', TREE_GRID, WORLD_PAL, 2);
+    if (kind === 'cut_bush') return cachedGrid('ast_cut', CUT_BUSH_GRID, WORLD_PAL, 2);
+    if (kind === 'smash_rock') return cachedGrid('ast_rock', ROCK_GRID, WORLD_PAL, 2);
+    if (kind === 'item_ball') return cachedGrid('ast_ball', ITEM_BALL_GRID, WORLD_PAL, 2);
+    if (kind === 'dig_patch') return cachedGrid('ast_dig', DIG_PATCH_GRID, WORLD_PAL, 2);
+    if (kind === 'water_ripple') {
+      const f = (frameIdx || 0) % RIPPLE_FRAMES.length;
+      return cachedGrid('ast_rip_' + f, RIPPLE_FRAMES[f], WORLD_PAL, 2);
+    }
+    if (kind === 'pollen_cloud') {
+      const f = (frameIdx || 0) % POLLEN_FRAMES.length;
+      return cachedGrid('ast_pollen_' + f, POLLEN_FRAMES[f], WORLD_PAL, 2);
+    }
+    if (kind === 'berry_tree') {
+      if (subType === 'soil') return cachedGrid('ast_b_soil', BERRY_SOIL_GRID, WORLD_PAL, 2);
+      if (subType === 'sprout') return cachedGrid('ast_b_sprout', BERRY_SPROUT_GRID, WORLD_PAL, 2);
+      if (subType === 'flower') return cachedGrid('ast_b_flower', BERRY_FLOWER_GRID, WORLD_PAL, 2);
+      if (subType === 'pinap_berry') return cachedGrid('ast_b_pinap', makeFruitingBerryGrid('Y', 'y'), WORLD_PAL, 2);
+      return cachedGrid('ast_b_razz', makeFruitingBerryGrid('R', 'r'), WORLD_PAL, 2);
+    }
+    return cachedGrid('ast_ball', ITEM_BALL_GRID, WORLD_PAL, 2);
+  }
+
+  // --- Official pret/pokefirered Red Overworld Sprite Renderer (Normal / Run / Bike / Surf) ---
+  const redSheetImgs = {};
+  function getOfficialRedSheet(mode) {
+    const bundle = PokeEco.RedSpritesBundle;
+    if (!bundle || !bundle[mode]) return null;
+    if (!redSheetImgs[mode]) {
+      const rec = { ready: false, img: new Image(), meta: bundle[mode] };
+      rec.img.onload = function () { rec.ready = true; };
+      rec.img.src = bundle[mode].dataUrl;
+      redSheetImgs[mode] = rec;
+    }
+    return redSheetImgs[mode];
+  }
+
+  function drawOfficialRedSprite(canvas, dir, stepIdx, mode, nowMs) {
+    if (!canvas) return false;
+    const useMode = mode || 'normal';
+    const rec = getOfficialRedSheet(useMode) || getOfficialRedSheet('normal');
+    if (!rec || !rec.ready) return false;
+
+    const ctx = canvas.getContext('2d');
+    const cw = canvas.width;
+    const ch = canvas.height;
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.imageSmoothingEnabled = false;
+
+    const d = dir || 'down';
+    const step = stepIdx || 0; // 0=stand, 1=step1, 2=step2
+    let fw = 16;
+    const fh = 32;
+    let frameIndex = 0;
+    let flipX = false;
+
+    if (useMode === 'surf') {
+      // Official FireRed Surfing sprite (red_surf.png has 3 static directional frames: 0=down, 1=up, 2=left/right-flipped!)
+      // Never cycle step indices here or %3 will rotate Red in circles! Smooth waveBob animates the surf ride.
+      fw = 32;
+      if (d === 'down') frameIndex = 0;
+      else if (d === 'up') frameIndex = 1;
+      else if (d === 'left') frameIndex = 2;
+      else { frameIndex = 2; flipX = true; }
+    } else if (useMode === 'bike') {
+      fw = 32;
+      if (d === 'down') frameIndex = step === 0 ? 0 : (step === 1 ? 3 : 4);
+      else if (d === 'up') frameIndex = step === 0 ? 1 : (step === 1 ? 5 : 6);
+      else if (d === 'left') frameIndex = step === 0 ? 2 : (step === 1 ? 7 : 8);
+      else { frameIndex = step === 0 ? 2 : (step === 1 ? 7 : 8); flipX = true; }
+    } else if (useMode === 'run') {
+      fw = 16;
+      if (d === 'down') frameIndex = 3 + step;
+      else if (d === 'up') frameIndex = 6 + step;
+      else if (d === 'left') frameIndex = 9 + step;
+      else { frameIndex = 9 + step; flipX = true; }
+    } else {
+      fw = 16;
+      if (d === 'down') frameIndex = step === 0 ? 0 : (step === 1 ? 3 : 4);
+      else if (d === 'up') frameIndex = step === 0 ? 1 : (step === 1 ? 5 : 6);
+      else if (d === 'left') frameIndex = step === 0 ? 2 : (step === 1 ? 7 : 8);
+      else { frameIndex = step === 0 ? 2 : (step === 1 ? 7 : 8); flipX = true; }
+    }
+
+    const maxCols = Math.max(1, Math.floor(rec.img.naturalWidth / fw));
+    frameIndex = frameIndex % maxCols;
+
+    // Exact INTEGER 2x pixel scale -> 100% crisp GBA pixels! Pulled snugly onto shadow/ground (zero floating gap!)
+    const scale = 2;
+    const dw = fw * scale;
+    const dh = fh * scale;
+    const dx = Math.round((cw - dw) / 2);
+    const waveBob = useMode === 'surf' ? Math.round(Math.sin((nowMs || Date.now()) / 260) * 2) : 0;
+    const dy = Math.round(ch - dh - 1 + waveBob);
+
+    if (useMode === 'fish') {
+      fw = 32;
+      // Red holding Fishing Rod (pret/pokefirered red_fish.png)
+      const fIdx = d === 'down' ? 0 : d === 'up' ? 4 : 8;
+      const fMax = Math.max(1, Math.floor(rec.img.naturalWidth / 32));
+      const fUse = (fIdx + (step % 2)) % fMax;
+      const fdw = 32 * scale;
+      const fdx = Math.round((cw - fdw) / 2);
+      ctx.save();
+      if (d === 'right') {
+        ctx.translate(cw, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(rec.img, fUse * 32, 0, 32, fh, cw - fdx - fdw, dy, fdw, dh);
+      } else {
+        ctx.drawImage(rec.img, fUse * 32, 0, 32, fh, fdx, dy, fdw, dh);
+      }
+      ctx.restore();
+      return true;
+    }
+
+    if (useMode === 'surf') {
+      // Animated FireRed surf wake ripples hugged tightly right beneath Red's surfing sprite!
+      const t = (nowMs || Date.now()) / 320;
+      const rx = 20 + Math.round(Math.sin(t) * 2);
+      const ripY = Math.round(ch - 14 + waveBob);
+      ctx.save();
+      ctx.fillStyle = 'rgba(24, 68, 136, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(cw / 2, ripY + 1, rx + 2, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(224, 248, 255, 0.92)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(cw / 2, ripY, rx, 5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      // Crisp 2x2 pixel-art shadow snugly directly beneath Red's shoes!
+      const px = 2;
+      const rx = useMode === 'bike' ? 8 : 5;
+      const ry = 2;
+      const gcx = Math.round(cw / (2 * px));
+      const gcy = Math.round((ch - 5) / px);
+      for (let gy = gcy - ry; gy <= gcy + ry; gy++) {
+        for (let gx = gcx - rx; gx <= gcx + rx; gx++) {
+          const nd = Math.pow((gx - gcx) / rx, 2) + Math.pow((gy - gcy) / ry, 2);
+          if (nd <= 1.0) {
+            ctx.fillStyle = nd <= 0.5 ? 'rgba(15, 23, 42, 0.36)' : 'rgba(15, 23, 42, 0.20)';
+            ctx.fillRect(gx * px, gy * px, px, px);
+          }
+        }
+      }
+    }
+
+    ctx.save();
+    if (flipX) {
+      ctx.translate(cw, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(rec.img, frameIndex * fw, 0, fw, fh, cw - dx - dw, dy, dw, dh);
+    } else {
+      ctx.drawImage(rec.img, frameIndex * fw, 0, fw, fh, dx, dy, dw, dh);
+    }
+    ctx.restore();
+    return true;
+  }
+
+  // --- Official pret/pokefirered Grass, Concrete & Water Seamless MapLibre Textures (NOT applied to buildings!) ---
+  function applyFireRedTexturesToMap(map) {
+    if (!map) return;
+    const ow = PokeEco.FireRedAssetsBundle && PokeEco.FireRedAssetsBundle.overworld;
+    if (!ow) return;
+    const texSpecs = [
+      { id: 'fr-tex-grass', url: ow.tex_grass, layers: ['fr-background', 'fr-landuse-urban', 'fr-landcover-grass', 'fr-park', 'fr-landuse-park'] },
+      { id: 'fr-tex-concrete', url: ow.tex_concrete, layers: ['fr-landuse-plaza'] },
+      { id: 'fr-tex-water', url: ow.tex_water, layers: ['fr-water'] },
+      { id: 'fr-tex-sand', url: ow.tex_sand, layers: ['fr-landcover-sand', 'fr-landuse-farmland'] },
+      { id: 'fr-tex-woods', url: ow.tex_woods, layers: ['fr-landcover-wood'] },
+      { id: 'fr-tex-rock', url: ow.tex_rock, layers: ['fr-landcover-rock'] },
+      { id: 'fr-tex-wetland', url: ow.tex_wetland, layers: ['fr-landcover-wetland'] },
+      { id: 'fr-tex-airport', url: ow.tex_airport, layers: ['fr-aeroway'] }
+    ];
+    texSpecs.forEach(function (spec) {
+      if (!spec.url) return;
+      function applyToLayers() {
+        spec.layers.forEach(function (lid) {
+          try {
+            if (!map.getLayer(lid)) return;
+            const lyr = map.getLayer(lid);
+            if (lyr.type === 'background') {
+              map.setPaintProperty(lid, 'background-pattern', spec.id);
+            } else if (lyr.type === 'fill') {
+              map.setPaintProperty(lid, 'fill-pattern', spec.id);
+            }
+          } catch (e) { /* layer optional */ }
+        });
+      }
+      if (map.hasImage && map.hasImage(spec.id)) {
+        applyToLayers();
+        return;
+      }
+      const img = new Image();
+      img.onload = function () {
+        try {
+          if (map && typeof map.addImage === 'function' && !map.hasImage(spec.id)) {
+            map.addImage(spec.id, img, { pixelRatio: 1 });
+          }
+          applyToLayers();
+        } catch (e) { /* ignore if style changed */ }
+      };
+      img.src = spec.url;
+    });
+  }
+
+  // --- Official pret/pokefirered Traveling NPC Overworld Sprites (Nurse Joy, Fossil Maniac, etc.) ---
+  const npcImgCacheMap = {};
+  function drawOfficialNpcSprite(canvas, npcKey, frameIdx) {
+    if (!canvas) return false;
+    const key = npcKey || 'nurse';
+    const ow = PokeEco.FireRedAssetsBundle && PokeEco.FireRedAssetsBundle.overworld;
+    if (!ow || !ow[key]) return false;
+    let rec = npcImgCacheMap[key];
+    if (!rec) {
+      rec = { img: new Image(), ready: false };
+      rec.img.onload = function () { rec.ready = true; };
+      rec.img.src = ow[key];
+      npcImgCacheMap[key] = rec;
+    }
+    if (!rec.ready) return false;
+    const ctx = canvas.getContext('2d');
+    const cw = canvas.width;
+    const ch = canvas.height;
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.imageSmoothingEnabled = false;
+    // Crisp 2x2 pixel shadow directly under NPC's shoes
+    const px = 2;
+    const gcx = Math.round(cw / (2 * px));
+    const gcy = Math.round((ch - 5) / px);
+    for (let gy = gcy - 2; gy <= gcy + 2; gy++) {
+      for (let gx = gcx - 5; gx <= gcx + 5; gx++) {
+        const nd = Math.pow((gx - gcx) / 5, 2) + Math.pow((gy - gcy) / 2, 2);
+        if (nd <= 1.0) {
+          ctx.fillStyle = nd <= 0.5 ? 'rgba(15, 23, 42, 0.36)' : 'rgba(15, 23, 42, 0.20)';
+          ctx.fillRect(gx * px, gy * px, px, px);
+        }
+      }
+    }
+    const fw = 16;
+    const fh = rec.img.naturalHeight || 32;
+    const cols = Math.max(1, Math.floor(rec.img.naturalWidth / fw));
+    const fUse = (frameIdx || 0) % cols;
+    const dw = fw * 2;
+    const dh = fh * 2;
+    const dx = Math.round((cw - dw) / 2);
+    const dy = Math.round(ch - dh - 2);
+    ctx.drawImage(rec.img, fUse * fw, 0, fw, fh, dx, dy, dw, dh);
+    return true;
+  }
+
+  function drawOfficialNurseSprite(canvas, frameIdx) {
+    return drawOfficialNpcSprite(canvas, 'nurse', frameIdx);
+  }
+
+  // Helper to wrap any raster tile URL into a clean MapLibre GL style (supports 3D pitch too!)
+  function createRasterMapStyle(tilesArr, attribution, maxzoom) {
+    return {
+      version: 8,
+      sources: {
+        rasterSrc: {
+          type: 'raster',
+          tiles: tilesArr,
+          tileSize: 256,
+          maxzoom: maxzoom || 19,
+          attribution: attribution || ''
+        }
+      },
+      layers: [
+        { id: 'raster-layer', type: 'raster', source: 'rasterSrc' }
+      ]
+    };
+  }
+
+  // Inject Official pret/pokefirered 9-slice UI Window Borders as global CSS variables on load!
+  function injectFireRedUiFrames() {
+    const ow = PokeEco.FireRedAssetsBundle && PokeEco.FireRedAssetsBundle.overworld;
+    if (!ow || !document.documentElement) return;
+    if (ow.ui_frame_std) {
+      document.documentElement.style.setProperty('--fr-frame-std', 'url("' + ow.ui_frame_std + '")');
+    }
+    if (ow.ui_frame_blue) {
+      document.documentElement.style.setProperty('--fr-frame-blue', 'url("' + ow.ui_frame_blue + '")');
+    }
+  }
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', injectFireRedUiFrames);
+    else injectFireRedUiFrames();
+  }
+
+  PokeEco.GbaAssets = {
+    createFireRedMapStyle: createFireRedMapStyle,
+    createRasterMapStyle: createRasterMapStyle,
+    applyFireRedTexturesToMap: applyFireRedTexturesToMap,
+    injectFireRedUiFrames: injectFireRedUiFrames,
+    getRedSpriteUrl: getRedSpriteUrl,
+    drawOfficialRedSprite: drawOfficialRedSprite,
+    drawOfficialNpcSprite: drawOfficialNpcSprite,
+    drawOfficialNurseSprite: drawOfficialNurseSprite,
+    getWorldAssetUrl: getWorldAssetUrl,
+    getItemIconUrl: getItemIconUrl
+  };
+})(window);

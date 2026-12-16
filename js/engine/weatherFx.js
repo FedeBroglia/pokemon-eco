@@ -1,0 +1,612 @@
+/* ==========================================================================
+ * Pokémon Eco — Live GBA Weather, Real Sun/Moon & 3D Pixel-Art Noise Clouds
+ * - Real-world Sun position & Phase-Accurate Pixel-Art Moon synced to camera
+ *   compass bearing & pitch for whatever city/location you teleport to!
+ * - Procedural FBM Value-Noise Clouds projected onto a 3D perspective sky
+ *   plane in crisp pixel art (follows camera rotation & pitch!).
+ * - Pixel-art Rain, Thunderstorm Lightning, Snow, Sunbeams, Wind Leaves & Fog.
+ * ========================================================================== */
+(function (global) {
+  'use strict';
+
+  const PokeEco = (global.PokeEco = global.PokeEco || {});
+
+  // --- Tileable 2D FBM Value Noise for Realistic Pixel-Art Clouds ---
+  const NOISE_N = 64;
+  const NOISE_GRID = new Float32Array(NOISE_N * NOISE_N);
+  (function initNoise() {
+    let seed = 133742;
+    for (let i = 0; i < NOISE_N * NOISE_N; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      NOISE_GRID[i] = (seed & 0xffff) / 65535;
+    }
+  })();
+
+  function sampleTileNoise(x, y) {
+    const xi = Math.floor(x);
+    const yi = Math.floor(y);
+    const xf = x - xi;
+    const yf = y - yi;
+    const u = xf * xf * (3 - 2 * xf);
+    const v = yf * yf * (3 - 2 * yf);
+    const x0 = ((xi % NOISE_N) + NOISE_N) % NOISE_N;
+    const y0 = ((yi % NOISE_N) + NOISE_N) % NOISE_N;
+    const x1 = (x0 + 1) % NOISE_N;
+    const y1 = (y0 + 1) % NOISE_N;
+    const n00 = NOISE_GRID[y0 * NOISE_N + x0];
+    const n10 = NOISE_GRID[y0 * NOISE_N + x1];
+    const n01 = NOISE_GRID[y1 * NOISE_N + x0];
+    const n11 = NOISE_GRID[y1 * NOISE_N + x1];
+    const nx0 = n00 + (n10 - n00) * u;
+    const nx1 = n01 + (n11 - n01) * u;
+    return nx0 + (nx1 - nx0) * v;
+  }
+
+  function fbmCloud(x, y) {
+    let val = 0;
+    let amp = 0.54;
+    let freq = 1;
+    for (let o = 0; o < 4; o++) {
+      val += amp * sampleTileNoise(x * freq, y * freq);
+      freq *= 2;
+      amp *= 0.48;
+    }
+    return val;
+  }
+
+  function wrapAngle180(deg) {
+    let a = ((deg % 360) + 540) % 360 - 180;
+    return a;
+  }
+
+  function WeatherOverlay(containerEl) {
+    this.container = containerEl;
+    this.skyCanvas = null;
+    this.skyCtx = null;
+    this.shadowCanvas = null;
+    this.shadowCtx = null;
+    this.canvas = null;
+    this.ctx = null;
+    this.weather = 'partly_cloudy';
+    this.thunderstorm = false;
+    this.time = 'day';
+    this.season = 'Spring';
+    this.rainMm = 0;
+    this.windKmh = 8;
+    this.cloudCoverPct = 35;
+    this.lat = 40.78;
+    this.lon = -73.97;
+    this.utcOffsetSec = null;
+    this.bearingDeg = 0;
+    this.pitchDeg = 60;
+    this.topPadPx = 0;
+    this.particles = [];
+    this.splashes = [];
+    this.stars = [];
+    this.flashAlpha = 0;
+    this.nextFlashAt = 0;
+    this.timerId = null;
+    this.tick = 0;
+    this.cloudDriftX = 0;
+    this.cloudDriftZ = 0;
+
+    for (let i = 0; i < 42; i++) {
+      this.stars.push({
+        az: (i * 137.5) % 360,
+        alt: 8 + ((i * 29) % 44),
+        phase: (i * 0.7) % (Math.PI * 2),
+        big: i % 5 === 0
+      });
+    }
+
+    if (containerEl) this._init();
+  }
+
+  WeatherOverlay.prototype._init = function () {
+    // 1. Sky Celestial & 3D Pixel-Art Cloud Canvas (sits strictly BEHIND MapLibre ground/buildings at z:5!)
+    const sc = document.createElement('canvas');
+    sc.className = 'sky-celestial-canvas';
+    this.container.appendChild(sc);
+    this.skyCanvas = sc;
+    this.skyCtx = sc.getContext('2d');
+
+    // 1b. Ground Cloud Shadow Canvas (casts soft drifting pixel-art cloud shadows onto the tilted map at z:14, BELOW sprites!)
+    const shc = document.createElement('canvas');
+    shc.className = 'cloud-shadow-canvas';
+    this.container.appendChild(shc);
+    this.shadowCanvas = shc;
+    this.shadowCtx = shc.getContext('2d');
+
+    // 2. Foreground Weather FX Canvas (Rain, Snow, Wind Leaves, Fog, Lightning)
+    const c = document.createElement('canvas');
+    c.className = 'weather-fx-canvas';
+    this.container.appendChild(c);
+    this.canvas = c;
+    this.ctx = c.getContext('2d');
+
+    this._resize();
+    this._seedParticles();
+
+    const self = this;
+    global.addEventListener('resize', function () { self._resize(); });
+    this.timerId = setInterval(function () {
+      if (document.hidden) return;
+      self._step();
+    }, 40); // ~25 FPS crisp GBA weather & 3D pixel clouds
+  };
+
+  WeatherOverlay.prototype._resize = function () {
+    if (!this.canvas || !this.container) return;
+    const w = Math.max(200, this.container.clientWidth || 400);
+    const h = Math.max(180, this.container.clientHeight || 300);
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+    }
+    // Crisp pixelated internal resolution (1/3 scale upscaled nearest-neighbor) for Sun, Moon & 3D FBM Clouds!
+    const sw = Math.max(96, Math.round(w / 3));
+    const sh = Math.max(64, Math.round(h / 3));
+    if (this.skyCanvas && (this.skyCanvas.width !== sw || this.skyCanvas.height !== sh)) {
+      this.skyCanvas.width = sw;
+      this.skyCanvas.height = sh;
+    }
+    if (this.shadowCanvas && (this.shadowCanvas.width !== sw || this.shadowCanvas.height !== sh)) {
+      this.shadowCanvas.width = sw;
+      this.shadowCanvas.height = sh;
+    }
+  };
+
+  WeatherOverlay.prototype.setCamera = function (bearingDeg, pitchDeg, topPadPx) {
+    this.bearingDeg = typeof bearingDeg === 'number' ? bearingDeg : 0;
+    this.pitchDeg = typeof pitchDeg === 'number' ? pitchDeg : 60;
+    if (typeof topPadPx === 'number') this.topPadPx = topPadPx;
+  };
+
+  WeatherOverlay.prototype.setEnv = function (env) {
+    if (!env) return;
+    const nextW = env.weather || 'partly_cloudy';
+    const nextT = !!env.thunderstorm;
+    const changed = nextW !== this.weather || nextT !== this.thunderstorm;
+    this.weather = nextW;
+    this.thunderstorm = nextT;
+    this.time = env.time || 'day';
+    this.season = env.season || 'Spring';
+    this.rainMm = env.rainMm || 0;
+    this.windKmh = env.windKmh || 8;
+    this.cloudCoverPct = typeof env.cloudCoverPct === 'number' ? env.cloudCoverPct : 35;
+    if (typeof env.lat === 'number') this.lat = env.lat;
+    if (typeof env.lon === 'number') this.lon = env.lon;
+    if (typeof env.utcOffsetSec === 'number') this.utcOffsetSec = env.utcOffsetSec;
+    if (changed) {
+      this._seedParticles();
+      if (this.thunderstorm) this.nextFlashAt = Date.now() + 2500 + Math.random() * 4000;
+    }
+  };
+
+  WeatherOverlay.prototype._seedParticles = function () {
+    this._resize();
+    const w = this.canvas ? this.canvas.width : 400;
+    const h = this.canvas ? this.canvas.height : 300;
+    this.particles = [];
+    this.splashes = [];
+
+    if (this.weather === 'rain') {
+      const count = this.thunderstorm ? 95 : (this.rainMm >= 4 ? 80 : 58);
+      for (let i = 0; i < count; i++) {
+        this.particles.push({
+          x: Math.random() * (w + 80),
+          y: Math.random() * h,
+          len: 8 + Math.floor(Math.random() * 7),
+          vy: 7 + Math.random() * 5,
+          vx: -2.5 - Math.random() * 1.5
+        });
+      }
+    } else if (this.weather === 'snow') {
+      for (let i = 0; i < 65; i++) {
+        this.particles.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          sz: Math.random() < 0.45 ? 3 : 2,
+          vy: 0.7 + Math.random() * 1.1,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+    } else if (this.weather === 'windy') {
+      for (let i = 0; i < 22; i++) {
+        this.particles.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          vx: 3.4 + Math.random() * 2.8,
+          vy: 0.4 + Math.random() * 0.9,
+          phase: Math.random() * Math.PI * 2,
+          isLeaf: i < 14
+        });
+      }
+    } else if (this.weather === 'fog') {
+      for (let i = 0; i < 8; i++) {
+        this.particles.push({
+          x: Math.random() * w,
+          y: (i / 8) * h + Math.random() * 20,
+          bw: 150 + Math.random() * 180,
+          bh: 28 + Math.random() * 34,
+          vx: 0.35 + Math.random() * 0.45
+        });
+      }
+    } else if (this.weather === 'clear') {
+      for (let i = 0; i < 18; i++) {
+        this.particles.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          phase: Math.random() * Math.PI * 2,
+          vx: 0.25 + Math.random() * 0.35,
+          vy: -0.15 + Math.random() * 0.3
+        });
+      }
+    }
+  };
+
+  // Draws crisp pixel-art Sun, Phase-Accurate Moon, Stars & 3D Perspective FBM Noise Clouds!
+  WeatherOverlay.prototype._renderSkyAnd3dClouds = function () {
+    if (!this.skyCtx || !this.skyCanvas) return;
+    const ctx = this.skyCtx;
+    const sw = this.skyCanvas.width;
+    const sh = this.skyCanvas.height;
+    ctx.clearRect(0, 0, sw, sh);
+    ctx.imageSmoothingEnabled = false;
+    if (this.shadowCtx && this.shadowCanvas) {
+      this.shadowCtx.clearRect(0, 0, sw, sh);
+      this.shadowCtx.imageSmoothingEnabled = false;
+    }
+
+    const pitch = this.pitchDeg || 0;
+    // Exact MapLibre GL projective WebGL horizon calculation (vertical FOV = 36.87 deg)!
+    // Guarantees Sun, Moon, Stars & 3D Clouds NEVER overlap the tilted ground plane!
+    const halfFovRad = (36.87 / 2) * (Math.PI / 180);
+    const focalPx = sh / (2 * Math.tan(halfFovRad));
+    const padSh = (this.topPadPx || 0) / 3;
+    const centerY = (sh + padSh) * 0.5;
+    const trueHorizonY = centerY - focalPx * Math.tan(((90 - pitch) * Math.PI) / 180);
+    if (trueHorizonY <= 2) return; // Ground plane fills the entire viewport at this pitch angle!
+
+    const horizonY = Math.min(Math.round(sh * 0.55), Math.round(trueHorizonY + 4));
+
+    // Strictly clip ALL sky elements (Stars, Sun, Moon, 3D Clouds) ABOVE the true horizon line!
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, sw, horizonY);
+    ctx.clip();
+
+    const WorldApi = PokeEco.WorldApi;
+    const astro = (WorldApi && WorldApi.getSolarLunarSkyState)
+      ? WorldApi.getSolarLunarSkyState(new Date(), this.lat, this.lon, this.utcOffsetSec)
+      : { sunAltDeg: 35, sunAzDeg: 180, moonAltDeg: -20, moonAzDeg: 0, moonCycle: 0.5, moonIllum: 100 };
+
+    // 1. Twinkling Pixel Stars at Night (when not heavily overcast)
+    if (this.time === 'night' && this.weather !== 'rain' && this.weather !== 'cloudy') {
+      for (let i = 0; i < this.stars.length; i++) {
+        const st = this.stars[i];
+        const dAz = wrapAngle180(st.az - this.bearingDeg);
+        if (Math.abs(dAz) > 62) continue;
+        const sx = Math.round((0.5 + dAz / 110) * sw);
+        const sy = Math.round(horizonY - (st.alt / 55) * horizonY);
+        if (sy < 1 || sy >= horizonY - 2) continue;
+        const tw = 0.45 + 0.55 * Math.sin(this.tick * 0.14 + st.phase);
+        ctx.fillStyle = 'rgba(241, 245, 255, ' + tw.toFixed(2) + ')';
+        ctx.fillRect(sx, sy, st.big ? 2 : 1, 1);
+      }
+    }
+
+    // 2. Real-World Pixel-Art Sun (true azimuth & altitude — naturally sets UNDER the true clipped horizon!)
+    if (astro.sunAltDeg > -4 && this.time !== 'night') {
+      const dAz = wrapAngle180(astro.sunAzDeg - this.bearingDeg);
+      if (Math.abs(dAz) <= 68) {
+        const sx = Math.round((0.5 + dAz / 115) * sw);
+        const sy = Math.round(horizonY - focalPx * Math.tan((astro.sunAltDeg * Math.PI) / 180));
+        const isLow = astro.sunAltDeg < 14 || this.time === 'dawn' || this.time === 'dusk';
+        const r = isLow ? 8 : 7;
+
+        for (let py = -r - 4; py <= r + 4; py++) {
+          for (let px = -r - 4; px <= r + 4; px++) {
+            const dist = Math.hypot(px, py);
+            if (dist <= r + 4 && dist > r) {
+              ctx.fillStyle = isLow ? 'rgba(251, 146, 60, 0.30)' : 'rgba(254, 240, 138, 0.28)';
+              ctx.fillRect(sx + px, sy + py, 1, 1);
+            } else if (dist <= r) {
+              ctx.fillStyle = dist <= r * 0.55 ? '#fffbeb' : (isLow ? '#fb923c' : '#fde047');
+              ctx.fillRect(sx + px, sy + py, 1, 1);
+            }
+          }
+        }
+      }
+    }
+
+    // 3. Real-World Phase-Accurate Pixel-Art Moon (sets cleanly under the true clipped horizon!)
+    if (astro.moonAltDeg > -4) {
+      const dAz = wrapAngle180(astro.moonAzDeg - this.bearingDeg);
+      if (Math.abs(dAz) <= 68) {
+        const mx = Math.round((0.5 + dAz / 115) * sw);
+        const my = Math.round(horizonY - focalPx * Math.tan((astro.moonAltDeg * Math.PI) / 180));
+        const r = 7;
+        const phase = astro.moonCycle; // 0=New, 0.25=FirstQ, 0.5=Full, 0.75=LastQ
+        const isDay = this.time === 'day';
+        const baseAlpha = isDay ? 0.42 : 0.96;
+
+        // Exact 3D spherical terminator math for true Moon phase rendering!
+        const phaseAngle = phase * Math.PI * 2;
+        const sunDirX = Math.sin(phaseAngle);
+        const sunDirZ = -Math.cos(phaseAngle);
+
+        for (let py = -r; py <= r; py++) {
+          for (let px = -r; px <= r; px++) {
+            const nx = px / r;
+            const ny = py / r;
+            const r2 = nx * nx + ny * ny;
+            if (r2 > 1.0) continue;
+            const nz = Math.sqrt(Math.max(0, 1 - r2));
+            const lit = (nx * sunDirX + nz * sunDirZ) > -0.04;
+            if (lit) {
+              // Subtle pixel moon craters
+              const crater = ((px * 3 + py * 5) & 7) === 0;
+              ctx.fillStyle = crater
+                ? ('rgba(203, 213, 225, ' + baseAlpha.toFixed(2) + ')')
+                : ('rgba(248, 250, 252, ' + baseAlpha.toFixed(2) + ')');
+              ctx.fillRect(mx + px, my + py, 1, 1);
+            } else if (!isDay) {
+              ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+              ctx.fillRect(mx + px, my + py, 1, 1);
+            }
+          }
+        }
+      }
+    }
+
+    // 4. Realistic 3D Perspective Pixel-Art FBM Noise Clouds!
+    // Coverage threshold tuned by real weather & cloudCoverPct
+    let coverage = this.cloudCoverPct / 100;
+    if (this.weather === 'clear') coverage = Math.min(coverage, 0.22);
+    else if (this.weather === 'partly_cloudy') coverage = Math.max(coverage, 0.44);
+    else if (this.weather === 'cloudy') coverage = Math.max(coverage, 0.72);
+    else if (this.weather === 'rain' || this.weather === 'snow') coverage = Math.max(coverage, 0.84);
+    if (coverage < 0.14) {
+      ctx.restore();
+      return;
+    }
+
+    // Realistic wind-driven cloud speed: nearly still in calm air (<10 km/h), brisk in strong winds (>25 km/h)!
+    const windSpd = Math.max(0, this.windKmh || 0);
+    const windStep = windSpd < 6 ? 0.0004 : (0.0005 + Math.pow(windSpd / 35, 1.45) * 0.0055);
+    this.cloudDriftX += windStep;
+    this.cloudDriftZ += windStep * 0.32;
+
+    const thresh = 0.69 - coverage * 0.34;
+    const bearingRad = (this.bearingDeg * Math.PI) / 180;
+    const cosB = Math.cos(bearingRad);
+    const sinB = Math.sin(bearingRad);
+
+    // Cloud palette reacts to live Time of Day & Storminess!
+    const isStorm = this.weather === 'rain' || this.thunderstorm;
+    let hiCol, midCol, loCol;
+    if (this.time === 'night') {
+      hiCol = isStorm ? [51, 65, 85] : [100, 116, 139];
+      midCol = isStorm ? [30, 41, 59] : [51, 65, 85];
+      loCol = [15, 23, 42];
+    } else if (this.time === 'dawn' || this.time === 'dusk') {
+      hiCol = isStorm ? [180, 140, 130] : [255, 237, 213];
+      midCol = isStorm ? [120, 95, 100] : [251, 146, 60];
+      loCol = [154, 52, 18];
+    } else if (isStorm) {
+      hiCol = [148, 163, 184];
+      midCol = [100, 116, 139];
+      loCol = [71, 85, 105];
+    } else {
+      hiCol = [255, 255, 255];
+      midCol = [226, 232, 240];
+      loCol = [148, 163, 184];
+    }
+
+    // Project every 2x2 pixel block strictly into the UPPER sky cloud ceiling (exact MapLibre camera basis!)
+    // Fixed rotation sign: worldE = camX*cosB + camZ*sinB, worldN = -camX*sinB + camZ*cosB so clouds stay 100% STATIC in world space when rotating!
+    const step = 2;
+    const maxCloudY = Math.max(0, horizonY - 2);
+    for (let py = 0; py < maxCloudY; py += step) {
+      const elevRad = Math.atan((horizonY - py) / focalPx);
+      if (elevRad <= 0.015) continue;
+      // Exact 3D ray-plane intersection with high cloud deck!
+      const planeDepth = 2.6 / Math.tan(elevRad);
+      const edgeFade = Math.min(1, elevRad * 10.0);
+
+      for (let px = 0; px < sw; px += step) {
+        const screenX = (px - sw * 0.5) / focalPx;
+        const wx0 = screenX * planeDepth * 0.38;
+        const wz0 = planeDepth * 0.38;
+        const wx = wx0 * cosB + wz0 * sinB + this.cloudDriftX;
+        const wz = -wx0 * sinB + wz0 * cosB + this.cloudDriftZ;
+
+        const n = fbmCloud(wx * 0.48, wz * 0.48);
+        if (n <= thresh) continue;
+
+        const density = Math.min(1, (n - thresh) / Math.max(0.12, 0.92 - thresh));
+        const alpha = Math.min(0.86, density * 0.90 * edgeFade);
+        if (alpha < 0.12) continue;
+
+        const c = density > 0.62 ? hiCol : density > 0.30 ? midCol : loCol;
+        ctx.fillStyle = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + alpha.toFixed(2) + ')';
+        ctx.fillRect(px, py, step, step);
+      }
+    }
+    ctx.restore();
+
+    // 5. Cast Soft Pixel-Art Cloud Shadows onto the Tilted Ground Plane (below horizon, z:14, synced to the sky clouds!)
+    if (this.shadowCtx && this.time !== 'night' && coverage >= 0.22 && this.weather !== 'fog') {
+      const sctx = this.shadowCtx;
+      const gStep = 3;
+      const startGy = Math.max(0, horizonY + 2);
+      const maxShadowA = this.weather === 'rain' ? 0.10 : 0.16;
+      for (let py = startGy; py < sh; py += gStep) {
+        const depRad = Math.atan((py - horizonY) / focalPx);
+        if (depRad <= 0.03) continue;
+        const gDepth = 1.75 / Math.tan(depRad);
+        if (gDepth > 18) continue;
+        const distFade = Math.min(1, depRad * 5.0) * Math.max(0, 1 - gDepth / 18);
+        if (distFade < 0.08) continue;
+
+        for (let px = 0; px < sw; px += gStep) {
+          const screenX = (px - sw * 0.5) / focalPx;
+          const gx0 = screenX * gDepth * 0.38;
+          const gz0 = gDepth * 0.38;
+          // Same world basis + slight sun-cast offset so shadows match drifting clouds overhead!
+          const wx = gx0 * cosB + gz0 * sinB + this.cloudDriftX + 0.45;
+          const wz = -gx0 * sinB + gz0 * cosB + this.cloudDriftZ + 0.30;
+          const n = fbmCloud(wx * 0.48, wz * 0.48);
+          if (n <= thresh + 0.04) continue;
+          const density = Math.min(1, (n - thresh - 0.04) / Math.max(0.14, 0.90 - thresh));
+          const sa = density * maxShadowA * distFade;
+          if (sa < 0.025) continue;
+          sctx.fillStyle = 'rgba(15, 28, 52, ' + sa.toFixed(2) + ')';
+          sctx.fillRect(px, py, gStep, gStep);
+        }
+      }
+    }
+  };
+
+  WeatherOverlay.prototype._step = function () {
+    if (!this.ctx || !this.canvas) return;
+    this._resize();
+    this.tick += 1;
+
+    // Always render Sun, Phase-Accurate Moon & 3D Pixel-Art FBM Clouds in the sky!
+    this._renderSkyAnd3dClouds();
+
+    const ctx = this.ctx;
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    ctx.imageSmoothingEnabled = false;
+
+    if (this.weather === 'rain') {
+      ctx.fillStyle = this.thunderstorm ? 'rgba(20, 35, 65, 0.16)' : 'rgba(30, 55, 95, 0.09)';
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.strokeStyle = this.thunderstorm ? 'rgba(210, 238, 255, 0.85)' : 'rgba(185, 228, 255, 0.78)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let i = 0; i < this.particles.length; i++) {
+        const p = this.particles[i];
+        ctx.moveTo(Math.round(p.x), Math.round(p.y));
+        ctx.lineTo(Math.round(p.x + p.vx * 1.6), Math.round(p.y + p.len));
+        p.x += p.vx;
+        p.y += p.vy;
+        if (p.y > h) {
+          if (Math.random() < 0.25 && this.splashes.length < 18) {
+            this.splashes.push({ x: p.x, y: h - 4 - Math.random() * (h * 0.75), life: 6 });
+          }
+          p.y = -12;
+          p.x = Math.random() * (w + 90);
+        } else if (p.x < -20) {
+          p.x = w + 20;
+        }
+      }
+      ctx.stroke();
+
+      for (let s = this.splashes.length - 1; s >= 0; s--) {
+        const sp = this.splashes[s];
+        const r = (7 - sp.life) * 1.4;
+        ctx.strokeStyle = 'rgba(220, 244, 255, ' + (sp.life / 8).toFixed(2) + ')';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(Math.round(sp.x), Math.round(sp.y), r, r * 0.45, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        sp.life -= 1;
+        if (sp.life <= 0) this.splashes.splice(s, 1);
+      }
+
+      if (this.thunderstorm) {
+        const now = Date.now();
+        if (now >= this.nextFlashAt) {
+          this.flashAlpha = 0.65;
+          this.nextFlashAt = now + 3500 + Math.random() * 5500;
+        }
+        if (this.flashAlpha > 0.02) {
+          ctx.fillStyle = 'rgba(255, 255, 255, ' + this.flashAlpha.toFixed(2) + ')';
+          ctx.fillRect(0, 0, w, h);
+          this.flashAlpha *= 0.74;
+        }
+      }
+      return;
+    }
+
+    if (this.weather === 'snow') {
+      ctx.fillStyle = 'rgba(220, 240, 255, 0.10)';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < this.particles.length; i++) {
+        const p = this.particles[i];
+        const sway = Math.sin(this.tick * 0.06 + p.phase) * 0.9;
+        p.x += sway;
+        p.y += p.vy;
+        if (p.y > h + 4) { p.y = -4; p.x = Math.random() * w; }
+        if (p.x < -4) p.x = w + 4;
+        if (p.x > w + 4) p.x = -4;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), p.sz, p.sz);
+      }
+      return;
+    }
+
+    if (this.weather === 'windy') {
+      const leafColor = this.season === 'Autumn' ? '#d97706' : this.season === 'Spring' ? '#f472b6' : '#4ade80';
+      const leafShade = this.season === 'Autumn' ? '#92400e' : this.season === 'Spring' ? '#be185d' : '#15803d';
+      for (let i = 0; i < this.particles.length; i++) {
+        const p = this.particles[i];
+        p.x += p.vx;
+        p.y += p.vy + Math.sin(this.tick * 0.12 + p.phase) * 0.9;
+        if (p.x > w + 24) { p.x = -24; p.y = Math.random() * h; }
+        if (p.y > h + 10) p.y = -6;
+        if (p.isLeaf) {
+          ctx.fillStyle = leafShade;
+          ctx.fillRect(Math.round(p.x), Math.round(p.y), 5, 3);
+          ctx.fillStyle = leafColor;
+          ctx.fillRect(Math.round(p.x) + 1, Math.round(p.y), 3, 2);
+        } else {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.48)';
+          ctx.fillRect(Math.round(p.x), Math.round(p.y), 18, 1);
+        }
+      }
+      return;
+    }
+
+    if (this.weather === 'fog') {
+      ctx.fillStyle = 'rgba(232, 238, 245, 0.28)';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < this.particles.length; i++) {
+        const p = this.particles[i];
+        p.x += p.vx;
+        if (p.x - p.bw > w) p.x = -p.bw;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), Math.round(p.bw), Math.round(p.bh));
+      }
+      return;
+    }
+
+    if (this.weather === 'clear' && this.time !== 'night') {
+      const grad = ctx.createLinearGradient(0, 0, w * 0.55, h * 0.65);
+      grad.addColorStop(0, 'rgba(255, 245, 180, 0.16)');
+      grad.addColorStop(1, 'rgba(255, 245, 180, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      for (let i = 0; i < this.particles.length; i++) {
+        const p = this.particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        if (p.x > w + 6) p.x = -6;
+        if (p.y < -6) p.y = h + 6;
+        if (p.y > h + 6) p.y = -6;
+        const alpha = 0.25 + 0.35 * (0.5 + 0.5 * Math.sin(this.tick * 0.08 + p.phase));
+        ctx.fillStyle = 'rgba(255, 250, 200, ' + alpha.toFixed(2) + ')';
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), 3, 3);
+      }
+    }
+  };
+
+  PokeEco.WeatherOverlay = WeatherOverlay;
+})(window);

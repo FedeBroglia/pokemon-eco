@@ -1,0 +1,442 @@
+/* ==========================================================================
+ * Pokémon Eco — Local Save System, Trainer Profile & Pokémon Storage
+ * Persists Trainer Username, Party (up to 6), PC Box (unlimited), Bag,
+ * Pokédex Seen/Caught/Size records, and supports 1-click JSON Backup.
+ * ========================================================================== */
+(function (global) {
+  'use strict';
+
+  const PokeEco = (global.PokeEco = global.PokeEco || {});
+  const SAVE_KEY = 'pokemon_eco_save_v1';
+  const OVERRIDES_KEY = 'pokemon_eco_species_overrides_v1';
+
+  function loadSpeciesOverrides() {
+    try {
+      const raw = global.localStorage.getItem(OVERRIDES_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function saveSpeciesOverrides(map) {
+    try {
+      global.localStorage.setItem(OVERRIDES_KEY, JSON.stringify(map || {}));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function applySpeciesOverrides(overrides) {
+    const map = overrides || loadSpeciesOverrides();
+    PokeEco.Data.SPECIES_LIST.forEach(function (sp) {
+      const def = PokeEco.Data.SPECIES_DEFAULTS_BY_ID[sp.id];
+      const ov = map[String(sp.id)] || null;
+      sp.stage = ov && typeof ov.stage === 'number' ? ov.stage : def.stage;
+      sp.rarityTier = ov && ov.rarityTier ? ov.rarityTier : def.rarityTier;
+      sp.catchRate = ov && typeof ov.catchRate === 'number' ? ov.catchRate : def.catchRate;
+      sp.biomes = ov && Array.isArray(ov.biomes) ? ov.biomes.slice() : def.biomes.slice();
+      sp.osm = ov && Array.isArray(ov.osm) ? ov.osm.slice() : def.osm.slice();
+      sp.time = ov && 'time' in ov ? ov.time : def.time;
+      sp.moon = ov && 'moon' in ov ? ov.moon : def.moon;
+      sp.temp = ov && 'temp' in ov ? ov.temp : def.temp;
+      sp.behavior = ov && 'behavior' in ov ? ov.behavior : def.behavior;
+      sp.escapeBehavior = ov && ov.escapeBehavior ? ov.escapeBehavior : def.escapeBehavior;
+      sp.traits = ov && Array.isArray(ov.traits) ? ov.traits.slice() : def.traits.slice();
+      sp.dig = sp.traits.indexOf('dig_capable') !== -1;
+      sp.canBeDitto = ov && typeof ov.canBeDitto === 'boolean' ? ov.canBeDitto : def.canBeDitto;
+      sp.weightMult = ov && typeof ov.weightMult === 'number' ? ov.weightMult : def.weightMult;
+    });
+    return map;
+  }
+
+  function exportSpeciesOverridesJson() {
+    const map = loadSpeciesOverrides();
+    const blob = new Blob([JSON.stringify(map, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'pokemon-eco-species-config-' + getTodayKey() + '.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function makeUid() {
+    return 'pk_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+  }
+
+  function getTodayKey() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function createDefaultSave() {
+    const today = getTodayKey();
+    return {
+      version: 1,
+      started: false,
+      trainerName: '',
+      birthday: '',
+      startedDate: today,
+      startedAtIso: new Date().toISOString(),
+      createdAt: today,
+      pokedollars: 1500,
+      party: [],
+      box: [],
+      partnerUid: null,
+      pokedex: {},
+      bag: {
+        poke_ball: 25,
+        great_ball: 10,
+        ultra_ball: 5,
+        premier_ball: 5,
+        quick_ball: 5,
+        timer_ball: 5,
+        repeat_ball: 5,
+        nest_ball: 5,
+        net_ball: 5,
+        dusk_ball: 5,
+        dive_ball: 5,
+        fast_ball: 5,
+        heavy_ball: 5,
+        moon_ball: 5,
+        lure_ball: 5,
+        love_ball: 5,
+        level_ball: 5,
+        luxury_ball: 5,
+        heal_ball: 5,
+        safari_ball: 5,
+        master_ball: 1,
+        razz_berry: 10,
+        pinap_berry: 5,
+        fire_stone: 1,
+        water_stone: 1,
+        thunder_stone: 1,
+        leaf_stone: 1,
+        moon_stone: 1,
+        linking_cord: 1,
+        honey_lure: 1,
+        fishing_lure: 5,
+        repel: 2,
+        old_rod: 1,
+        good_rod: 0,
+        super_rod: 0,
+        helix_fossil: 0,
+        dome_fossil: 0,
+        old_amber: 0
+      },
+      treasures: {},
+      souvenirs: [],
+      plantedBerries: [],
+      foundHiddenCells: [],
+      clearedTileAssets: [],
+      lastPokeCenterHealAt: 0,
+      lastPokeCenterGiftDate: '',
+      flashCooldownUntil: 0,
+      lastNurseSpawnAt: 0,
+      nurseVisitDate: today,
+      nurseVisitsToday: 0,
+      lastFossilManiacSpawnAt: 0,
+      fossilManiacDate: today,
+      fossilManiacVisitsToday: 0,
+      walkFriendMeters: 0,
+      partnerPickupDate: today,
+      partnerPickupsToday: 0,
+      daily: {
+        date: today,
+        digsUsed: 0,
+        cutsUsed: 0,
+        rockSmashesUsed: 0,
+        headbuttsUsed: 0,
+        sweetScentsUsed: 0,
+        flashesUsed: 0
+      },
+      lureUntil: 0,
+      repelUntil: 0,
+      stats: {
+        encountersTotal: 0,
+        totalCatches: 0,
+        shinyCatches: 0,
+        dittoCatches: 0,
+        ultraRareSizeCatches: 0,
+        escapesTotal: 0,
+        digsTotal: 0,
+        distanceMeters: 0,
+        steps: 0,
+        unchartedFinds: 0,
+        speedProfile: {
+          peakSpeedKmh: 0,
+          distanceByBandM: { walking: 0, running: 0, cycling: 0, transit: 0 },
+          timeByBandSec: { still: 0, walking: 0, running: 0, cycling: 0, transit: 0 },
+          recentSamples: []
+        }
+      },
+      exploredTiles: []
+    };
+  }
+
+  function getJourneyStats(state, nowDate) {
+    const now = nowDate || new Date();
+    const startStr = (state && state.startedDate) || getTodayKey();
+    const parts = startStr.split('-').map(Number);
+    const startDate = parts.length === 3 ? new Date(parts[0], parts[1] - 1, parts[2]) : now;
+    const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const daysPlayed = Math.max(0, Math.floor((todayMidnight.getTime() - startDate.getTime()) / 86400000));
+    const yearsCompleted = Math.floor(daysPlayed / 365);
+    const sameMonthDay = (now.getMonth() === startDate.getMonth()) && (now.getDate() === startDate.getDate());
+    const isAnniversaryDay = yearsCompleted >= 1 && sameMonthDay;
+
+    let milestone = 'Day ' + (daysPlayed + 1);
+    if (yearsCompleted >= 1) milestone = yearsCompleted + '-Year Veteran (Day ' + (daysPlayed + 1) + ')';
+    else if (daysPlayed >= 100) milestone = '100-Day Veteran (Day ' + (daysPlayed + 1) + ')';
+    else if (daysPlayed >= 30) milestone = '30-Day Explorer (Day ' + (daysPlayed + 1) + ')';
+
+    return {
+      startedDate: startStr,
+      daysPlayed: daysPlayed,
+      yearsCompleted: yearsCompleted,
+      isAnniversaryDay: isAnniversaryDay,
+      milestone: milestone
+    };
+  }
+
+  function load() {
+    try {
+      const raw = global.localStorage.getItem(SAVE_KEY);
+      if (!raw) return createDefaultSave();
+      const parsed = JSON.parse(raw);
+      const base = createDefaultSave();
+      const merged = Object.assign({}, base, parsed);
+      if (!parsed.startedDate) merged.startedDate = getTodayKey();
+      if (!parsed.startedAtIso) merged.startedAtIso = new Date().toISOString();
+      merged.bag = Object.assign({}, base.bag, parsed.bag || {});
+      merged.treasures = Object.assign({}, base.treasures, parsed.treasures || {});
+      merged.daily = Object.assign({}, base.daily, parsed.daily || {});
+      if (merged.daily.date !== getTodayKey()) {
+        merged.daily = {
+          date: getTodayKey(),
+          digsUsed: 0,
+          cutsUsed: 0,
+          rockSmashesUsed: 0,
+          headbuttsUsed: 0,
+          sweetScentsUsed: 0,
+          flashesUsed: 0
+        };
+      }
+      if (typeof merged.repelUntil !== 'number') merged.repelUntil = 0;
+      merged.stats = Object.assign({}, base.stats, parsed.stats || {});
+      const spBase = base.stats.speedProfile;
+      const spParsed = (parsed.stats && parsed.stats.speedProfile) || {};
+      merged.stats.speedProfile = {
+        peakSpeedKmh: spParsed.peakSpeedKmh || 0,
+        distanceByBandM: Object.assign({}, spBase.distanceByBandM, spParsed.distanceByBandM || {}),
+        timeByBandSec: Object.assign({}, spBase.timeByBandSec, spParsed.timeByBandSec || {}),
+        recentSamples: Array.isArray(spParsed.recentSamples) ? spParsed.recentSamples.slice(-60) : []
+      };
+      if (!Array.isArray(merged.party)) merged.party = [];
+      if (!Array.isArray(merged.box)) merged.box = [];
+      if (!Array.isArray(merged.exploredTiles)) merged.exploredTiles = [];
+      if (!Array.isArray(merged.souvenirs)) merged.souvenirs = [];
+      if (typeof merged.lastPokeCenterHealAt !== 'number') merged.lastPokeCenterHealAt = 0;
+      if (typeof merged.lastPokeCenterGiftDate !== 'string') merged.lastPokeCenterGiftDate = '';
+      if (typeof merged.flashCooldownUntil !== 'number') merged.flashCooldownUntil = 0;
+      if (typeof merged.lastNurseSpawnAt !== 'number') merged.lastNurseSpawnAt = 0;
+      if (typeof merged.walkFriendMeters !== 'number') merged.walkFriendMeters = 0;
+      if (merged.nurseVisitDate !== getTodayKey()) {
+        merged.nurseVisitDate = getTodayKey();
+        merged.nurseVisitsToday = 0;
+      }
+      if (merged.partnerPickupDate !== getTodayKey()) {
+        merged.partnerPickupDate = getTodayKey();
+        merged.partnerPickupsToday = 0;
+      }
+      if (!Array.isArray(merged.plantedBerries)) merged.plantedBerries = [];
+      if (!Array.isArray(merged.foundHiddenCells)) merged.foundHiddenCells = [];
+      if (!Array.isArray(merged.clearedTileAssets)) merged.clearedTileAssets = [];
+      if ((merged.bag.old_rod || 0) < 1) merged.bag.old_rod = 1;
+      if (!merged.pokedex || typeof merged.pokedex !== 'object') merged.pokedex = {};
+      return merged;
+    } catch (e) {
+      console.warn('Save load failed, resetting to default:', e);
+      return createDefaultSave();
+    }
+  }
+
+  function save(state) {
+    try {
+      global.localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+      return true;
+    } catch (e) {
+      console.error('Save write failed:', e);
+      return false;
+    }
+  }
+
+  function reset() {
+    try { global.localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ }
+    return createDefaultSave();
+  }
+
+  function recordDex(state, speciesId, opts) {
+    const o = opts || {};
+    const entry = state.pokedex[speciesId] || {
+      seen: false,
+      caught: false,
+      count: 0,
+      minHeightM: null,
+      maxHeightM: null,
+      shinySeen: false,
+      shinyCaught: false
+    };
+    entry.seen = true;
+    if (o.shiny) entry.shinySeen = true;
+    if (o.caught) {
+      entry.caught = true;
+      entry.count = (entry.count || 0) + 1;
+      if (o.shiny) entry.shinyCaught = true;
+      if (typeof o.heightMeters === 'number') {
+        entry.minHeightM = entry.minHeightM === null ? o.heightMeters : Math.min(entry.minHeightM, o.heightMeters);
+        entry.maxHeightM = entry.maxHeightM === null ? o.heightMeters : Math.max(entry.maxHeightM, o.heightMeters);
+      }
+    }
+    state.pokedex[speciesId] = entry;
+  }
+
+  function addCaughtPokemon(state, mon) {
+    if (state.party.length < 6) {
+      state.party.push(mon);
+      return 'Party';
+    }
+    state.box.push(mon);
+    return 'PC Box';
+  }
+
+  function moveToBox(state, uid) {
+    if (state.party.length <= 1) return false;
+    const idx = state.party.findIndex(function (m) { return m.uid === uid; });
+    if (idx === -1) return false;
+    const mon = state.party.splice(idx, 1)[0];
+    state.box.push(mon);
+    if (state.partnerUid === uid && state.party.length) {
+      state.partnerUid = state.party[0].uid;
+    }
+    save(state);
+    return true;
+  }
+
+  function moveToParty(state, uid) {
+    if (state.party.length >= 6) return false;
+    const idx = state.box.findIndex(function (m) { return m.uid === uid; });
+    if (idx === -1) return false;
+    const mon = state.box.splice(idx, 1)[0];
+    state.party.push(mon);
+    save(state);
+    return true;
+  }
+
+  function releasePokemon(state, uid, fromParty) {
+    if (fromParty) {
+      if (state.party.length <= 1) return false;
+      const idx = state.party.findIndex(function (m) { return m.uid === uid; });
+      if (idx === -1) return false;
+      state.party.splice(idx, 1);
+      if (state.partnerUid === uid && state.party.length) state.partnerUid = state.party[0].uid;
+    } else {
+      const idx = state.box.findIndex(function (m) { return m.uid === uid; });
+      if (idx === -1) return false;
+      state.box.splice(idx, 1);
+    }
+    save(state);
+    return true;
+  }
+
+  function exportJson(state) {
+    const safeName = (state.trainerName || 'trainer').toLowerCase().replace(/[^a-z0-9_-]/g, '-');
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'pokemon-eco-' + safeName + '-' + getTodayKey() + '.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function importJson(text) {
+    const parsed = JSON.parse(text);
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.party)) {
+      throw new Error('Invalid Pokémon Eco save file.');
+    }
+    save(parsed);
+    return load();
+  }
+
+  const ASSET_RATES_KEY = 'pokemon_eco_world_asset_rates_v2';
+
+  const DEFAULT_WORLD_ASSET_RATES = {
+    tileChancePct: 24,     // % of 100m tiles with ≥1 static land object (rarer & cleaner!)
+    tileDoublePct: 3,      // % of 100m tiles with 2 static land objects
+    item_ball: 1.2,
+    headbutt_tree: 2.0,
+    cut_bush: 1.5,
+    smash_rock: 2.2,
+    razz_berry_tree: 1.3,
+    pinap_berry_tree: 1.0,
+    dig_patch: 1.4,
+    water_ripple_max: 2,
+    lootBall: 55,
+    lootBerry: 26,
+    lootLure: 11,
+    lootStone: 8
+  };
+
+  function loadWorldAssetRates() {
+    try {
+      const raw = global.localStorage.getItem(ASSET_RATES_KEY);
+      if (!raw) return Object.assign({}, DEFAULT_WORLD_ASSET_RATES);
+      const parsed = JSON.parse(raw);
+      return Object.assign({}, DEFAULT_WORLD_ASSET_RATES, parsed || {});
+    } catch (e) {
+      return Object.assign({}, DEFAULT_WORLD_ASSET_RATES);
+    }
+  }
+
+  function saveWorldAssetRates(rates) {
+    try {
+      global.localStorage.setItem(ASSET_RATES_KEY, JSON.stringify(rates || DEFAULT_WORLD_ASSET_RATES));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  PokeEco.Storage = {
+    makeUid: makeUid,
+    getTodayKey: getTodayKey,
+    getJourneyStats: getJourneyStats,
+    createDefaultSave: createDefaultSave,
+    load: load,
+    save: save,
+    reset: reset,
+    recordDex: recordDex,
+    addCaughtPokemon: addCaughtPokemon,
+    moveToBox: moveToBox,
+    moveToParty: moveToParty,
+    releasePokemon: releasePokemon,
+    exportJson: exportJson,
+    importJson: importJson,
+    loadSpeciesOverrides: loadSpeciesOverrides,
+    saveSpeciesOverrides: saveSpeciesOverrides,
+    applySpeciesOverrides: applySpeciesOverrides,
+    exportSpeciesOverridesJson: exportSpeciesOverridesJson,
+    DEFAULT_WORLD_ASSET_RATES: DEFAULT_WORLD_ASSET_RATES,
+    loadWorldAssetRates: loadWorldAssetRates,
+    saveWorldAssetRates: saveWorldAssetRates
+  };
+})(window);
