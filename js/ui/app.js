@@ -878,8 +878,51 @@
       const d = $('play-tools-drawer');
       if (!d) return;
       d.hidden = !d.hidden;
-      $('btn-toggle-tools').textContent = d.hidden ? 'Menu / Settings ▴' : 'Menu / Settings ▾';
+      $('btn-toggle-tools').textContent = d.hidden ? '☰ Menu' : '✕ Menu';
     });
+    if ($('btn-close-tools-drawer')) {
+      $('btn-close-tools-drawer').addEventListener('click', function () {
+        if ($('play-tools-drawer')) $('play-tools-drawer').hidden = true;
+        if ($('btn-toggle-tools')) $('btn-toggle-tools').textContent = '☰ Menu';
+      });
+    }
+
+    // Full-Screen Catching Screen Slide-Up Drawers (Berries, Poké Balls & Details)
+    function closeEncDrawers() {
+      if ($('enc-berries-drawer')) $('enc-berries-drawer').hidden = true;
+      if ($('enc-balls-drawer')) $('enc-balls-drawer').hidden = true;
+      if ($('enc-details-drawer')) $('enc-details-drawer').hidden = true;
+    }
+    if ($('btn-toggle-enc-berries')) {
+      $('btn-toggle-enc-berries').addEventListener('click', function () {
+        const d = $('enc-berries-drawer');
+        if (!d) return;
+        const willOpen = d.hidden;
+        closeEncDrawers();
+        d.hidden = !willOpen;
+      });
+    }
+    if ($('btn-close-enc-berries')) $('btn-close-enc-berries').addEventListener('click', closeEncDrawers);
+    if ($('btn-toggle-enc-balls')) {
+      $('btn-toggle-enc-balls').addEventListener('click', function () {
+        const d = $('enc-balls-drawer');
+        if (!d) return;
+        const willOpen = d.hidden;
+        closeEncDrawers();
+        d.hidden = !willOpen;
+      });
+    }
+    if ($('btn-close-enc-balls')) $('btn-close-enc-balls').addEventListener('click', closeEncDrawers);
+    if ($('btn-toggle-enc-details')) {
+      $('btn-toggle-enc-details').addEventListener('click', function () {
+        const d = $('enc-details-drawer');
+        if (!d) return;
+        const willOpen = d.hidden;
+        closeEncDrawers();
+        d.hidden = !willOpen;
+      });
+    }
+    if ($('btn-close-enc-details')) $('btn-close-enc-details').addEventListener('click', closeEncDrawers);
     $('btn-search-place').addEventListener('click', handleSearchPlace);
     $('input-place').addEventListener('keydown', function (ev) {
       if (ev.key === 'Enter') { ev.preventDefault(); handleSearchPlace(); }
@@ -1341,7 +1384,14 @@
     bindJoystickPad();
     initMapWindow();
     startMapSpawner();
-    renderWalkerTelemetry(walker.getSnapshot('Ready — click "Start Adaptive Live GPS", search a place, or drag the Joystick'));
+    // Automatically request Live GPS immediately on launch so mobile/desktop players start at their real location!
+    const autoGpsOk = walker.startLiveGps();
+    if (autoGpsOk && $('btn-live-gps')) {
+      $('btn-live-gps').textContent = 'Stop Live GPS';
+      renderWalkerTelemetry(walker.getSnapshot('Requesting live GPS location... allow location access to play where you are!'));
+    } else {
+      renderWalkerTelemetry(walker.getSnapshot('Ready — search a place or drag the Joystick to explore'));
+    }
   }
 
   // --- Area, Tag & Action Music Customizer + Live Music Context Resolver ---
@@ -2087,17 +2137,19 @@
       const w = c.clientWidth || global.innerWidth || 800;
       const h = c.clientHeight || global.innerHeight || 600;
       const pt = map.project([lon, lat]);
-      return pt.x >= 36 && pt.x <= (w - 36) && pt.y >= Math.round(h * 0.22) && pt.y <= (h - 54);
+      return pt.x >= 32 && pt.x <= (w - 32) && pt.y >= Math.round(h * 0.24) && pt.y <= (h - 68);
     } catch (e) {
       return true;
     }
   }
 
   function randomPointAround(lat, lon, minM, maxM, preferVisible) {
+    const fadeInfo = getFadeDistancesNow();
+    const safeMaxM = Math.max(minM + 6, Math.min(maxM, fadeInfo.fadeStartM - 4));
     let fallback = null;
-    const tries = preferVisible ? 18 : 1;
+    const tries = preferVisible ? 20 : 1;
     for (let i = 0; i < tries; i++) {
-      const dist = minM + Math.random() * (maxM - minM);
+      const dist = minM + Math.random() * (safeMaxM - minM);
       const angle = Math.random() * Math.PI * 2;
       const dLat = (Math.cos(angle) * dist) / 111320;
       const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
@@ -2107,6 +2159,23 @@
       if (!preferVisible || isPointVisibleInMapViewport(cand.lat, cand.lon)) {
         return cand;
       }
+    }
+    // Guaranteed in-vision screen-space fallback using map.unproject so spawns NEVER appear outside your camera view!
+    if (preferVisible && map && typeof map.unproject === 'function') {
+      try {
+        const c = map.getCanvas ? map.getCanvas() : null;
+        const w = (c && c.clientWidth) || global.innerWidth || 800;
+        const h = (c && c.clientHeight) || global.innerHeight || 600;
+        for (let k = 0; k < 14; k++) {
+          const sx = w * (0.14 + Math.random() * 0.72);
+          const sy = h * (0.28 + Math.random() * 0.46);
+          const ll = map.unproject([sx, sy]);
+          const dU = WorldApi.haversineMeters(lat, lon, ll.lat, ll.lng);
+          if (dU >= minM && dU <= safeMaxM) {
+            return { lat: ll.lat, lon: ll.lng, distM: Math.round(dU) };
+          }
+        }
+      } catch (e) { /* fall through */ }
     }
     return fallback;
   }
@@ -6785,12 +6854,15 @@
     const sp = enc.species;
     const sz = enc.size;
 
-    // Reset catch-stage & Poké Ball completely so the 2nd (and every!) encounter ALWAYS displays the Poké Ball cleanly!
+    // Reset catch-stage, drawers & Poké Ball completely so every encounter opens clean & full-screen!
     clearCatchShakeTimers();
     encounterLocked = false;
     if ($('enc-catch-ball-stage')) $('enc-catch-ball-stage').hidden = true;
     if ($('enc-catch-flash')) $('enc-catch-flash').hidden = true;
     if ($('enc-catch-stars')) $('enc-catch-stars').hidden = true;
+    if ($('enc-berries-drawer')) $('enc-berries-drawer').hidden = true;
+    if ($('enc-balls-drawer')) $('enc-balls-drawer').hidden = true;
+    if ($('enc-details-drawer')) $('enc-details-drawer').hidden = true;
     resetThrowBallElement();
     syncActiveMusicContext();
     const fleeInfo = Ecology.computeWildFleeChance(enc, env, activeBerry);
@@ -6921,6 +6993,7 @@
         if (!activeEncounter || activeBerry || (state.bag[id] || 0) <= 0) return;
         state.bag[id] -= 1;
         activeBerry = id;
+        if ($('enc-berries-drawer')) $('enc-berries-drawer').hidden = true;
         Storage.save(state);
         renderActiveEncounter(
           $('enc-announcement').textContent,
@@ -6932,7 +7005,18 @@
     const partner = state.party.find(function (m) { return m.uid === state.partnerUid; }) || state.party[0] || null;
     const catchCtx = { env: env, pokedex: state.pokedex, partner: partner };
 
+    // Keep the compact Berry & Ball bottom-bar buttons synced with active counts!
+    const totalBerries = (state.bag.razz_berry || 0) + (state.bag.pinap_berry || 0);
+    if ($('btn-toggle-enc-berries')) {
+      $('btn-toggle-enc-berries').innerHTML = activeBerry
+        ? (itemIconImg(activeBerry, 22) + ' Active')
+        : ('🍓 Berries (' + totalBerries + ')');
+    }
     const curBid = ensureValidSelectedBall();
+    const curBallQty = state.bag[curBid] || 0;
+    if ($('btn-toggle-enc-balls')) {
+      $('btn-toggle-enc-balls').innerHTML = itemIconImg(curBid, 22) + ' Balls (' + curBallQty + ')';
+    }
     $('enc-balls').innerHTML = Data.POKE_BALL_IDS.map(function (id) {
       const it = Data.ITEMS[id];
       const qty = state.bag[id] || 0;
@@ -6950,15 +7034,20 @@
         const picked = btn.getAttribute('data-ball');
         // Master Ball: 1-click instant guaranteed catch — never flung, never fails!
         if (picked === 'master_ball' && (state.bag.master_ball || 0) > 0 && activeEncounter && !encounterLocked) {
+          if ($('enc-balls-drawer')) $('enc-balls-drawer').hidden = true;
           selectedBallId = 'master_ball';
           updatePogoBallCircle();
           handleThrowBall('master_ball', { grade: 'MASTER BALL ★', mult: 100, bonusXp: 100 });
           return;
         }
         selectedBallId = picked;
+        if ($('enc-balls-drawer')) $('enc-balls-drawer').hidden = true;
         $('enc-balls').querySelectorAll('button').forEach(function (b) {
           b.classList.toggle('selected-ball', b.getAttribute('data-ball') === selectedBallId);
         });
+        if ($('btn-toggle-enc-balls')) {
+          $('btn-toggle-enc-balls').innerHTML = itemIconImg(picked, 22) + ' Balls (' + (state.bag[picked] || 0) + ')';
+        }
         updatePogoBallCircle();
       });
     });

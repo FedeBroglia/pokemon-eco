@@ -185,40 +185,44 @@
       </div>
     </div>
 
-    <!-- Unified Bottom-Right Menu (All Controls, Search, Map Settings & Dev Tools Merged!) -->
-    <div class="play-hud play-hud-br fr-window">
-      <div id="play-env-badge" class="play-env-badge">Loading world...</div>
-      <div class="play-hud-row" style="justify-content:flex-end;">
-        <button type="button" id="btn-toggle-area-info" class="primary-btn" title="Open PokéNav: local weather, common Pokémon grid, and 3 rare area spawns">PokéNav</button>
-        <button type="button" id="btn-toggle-search" title="Search a place or jump to coordinates">Search</button>
-        <button type="button" id="btn-spawn-map-now" class="primary-btn">Spawn Pokémon</button>
-        <button type="button" id="btn-spawn-asset" class="primary-btn">Spawn Item</button>
-        <button type="button" id="btn-use-repel" title="Lasts 1 hour: walk right through wild Pokémon without triggering collisions">Repel (2)</button>
-        <button type="button" id="btn-toggle-tools" class="primary-btn">Menu / Settings ▴</button>
-      </div>
-      <div id="play-search-drawer" class="play-search-drawer" hidden>
-        <div class="place-row" style="margin-bottom:4px;">
-          <input type="search" id="input-place" placeholder="Search place (Central Park, Brooklyn Bridge...)" />
-          <button type="button" id="btn-search-place">Go</button>
+    <!-- Compact Single-Button Bottom-Right Menu (Expands into a Clean Scrollable Vertical Menu — Zero Joystick Overlap!) -->
+    <div class="play-hud play-hud-br">
+      <div id="play-tools-drawer" class="play-tools-drawer fr-window" hidden>
+        <div class="play-menu-head">
+          <strong>☰ Menu &amp; Settings</strong>
+          <button type="button" id="btn-close-tools-drawer">✕</button>
         </div>
-        <div id="place-results" class="place-results" hidden></div>
-        <div class="coords-row" style="margin-top:4px;">
-          <label>Lat <input type="text" id="input-lat" placeholder="-34.60" style="width:78px;" /></label>
-          <label>Lon <input type="text" id="input-lon" placeholder="-58.38" style="width:78px;" /></label>
-          <button type="button" id="btn-fetch-coords">Jump</button>
-        </div>
-      </div>
-      <div id="play-tools-drawer" class="play-tools-drawer" hidden>
-        <div class="play-hud-row">
+        <div id="play-env-badge" class="play-env-badge">Loading world...</div>
+
+        <div class="play-menu-section-label">Quick Actions</div>
+        <div class="play-menu-stack">
+          <button type="button" id="btn-toggle-area-info" class="primary-btn" title="Open PokéNav: local weather, common Pokémon grid, and 3 rare area spawns">PokéNav Radar</button>
+          <button type="button" id="btn-toggle-search" title="Search a place or jump to coordinates">🔍 Search Place / Coords</button>
+          <div id="play-search-drawer" class="play-search-drawer" hidden>
+            <div class="place-row" style="margin-bottom:4px;">
+              <input type="search" id="input-place" placeholder="Search place..." />
+              <button type="button" id="btn-search-place">Go</button>
+            </div>
+            <div id="place-results" class="place-results" hidden></div>
+            <div class="coords-row" style="margin-top:4px;">
+              <label>Lat <input type="text" id="input-lat" placeholder="-34.60" style="width:74px;" /></label>
+              <label>Lon <input type="text" id="input-lon" placeholder="-58.38" style="width:74px;" /></label>
+              <button type="button" id="btn-fetch-coords">Jump</button>
+            </div>
+          </div>
+          <button type="button" id="btn-use-repel" title="Lasts 1 hour: walk right through wild Pokémon without triggering collisions">Repel (2)</button>
           <button type="button" id="btn-live-gps">Start GPS</button>
           <button type="button" id="btn-relock-gps" title="Force fresh high-accuracy GPS fix">Re-lock GPS</button>
-          <button type="button" id="btn-toggle-tilt" class="primary-btn" title="Toggle 2.5D Pokémon GO perspective tilt">2.5D: ON</button>
-          <button type="button" id="btn-toggle-cam-lock" class="primary-btn" title="Locked keeps Red centered (right-click still rotates!). Switch to Free Camera to pan around the map.">Camera: Locked</button>
-          <button type="button" id="btn-toggle-pixel-map" class="primary-btn" title="Toggle chunky GBA pixel-art filter over the 3D map">Pixel Map: ON</button>
-          <button type="button" id="btn-toggle-terrain" title="Toggle real-world 3D elevation hills &amp; mountains">3D Hills: OFF</button>
+          <button type="button" id="btn-fetch-here">Refresh Area</button>
         </div>
-        <div class="play-hud-row">
-          <select id="ctrl-map-tiles" title="Map tile style" style="font-size:14px; padding:2px 6px;">
+
+        <div class="play-menu-section-label">Camera &amp; Map Style</div>
+        <div class="play-menu-stack">
+          <button type="button" id="btn-toggle-tilt" class="primary-btn">2.5D: ON</button>
+          <button type="button" id="btn-toggle-cam-lock" class="primary-btn">Camera: Locked</button>
+          <button type="button" id="btn-toggle-pixel-map" class="primary-btn">Pixel Map: ON</button>
+          <button type="button" id="btn-toggle-terrain">3D Hills: OFF</button>
+          <select id="ctrl-map-tiles" title="Map tile style">
             <option value="firered_osm" selected>FireRed GBA (OSM)</option>
             <option value="osm_fr">OSM FR (Detailed)</option>
             <option value="esri_street">Esri Street</option>
@@ -226,21 +230,20 @@
             <option value="esri_topo">Esri Topo</option>
             <option value="esri_imagery">Satellite</option>
           </select>
-          <select id="ctrl-rod" title="Active Fishing Rod (uses 1× Fishing Lure per cast)" style="font-size:14px; padding:2px 5px;">
+          <select id="ctrl-rod" title="Active Fishing Rod (uses 1× Fishing Lure per cast)">
             <option value="old_rod">Old Rod</option>
             <option value="good_rod">Good Rod</option>
             <option value="super_rod">Super Rod</option>
           </select>
-          <span id="hud-field-charges" style="font-size:13px; font-weight:600; color:#1e293b;">Lures: 5</span>
+          <span id="hud-field-charges" class="play-menu-charges">Lures: 5</span>
         </div>
-        <div class="play-hud-row">
-          <button type="button" id="btn-sweet-scent" title="DEV Instant: Trigger Sweet Scent immediately">Sweet Scent (Dev)</button>
-          <button type="button" id="btn-field-flash" title="DEV Instant: Trigger Flash light gradient immediately">Flash (Dev)</button>
-          <button type="button" id="btn-field-dig" title="DEV Instant: Trigger Dig immediately">Dig (Dev)</button>
-        </div>
-        <div class="play-hud-row">
-          <select id="ctrl-spawn-asset-type" style="font-size:13px; padding:2px 5px;">
-            <option value="auto">Spawn Item/Object: Auto (Biome)</option>
+
+        <div class="play-menu-section-label">Dev Spawns &amp; Abilities</div>
+        <div class="play-menu-stack">
+          <button type="button" id="btn-spawn-map-now" class="primary-btn">Spawn Pokémon</button>
+          <button type="button" id="btn-spawn-asset" class="primary-btn">Spawn Item</button>
+          <select id="ctrl-spawn-asset-type">
+            <option value="auto">Object Type: Auto (Biome)</option>
             <option value="item_ball">Item Poké Ball</option>
             <option value="headbutt_tree">Headbutt Tree</option>
             <option value="cut_bush">Cut-Plant</option>
@@ -250,31 +253,28 @@
             <option value="dig_patch">Dig Dirt Patch</option>
           </select>
           <button type="button" id="btn-clear-assets">Clear Objects</button>
-        </div>
-        <div class="play-hud-row">
-          <button type="button" id="btn-trigger-pickup" title="Test your Partner running off to find a biome Souvenir!">Partner Pickup</button>
-          <button type="button" id="btn-trigger-migration" title="Trigger a weather-matching common Migration / Overhead Bird Flock!">Migration</button>
-        </div>
-        <div class="play-hud-row">
-          <select id="ctrl-spawn-npc" style="font-size:14px; padding:2px 6px;">
+          <button type="button" id="btn-sweet-scent">Sweet Scent (Dev)</button>
+          <button type="button" id="btn-field-flash">Flash (Dev)</button>
+          <button type="button" id="btn-field-dig">Dig (Dev)</button>
+          <button type="button" id="btn-trigger-pickup">Partner Pickup</button>
+          <button type="button" id="btn-trigger-migration">Migration</button>
+          <select id="ctrl-spawn-npc">
             <option value="nurse_joy">NPC: Nurse Joy</option>
             <option value="fossil_maniac">NPC: Fossil Maniac</option>
           </select>
-          <button type="button" id="btn-spawn-npc" class="primary-btn" title="Spawn the selected traveling NPC nearby on open dry ground">Spawn NPC</button>
-        </div>
-        <div class="play-hud-row">
-          <button type="button" id="btn-fetch-here">Refresh Area</button>
-          <button type="button" id="btn-open-debug-menu" title="Open Live Debug &amp; Gameplay Tuning Menu">🛠️ Debug Tuning</button>
-          <label style="font-size:13px; display:flex; align-items:center; gap:3px;">
+          <button type="button" id="btn-spawn-npc" class="primary-btn">Spawn NPC</button>
+          <button type="button" id="btn-open-debug-menu">🛠️ Debug Tuning</button>
+          <label class="play-menu-check">
             <input type="checkbox" id="ctrl-auto-spawn-map" checked />
-            <span>Auto (<span id="map-spawn-count">0</span>/<span id="map-spawn-cap">6</span>)</span>
+            <span>Auto Spawn (<span id="map-spawn-count">0</span>/<span id="map-spawn-cap">6</span>)</span>
           </label>
-          <label style="font-size:13px; display:flex; align-items:center; gap:3px;">
+          <label class="play-menu-check">
             <input type="checkbox" id="ctrl-mystery-pins" autocomplete="off" />
-            <span>? Pins</span>
+            <span>Mystery ? Pins</span>
           </label>
         </div>
       </div>
+      <button type="button" id="btn-toggle-tools" class="primary-btn play-menu-fab">☰ Menu</button>
     </div>
   </main>
 
@@ -726,22 +726,23 @@
     </section>
   </main>
 
-  <!-- GLOBAL POKÉMON GO-STYLE GEN 5 ANIMATED ENCOUNTER SCREEN MODAL -->
-  <div id="encounter-box" class="encounter-modal" hidden>
-    <div class="encounter-card">
-      <div class="encounter-head">
-        <strong id="enc-title">Wild Encounter</strong>
-        <button type="button" id="btn-enc-flee">Run</button>
-      </div>
-
-      <!-- Pokémon GO-Style Interactive Catch Stage -->
-      <div id="enc-stage" class="enc-stage pogo-stage biome-park">
-        <div class="enc-wild-hud pogo-hud">
-          <div class="enc-hud-top">
-            <strong id="enc-hud-name">Wild Pokémon</strong>
-            <span id="enc-hud-level" class="mono">Lv.5</span>
+  <!-- FULL-SCREEN POKÉMON GO-STYLE GEN 5 ANIMATED CATCHING SCREEN -->
+  <div id="encounter-box" class="encounter-modal enc-fullscreen-modal" hidden>
+    <div class="encounter-card enc-fullscreen-card">
+      <!-- Full-Viewport Interactive Catch Stage -->
+      <div id="enc-stage" class="enc-stage pogo-stage enc-stage-full biome-park">
+        <!-- Floating Top Action Bar -->
+        <div class="enc-top-bar">
+          <button type="button" id="btn-enc-flee" class="enc-top-pill">🏃 Run</button>
+          <div class="enc-wild-hud pogo-hud">
+            <div class="enc-hud-top">
+              <strong id="enc-hud-name">Wild Pokémon</strong>
+              <span id="enc-hud-level" class="mono">Lv.5</span>
+            </div>
+            <div id="enc-hud-meta" class="enc-hud-meta"></div>
           </div>
-          <div id="enc-hud-meta" class="enc-hud-meta"></div>
+          <button type="button" id="btn-toggle-enc-details" class="enc-top-pill" title="Inspect Wild Pokémon Details &amp; Modifiers">ℹ</button>
+          <span id="enc-title" hidden>Wild Encounter</span>
         </div>
 
         <!-- Centered Wild Pokémon + Pixel-Art Size-Matched Shadow + Centered Difficulty Ring -->
@@ -769,34 +770,56 @@
           <img id="enc-partner-back" class="pogo-partner-back" alt="Your Partner" />
         </div>
 
-        <!-- Official Pixel Poké Ball (Hold & Spin for Curveball, Flick Up to Throw!) -->
-        <div class="pogo-throw-zone">
-          <div id="enc-throw-ball" class="pogo-ball-circle" title="Spin in circles for Curveball, then flick upward to throw!">
-            <img id="enc-throw-ball-img" class="pogo-ball-img" alt="Poké Ball" />
-            <span id="enc-throw-ball-label">Poké Ball</span>
+        <!-- Compact Floating Status Pill -->
+        <div class="enc-floating-dialogue">
+          <div id="enc-announcement" class="enc-announcement"></div>
+          <div id="enc-log" class="enc-log"></div>
+        </div>
+
+        <!-- Bottom Action Row: Berries Drawer Toggle (Left) · Throwable Poké Ball (Center) · Poké Balls Drawer Toggle (Right) -->
+        <div class="enc-bottom-bar">
+          <button type="button" id="btn-toggle-enc-berries" class="enc-drawer-fab">🍓 Berries</button>
+
+          <div class="pogo-throw-zone">
+            <div id="enc-throw-ball" class="pogo-ball-circle" title="Spin in circles for Curveball, then flick upward to throw!">
+              <img id="enc-throw-ball-img" class="pogo-ball-img" alt="Poké Ball" />
+              <span id="enc-throw-ball-label">Poké Ball</span>
+            </div>
+            <div id="enc-throw-hint" class="pogo-throw-hint">Spin &amp; flick up to throw!</div>
           </div>
-          <div id="enc-throw-hint" class="pogo-throw-hint">Hold &amp; spin Poké Ball for Curveball, flick upward to throw!</div>
+
+          <button type="button" id="btn-toggle-enc-balls" class="enc-drawer-fab">⚾ Balls</button>
+        </div>
+
+        <!-- Slide-Up Berry Selector Drawer -->
+        <div id="enc-berries-drawer" class="enc-slide-drawer" hidden>
+          <div class="enc-drawer-head">
+            <strong>Choose a Berry</strong>
+            <button type="button" id="btn-close-enc-berries">✕</button>
+          </div>
+          <div class="enc-row" id="enc-berries"></div>
+        </div>
+
+        <!-- Slide-Up Poké Ball Selector Drawer -->
+        <div id="enc-balls-drawer" class="enc-slide-drawer" hidden>
+          <div class="enc-drawer-head">
+            <strong>Choose a Poké Ball</strong>
+            <button type="button" id="btn-close-enc-balls">✕</button>
+          </div>
+          <div class="ball-grid" id="enc-balls"></div>
+        </div>
+
+        <!-- Slide-Down / Modal Wild Details Drawer -->
+        <div id="enc-details-drawer" class="enc-slide-drawer enc-details-drawer" hidden>
+          <div class="enc-drawer-head">
+            <strong>Wild Pokémon Details &amp; Modifiers</strong>
+            <button type="button" id="btn-close-enc-details">✕</button>
+          </div>
+          <table class="kv-table" id="enc-details">
+            <tbody></tbody>
+          </table>
         </div>
       </div>
-
-      <!-- GBA / DS Dialogue Box -->
-      <div class="enc-dialogue-box">
-        <div id="enc-announcement" class="enc-announcement"></div>
-        <div id="enc-log" class="enc-log"></div>
-      </div>
-
-      <!-- Berries & Poké Ball Selector Tray -->
-      <div class="encounter-controls">
-        <div class="enc-row" id="enc-berries"></div>
-        <div class="ball-grid" id="enc-balls"></div>
-      </div>
-
-      <details class="enc-stats-details">
-        <summary>Inspect Wild Pokémon Details &amp; Modifiers</summary>
-        <table class="kv-table" id="enc-details">
-          <tbody></tbody>
-        </table>
-      </details>
     </div>
   </div>
 
