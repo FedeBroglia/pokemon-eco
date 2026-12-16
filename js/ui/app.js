@@ -347,17 +347,30 @@
     if (sl) sl.textContent = msg;
   }
 
-  // Smoothly Stacked, Gently Fading FireRed Notifications (never overlap or snap away abruptly!)
+  function positionToastStack() {
+    const stack = $('toast-stack');
+    if (!stack) return;
+    let anchorBottom = 0;
+    const hdr = document.querySelector('.page-header');
+    if (hdr) {
+      const hb = Math.round(hdr.getBoundingClientRect().bottom);
+      if (hb > anchorBottom) anchorBottom = hb;
+    }
+    const banner = $('migration-banner');
+    if (banner && !banner.hidden) {
+      const bb = Math.round(banner.getBoundingClientRect().bottom);
+      if (bb > anchorBottom) anchorBottom = bb;
+    }
+    if (anchorBottom > 0) stack.style.top = (anchorBottom + 6) + 'px';
+  }
+  window.addEventListener('resize', positionToastStack);
+
+  // Smoothly Stacked, Gently Fading FireRed Notifications (never overlap header, migration banner, or map controls!)
   function showToast(msg, variant, itemIconId) {
     if (!msg) return;
     const stack = $('toast-stack');
     if (!stack) return;
-    // Always position notifications cleanly UNDER the top header tabs (even when header wraps on mobile!)
-    const hdr = document.querySelector('.page-header');
-    if (hdr) {
-      const hBottom = Math.round(hdr.getBoundingClientRect().bottom);
-      if (hBottom > 0) stack.style.top = (hBottom + 6) + 'px';
-    }
+    positionToastStack();
 
     function fadeRemoveToast(node) {
       if (!node || !node.parentNode || node.dataset.fading === '1') return;
@@ -4671,6 +4684,7 @@
     if (banner) {
       banner.textContent = '★ ' + mig.title + ' Click them as they pass!';
       banner.hidden = false;
+      positionToastStack();
     }
     const travelHeading = Math.random() * Math.PI * 2;
     const startAngle = travelHeading + Math.PI;
@@ -4713,6 +4727,7 @@
       if (activeMigration && Date.now() >= activeMigration.expiresAt && $('migration-banner')) {
         $('migration-banner').hidden = true;
         activeMigration = null;
+        positionToastStack();
       }
     }, 56000);
   }
@@ -6260,8 +6275,8 @@
     if (hintEl) {
       const diffLabel = pct >= 70 ? 'Easy' : pct >= 45 ? 'Fair' : pct >= 28 ? 'Moderate' : pct >= 15 ? 'Hard' : 'Very Hard';
       hintEl.textContent = qty > 0
-        ? ('Spin circle for Curveball (×1.7), flick up to throw! · ' + it.name + ': ' + pct + '% (' + diffLabel + ')')
-        : 'Out of Poké Balls! Buy more in Tab 5 (Online Mart).';
+        ? (bid === 'master_ball' ? 'Tap to throw · 100% Catch' : ('Spin & flick up · ' + pct + '% (' + diffLabel + ')'))
+        : 'Out of Balls! Visit Mart';
     }
   }
 
