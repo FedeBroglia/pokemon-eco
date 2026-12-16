@@ -1164,11 +1164,11 @@
     $('trainer-bar').hidden = !hasProfile;
 
     const totalStored = state.party.length + state.box.length;
-    $('tab-storage-btn').textContent = '2. Storage (' + totalStored + ')';
-    $('tab-pokedex-btn').textContent = '3. Pokédex (' + getCaughtCount() + '/151)';
-    $('tab-mart-btn').textContent = '4. Online Mart (₽' + state.pokedollars.toLocaleString() + ')';
+    $('tab-storage-btn').textContent = '3. Storage (' + totalStored + ')';
+    $('tab-pokedex-btn').textContent = '4. Pokédex (' + getCaughtCount() + '/151)';
+    $('tab-mart-btn').textContent = '5. Online Mart (₽' + state.pokedollars.toLocaleString() + ')';
     const overrideCount = Object.keys(speciesOverrides).length;
-    $('tab-editor-btn').textContent = '5. Species Editor' + (overrideCount ? ' (' + overrideCount + ' edited)' : '');
+    $('tab-editor-btn').textContent = '6. Species Editor' + (overrideCount ? ' (' + overrideCount + ' edited)' : '');
 
     // Update Dig button charges
     const maxDigs = Ecology.getMaxDailyDigs(state.party);
@@ -2079,13 +2079,36 @@
     }, 50);
   }
 
-  function randomPointAround(lat, lon, minM, maxM) {
-    const dist = minM + Math.random() * (maxM - minM);
-    const angle = Math.random() * Math.PI * 2;
-    const dLat = (Math.cos(angle) * dist) / 111320;
-    const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
-    const dLon = (Math.sin(angle) * dist) / (111320 * cosLat);
-    return { lat: lat + dLat, lon: lon + dLon, distM: Math.round(dist) };
+  function isPointVisibleInMapViewport(lat, lon) {
+    if (!map || typeof map.project !== 'function') return true;
+    try {
+      const c = map.getCanvas ? map.getCanvas() : null;
+      if (!c) return true;
+      const w = c.clientWidth || global.innerWidth || 800;
+      const h = c.clientHeight || global.innerHeight || 600;
+      const pt = map.project([lon, lat]);
+      return pt.x >= 36 && pt.x <= (w - 36) && pt.y >= Math.round(h * 0.22) && pt.y <= (h - 54);
+    } catch (e) {
+      return true;
+    }
+  }
+
+  function randomPointAround(lat, lon, minM, maxM, preferVisible) {
+    let fallback = null;
+    const tries = preferVisible ? 18 : 1;
+    for (let i = 0; i < tries; i++) {
+      const dist = minM + Math.random() * (maxM - minM);
+      const angle = Math.random() * Math.PI * 2;
+      const dLat = (Math.cos(angle) * dist) / 111320;
+      const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+      const dLon = (Math.sin(angle) * dist) / (111320 * cosLat);
+      const cand = { lat: lat + dLat, lon: lon + dLon, distM: Math.round(dist) };
+      if (!fallback) fallback = cand;
+      if (!preferVisible || isPointVisibleInMapViewport(cand.lat, cand.lon)) {
+        return cand;
+      }
+    }
+    return fallback;
   }
 
   function buildSpawnPinHtml(spawnObj) {
@@ -2282,8 +2305,8 @@
       }
       pt = chosen || randomPointAround(walker.lat, walker.lon, 34, 74);
     } else if (willBeGroupLead) {
-      // Herds & Flocks spawn comfortably wider (42–82m) so they roam in view without dropping on Red!
-      pt = randomPointAround(walker.lat, walker.lon, 42, 82);
+      // Herds & Flocks spawn visibly in front/around your camera (38–78m, never behind the bottom edge or on top of Red!)
+      pt = randomPointAround(walker.lat, walker.lon, 38, 78, true);
     } else if (tileBounds) {
       let chosen = null;
       const minR = Math.max(16, debugConfig.spawnRingMinM || 28);
@@ -2292,21 +2315,21 @@
         const pLat = tileBounds.south + (0.12 + Math.random() * 0.76) * (tileBounds.north - tileBounds.south);
         const pLon = tileBounds.west + (0.12 + Math.random() * 0.76) * (tileBounds.east - tileBounds.west);
         const dM = WorldApi.haversineMeters(walker.lat, walker.lon, pLat, pLon);
-        if (dM >= minR && dM <= maxR + 14) { chosen = { lat: pLat, lon: pLon, distM: Math.round(dM) }; break; }
+        if (dM >= minR && dM <= maxR + 14 && isPointVisibleInMapViewport(pLat, pLon)) { chosen = { lat: pLat, lon: pLon, distM: Math.round(dM) }; break; }
       }
-      pt = chosen || randomPointAround(walker.lat, walker.lon, minR, maxR);
+      pt = chosen || randomPointAround(walker.lat, walker.lon, minR, maxR, true);
     } else {
-      // Comfortable wide spawn ring (28–76m normally, up to 112m with Flash!) + clean separation!
+      // Comfortable wide spawn ring (28–76m normally, up to 112m with Flash!) — prefers visible camera view so spawns don't hide off-screen!
       const flashActiveSpawn = !!(env.flashActive && env.time === 'night' && Date.now() < flashUntil);
       const minRing = Math.max(16, debugConfig.spawnRingMinM || 28);
       const maxRing = flashActiveSpawn ? Math.max(96, (debugConfig.flashRadiusM || 128) - 12) : Math.max(minRing + 16, debugConfig.spawnRingMaxM || 76);
       const sepM = Math.max(3, debugConfig.minSeparationM || 10.0);
       let picked = null;
-      for (let tries = 0; tries < 12; tries++) {
-        const cand = randomPointAround(walker.lat, walker.lon, minRing, maxRing);
+      for (let tries = 0; tries < 14; tries++) {
+        const cand = randomPointAround(walker.lat, walker.lon, minRing, maxRing, tries < 10);
         if (isFarEnoughFromOtherSpawns(cand.lat, cand.lon, sepM)) { picked = cand; break; }
       }
-      pt = picked || randomPointAround(walker.lat, walker.lon, minRing, maxRing);
+      pt = picked || randomPointAround(walker.lat, walker.lon, minRing, maxRing, true);
     }
     const id = 'msp_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
     enc.mapSpawnId = id;
@@ -6245,6 +6268,7 @@
     encAttackTimerId = setTimeout(function () {
       if (!activeEncounter || $('encounter-box').hidden) return;
       encAttacking = true;
+      if (SoundFx) SoundFx.playCry(activeEncounter.speciesId, { volume: 0.42, pitchSpread: 0.08 });
       const wildImg = $('enc-wild-sprite');
       const ringOuter = $('enc-target-outer');
       if (wildImg) {
