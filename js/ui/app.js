@@ -1886,17 +1886,22 @@
     pkgs.forEach(function (pkg) {
       if (!pkg || !Array.isArray(pkg.finds)) return;
       pkg.finds.forEach(function (f) {
+        const who = f.finderName || f.monName || 'Partner';
+        const nat = f.finderNature || f.nature || 'Hardy';
+        const qty = f.qty || 1;
         if (f.kind === 'coins') {
           state.pokedollars = (state.pokedollars || 0) + (f.qty || 100);
-          summaryBits.push(f.monName + ' (' + f.nature + '): +₽' + f.qty);
+          summaryBits.push(who + ' (' + nat + '): +₽' + qty);
         } else if (f.kind === 'treasure' && f.id) {
-          state.treasures[f.id] = (state.treasures[f.id] || 0) + (f.qty || 1);
+          state.treasures[f.id] = (state.treasures[f.id] || 0) + qty;
           if (!firstIcon) firstIcon = f.id;
-          summaryBits.push(f.monName + ' (' + f.nature + '): ' + f.label);
+          const tName = (Data.TREASURES_BY_ID && Data.TREASURES_BY_ID[f.id] && Data.TREASURES_BY_ID[f.id].name) || f.label || f.id;
+          summaryBits.push(who + ' (' + nat + '): ' + qty + '× ' + tName);
         } else if (f.id) {
-          state.bag[f.id] = (state.bag[f.id] || 0) + (f.qty || 1);
+          state.bag[f.id] = (state.bag[f.id] || 0) + qty;
           if (!firstIcon) firstIcon = f.id;
-          summaryBits.push(f.monName + ' (' + f.nature + '): ' + f.label);
+          const iName = (Data.ITEMS && Data.ITEMS[f.id] && Data.ITEMS[f.id].name) || f.label || f.id;
+          summaryBits.push(who + ' (' + nat + '): ' + qty + '× ' + iName);
         }
       });
     });
