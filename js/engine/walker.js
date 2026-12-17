@@ -20,13 +20,18 @@
     this.anchorLat = this.lat;
     this.anchorLon = this.lon;
 
-    // Tracking state
+    // Tracking state (responsive watchPosition + silky smooth GPS glide interpolation!)
     this.gpsActive = false;
+    this.gpsWatchId = null;
     this.gpsTimerId = null;
-    this.pollIntervalMs = 5000;
+    this.pollIntervalMs = 3000;
     this.lastAccuracyM = null;
     this.anchorAccuracyM = 999;
     this.gpsStartedAt = 0;
+    this.lastGpsFixTs = 0;
+    this.gpsTargetLat = null;
+    this.gpsTargetLon = null;
+    this.gpsGlideSpeedMs = 1.6;
     this.droppedFixes = 0;
     this.acceptedFixes = 0;
     this.pausedByVisibility = false;
@@ -56,11 +61,11 @@
     document.addEventListener('visibilitychange', function () {
       if (document.hidden && self.gpsActive) {
         self.pausedByVisibility = true;
-        if (self.gpsTimerId) { clearTimeout(self.gpsTimerId); self.gpsTimerId = null; }
+        self._clearGpsWatchers();
         self._emitTelemetry('GPS paused (tab hidden to save battery)');
       } else if (!document.hidden && self.gpsActive && self.pausedByVisibility) {
         self.pausedByVisibility = false;
-        self._scheduleNextGpsPoll(200);
+        self._startGpsWatch();
         self._emitTelemetry('GPS resumed');
       }
     });
@@ -71,6 +76,7 @@
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       const k = ev.key.toLowerCase();
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].indexOf(k) !== -1) {
+        if (self.gpsActive) self.stopLiveGps(true);
         self.keysDown[k] = true;
         if (k.indexOf('arrow') === 0) ev.preventDefault();
       }
@@ -163,6 +169,60 @@
             source: 'joystick'
           });
         }
+      } else if (!document.hidden && self.gpsActive && self.gpsTargetLat !== null && self.gpsTargetLon !== null) {
+        // Silky smooth real-world GPS interpolation: Red walks/runs/bikes smoothly from A to B instead of teleporting!
+        const remM = PokeEco.WorldApi.haversineMeters(self.lat, self.lon, self.gpsTargetLat, self.gpsTargetLon);
+        if (remM > 0.35) {
+          const glideSpd = Math.max(1.2, Math.min(28, self.gpsGlideSpeedMs || self.speedMs || 1.55));
+          const stepM = Math.min(remM, glideSpd * dtSec);
+          const frac = stepM / remM;
+          const dLat = (self.gpsTargetLat - self.lat) * frac;
+          const dLon = (self.gpsTargetLon - self.lon) * frac;
+          self.lat += dLat;
+          self.lon += dLon;
+
+          const bearingDeg = (self.cb && typeof self.cb.getCameraBearing === 'function')
+            ? (Number(self.cb.getCameraBearing()) || 0)
+            : 0;
+          const rad = (bearingDeg * Math.PI) / 180;
+          const cosL = Math.max(0.2, Math.cos((self.lat * Math.PI) / 180));
+          const wNorth = dLat * 111320;
+          const wEast = dLon * 111320 * cosL;
+          const wLen = Math.hypot(wEast, wNorth) || 1;
+          const nE = wEast / wLen;
+          const nN = wNorth / wLen;
+          const sDx = nE * Math.cos(rad) - nN * Math.sin(rad);
+          const sDy = nE * Math.sin(rad) + nN * Math.cos(rad);
+
+          const countedDist = (self.pace === 'walking' || self.pace === 'running') ? stepM : 0;
+          if (countedDist > 0) self.sessionDistanceM += countedDist;
+
+          if (self.cb.onPositionUpdate) {
+            self.cb.onPositionUpdate({
+              lat: self.lat,
+              lon: self.lon,
+              movedM: countedDist,
+              rawMovedM: stepM,
+              screenDx: sDx,
+              screenDy: sDy,
+              speedMs: +Math.max(glideSpd, self.speedMs || 0).toFixed(2),
+              speedKmh: +(Math.max(glideSpd, self.speedMs || 0) * 3.6).toFixed(1),
+              speedBand: self.pace === 'still' ? 'walking' : self.pace,
+              accepted: true,
+              source: 'gps-glide'
+            });
+          }
+        } else {
+          self.lat = self.gpsTargetLat;
+          self.lon = self.gpsTargetLon;
+          self.gpsTargetLat = null;
+          self.gpsTargetLon = null;
+        }
+        self._paceAccumSec += dtSec;
+        if (self._paceAccumSec >= 0.25) {
+          self._paceAccumSec = 0;
+          self._updatePace(Date.now(), 0);
+        }
       } else {
         self._paceAccumSec += dtSec;
         if (self._paceAccumSec >= 0.20) {
@@ -181,6 +241,10 @@
   WalkerEngine.prototype.setJoystickVector = function (x, y) {
     this.joyX = Math.max(-1, Math.min(1, x));
     this.joyY = Math.max(-1, Math.min(1, y));
+    // Auto-disable Live GPS the moment you touch the Dev Joystick so real GPS never snaps you back!
+    if ((Math.abs(this.joyX) > 0.08 || Math.abs(this.joyY) > 0.08) && this.gpsActive) {
+      this.stopLiveGps(true);
+    }
   };
 
   WalkerEngine.prototype.setJoystickSpeed = function (speedMs) {
@@ -197,10 +261,14 @@
   };
 
   WalkerEngine.prototype.teleportTo = function (lat, lon, resetTrail) {
+    // Auto-disable Live GPS on any manual search / teleport so real GPS never snaps you back!
+    if (this.gpsActive) this.stopLiveGps(true);
     this.lat = lat;
     this.lon = lon;
     this.anchorLat = lat;
     this.anchorLon = lon;
+    this.gpsTargetLat = null;
+    this.gpsTargetLon = null;
     this.samples = [];
     this.speedMs = 0;
     this.stillSeconds = 0;
@@ -220,21 +288,35 @@
     this._emitTelemetry('Position moved to ' + lat.toFixed(5) + ', ' + lon.toFixed(5));
   };
 
-  // --- Adaptive Live GPS Polling (High-Accuracy Convergence + Anti-Jitter) ---
+  WalkerEngine.prototype._clearGpsWatchers = function () {
+    if (this.gpsWatchId !== null && navigator.geolocation) {
+      try { navigator.geolocation.clearWatch(this.gpsWatchId); } catch (e) { /* ignore */ }
+      this.gpsWatchId = null;
+    }
+    if (this.gpsTimerId) {
+      clearTimeout(this.gpsTimerId);
+      this.gpsTimerId = null;
+    }
+  };
+
+  // --- Responsive Continuous Live GPS (watchPosition + Smooth Glide Interpolation, Zero 40s Sleep Lag!) ---
   WalkerEngine.prototype.startLiveGps = function () {
     if (!navigator.geolocation) {
       this._emitTelemetry('Browser Geolocation unavailable.');
       if (this.cb.onGpsError) this.cb.onGpsError({ code: 0, message: 'Geolocation not supported' });
       return false;
     }
+    this._clearGpsWatchers();
     this.gpsActive = true;
     this.gotFirstGpsFix = false;
     this.anchorAccuracyM = 999;
     this.gpsStartedAt = Date.now();
+    this.lastGpsFixTs = 0;
+    this.gpsTargetLat = null;
+    this.gpsTargetLon = null;
     this.pausedByVisibility = false;
-    this.pollIntervalMs = 4000;
-    this._scheduleNextGpsPoll(50);
-    this._emitTelemetry('Requesting high-accuracy GPS lock...');
+    this._startGpsWatch();
+    this._emitTelemetry('Live GPS active — locking high-accuracy satellite position...');
     return true;
   };
 
@@ -245,76 +327,79 @@
     if (!this.gpsActive) {
       this.startLiveGps();
     } else {
-      this._scheduleNextGpsPoll(20);
+      this._startGpsWatch();
       this._emitTelemetry('Re-locking high-accuracy GPS...');
     }
   };
 
-  WalkerEngine.prototype.stopLiveGps = function () {
+  WalkerEngine.prototype.stopLiveGps = function (autoDisabled) {
+    const wasActive = this.gpsActive;
     this.gpsActive = false;
     this.pausedByVisibility = false;
-    if (this.gpsTimerId) {
-      clearTimeout(this.gpsTimerId);
-      this.gpsTimerId = null;
+    this.gpsTargetLat = null;
+    this.gpsTargetLon = null;
+    this._clearGpsWatchers();
+    if (wasActive && this.cb && typeof this.cb.onGpsStateChange === 'function') {
+      this.cb.onGpsStateChange(false, !!autoDisabled);
     }
-    this._emitTelemetry('Live GPS stopped');
+    this._emitTelemetry(autoDisabled ? 'Live GPS auto-paused (using Dev controls)' : 'Live GPS stopped');
   };
 
-  WalkerEngine.prototype._scheduleNextGpsPoll = function (delayMs) {
+  WalkerEngine.prototype._startGpsWatch = function () {
     const self = this;
-    if (!this.gpsActive || document.hidden) return;
-    if (this.gpsTimerId) clearTimeout(this.gpsTimerId);
+    if (!this.gpsActive || document.hidden || !navigator.geolocation) return;
+    this._clearGpsWatchers();
 
-    this.gpsTimerId = setTimeout(function () {
-      if (!self.gpsActive || document.hidden) return;
-      navigator.geolocation.getCurrentPosition(
-        function (pos) {
-          self._handleRawGpsFix(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy);
-          // Fast 3s lock-in during first 20s, 5s while walking, 40s Stillness Sleep
-          const warmingUp = (Date.now() - self.gpsStartedAt) < 20000;
-          self.pollIntervalMs = warmingUp ? 3000 : (self.stillSeconds >= 30 ? 40000 : 5000);
-          self._scheduleNextGpsPoll(self.pollIntervalMs);
-        },
-        function (err) {
-          // If first high-accuracy attempt timed out on desktop Wi-Fi, retry once with standard accuracy
-          if (!self.gotFirstGpsFix && err && err.code === 3) {
-            navigator.geolocation.getCurrentPosition(
-              function (pos2) {
-                self._handleRawGpsFix(pos2.coords.latitude, pos2.coords.longitude, pos2.coords.accuracy);
-                self._scheduleNextGpsPoll(3500);
-              },
-              function (err2) {
-                self.stopLiveGps();
-                if (self.cb.onGpsError) self.cb.onGpsError(err2);
-              },
-              { enableHighAccuracy: false, maximumAge: 5000, timeout: 10000 }
-            );
-            return;
-          }
-          if (!self.gotFirstGpsFix && self.cb.onGpsError) {
-            self.stopLiveGps();
-            self.cb.onGpsError(err);
-            return;
-          }
-          self._emitTelemetry('GPS fix warning: ' + err.message + ' (retrying in 10s)');
-          self._scheduleNextGpsPoll(10000);
-        },
-        { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 }
-      );
-    }, delayMs);
+    this.gpsWatchId = navigator.geolocation.watchPosition(
+      function (pos) {
+        if (!self.gpsActive || document.hidden) return;
+        self._handleRawGpsFix(
+          pos.coords.latitude,
+          pos.coords.longitude,
+          pos.coords.accuracy,
+          pos.coords.speed
+        );
+      },
+      function (err) {
+        if (!self.gpsActive) return;
+        if (!self.gotFirstGpsFix && err && err.code === 3) {
+          navigator.geolocation.getCurrentPosition(
+            function (pos2) {
+              self._handleRawGpsFix(pos2.coords.latitude, pos2.coords.longitude, pos2.coords.accuracy, pos2.coords.speed);
+            },
+            function (err2) {
+              self.stopLiveGps(false);
+              if (self.cb.onGpsError) self.cb.onGpsError(err2);
+            },
+            { enableHighAccuracy: false, maximumAge: 5000, timeout: 10000 }
+          );
+          return;
+        }
+        if (!self.gotFirstGpsFix && err && err.code === 1) {
+          self.stopLiveGps(false);
+          if (self.cb.onGpsError) self.cb.onGpsError(err);
+          return;
+        }
+        self._emitTelemetry('GPS signal weak: ' + (err && err.message ? err.message : 'retrying...'));
+      },
+      { enableHighAccuracy: true, maximumAge: 1500, timeout: 12000 }
+    );
   };
 
-  WalkerEngine.prototype._handleRawGpsFix = function (rawLat, rawLon, accuracyM) {
+  WalkerEngine.prototype._handleRawGpsFix = function (rawLat, rawLon, accuracyM, nativeSpeedMs) {
+    const now = Date.now();
     const acc = typeof accuracyM === 'number' ? accuracyM : 25;
     this.lastAccuracyM = Math.round(acc);
 
-    // Always accept the VERY FIRST GPS fix so the map centers on you immediately
     if (!this.gotFirstGpsFix) {
       this.gotFirstGpsFix = true;
+      this.lastGpsFixTs = now;
       this.lat = rawLat;
       this.lon = rawLon;
       this.anchorLat = rawLat;
       this.anchorLon = rawLon;
+      this.gpsTargetLat = null;
+      this.gpsTargetLon = null;
       this.anchorAccuracyM = acc;
       this.trail = [[rawLat, rawLon]];
       this.acceptedFixes += 1;
@@ -331,22 +416,22 @@
           source: 'gps-initial'
         });
       }
-      this._emitTelemetry('Initial GPS locked (±' + this.lastAccuracyM + 'm) — refining...');
+      this._emitTelemetry('Live GPS locked (±' + this.lastAccuracyM + 'm) — continuous walk tracking active');
       return;
     }
 
     const distFromAnchor = PokeEco.WorldApi.haversineMeters(this.anchorLat, this.anchorLon, rawLat, rawLon);
 
-    // Accuracy-Improvement Convergence: if a newer satellite fix is significantly more accurate
-    // than our previous coarse lock (e.g. ±35m -> ±8m), ALWAYS snap cleanly to the true spot
-    // without counting fake steps — fixes static 15m offset from initial Wi-Fi/coarse fixes!
     const muchMoreAccurate = acc < (this.anchorAccuracyM - 3) || (acc <= 15 && this.anchorAccuracyM > 18);
-    const inWarmup = (Date.now() - this.gpsStartedAt) < 20000 && acc <= this.anchorAccuracyM + 2;
+    const inWarmup = (now - this.gpsStartedAt) < 16000 && acc <= this.anchorAccuracyM + 2;
     if ((muchMoreAccurate || inWarmup) && distFromAnchor >= 2 && distFromAnchor <= 120) {
+      this.lastGpsFixTs = now;
       this.lat = rawLat;
       this.lon = rawLon;
       this.anchorLat = rawLat;
       this.anchorLon = rawLon;
+      this.gpsTargetLat = null;
+      this.gpsTargetLon = null;
       this.anchorAccuracyM = Math.min(this.anchorAccuracyM, acc);
       this.acceptedFixes += 1;
       if (this.cb.onPositionUpdate) {
@@ -362,54 +447,49 @@
           source: 'gps-refine'
         });
       }
-      this._emitTelemetry('Refined GPS accuracy to ±' + this.lastAccuracyM + 'm (' + distFromAnchor.toFixed(1) + 'm correction)');
+      this._emitTelemetry('Refined GPS accuracy to ±' + this.lastAccuracyM + 'm');
       return;
     }
 
-    // Stage 1: Accuracy Gate — drop noisy indoor bounces > 35m on subsequent walking fixes
-    if (acc > 35) {
+    if (acc > 40) {
       this.droppedFixes += 1;
-      this._emitTelemetry('Dropped jittery GPS fix (accuracy ' + Math.round(acc) + 'm > 35m)');
+      this._emitTelemetry('Dropped noisy GPS fix (±' + Math.round(acc) + 'm > 40m)');
       return;
     }
 
-    // Stage 2: Dynamic Accuracy-Scaled Dead-Zone (tighter 5–10m when GPS accuracy is high!)
-    const deadZoneM = this.stillSeconds >= 30
-      ? Math.max(7, Math.min(14, acc * 0.75))
-      : Math.max(4.5, Math.min(10, acc * 0.55));
+    const deadZoneM = Math.max(3.5, Math.min(8.5, acc * 0.42));
     if (distFromAnchor < deadZoneM) {
       this.droppedFixes += 1;
-      this._updatePace(Date.now(), 0);
-      this._emitTelemetry('Holding spot (' + distFromAnchor.toFixed(1) + 'm < ' + deadZoneM.toFixed(1) + 'm dead-zone, ±' + this.lastAccuracyM + 'm)');
+      this._updatePace(now, 0);
       return;
     }
 
     this.anchorAccuracyM = acc;
-    this._ingestFilteredMovement(rawLat, rawLon, acc, false, distFromAnchor);
+    this._ingestFilteredMovement(rawLat, rawLon, acc, false, distFromAnchor, nativeSpeedMs);
   };
 
-  WalkerEngine.prototype._ingestFilteredMovement = function (lat, lon, accuracyM, isJoystick, rawDistM) {
+  WalkerEngine.prototype._ingestFilteredMovement = function (lat, lon, accuracyM, isJoystick, rawDistM, nativeSpeedMs) {
     const now = Date.now();
+    const dtFixSec = this.lastGpsFixTs ? Math.max(0.8, Math.min(18, (now - this.lastGpsFixTs) / 1000)) : 2.5;
+    this.lastGpsFixTs = now;
     const dist = typeof rawDistM === 'number'
       ? rawDistM
       : PokeEco.WorldApi.haversineMeters(this.anchorLat, this.anchorLon, lat, lon);
 
-    // Ignore absurd GPS teleport jumps (> 300m in one fix) when on Live GPS
     if (!isJoystick && this.acceptedFixes > 0 && dist > 300) {
       this.anchorLat = lat;
       this.anchorLon = lon;
       this.lat = lat;
       this.lon = lon;
+      this.gpsTargetLat = null;
+      this.gpsTargetLon = null;
       this._emitTelemetry('Large jump (' + Math.round(dist) + 'm) — re-anchored without counting steps');
       if (this.cb.onPositionUpdate) this.cb.onPositionUpdate({ lat: lat, lon: lon, movedM: 0, accepted: true, source: 'gps-reanchor' });
       return;
     }
 
-    this.lat = lat;
-    this.lon = lon;
     this.lastAccuracyM = isJoystick ? 5 : (typeof accuracyM === 'number' ? Math.round(accuracyM) : null);
 
-    // Only append trail points every ~6m so the polyline stays clean and crisp
     const lastPt = this.trail[this.trail.length - 1];
     const distFromLastPt = lastPt ? PokeEco.WorldApi.haversineMeters(lastPt[0], lastPt[1], lat, lon) : 999;
     if (distFromLastPt >= 6) {
@@ -425,8 +505,20 @@
 
     this._updatePace(now, dist);
 
-    // Stage 4: Classify speed band (still / walking / running / cycling / transit)
-    // Walking & running earn normal steps; cycling & transit are still recorded separately!
+    // Smoothly glide Red to the new GPS point at real speed so walk/run/bike animations play seamlessly!
+    const measuredSpd = (typeof nativeSpeedMs === 'number' && !isNaN(nativeSpeedMs) && nativeSpeedMs > 0.4)
+      ? nativeSpeedMs
+      : (dist / dtFixSec);
+    if (!isJoystick && dist <= 95) {
+      this.gpsTargetLat = lat;
+      this.gpsTargetLon = lon;
+      this.gpsGlideSpeedMs = Math.max(1.35, Math.min(24, Math.max(measuredSpd, dist / 2.2)));
+      this._emitTelemetry('GPS walking · ' + (this.speedMs * 3.6).toFixed(1) + ' km/h (' + this.pace + ') · ±' + this.lastAccuracyM + 'm');
+      return;
+    }
+
+    this.lat = lat;
+    this.lon = lon;
     const countedDist = (this.pace === 'walking' || this.pace === 'running') ? dist : 0;
     if (countedDist > 0) {
       this.sessionDistanceM += countedDist;

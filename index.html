@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="styles/main.css?v=20261216c" />
+  <link rel="stylesheet" href="styles/main.css?v=20261217a" />
 </head>
 <body class="play-mode">
   <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
@@ -22,12 +22,12 @@
     <div class="header-top">
       <h1>Pokémon Eco</h1>
       <div class="view-tabs" id="view-tabs">
-        <button type="button" class="tab-btn active" data-tab="play">1. Play</button>
-        <button type="button" class="tab-btn" data-tab="ecology">2. Ecology &amp; Dev</button>
-        <button type="button" class="tab-btn" data-tab="storage" id="tab-storage-btn">3. Storage (0)</button>
-        <button type="button" class="tab-btn" data-tab="pokedex" id="tab-pokedex-btn">4. Pokédex (0/151)</button>
-        <button type="button" class="tab-btn" data-tab="mart" id="tab-mart-btn">5. Online Mart</button>
-        <button type="button" class="tab-btn" data-tab="editor" id="tab-editor-btn">6. Species Editor</button>
+        <button type="button" class="tab-btn active" data-tab="play">Play</button>
+        <button type="button" class="tab-btn" data-tab="ecology" data-dev-only="1">Ecology &amp; Dev</button>
+        <button type="button" class="tab-btn" data-tab="storage" id="tab-storage-btn">Storage (0)</button>
+        <button type="button" class="tab-btn" data-tab="pokedex" id="tab-pokedex-btn">Pokédex (0/151)</button>
+        <button type="button" class="tab-btn" data-tab="mart" id="tab-mart-btn">Online Mart</button>
+        <button type="button" class="tab-btn" data-tab="editor" id="tab-editor-btn" data-dev-only="1">Species Editor</button>
       </div>
       <div class="audio-menu-wrap">
         <button type="button" class="header-audio-btn" id="btn-audio-menu" title="Open Audio &amp; Music Volume Mixer">🔊 Audio</button>
@@ -145,31 +145,56 @@
       <div id="hm-cutin-text" class="hm-cutin-text">Rattata used Cut!</div>
     </div>
 
-    <!-- Classic FireRed Fishing "!" Timing Minigame Popup -->
-    <div id="fishing-minigame" class="fishing-minigame" hidden>
+    <!-- Non-Invasive Bottom Fishing Timing Pill (Exclamation "!" appears directly over Red's head!) -->
+    <div id="fishing-minigame" class="fishing-pill-bar" hidden>
       <img id="fishing-exclam-img" class="fishing-exclam-img" alt="!" hidden />
-      <div id="fishing-status-text" class="fishing-status-text">Casting line... wait for a bite!</div>
+      <div id="fishing-status-text" class="fishing-status-text">Casting line... wait for "!"</div>
       <div class="fishing-btn-row">
         <button type="button" id="btn-fishing-reel" class="primary-btn" disabled>Wait...</button>
-        <button type="button" id="btn-fishing-cancel">Cancel</button>
+        <button type="button" id="btn-fishing-cancel" title="Cancel fishing">✕</button>
       </div>
     </div>
 
-    <!-- Compact Floating PokéNav Popup (Main Screen Spawn Grid + 3 Rare Spawns) -->
+    <!-- In-Universe PokéNav Device (Radar Reordered + Pull-Only Inbox + Field Journal + Dev Mode Toggle) -->
     <div id="area-info-popup" class="area-info-popup fr-window" hidden>
       <div class="area-info-head">
-        <strong>PokéNav — Local Radar</strong>
+        <strong>PokéNav</strong>
         <button type="button" id="btn-close-area-info" style="font-size:15px; padding:1px 7px;">✕</button>
       </div>
-      <div id="area-info-env" class="area-info-env">Loading area conditions...</div>
-      <div class="area-info-subhead">Most Common Nearby Pokémon</div>
-      <div id="area-info-spawns" class="pokenav-grid"></div>
-      <div class="area-info-subhead pokenav-rares-head">★ 3 Rare Spawns in This Area</div>
-      <div id="area-info-rares" class="pokenav-rares-grid"></div>
+      <div class="pokenav-tabs" id="pokenav-tabs">
+        <button type="button" class="pokenav-tab-btn active" data-pnav="radar">Area Radar</button>
+        <button type="button" class="pokenav-tab-btn" data-pnav="inbox">Inbox <span id="pokenav-inbox-count" class="pokenav-badge" hidden>0</span></button>
+        <button type="button" class="pokenav-tab-btn" data-pnav="journal">Field Journal</button>
+      </div>
+
+      <!-- PokéNav Tab 1: Area Radar (Common + 3 Rares on TOP, Ecology Info on BOTTOM!) -->
+      <div id="pnav-panel-radar" class="pnav-panel">
+        <div class="area-info-subhead">Most Common Nearby Pokémon</div>
+        <div id="area-info-spawns" class="pokenav-grid"></div>
+        <div class="area-info-subhead pokenav-rares-head">★ 3 Rare Spawns in This Area</div>
+        <div id="area-info-rares" class="pokenav-rares-grid"></div>
+        <div class="area-info-subhead pokenav-env-head">Local Area &amp; Ecology Info</div>
+        <div id="area-info-env" class="area-info-env">Loading area conditions...</div>
+      </div>
+
+      <!-- PokéNav Tab 2: Pull-Only Inbox (Zero Push Notifications — Oak, Birthdays, NPCs) -->
+      <div id="pnav-panel-inbox" class="pnav-panel" hidden>
+        <div id="pokenav-inbox-list" class="pokenav-inbox-list"></div>
+      </div>
+
+      <!-- PokéNav Tab 3: Field Journal (Universal Distance, Moon Window & Future Missions) -->
+      <div id="pnav-panel-journal" class="pnav-panel" hidden>
+        <div id="pokenav-journal-body" class="pokenav-journal-body"></div>
+      </div>
+
+      <!-- Consistent Developer Mode Toggle (EXACT same spot in Player Mode & Developer Mode!) -->
+      <div class="pokenav-footer">
+        <button type="button" id="btn-toggle-dev-mode" class="pokenav-dev-toggle-btn">⚙️ Enable Developer Mode</button>
+      </div>
     </div>
 
-    <!-- Bottom-Left Compact Virtual Joystick -->
-    <div class="play-hud play-hud-bl fr-window">
+    <!-- Bottom-Left Compact Virtual Joystick (Developer Mode Only!) -->
+    <div class="play-hud play-hud-bl fr-window" data-dev-only="1">
       <div class="play-hud-row" style="margin-bottom:4px;">
         <button type="button" id="btn-toggle-joy" style="font-size:15px; padding:2px 7px;">Hide Joystick</button>
         <select id="ctrl-joy-speed" style="font-size:15px; padding:2px 6px;">
@@ -189,18 +214,32 @@
       </div>
     </div>
 
-    <!-- Compact Single-Button Bottom-Right Menu (Expands into a Clean Scrollable Vertical Menu — Zero Joystick Overlap!) -->
+    <!-- Compact Bottom-Right Dock (PokéNav Pill + Single Menu Button -> Clean Vertical Drawer!) -->
     <div class="play-hud play-hud-br">
       <div id="play-tools-drawer" class="play-tools-drawer fr-window" hidden>
         <div class="play-menu-head">
-          <strong>☰ Menu &amp; Settings</strong>
+          <strong>☰ Field Menu</strong>
           <button type="button" id="btn-close-tools-drawer">✕</button>
         </div>
         <div id="play-env-badge" class="play-env-badge">Loading world...</div>
 
-        <div class="play-menu-section-label">Quick Actions</div>
+        <div class="play-menu-section-label">Field Gear &amp; GPS</div>
         <div class="play-menu-stack">
-          <button type="button" id="btn-toggle-area-info" class="primary-btn" title="Open PokéNav: local weather, common Pokémon grid, and 3 rare area spawns">PokéNav Radar</button>
+          <button type="button" id="btn-toggle-area-info" class="primary-btn" title="Open PokéNav: Nearby Pokémon, Area Info, Inbox &amp; Mode Toggle">📟 Open PokéNav</button>
+          <button type="button" id="btn-use-repel" title="Lasts 1 hour: walk right through wild Pokémon without triggering collisions">Repel (0)</button>
+          <select id="ctrl-rod" title="Active Fishing Rod (uses 1× Fishing Lure per cast)">
+            <option value="old_rod">Old Rod</option>
+            <option value="good_rod">Good Rod</option>
+            <option value="super_rod">Super Rod</option>
+          </select>
+          <span id="hud-field-charges" class="play-menu-charges">Lures: 0</span>
+          <button type="button" id="btn-live-gps">Start GPS</button>
+          <button type="button" id="btn-relock-gps" title="Force fresh high-accuracy GPS fix">Re-lock GPS</button>
+          <button type="button" id="btn-fetch-here">Refresh Area</button>
+        </div>
+
+        <div class="play-menu-section-label" data-dev-only="1">Dev Navigation &amp; Map Style</div>
+        <div class="play-menu-stack" data-dev-only="1">
           <button type="button" id="btn-toggle-search" title="Search a place or jump to coordinates">🔍 Search Place / Coords</button>
           <div id="play-search-drawer" class="play-search-drawer" hidden>
             <div class="place-row" style="margin-bottom:4px;">
@@ -214,14 +253,10 @@
               <button type="button" id="btn-fetch-coords">Jump</button>
             </div>
           </div>
-          <button type="button" id="btn-use-repel" title="Lasts 1 hour: walk right through wild Pokémon without triggering collisions">Repel (2)</button>
-          <button type="button" id="btn-live-gps">Start GPS</button>
-          <button type="button" id="btn-relock-gps" title="Force fresh high-accuracy GPS fix">Re-lock GPS</button>
-          <button type="button" id="btn-fetch-here">Refresh Area</button>
-        </div>
-
-        <div class="play-menu-section-label">Camera &amp; Map Style</div>
-        <div class="play-menu-stack">
+          <label class="play-menu-check">
+            <input type="checkbox" id="ctrl-allow-teleport" />
+            <span>Allow Map Tap-to-Teleport</span>
+          </label>
           <button type="button" id="btn-toggle-tilt" class="primary-btn">2.5D: ON</button>
           <button type="button" id="btn-toggle-cam-lock" class="primary-btn">Camera: Locked</button>
           <button type="button" id="btn-toggle-pixel-map" class="primary-btn">Pixel Map: ON</button>
@@ -234,16 +269,10 @@
             <option value="esri_topo">Esri Topo</option>
             <option value="esri_imagery">Satellite</option>
           </select>
-          <select id="ctrl-rod" title="Active Fishing Rod (uses 1× Fishing Lure per cast)">
-            <option value="old_rod">Old Rod</option>
-            <option value="good_rod">Good Rod</option>
-            <option value="super_rod">Super Rod</option>
-          </select>
-          <span id="hud-field-charges" class="play-menu-charges">Lures: 5</span>
         </div>
 
-        <div class="play-menu-section-label">Dev Spawns &amp; Abilities</div>
-        <div class="play-menu-stack">
+        <div class="play-menu-section-label" data-dev-only="1">Dev Spawns &amp; Abilities</div>
+        <div class="play-menu-stack" data-dev-only="1">
           <button type="button" id="btn-spawn-map-now" class="primary-btn">Spawn Pokémon</button>
           <button type="button" id="btn-spawn-asset" class="primary-btn">Spawn Item</button>
           <select id="ctrl-spawn-asset-type">
@@ -270,7 +299,7 @@
           <button type="button" id="btn-open-debug-menu">🛠️ Debug Tuning</button>
           <label class="play-menu-check">
             <input type="checkbox" id="ctrl-auto-spawn-map" checked />
-            <span>Auto Spawn (<span id="map-spawn-count">0</span>/<span id="map-spawn-cap">6</span>)</span>
+            <span>Auto Spawn (<span id="map-spawn-count">0</span>/<span id="map-spawn-cap">5</span>)</span>
           </label>
           <label class="play-menu-check">
             <input type="checkbox" id="ctrl-mystery-pins" autocomplete="off" />
@@ -278,7 +307,10 @@
           </label>
         </div>
       </div>
-      <button type="button" id="btn-toggle-tools" class="primary-btn play-menu-fab">☰ Menu</button>
+      <div class="play-fab-row">
+        <button type="button" id="btn-fab-pokenav" class="play-menu-fab play-pokenav-fab" title="Open PokéNav">📟 PokéNav<span id="pokenav-unread-dot" class="pokenav-unread-dot" hidden></span></button>
+        <button type="button" id="btn-toggle-tools" class="primary-btn play-menu-fab">☰ Menu</button>
+      </div>
     </div>
   </main>
 
@@ -751,6 +783,7 @@
 
         <!-- Centered Wild Pokémon + Pixel-Art Size-Matched Shadow + Centered Difficulty Ring -->
         <div id="enc-wild-center" class="pogo-wild-center">
+          <div id="enc-sprite-loading" class="enc-sprite-loading" hidden>Loading...</div>
           <canvas id="enc-wild-shadow" class="enc-pixel-shadow" width="64" height="20"></canvas>
           <img id="enc-wild-sprite" class="enc-gen5-sprite" alt="Wild Pokémon" />
           <div id="enc-target-outer" class="pogo-target-outer">
@@ -884,16 +917,17 @@
   <script defer src="js/data/pmd_anims_bundle.js"></script>
   <script defer src="js/data/red_sprites_bundle.js"></script>
   <script defer src="js/data/firered_assets_bundle.js"></script>
-  <script defer src="js/data/gen1.js"></script>
-  <script defer src="js/engine/storage.js?v=20261216c"></script>
-  <script defer src="js/engine/worldApi.js"></script>
-  <script defer src="js/engine/walker.js"></script>
+  <script defer src="js/data/gen1.js?v=20261217a"></script>
+  <script defer src="js/engine/storage.js?v=20261217a"></script>
+  <script defer src="js/engine/distanceService.js?v=20261217a"></script>
+  <script defer src="js/engine/worldApi.js?v=20261217a"></script>
+  <script defer src="js/engine/walker.js?v=20261217a"></script>
   <script defer src="js/engine/gbaAssets.js"></script>
-  <script defer src="js/engine/weatherFx.js"></script>
+  <script defer src="js/engine/weatherFx.js?v=20261217a"></script>
   <script defer src="js/engine/pmdSprites.js"></script>
-  <script defer src="js/engine/soundFx.js?v=20261216c"></script>
+  <script defer src="js/engine/soundFx.js?v=20261217a"></script>
   <script defer src="js/engine/ecology.js"></script>
-  <script defer src="js/ui/app.js?v=20261216c"></script>
+  <script defer src="js/ui/app.js?v=20261217a"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

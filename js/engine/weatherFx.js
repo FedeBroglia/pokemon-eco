@@ -173,6 +173,7 @@
     this.season = env.season || 'Spring';
     this.rainMm = env.rainMm || 0;
     this.windKmh = env.windKmh || 8;
+    this.flashActive = !!env.flashActive;
     this.cloudCoverPct = typeof env.cloudCoverPct === 'number' ? env.cloudCoverPct : 35;
     if (typeof env.lat === 'number') this.lat = env.lat;
     if (typeof env.lon === 'number') this.lon = env.lon;
@@ -575,13 +576,15 @@
     }
 
     if (this.weather === 'fog') {
-      ctx.fillStyle = 'rgba(232, 238, 245, 0.28)';
+      // Subtle atmospheric mist (low opacity so map & sprites stay crisp) — clears even more when Partner Flash is active!
+      const flashClear = this.flashActive ? 0.42 : 1.0;
+      ctx.fillStyle = 'rgba(226, 234, 244, ' + (0.10 * flashClear).toFixed(3) + ')';
       ctx.fillRect(0, 0, w, h);
       for (let i = 0; i < this.particles.length; i++) {
         const p = this.particles[i];
         p.x += p.vx;
         if (p.x - p.bw > w) p.x = -p.bw;
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+        ctx.fillStyle = 'rgba(241, 246, 252, ' + (0.09 * flashClear).toFixed(3) + ')';
         ctx.fillRect(Math.round(p.x), Math.round(p.y), Math.round(p.bw), Math.round(p.bh));
       }
       return;

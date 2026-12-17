@@ -72,21 +72,53 @@
     const knownNewMoon = Date.UTC(2000, 0, 6, 18, 14, 0);
     const synodicDays = 29.53058867;
     const daysSince = (d.getTime() - knownNewMoon) / 86400000;
-    let cycle = (daysSince % synodicDays) / synodicDays;
-    if (cycle < 0) cycle += 1;
+    let ageDays = daysSince % synodicDays;
+    if (ageDays < 0) ageDays += synodicDays;
+    const cycle = ageDays / synodicDays;
     const illuminationPct = Math.round((1 - Math.cos(cycle * 2 * Math.PI)) * 50);
+
+    // Exact 3-Day (±1.5 days) Full Moon & New Moon Windows (zero single-night FOMO!)
+    const fullPeakDays = synodicDays * 0.5;
+    const distFromFull = ageDays - fullPeakDays; // -1.5 .. +1.5 -> Night 1, 2, 3
+    let distFromNew = ageDays;
+    if (distFromNew > synodicDays * 0.5) distFromNew -= synodicDays; // -1.5 .. +1.5 -> Night 1, 2, 3
 
     let id = 'waning_crescent';
     let name = 'Waning Crescent';
-    if (cycle < 0.06 || cycle >= 0.94) { id = 'new'; name = 'New Moon'; }
-    else if (cycle < 0.19) { id = 'waxing_crescent'; name = 'Waxing Crescent'; }
-    else if (cycle < 0.31) { id = 'first_quarter'; name = 'First Quarter'; }
-    else if (cycle < 0.44) { id = 'waxing_gibbous'; name = 'Waxing Gibbous'; }
-    else if (cycle < 0.56) { id = 'full'; name = 'Full Moon'; }
-    else if (cycle < 0.69) { id = 'waning_gibbous'; name = 'Waning Gibbous'; }
-    else if (cycle < 0.81) { id = 'last_quarter'; name = 'Last Quarter'; }
+    let windowNight = 0;
+    let windowLabel = '';
 
-    return { id: id, name: name, cycle: cycle, illuminationPct: illuminationPct };
+    if (Math.abs(distFromNew) <= 1.5) {
+      id = 'new';
+      name = 'New Moon';
+      windowNight = Math.min(3, Math.max(1, Math.floor(distFromNew + 1.5) + 1));
+      windowLabel = 'New Moon Window — Night ' + windowNight + ' of 3';
+    } else if (Math.abs(distFromFull) <= 1.5) {
+      id = 'full';
+      name = 'Full Moon';
+      windowNight = Math.min(3, Math.max(1, Math.floor(distFromFull + 1.5) + 1));
+      windowLabel = 'Full Moon Window — Night ' + windowNight + ' of 3';
+    } else if (cycle < 0.21) {
+      id = 'waxing_crescent'; name = 'Waxing Crescent';
+    } else if (cycle < 0.30) {
+      id = 'first_quarter'; name = 'First Quarter';
+    } else if (cycle < 0.50) {
+      id = 'waxing_gibbous'; name = 'Waxing Gibbous';
+    } else if (cycle < 0.71) {
+      id = 'waning_gibbous'; name = 'Waning Gibbous';
+    } else if (cycle < 0.80) {
+      id = 'last_quarter'; name = 'Last Quarter';
+    }
+
+    return {
+      id: id,
+      name: name,
+      cycle: cycle,
+      ageDays: +ageDays.toFixed(2),
+      illuminationPct: illuminationPct,
+      windowNight: windowNight,
+      windowLabel: windowLabel
+    };
   }
 
   function getSeason(date, lat) {
@@ -242,8 +274,16 @@
       });
   }
 
-  // --- Exact Local 90m Copernicus Terrain Elevation (Open-Meteo Elevation API, Free, No Key) ---
+  // --- Exact Local 90m Copernicus Terrain Elevation (Open-Meteo Elevation API, Cached 30m per 100m Cell!) ---
+  const ELEV_CACHE_KEY = 'pokemon_eco_elev_cache_v1';
   function fetchTerrainElevation(lat, lon) {
+    const cellKey = getGridCell(lat, lon).id;
+    try {
+      const cache = JSON.parse(global.localStorage.getItem(ELEV_CACHE_KEY) || '{}');
+      if (cache[cellKey] && typeof cache[cellKey].m === 'number' && (Date.now() - cache[cellKey].ts) < 30 * 60 * 1000) {
+        return Promise.resolve(cache[cellKey].m);
+      }
+    } catch (e) { /* ignore */ }
     const url =
       'https://api.open-meteo.com/v1/elevation?latitude=' + lat.toFixed(4) +
       '&longitude=' + lon.toFixed(4);
@@ -251,23 +291,30 @@
       .then(function (r) { if (!r.ok) throw new Error('Elevation HTTP ' + r.status); return r.json(); })
       .then(function (j) {
         if (j && Array.isArray(j.elevation) && typeof j.elevation[0] === 'number') {
-          return Math.round(j.elevation[0]);
+          const val = Math.round(j.elevation[0]);
+          try {
+            const cache = JSON.parse(global.localStorage.getItem(ELEV_CACHE_KEY) || '{}');
+            const keys = Object.keys(cache);
+            if (keys.length > 60) delete cache[keys[0]];
+            cache[cellKey] = { m: val, ts: Date.now() };
+            global.localStorage.setItem(ELEV_CACHE_KEY, JSON.stringify(cache));
+          } catch (e) { /* ignore */ }
+          return val;
         }
         return null;
       })
       .catch(function () { return null; });
   }
 
-  // --- Open-Meteo Forecast + Air Quality (Free, No Key, ~2km / 25-min Cache) ---
+  // --- Open-Meteo Forecast + Air Quality (Free, No Key, ~2km / 30-Min Cache to Minimize API Calls!) ---
   function fetchLiveWeather(lat, lon) {
     const wCellId = getWeatherCellId(lat, lon);
     try {
       const cached = JSON.parse(global.localStorage.getItem(WEATHER_CACHE_KEY) || 'null');
-      if (cached && cached.cellId === wCellId && Date.now() - cached.ts < 25 * 60 * 1000) {
+      if (cached && cached.cellId === wCellId && Date.now() - cached.ts < 30 * 60 * 1000) {
         telemetry.weatherCacheHits += 1;
         const copy = Object.assign({}, cached.data);
-        copy.source = 'Open-Meteo Cached (~2km cell)';
-        // Still update exact local 90m terrain elevation if you walked up a hill!
+        copy.source = 'Open-Meteo Cached (30m · ~2km cell)';
         return fetchTerrainElevation(lat, lon).then(function (elev) {
           if (typeof elev === 'number') copy.elevationM = elev;
           return copy;

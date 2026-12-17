@@ -283,6 +283,7 @@
   // Magikarp = #1 in water; Zubat = #1 at night; Lapras = truly rare ocean legend!
   const DEFAULT_WEIGHT_MULT_BY_ID = {
     41: 2.8,   // Zubat (#1 nocturnal swarm species)
+    113: 0.20, // Chansey (genuinely ultra-rare special sighting!)
     129: 3.2,  // Magikarp (#1 water species everywhere)
     131: 0.55  // Lapras (extra rare oceanic sighting)
   };

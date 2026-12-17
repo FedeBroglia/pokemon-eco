@@ -158,6 +158,20 @@
       },
       lureUntil: 0,
       repelUntil: 0,
+      devMode: false,
+      allowMapTeleport: false,
+      distance: {
+        totalDistanceMeters: 0,
+        dailyDistanceMeters: 0,
+        dailyDate: today,
+        eggDistanceRemainderMeters: 0
+      },
+      eggs: [],
+      pokenavInbox: [],
+      pendingEvents: [],
+      persistedSpawns: [],
+      postEncounterCooldownUntil: 0,
+      lastBirthdayGiftYear: 0,
       stats: {
         encountersTotal: 0,
         totalCatches: 0,
@@ -229,6 +243,19 @@
         };
       }
       if (typeof merged.repelUntil !== 'number') merged.repelUntil = 0;
+      if (typeof merged.devMode !== 'boolean') merged.devMode = false;
+      if (typeof merged.allowMapTeleport !== 'boolean') merged.allowMapTeleport = false;
+      merged.distance = Object.assign({}, base.distance, parsed.distance || {});
+      if (merged.distance.dailyDate !== getTodayKey()) {
+        merged.distance.dailyDate = getTodayKey();
+        merged.distance.dailyDistanceMeters = 0;
+      }
+      if (!Array.isArray(merged.eggs)) merged.eggs = [];
+      if (!Array.isArray(merged.pokenavInbox)) merged.pokenavInbox = [];
+      if (!Array.isArray(merged.pendingEvents)) merged.pendingEvents = [];
+      if (!Array.isArray(merged.persistedSpawns)) merged.persistedSpawns = [];
+      if (typeof merged.postEncounterCooldownUntil !== 'number') merged.postEncounterCooldownUntil = 0;
+      if (typeof merged.lastBirthdayGiftYear !== 'number') merged.lastBirthdayGiftYear = 0;
       merged.stats = Object.assign({}, base.stats, parsed.stats || {});
       const spBase = base.stats.speedProfile;
       const spParsed = (parsed.stats && parsed.stats.speedProfile) || {};
