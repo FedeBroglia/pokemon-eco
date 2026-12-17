@@ -75,6 +75,17 @@
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
 
+  const DEFAULT_LOCATION_SIGN_PREFS = {
+    enabled: true,
+    water: true,
+    city: true,
+    neighborhood: true,
+    parks: true,
+    mountains: true,
+    landmarks: true,
+    regions: true
+  };
+
   function createDefaultSave() {
     const today = getTodayKey();
     return {
@@ -164,6 +175,7 @@
       repelUntil: 0,
       devMode: false,
       allowMapTeleport: false,
+      locationSignPrefs: Object.assign({}, DEFAULT_LOCATION_SIGN_PREFS),
       distance: {
         totalDistanceMeters: 0,
         dailyDistanceMeters: 0,
@@ -265,6 +277,7 @@
       if (typeof merged.repelUntil !== 'number') merged.repelUntil = 0;
       if (typeof merged.devMode !== 'boolean') merged.devMode = false;
       if (typeof merged.allowMapTeleport !== 'boolean') merged.allowMapTeleport = false;
+      merged.locationSignPrefs = Object.assign({}, DEFAULT_LOCATION_SIGN_PREFS, parsed.locationSignPrefs || {});
       merged.distance = Object.assign({}, base.distance, parsed.distance || {});
       if (merged.distance.dailyDate !== getTodayKey()) {
         merged.distance.dailyDate = getTodayKey();

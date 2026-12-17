@@ -959,6 +959,39 @@
         showToast('Reset all Area, Tag & Action music back to Route 101.');
       });
     }
+    if ($('btn-open-sign-prefs')) {
+      $('btn-open-sign-prefs').addEventListener('click', openSignPrefsModal);
+    }
+    if ($('btn-close-sign-prefs')) {
+      $('btn-close-sign-prefs').addEventListener('click', function () {
+        if ($('sign-prefs-modal')) $('sign-prefs-modal').hidden = true;
+      });
+    }
+    if ($('btn-reset-sign-prefs')) {
+      $('btn-reset-sign-prefs').addEventListener('click', function () {
+        state.locationSignPrefs = {
+          enabled: true, water: true, city: true, neighborhood: true,
+          parks: true, mountains: true, landmarks: true, regions: true
+        };
+        Storage.save(state);
+        openSignPrefsModal();
+        showToast('Enabled all Location Signboard categories.');
+      });
+    }
+    if ($('btn-preview-sign-now')) {
+      $('btn-preview-sign-now').addEventListener('click', function () {
+        if ($('sign-prefs-modal')) $('sign-prefs-modal').hidden = true;
+        if (!WorldApi.resolveLocationSign) return;
+        const pLat = walker ? walker.lat : (env.lat || 0);
+        const pLon = walker ? walker.lon : (env.lon || 0);
+        const sign = WorldApi.resolveLocationSign(pLat, pLon, lastOsmForSign || env, lastRevPlaceForSign, getLocationSignPrefs());
+        if (sign) {
+          showLocationSignboard(sign, { forceShow: true });
+        } else {
+          showToast('No Location Signboard matches your current spot with these filters.');
+        }
+      });
+    }
     if ($('btn-open-debug-menu')) {
       $('btn-open-debug-menu').addEventListener('click', openDebugTuningModal);
     }
@@ -2717,6 +2750,7 @@
       'idle-summary-modal',
       'area-info-popup',
       'music-config-modal',
+      'sign-prefs-modal',
       'debug-tuning-modal',
       'evo-modal',
       'fishing-minigame',
@@ -7806,12 +7840,66 @@
     loadRealDataForCoords(lat, lon, 'Coordinates Lookup', null);
   }
 
-  // --- Classic FireRed Location Signboard Controller (Login Welcome + Meaningful Place Change + Anti-Bounce) ---
+  // --- Classic FireRed Location Signboard Controller + Player Category Filter Modal ---
   let lastShownSignKey = '';
   let lastResolvedSign = null;
+  let lastOsmForSign = null;
+  let lastRevPlaceForSign = null;
   let signRecentShownAt = {};
   let locSignHideTimerId = null;
   let locSignRemoveTimerId = null;
+
+  const SIGN_PREF_ROWS = [
+    { key: 'enabled', label: 'Enable Top Location Signboard', desc: 'Master switch for all arrival & town signboards' },
+    { key: 'water', label: 'Oceans, Seas, Lakes & Beaches', desc: 'Pacific Ocean, Atlantic Ocean, lakes, rivers, coastlines' },
+    { key: 'city', label: 'Cities, Towns & Villages', desc: 'Córdoba, Villa Carlos Paz, New York, etc.' },
+    { key: 'neighborhood', label: 'Neighborhoods & Suburbs', desc: 'Nueva Córdoba, Palermo, Brooklyn, city districts' },
+    { key: 'parks', label: 'Parks, Forests & Nature Reserves', desc: 'City parks, woodlands, wetlands & nature areas' },
+    { key: 'mountains', label: 'Mountains, Caves & Landforms', desc: 'Peaks, hills, caves, deserts, glaciers & volcanoes' },
+    { key: 'landmarks', label: 'Bridges, Museums & Landmarks', desc: 'Named bridges, museums, airports, stadiums & lighthouses' },
+    { key: 'regions', label: 'Provinces, States & Countries', desc: 'Regional fallback when exploring rural countryside' }
+  ];
+
+  function getLocationSignPrefs() {
+    if (!state.locationSignPrefs || typeof state.locationSignPrefs !== 'object') {
+      state.locationSignPrefs = {
+        enabled: true, water: true, city: true, neighborhood: true,
+        parks: true, mountains: true, landmarks: true, regions: true
+      };
+    }
+    return state.locationSignPrefs;
+  }
+
+  function openSignPrefsModal() {
+    const modal = $('sign-prefs-modal');
+    const list = $('sign-prefs-list');
+    if (!modal || !list) return;
+    if ($('play-menu-drawer')) $('play-menu-drawer').hidden = true;
+    const prefs = getLocationSignPrefs();
+    list.innerHTML = '';
+    SIGN_PREF_ROWS.forEach(function (row) {
+      const lbl = document.createElement('label');
+      lbl.style.cssText = 'display:flex; align-items:flex-start; gap:8px; padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px; background:#f8fafc; cursor:pointer;' +
+        (row.key === 'enabled' ? ' border-color:#2563eb; background:#eff6ff;' : (!prefs.enabled ? ' opacity:0.55;' : ''));
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = prefs[row.key] !== false;
+      cb.disabled = row.key !== 'enabled' && !prefs.enabled;
+      cb.style.marginTop = '3px';
+      cb.addEventListener('change', function () {
+        prefs[row.key] = !!cb.checked;
+        Storage.save(state);
+        if (row.key === 'enabled') openSignPrefsModal();
+      });
+      const txt = document.createElement('div');
+      txt.innerHTML = '<div style="font-weight:700; font-size:15px; color:#0f172a; line-height:1.15;">' + escapeHtml(row.label) + '</div>' +
+        '<div style="font-size:12px; color:#475569; margin-top:2px;">' + escapeHtml(row.desc) + '</div>';
+      lbl.appendChild(cb);
+      lbl.appendChild(txt);
+      list.appendChild(lbl);
+    });
+    modal.hidden = false;
+  }
 
   function showLocationSignboard(sign, opts) {
     if (!sign || !sign.title) return;
@@ -7995,8 +8083,10 @@
         }
       }
       recomputeAndRender();
+      lastOsmForSign = o;
+      lastRevPlaceForSign = revPlace;
       if (WorldApi.resolveLocationSign) {
-        const sign = WorldApi.resolveLocationSign(lat, lon, o, revPlace);
+        const sign = WorldApi.resolveLocationSign(lat, lon, o, revPlace, getLocationSignPrefs());
         if (sign) {
           env.placeTitle = sign.title;
           env.placeSubtitle = sign.subtitle || '';

@@ -1410,10 +1410,23 @@
     );
   }
 
-  function resolveLocationSign(lat, lon, osmResult, revPlace) {
+  function resolveLocationSign(lat, lon, osmResult, revPlace, prefs) {
+    const cfg = Object.assign({
+      enabled: true,
+      water: true,
+      city: true,
+      neighborhood: true,
+      parks: true,
+      mountains: true,
+      landmarks: true,
+      regions: true
+    }, prefs || {});
+    if (!cfg.enabled) return null;
+
     const o = osmResult || {};
     const p = revPlace || {};
     const biome = o.biome || 'park';
+    const tags = Array.isArray(o.osmTags) ? o.osmTags : [];
     const city = p.city || '';
     const nbhd = p.neighborhood || '';
     const state = p.state || '';
@@ -1433,68 +1446,66 @@
       return out.join(', ');
     }
 
-    // 1. Named Bridge Span (e.g. Brooklyn Bridge)
-    if (o.onBridge && !isGenericAreaName(o.areaName)) {
-      return { title: o.areaName, subtitle: buildSub([city || state, country]), theme: 'landmark' };
+    // 1. Named Bridges, Airports, Museums & Special Landmarks (toggled by cfg.landmarks)
+    const isLandmarkTag = o.onBridge ||
+      tags.indexOf('airport') !== -1 ||
+      tags.indexOf('museum') !== -1 ||
+      tags.indexOf('lighthouse') !== -1 ||
+      tags.indexOf('stadium') !== -1;
+    if (cfg.landmarks && isLandmarkTag && !isGenericAreaName(o.areaName)) {
+      return { title: o.areaName, subtitle: buildSub([city || state, country]), theme: 'landmark', category: 'landmarks' };
     }
 
-    // 2. Named Major Park / Forest / Nature Reserve (e.g. Parque Sarmiento, Central Park)
-    if (!isGenericAreaName(o.parkName) && (biome === 'park' || biome === 'forest' || biome === 'wetland')) {
-      return { title: o.parkName, subtitle: buildSub([city || state, country]), theme: 'nature' };
+    // 2. Named Parks, Forests, Wetlands & Nature Reserves (toggled by cfg.parks)
+    if (cfg.parks && !isGenericAreaName(o.parkName) && (biome === 'park' || biome === 'forest' || biome === 'wetland')) {
+      return { title: o.parkName, subtitle: buildSub([city || state, country]), theme: 'nature', category: 'parks' };
+    }
+    if (cfg.parks && !isGenericAreaName(o.areaName) && (biome === 'park' || biome === 'forest' || biome === 'wetland')) {
+      return { title: o.areaName, subtitle: buildSub([city || state, country]), theme: 'nature', category: 'parks' };
     }
 
-    // 3. Notable Named Natural/Special Zone from Overpass (Beach, Lake, River, Mountain, Cave, Airport)
-    const notableZoneBiomes = {
-      park: 'nature',
-      forest: 'nature',
-      wetland: 'nature',
-      beach: 'water',
-      freshwater: 'water',
-      saltwater: 'water',
-      mountain: 'mountain',
-      cave: 'mountain',
-      glacier: 'mountain',
-      volcanic: 'mountain',
-      desert: 'mountain'
-    };
-    const isAirport = Array.isArray(o.osmTags) && o.osmTags.indexOf('airport') !== -1;
-    if (!isGenericAreaName(o.areaName) && (notableZoneBiomes[biome] || isAirport)) {
-      const th = isAirport ? 'landmark' : (notableZoneBiomes[biome] || 'nature');
-      return { title: o.areaName, subtitle: buildSub([city || state, country]), theme: th };
+    // 3. Named Mountains, Caves, Glaciers, Volcanoes & Deserts (toggled by cfg.mountains)
+    const isMountainBiome = biome === 'mountain' || biome === 'cave' || biome === 'glacier' || biome === 'volcanic' || biome === 'desert';
+    if (cfg.mountains && isMountainBiome && !isGenericAreaName(o.areaName)) {
+      return { title: o.areaName, subtitle: buildSub([city || state, country]), theme: 'mountain', category: 'mountains' };
     }
 
-    // 4. Open Ocean / Open Sea / Deep Water (e.g. Pacific Ocean, South Atlantic Ocean)
-    if (o.onWater && (biome === 'saltwater' || !city)) {
+    // 4. Named Water Bodies, Beaches, Oceans & Seas (toggled by cfg.water)
+    const isWaterZone = biome === 'beach' || biome === 'freshwater' || biome === 'saltwater';
+    if (cfg.water && isWaterZone && !isGenericAreaName(o.areaName)) {
+      return { title: o.areaName, subtitle: buildSub([city || state, country]), theme: 'water', category: 'water' };
+    }
+    if (cfg.water && o.onWater && (biome === 'saltwater' || !city)) {
       if (p.waterName && !isGenericAreaName(p.waterName)) {
-        return { title: p.waterName, subtitle: buildSub([state, country]) || 'Open Water', theme: 'water' };
+        return { title: p.waterName, subtitle: buildSub([state, country]) || 'Open Water', theme: 'water', category: 'water' };
       }
       const oc = getOceanNameForCoords(lat, lon);
-      return { title: oc.title, subtitle: oc.subtitle, theme: 'water' };
+      return { title: oc.title, subtitle: oc.subtitle, theme: 'water', category: 'water' };
     }
 
-    // 5. Neighborhood / Suburb / District (e.g. Nueva Córdoba / Córdoba, Argentina)
-    if (nbhd && nbhd.toLowerCase() !== city.toLowerCase()) {
-      return { title: nbhd, subtitle: buildSub([city || state, country]), theme: 'urban' };
+    // 5. Neighborhood / Suburb / District (toggled by cfg.neighborhood)
+    if (cfg.neighborhood && nbhd && nbhd.toLowerCase() !== city.toLowerCase()) {
+      return { title: nbhd, subtitle: buildSub([city || state, country]), theme: 'urban', category: 'neighborhood' };
     }
 
-    // 6. City / Town / Village (e.g. Córdoba / Argentina, Villa Carlos Paz / Córdoba, Argentina)
-    if (city) {
+    // 6. City / Town / Village (toggled by cfg.city)
+    if (cfg.city && city) {
       const subParts = (state && state.toLowerCase() !== city.toLowerCase()) ? [state, country] : [country];
-      return { title: city, subtitle: buildSub(subParts), theme: 'urban' };
+      return { title: city, subtitle: buildSub(subParts), theme: 'urban', category: 'city' };
     }
 
-    // 7. Province / State (rural countryside between towns)
-    if (state) {
-      return { title: state, subtitle: country || 'Region', theme: 'region' };
+    // 7. Province / State & Country (toggled by cfg.regions)
+    if (cfg.regions && state) {
+      return { title: state, subtitle: country || 'Region', theme: 'region', category: 'regions' };
+    }
+    if (cfg.regions && country) {
+      return { title: country, subtitle: 'Exploration Zone', theme: 'region', category: 'regions' };
     }
 
-    // 8. Country or Ocean Fallback
-    if (country) {
-      return { title: country, subtitle: 'Exploration Zone', theme: 'region' };
-    }
-    if (o.onWater) {
+    // 8. Final Water Fallback if on water & cfg.water enabled
+    if (cfg.water && o.onWater) {
       const oc2 = getOceanNameForCoords(lat, lon);
-      return { title: oc2.title, subtitle: oc2.subtitle, theme: 'water' };
+      return { title: oc2.title, subtitle: oc2.subtitle, theme: 'water', category: 'water' };
     }
     return null;
   }
