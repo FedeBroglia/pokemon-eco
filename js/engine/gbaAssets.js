@@ -1156,74 +1156,11 @@
 
   // --- Official pret/pokefirered Traveling NPC Overworld Sprites (Nurse Joy, Fossil Maniac, Chef, Caretaker) ---
   const npcImgCacheMap = {};
-  function drawProceduralGbaNpc(ctx, cw, ch, key, frameIdx) {
-    const px = 2;
-    const ox = Math.round((cw - 16 * px) / 2);
-    const oy = Math.round(ch - 26 * px - 2);
-    const bob = (frameIdx % 2 === 1) ? -1 : 0;
-    const p = function (x, y, w, h, col) {
-      ctx.fillStyle = col;
-      ctx.fillRect(ox + x * px, oy + (y + bob) * px, w * px, h * px);
-    };
-    if (key === 'chef') {
-      // Crisp GBA Traveling Chef: tall white toque hat, warm neckerchief, crisp white jacket & apron!
-      p(4, 0, 8, 3, '#f8fafc');
-      p(3, 2, 10, 4, '#ffffff');
-      p(4, 5, 8, 2, '#cbd5e1');
-      p(4, 7, 8, 5, '#fed7aa'); // face
-      p(5, 9, 2, 1, '#0f172a'); p(9, 9, 2, 1, '#0f172a'); // eyes
-      p(4, 12, 8, 2, '#ef4444'); // red scarf
-      p(3, 14, 10, 7, '#f8fafc'); // chef coat
-      p(5, 15, 6, 5, '#e2e8f0'); // apron front
-      p(7, 15, 1, 4, '#64748b'); // buttons
-      p(2, 14, 2, 5, '#f8fafc'); p(12, 14, 2, 5, '#f8fafc'); // sleeves
-      p(4, 21, 3, 4, '#334155'); p(9, 21, 3, 4, '#334155'); // trousers & shoes
-      return true;
-    }
-    if (key === 'caretaker') {
-      // Crisp GBA Traveling Day-Care Caretaker: straw sunhat, teal cardigan, warm cream apron!
-      p(3, 2, 10, 2, '#fde047'); // sunhat brim
-      p(4, 0, 8, 3, '#facc15');  // hat crown
-      p(4, 3, 8, 1, '#ea580c');  // hat ribbon
-      p(4, 5, 8, 6, '#fed7aa');  // face
-      p(3, 5, 2, 4, '#92400e'); p(11, 5, 2, 4, '#92400e'); // hair sides
-      p(5, 8, 2, 1, '#0f172a'); p(9, 8, 2, 1, '#0f172a'); // eyes
-      p(3, 11, 10, 9, '#0d9488'); // teal cardigan
-      p(5, 12, 6, 8, '#fef3c7');  // cream caretaker apron
-      p(2, 12, 2, 5, '#0f766e'); p(12, 12, 2, 5, '#0f766e'); // sleeves
-      p(4, 20, 3, 5, '#78350f'); p(9, 20, 3, 5, '#78350f'); // boots
-      return true;
-    }
-    return false;
-  }
-
   function drawOfficialNpcSprite(canvas, npcKey, frameIdx) {
     if (!canvas) return false;
     const key = npcKey || 'nurse';
     const ow = PokeEco.FireRedAssetsBundle && PokeEco.FireRedAssetsBundle.overworld;
-    const ctx = canvas.getContext('2d');
-    const cw = canvas.width;
-    const ch = canvas.height;
-    const drawShadow = function () {
-      ctx.clearRect(0, 0, cw, ch);
-      ctx.imageSmoothingEnabled = false;
-      const px = 2;
-      const gcx = Math.round(cw / (2 * px));
-      const gcy = Math.round((ch - 5) / px);
-      for (let gy = gcy - 2; gy <= gcy + 2; gy++) {
-        for (let gx = gcx - 5; gx <= gcx + 5; gx++) {
-          const nd = Math.pow((gx - gcx) / 5, 2) + Math.pow((gy - gcy) / 2, 2);
-          if (nd <= 1.0) {
-            ctx.fillStyle = nd <= 0.5 ? 'rgba(15, 23, 42, 0.36)' : 'rgba(15, 23, 42, 0.20)';
-            ctx.fillRect(gx * px, gy * px, px, px);
-          }
-        }
-      }
-    };
-    if (!ow || !ow[key]) {
-      drawShadow();
-      return drawProceduralGbaNpc(ctx, cw, ch, key, frameIdx || 0);
-    }
+    if (!ow || !ow[key]) return false;
     let rec = npcImgCacheMap[key];
     if (!rec) {
       rec = { img: new Image(), ready: false };
@@ -1232,7 +1169,23 @@
       npcImgCacheMap[key] = rec;
     }
     if (!rec.ready) return false;
-    drawShadow();
+    const ctx = canvas.getContext('2d');
+    const cw = canvas.width;
+    const ch = canvas.height;
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.imageSmoothingEnabled = false;
+    const px = 2;
+    const gcx = Math.round(cw / (2 * px));
+    const gcy = Math.round((ch - 5) / px);
+    for (let gy = gcy - 2; gy <= gcy + 2; gy++) {
+      for (let gx = gcx - 5; gx <= gcx + 5; gx++) {
+        const nd = Math.pow((gx - gcx) / 5, 2) + Math.pow((gy - gcy) / 2, 2);
+        if (nd <= 1.0) {
+          ctx.fillStyle = nd <= 0.5 ? 'rgba(15, 23, 42, 0.36)' : 'rgba(15, 23, 42, 0.20)';
+          ctx.fillRect(gx * px, gy * px, px, px);
+        }
+      }
+    }
     const fw = 16;
     const fh = rec.img.naturalHeight || 32;
     const cols = Math.max(1, Math.floor(rec.img.naturalWidth / fw));

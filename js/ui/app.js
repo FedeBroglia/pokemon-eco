@@ -194,6 +194,8 @@
   let encAttackTimerId = null;
   let encAttackEndTimerId = null;
   let activeBerry = null;
+  let selectedThrowBerryId = null;
+  let lastRareFlyerAt = 0;
   let selectedBallId = 'poke_ball';
   let pogoRingScale = 1.0;
   let pogoRingTimerId = null;
@@ -1113,6 +1115,7 @@
       stopPogoRingLoop();
       clearCatchShakeTimers();
       pogoThrowing = false;
+      selectedThrowBerryId = null;
       if ($('enc-catch-ball-stage')) $('enc-catch-ball-stage').hidden = true;
       resetThrowBallElement();
       if (catchCloseTimerId) {
@@ -6189,18 +6192,28 @@
     } catch (e) { /* sky optional on older GPUs */ }
   }
 
+  function computeZoomLinkedPitch(zoomVal) {
+    if (!camConfig.tilt25d) return 0;
+    const z = (typeof zoomVal === 'number' && !isNaN(zoomVal)) ? zoomVal : 17.5;
+    const clampedZ = Math.max(16.5, Math.min(18.5, z));
+    // Subtle horizon tilt linked to zoom: zooming IN tilts closer to the horizon (showing more sky!),
+    // zooming OUT tilts slightly upward/top-down for clearer neighborhood surveying.
+    const u = (clampedZ - 16.5) / 2.0; // 0.0 (zoomed out) .. 0.5 (default 17.5) .. 1.0 (zoomed in)
+    let p = (camConfig.pitch || 60) + (u - 0.5) * 24;
+    p = Math.max(32, Math.min(76, p));
+    if (camConfig.terrain3d && (env.elevationM >= 1500)) {
+      p = Math.min(p, 50);
+    }
+    return +p.toFixed(2);
+  }
+
   function applyCameraPerspective(animate) {
     updateMapSkyAndFog();
     if (!map) return;
 
     const ps = $('tab-play');
     const viewH = (ps && ps.clientHeight) || global.innerHeight || 600;
-    // Steep 3D Terrain Visibility Guard (e.g. Mt. Everest): slightly lowers camera pitch when 3D Hills is ON
-    // at high mountain altitudes/slopes so nearby ridges don't block Red from the camera!
-    let targetPitch = camConfig.tilt25d ? camConfig.pitch : 0;
-    if (camConfig.terrain3d && camConfig.tilt25d && (env.elevationM >= 1500)) {
-      targetPitch = Math.min(targetPitch, 46);
-    }
+    const targetPitch = computeZoomLinkedPitch(map.getZoom());
     // Lower-third Pokémon GO Camera Framing: puts Red cleanly in the lower third (~64% down) for a wider forward view!
     const topPad = camConfig.tilt25d ? Math.round(viewH * 0.28) : 0;
 
@@ -6333,6 +6346,12 @@
       const z = map.getZoom();
       const s = Math.max(0.45, Math.min(2.4, Math.pow(2, (z - 17.5) * 0.72)));
       el.style.setProperty('--map-zoom-scale', s.toFixed(3));
+      if (camConfig.tilt25d) {
+        const wantPitch = computeZoomLinkedPitch(z);
+        if (Math.abs(map.getPitch() - wantPitch) > 0.15) {
+          map.setPitch(wantPitch);
+        }
+      }
     }
     function syncOverlayCamera() {
       if (weatherOverlay && typeof weatherOverlay.setCamera === 'function' && map) {
@@ -7095,8 +7114,10 @@
           spawnTravelingCaretaker(false);
         }
       }
-      // Ultra-rare Solo Overhead Flyer (Charizard, Dragonite, Pidgeot!)
-      if (isGameStarted() && !isAnyUiOverlayOpen() && $('ctrl-auto-spawn-map').checked && Math.random() < 0.0025) {
+      // Ultra-rare Solo Overhead Flyer (Charizard, Dragonite, Pidgeot — 0.15% chance + 3-hour cooldown, same sky height as flocks!)
+      const nowFly = Date.now();
+      if (isGameStarted() && !isAnyUiOverlayOpen() && $('ctrl-auto-spawn-map').checked && (nowFly - lastRareFlyerAt > 3 * 3600000) && Math.random() < 0.0015) {
+        lastRareFlyerAt = nowFly;
         spawnRareSoloOverheadFlyer(false);
       }
       recomputeAndRender();
@@ -7481,16 +7502,21 @@
     if (!ballEl || !activeEncounter) return;
 
     const bid = ensureValidSelectedBall();
-    const it = Data.ITEMS[bid] || Data.ITEMS.poke_ball;
-    const qty = (state.bag && state.bag[bid]) || 0;
-    const icoUrl = GbaAssets && GbaAssets.getItemIconUrl ? GbaAssets.getItemIconUrl(bid) : null;
+    const isBerryArmed = !!(selectedThrowBerryId && !activeBerry && (state.bag && state.bag[selectedThrowBerryId] > 0) && Data.ITEMS[selectedThrowBerryId]);
+    const activeSlotId = isBerryArmed ? selectedThrowBerryId : bid;
+    const it = Data.ITEMS[activeSlotId] || Data.ITEMS.poke_ball;
+    const qty = (state.bag && state.bag[activeSlotId]) || 0;
+    const icoUrl = GbaAssets && GbaAssets.getItemIconUrl ? GbaAssets.getItemIconUrl(activeSlotId) : null;
+    ballEl.classList.toggle('is-berry-mode', isBerryArmed);
     if (ballImg && icoUrl) {
       ballImg.src = icoUrl;
       ballImg.hidden = false;
-      ballEl.style.background = 'radial-gradient(circle, rgba(255,255,255,0.34) 0%, rgba(15,23,42,0.18) 100%)';
+      ballEl.style.background = isBerryArmed
+        ? 'radial-gradient(circle, rgba(254,249,195,0.55) 0%, rgba(161,98,7,0.28) 100%)'
+        : 'radial-gradient(circle, rgba(255,255,255,0.34) 0%, rgba(15,23,42,0.18) 100%)';
     } else {
       if (ballImg) ballImg.hidden = true;
-      const topCol = BALL_TOP_COLORS[bid] || '#e03028';
+      const topCol = isBerryArmed ? '#f59e0b' : (BALL_TOP_COLORS[bid] || '#e03028');
       ballEl.style.background =
         'linear-gradient(180deg, ' + topCol + ' 0%, ' + topCol + ' 48%, #182018 48%, #182018 54%, #f8f8f8 54%, #f8f8f8 100%)';
     }
@@ -7517,14 +7543,18 @@
       ringEl.style.borderColor = ringColor;
     }
     if (hintEl) {
-      const diffLabel = pct >= 70 ? 'Easy' : pct >= 45 ? 'Fair' : pct >= 28 ? 'Moderate' : pct >= 15 ? 'Hard' : 'Very Hard';
-      hintEl.textContent = qty > 0
-        ? (bid === 'master_ball'
-          ? 'Tap to throw · 100% Catch'
-          : (ENABLE_POGO_FLICK_THROW
-            ? ('Spin & flick up · ' + pct + '% (' + diffLabel + ')')
-            : ('Tap Poké Ball to throw · ' + pct + '% (' + diffLabel + ')')))
-        : 'Out of Balls! Visit Mart';
+      if (isBerryArmed) {
+        hintEl.textContent = 'Tap ' + it.name + ' to toss to ' + activeEncounter.species.name + '!';
+      } else {
+        const diffLabel = pct >= 70 ? 'Easy' : pct >= 45 ? 'Fair' : pct >= 28 ? 'Moderate' : pct >= 15 ? 'Hard' : 'Very Hard';
+        hintEl.textContent = qty > 0
+          ? (bid === 'master_ball'
+            ? 'Tap to throw · 100% Catch'
+            : (ENABLE_POGO_FLICK_THROW
+              ? ('Spin & flick up · ' + pct + '% (' + diffLabel + ')')
+              : ('Tap Poké Ball to throw · ' + pct + '% (' + diffLabel + ')')))
+          : 'Out of Balls! Visit Mart';
+      }
     }
   }
 
@@ -8050,8 +8080,104 @@
   // Right now, tapping the Poké Ball smoothly launches it straight to the center of the Pokémon's target ring!
   const ENABLE_POGO_FLICK_THROW = false;
 
+  function launchBerryThrow(berryId) {
+    if (!activeEncounter || !state.started || pogoThrowing || encounterLocked || activeBerry) return;
+    if ((state.bag[berryId] || 0) <= 0 || !Data.ITEMS[berryId]) return;
+
+    pogoThrowing = true;
+    const ballEl = $('enc-throw-ball');
+    const ballImg = $('enc-throw-ball-img');
+    const ringOuter = $('enc-target-outer');
+
+    if (ballEl) {
+      ballEl.classList.remove('is-dragging');
+      ballEl.classList.add('is-flying');
+      ballEl.style.transition = 'none';
+    }
+    if (SoundFx) SoundFx.playBallThrow();
+
+    let restX = global.innerWidth / 2;
+    let restY = global.innerHeight - 64;
+    if (ballEl && ballEl.parentElement) {
+      const bp = ballEl.parentElement.getBoundingClientRect();
+      if (bp.width > 0) {
+        restX = bp.left + bp.width / 2;
+        restY = bp.top + 34;
+      }
+    }
+
+    const durMs = 390;
+    const startT = performance.now();
+    function stepBerryArc(now) {
+      const t = Math.min(1, (now - startT) / durMs);
+      let tx = 0;
+      let ty = -250;
+      if (ringOuter) {
+        const rr = ringOuter.getBoundingClientRect();
+        if (rr.width > 0) {
+          tx = (rr.left + rr.width / 2) - restX;
+          ty = (rr.top + rr.height / 2) - restY;
+        }
+      }
+      const easeT = 1 - Math.pow(1 - t, 1.45);
+      const x = tx * easeT;
+      const arcLift = Math.sin(t * Math.PI) * 105;
+      const y = ty * easeT - arcLift;
+      const scale = Math.max(0.45, 1.0 - 0.48 * easeT);
+      const rot = t * 420;
+      if (ballEl) {
+        ballEl.style.transform = 'translate3d(' + x.toFixed(1) + 'px, ' + y.toFixed(1) + 'px, 0) scale(' + scale.toFixed(3) + ')';
+      }
+      if (ballImg) {
+        ballImg.style.transform = 'rotate(' + rot.toFixed(0) + 'deg)';
+      }
+      if (t < 1) {
+        global.requestAnimationFrame(stepBerryArc);
+        return;
+      }
+
+      // Berry landed straight on the Pokémon! Apply effect, play happy hop + heart burst, and swap slot back to Poké Ball!
+      state.bag[berryId] -= 1;
+      activeBerry = berryId;
+      selectedThrowBerryId = null;
+      if (berryId === 'poffin' && activeEncounter) {
+        activeEncounter.calmTurnsLeft = 2;
+      }
+      Storage.save(state);
+
+      if (SoundFx && SoundFx.playSpawnChime) SoundFx.playSpawnChime({ volume: 0.72 });
+      const stage = $('enc-stage');
+      if (stage) {
+        const pop = document.createElement('div');
+        pop.className = 'enc-berry-fed-pop';
+        pop.textContent = berryId === 'poffin' ? '♥ Calm! ✨' : '♥ Yum! ✨';
+        stage.appendChild(pop);
+        setTimeout(function () { if (pop.parentNode) pop.parentNode.removeChild(pop); }, 900);
+      }
+      const wc = $('enc-wild-center');
+      if (wc) {
+        wc.classList.remove('enc-wild-happy');
+        void wc.offsetWidth;
+        wc.classList.add('enc-wild-happy');
+        setTimeout(function () { wc.classList.remove('enc-wild-happy'); }, 520);
+      }
+
+      resetThrowBallElement();
+      renderEncounterControls();
+      updatePogoBallCircle();
+      if ($('enc-log')) {
+        $('enc-log').textContent = 'Fed ' + Data.ITEMS[berryId].name + ' to ' + (activeEncounter ? activeEncounter.species.name : 'the Pokémon') + '! ' + Data.ITEMS[berryId].desc;
+      }
+    }
+    global.requestAnimationFrame(stepBerryArc);
+  }
+
   function launchAutoAimedThrow() {
     if (!activeEncounter || !state.started || pogoThrowing || encounterLocked) return;
+    if (selectedThrowBerryId && !activeBerry && (state.bag[selectedThrowBerryId] || 0) > 0) {
+      launchBerryThrow(selectedThrowBerryId);
+      return;
+    }
     const bid = ensureValidSelectedBall();
     if ((state.bag[bid] || 0) <= 0) {
       showToast('Out of Poké Balls! Buy more in Online Mart.', null, null, { allowInEncounter: true });
@@ -8408,6 +8534,7 @@
     // Reset catch-stage, drawers & Poké Ball completely so every encounter opens clean & full-screen!
     clearCatchShakeTimers();
     encounterLocked = false;
+    selectedThrowBerryId = null;
     if ($('enc-catch-ball-stage')) $('enc-catch-ball-stage').hidden = true;
     if ($('enc-catch-flash')) $('enc-catch-flash').hidden = true;
     if ($('enc-catch-stars')) $('enc-catch-stars').hidden = true;
@@ -8448,7 +8575,7 @@
     const wildCenter = $('enc-wild-center');
     if (wildCenter) {
       wildCenter.hidden = false;
-      wildCenter.classList.remove('enc-wild-breakout', 'enc-escape-teleport', 'enc-escape-fly', 'enc-escape-dash');
+      wildCenter.classList.remove('enc-wild-breakout', 'enc-escape-teleport', 'enc-escape-fly', 'enc-escape-dash', 'enc-escape-stretch', 'enc-wild-happy');
       wildCenter.classList.toggle('is-flying', isEncounterFlyingSpecies(sp));
     }
     const wildImg = $('enc-wild-sprite');
@@ -8583,17 +8710,13 @@
       btn.addEventListener('click', function () {
         const id = btn.getAttribute('data-berry');
         if (!activeEncounter || activeBerry || (state.bag[id] || 0) <= 0) return;
-        state.bag[id] -= 1;
-        activeBerry = id;
-        if (id === 'poffin') {
-          activeEncounter.calmTurnsLeft = 2;
-        }
+        // Place the chosen Berry into the center throw slot so the player taps it to toss it straight to the Pokémon!
+        selectedThrowBerryId = id;
         if ($('enc-berries-drawer')) $('enc-berries-drawer').hidden = true;
-        Storage.save(state);
-        renderActiveEncounter(
-          $('enc-announcement').textContent,
-          'Used ' + Data.ITEMS[id].name + '. ' + Data.ITEMS[id].desc
-        );
+        updatePogoBallCircle();
+        if ($('enc-log')) {
+          $('enc-log').textContent = 'Selected ' + Data.ITEMS[id].name + ' — tap it in the center slot to toss it to ' + activeEncounter.species.name + '!';
+        }
       });
     });
 
@@ -8634,6 +8757,7 @@
     $('enc-balls').querySelectorAll('button').forEach(function (btn) {
       btn.addEventListener('click', function () {
         const picked = btn.getAttribute('data-ball');
+        selectedThrowBerryId = null;
         // Master Ball: 1-click instant guaranteed catch — never flung, never fails!
         if (picked === 'master_ball' && (state.bag.master_ball || 0) > 0 && activeEncounter && !encounterLocked) {
           if ($('enc-balls-drawer')) $('enc-balls-drawer').hidden = true;
@@ -8803,6 +8927,7 @@
       if (enc.mapSpawnId) removeMapSpawn(enc.mapSpawnId);
       activeEncounter = null;
       activeBerry = null;
+      selectedThrowBerryId = null;
       $('enc-berries').innerHTML = '';
       $('enc-balls').innerHTML = '';
       if ($('btn-enc-flee')) $('btn-enc-flee').textContent = 'Close';
@@ -8811,24 +8936,41 @@
       markEncounterFinished();
       showToast(fleeMsg, null, null, { allowInEncounter: true });
 
-      // Play visible Escape Animation (Teleport warp, Sky Swoop, or Swift Side Dash!) before hiding sprite!
+      // Play visible Stretch-Out Escape Animation + Type-Matched Puff Burst (Grass Leaves / Water Drops / Clouds)!
       const wc = $('enc-wild-center');
-      const isFly = isFlyingOverworldSpecies(enc.species);
+      const spTypes = (enc.species && enc.species.types) || [];
+      const isFlyOrAir = isFlyingOverworldSpecies(enc.species) || spTypes.indexOf('Flying') !== -1 || spTypes.indexOf('Ghost') !== -1 || spTypes.indexOf('Psychic') !== -1 || spTypes.indexOf('Dragon') !== -1;
+      const isWaterMon = spTypes.indexOf('Water') !== -1 || !!env.onWater;
       if (fleeInfo.behavior === 'teleport') {
         if (SoundFx) SoundFx.playTeleport();
       } else {
         if (SoundFx) SoundFx.playWildEscape();
       }
+      const stage = $('enc-stage');
+      if (stage) {
+        const puffWrap = document.createElement('div');
+        puffWrap.className = 'enc-escape-puff';
+        const pCls = isWaterMon ? ' is-water' : (isFlyOrAir ? ' is-cloud' : '');
+        const dirs = [
+          [-72, -42, -45], [-46, -78, -22], [0, -88, 12],
+          [48, -74, 32], [74, -38, 52], [-58, 10, -68], [58, 12, 64]
+        ];
+        puffWrap.innerHTML = dirs.map(function (d) {
+          return '<span class="esc-puff-p' + pCls + '" style="--px:' + d[0] + 'px;--py:' + d[1] + 'px;--pr:' + d[2] + 'deg;"></span>';
+        }).join('');
+        stage.appendChild(puffWrap);
+        setTimeout(function () { if (puffWrap.parentNode) puffWrap.parentNode.removeChild(puffWrap); }, 860);
+      }
       if (wc) {
         wc.hidden = false;
-        wc.classList.remove('enc-wild-breakout', 'enc-escape-teleport', 'enc-escape-fly', 'enc-escape-dash');
+        wc.classList.remove('enc-wild-breakout', 'enc-escape-teleport', 'enc-escape-fly', 'enc-escape-dash', 'enc-escape-stretch');
         void wc.offsetWidth;
-        const escCls = fleeInfo.behavior === 'teleport' ? 'enc-escape-teleport' : (isFly ? 'enc-escape-fly' : 'enc-escape-dash');
+        const escCls = fleeInfo.behavior === 'teleport' ? 'enc-escape-teleport' : 'enc-escape-stretch';
         wc.classList.add(escCls);
         catchShakeTimers.push(setTimeout(function () {
           wc.hidden = true;
           wc.classList.remove(escCls);
-        }, 720));
+        }, 680));
       }
       return;
     }
@@ -8985,6 +9127,7 @@
     if (enc.mapSpawnId) removeMapSpawn(enc.mapSpawnId);
     activeEncounter = null;
     activeBerry = null;
+    selectedThrowBerryId = null;
     $('enc-berries').innerHTML = '';
     $('enc-balls').innerHTML = '';
     if ($('btn-enc-flee')) $('btn-enc-flee').textContent = 'Close';
@@ -9526,9 +9669,9 @@
         '</div>')
       : '';
     const scrapbookLine = mon.caughtBehavior
-      ? ('<div class="scrapbook-memory"><strong>Scrapbook Memory:</strong> Caught while <em>' + escapeHtml(mon.caughtBehavior) + '</em> in <strong>' + escapeHtml(mon.caughtPlaceName || mon.caughtArea || 'the wild') + '</strong> (' + escapeHtml(mon.caughtAt || '') + ')</div>')
+      ? ('<div class="scrapbook-memory"><strong>Scrapbook Memory:</strong> Caught while ' + escapeHtml(mon.caughtBehavior) + ' in <em>' + escapeHtml(mon.caughtPlaceName || mon.caughtArea || 'the wild') + '</em> (' + escapeHtml(mon.caughtAt || '') + ')</div>')
       : ('<div class="scrapbook-memory"><strong>Scrapbook Memory:</strong> ' + itemIconImg(ballId) + escapeHtml(ballLabel) + ' — ' +
-          (mon.caughtArea === 'Starter Lab' ? 'Met as your faithful Starter Partner' : ('Encountered in <strong>' + escapeHtml(mon.caughtArea || 'the wild') + '</strong> (' + escapeHtml(mon.caughtBiome || '') + ')')) +
+          (mon.caughtArea === 'Starter Lab' ? 'Met as your faithful Starter Partner' : ('Encountered in <em>' + escapeHtml(mon.caughtArea || 'the wild') + '</em> (' + escapeHtml(mon.caughtBiome || '') + ')')) +
           (mon.caughtAt ? (' · ' + escapeHtml(mon.caughtAt)) : '') + '</div>');
 
     body.innerHTML =
