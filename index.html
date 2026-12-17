@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="styles/main.css?v=20261217a" />
+  <link rel="stylesheet" href="styles/main.css?v=20261217b" />
 </head>
 <body class="play-mode">
   <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
@@ -135,6 +135,30 @@
         </div>
         <div id="fossil-modal-body" class="pc-modal-body"></div>
         <div id="fossil-choice-grid" class="fossil-choice-grid"></div>
+      </div>
+    </div>
+
+    <!-- Traveling Chef NPC Crafting Popup (Berries + Mandatory ₽ Fee!) -->
+    <div id="chef-modal" class="encounter-modal" hidden>
+      <div class="pokecenter-card chef-card">
+        <div class="encounter-head">
+          <strong id="chef-modal-title">🍳 Traveling Chef</strong>
+          <button type="button" id="btn-close-chef">✕</button>
+        </div>
+        <div id="chef-modal-body" class="pc-modal-body"></div>
+        <div id="chef-recipe-grid" class="chef-recipe-grid"></div>
+      </div>
+    </div>
+
+    <!-- Traveling Caretaker NPC 24-Hour Paid Stay Popup -->
+    <div id="caretaker-modal" class="encounter-modal" hidden>
+      <div class="pokecenter-card caretaker-card">
+        <div class="encounter-head">
+          <strong id="caretaker-modal-title">🏡 Traveling Caretaker</strong>
+          <button type="button" id="btn-close-caretaker">✕</button>
+        </div>
+        <div id="caretaker-modal-body" class="pc-modal-body"></div>
+        <div id="caretaker-choice-grid" class="caretaker-choice-grid"></div>
       </div>
     </div>
 
@@ -294,8 +318,13 @@
           <select id="ctrl-spawn-npc">
             <option value="nurse_joy">NPC: Nurse Joy</option>
             <option value="fossil_maniac">NPC: Fossil Maniac</option>
+            <option value="chef">NPC: Traveling Chef</option>
+            <option value="caretaker">NPC: Traveling Caretaker</option>
           </select>
           <button type="button" id="btn-spawn-npc" class="primary-btn">Spawn NPC</button>
+          <button type="button" id="btn-dev-give-egg">🥚 Give Test Egg</button>
+          <button type="button" id="btn-dev-forage">🎒 Trigger Party Forage</button>
+          <button type="button" id="btn-dev-rare-flyer">🦅 Rare Overhead Flyer</button>
           <button type="button" id="btn-open-debug-menu">🛠️ Debug Tuning</button>
           <label class="play-menu-check">
             <input type="checkbox" id="ctrl-auto-spawn-map" checked />
@@ -308,6 +337,7 @@
         </div>
       </div>
       <div class="play-fab-row">
+        <button type="button" id="btn-forage-pouch" class="play-menu-fab play-forage-fab" hidden title="Collect items found by your 6-slot Party while away!">🎒 Party Finds</button>
         <button type="button" id="btn-fab-pokenav" class="play-menu-fab play-pokenav-fab" title="Open PokéNav">📟 PokéNav<span id="pokenav-unread-dot" class="pokenav-unread-dot" hidden></span></button>
         <button type="button" id="btn-toggle-tools" class="primary-btn play-menu-fab">☰ Menu</button>
       </div>
@@ -535,8 +565,13 @@
       <div id="box-grid" class="storage-grid" data-drop-zone="box"></div>
     </section>
 
+    <section class="panel fr-window" id="storage-eggs-panel">
+      <h2>Mystery Eggs (<span id="storage-egg-count">0</span>) — Ticks Down in Real Time · Walk 100m = -5 Min!</h2>
+      <div id="egg-grid" class="egg-grid"></div>
+    </section>
+
     <section class="panel fr-window">
-      <h2>Item Bag, Fossils, Souvenirs &amp; Stats</h2>
+      <h2>Item Bag, Fossils, Held Items, Souvenirs &amp; Stats</h2>
       <div id="bag-summary" class="bag-card-grid"></div>
       <div id="souvenirs-summary" class="souvenirs-summary"></div>
       <div class="toolbar" style="margin-top:10px;">
@@ -917,17 +952,17 @@
   <script defer src="js/data/pmd_anims_bundle.js"></script>
   <script defer src="js/data/red_sprites_bundle.js"></script>
   <script defer src="js/data/firered_assets_bundle.js"></script>
-  <script defer src="js/data/gen1.js?v=20261217a"></script>
-  <script defer src="js/engine/storage.js?v=20261217a"></script>
-  <script defer src="js/engine/distanceService.js?v=20261217a"></script>
-  <script defer src="js/engine/worldApi.js?v=20261217a"></script>
-  <script defer src="js/engine/walker.js?v=20261217a"></script>
+  <script defer src="js/data/gen1.js?v=20261217b"></script>
+  <script defer src="js/engine/storage.js?v=20261217b"></script>
+  <script defer src="js/engine/distanceService.js?v=20261217b"></script>
+  <script defer src="js/engine/worldApi.js?v=20261217b"></script>
+  <script defer src="js/engine/walker.js?v=20261217b"></script>
   <script defer src="js/engine/gbaAssets.js"></script>
-  <script defer src="js/engine/weatherFx.js?v=20261217a"></script>
+  <script defer src="js/engine/weatherFx.js?v=20261217b"></script>
   <script defer src="js/engine/pmdSprites.js"></script>
-  <script defer src="js/engine/soundFx.js?v=20261217a"></script>
-  <script defer src="js/engine/ecology.js"></script>
-  <script defer src="js/ui/app.js?v=20261217a"></script>
+  <script defer src="js/engine/soundFx.js?v=20261217b"></script>
+  <script defer src="js/engine/ecology.js?v=20261217b"></script>
+  <script defer src="js/ui/app.js?v=20261217b"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

@@ -447,8 +447,23 @@
     heal_ball:     { id: 'heal_ball',     name: 'Heal Ball',     category: 'ball', price: 300,  mult: 1.0, desc: '1.0× catch rate; fully heals caught Pokémon (V3 combat ready).' },
     safari_ball:   { id: 'safari_ball',   name: 'Safari Ball',   category: 'ball', price: 500,  mult: 1.5, desc: '1.5× classic Park Safari Zone capsule.' },
     master_ball:   { id: 'master_ball',   name: 'Master Ball',   category: 'ball', price: 0,    mult: 255, desc: '100% guaranteed catch without fail!' },
-    razz_berry:    { id: 'razz_berry',    name: 'Razz Berry',    category: 'berry', price: 150,  mult: 1.45, desc: 'Calms wild Pokémon (×1.45 catch odds, lowers flee).' },
-    pinap_berry:   { id: 'pinap_berry',   name: 'Pinap Berry',   category: 'berry', price: 250,  mult: 1.0, xpMult: 1.5, desc: 'Boosts Shared Party XP by +50% on catch!' },
+    razz_berry:    { id: 'razz_berry',    name: 'Razz Berry',    category: 'berry', price: 150,  mult: 1.45, pityOnEscape: 2, desc: 'Calms wild Pokémon (×1.45 catch odds, +2% Pity on escape).' },
+    pinap_berry:   { id: 'pinap_berry',   name: 'Pinap Berry',   category: 'berry', price: 250,  mult: 1.0, xpMult: 1.5, pityOnEscape: 2, desc: 'Boosts Catch XP by +50% (+2% Pity on escape)!' },
+    poffin:        { id: 'poffin',        name: 'Chef Poffin',   category: 'berry', price: 0,    mult: 1.25, calmTurns: 2, pityOnEscape: 3, desc: 'Chef treat! Prevents wild fleeing for 2 turns (+3% Pity) or feeds Partner for +18 ♥ Friendship.' },
+    silver_berry:  { id: 'silver_berry',  name: 'Silver Berry',  category: 'berry', price: 0,    mult: 1.60, pityOnEscape: 3, desc: 'Chef craft! Strong ×1.60 catch boost + adds +3% species Pity on escape.' },
+    golden_berry:  { id: 'golden_berry',  name: 'Golden Berry',  category: 'berry', price: 0,    mult: 2.20, xpMult: 1.5, pityOnEscape: 3, desc: 'Chef masterpiece! Major ×2.20 catch boost, +50% XP & +3% species Pity on escape.' },
+    floral_bait:   { id: 'floral_bait',   name: 'Floral Bait',   category: 'lure',  price: 450,  boostTypes: ['Grass','Bug'], desc: 'Attracts Grass & Bug Pokémon (×2.6 for 20 min) — shown live on PokéNav!' },
+    tidal_bait:    { id: 'tidal_bait',    name: 'Tidal Bait',    category: 'lure',  price: 450,  boostTypes: ['Water'], desc: 'Attracts Water Pokémon (×2.6 for 20 min) — shown live on PokéNav!' },
+    lunar_incense: { id: 'lunar_incense', name: 'Lunar Incense', category: 'lure',  price: 550,  boostTypes: ['Ghost','Psychic','Fairy'], desc: 'Attracts Ghost, Psychic & Fairy Pokémon (×2.6 for 20 min) — shown live on PokéNav!' },
+    everstone:     { id: 'everstone',     name: 'Everstone',     category: 'held',  price: 0,    desc: 'Held / Partner Gift: lets your Partner do a "True-to-Self" stat evolution while keeping its unevolved look!' },
+    lucky_egg:     { id: 'lucky_egg',     name: 'Lucky Egg',     category: 'held',  price: 3200, desc: 'Held Item: boosts earned XP by ×1.5 for the holder.' },
+    soothe_bell:   { id: 'soothe_bell',   name: 'Soothe Bell',   category: 'held',  price: 1800, desc: 'Held Item: boosts Partner walking & care Friendship gains by ×1.5.' },
+    amulet_coin:   { id: 'amulet_coin',   name: 'Amulet Coin',   category: 'held',  price: 2800, desc: 'Held Item: doubles Pokédollar payouts from catches when held by your Partner.' },
+    smoke_ball:    { id: 'smoke_ball',    name: 'Smoke Ball',    category: 'held',  price: 900,  desc: 'Held Item: guarantees clean escapes from wild ambushes.' },
+    focus_band:    { id: 'focus_band',    name: 'Focus Band',    category: 'held',  price: 2200, desc: 'Held Item: chance to endure a knockout hit with 1 HP (combat ready).' },
+    kings_rock:    { id: 'kings_rock',    name: "King's Rock",   category: 'held',  price: 2400, desc: 'Held Item: royal stone used for special item-equipped evolutions.' },
+    metal_coat:    { id: 'metal_coat',    name: 'Metal Coat',    category: 'held',  price: 2400, desc: 'Held Item: metallic film used for special item-equipped evolutions.' },
+    dragon_scale:  { id: 'dragon_scale',  name: 'Dragon Scale',  category: 'held',  price: 2600, desc: 'Held Item: tough lustrous scale used for special item-equipped evolutions.' },
     fire_stone:    { id: 'fire_stone',    name: 'Fire Stone',    category: 'stone', stone: 'fire',    price: 2100, desc: 'Evolves Vulpix, Growlithe, or Eevee.' },
     water_stone:   { id: 'water_stone',   name: 'Water Stone',   category: 'stone', stone: 'water',   price: 2100, desc: 'Evolves Poliwhirl, Shellder, Staryu, or Eevee.' },
     thunder_stone: { id: 'thunder_stone', name: 'Thunder Stone', category: 'stone', stone: 'thunder', price: 2100, desc: 'Evolves Pikachu or Eevee.' },
@@ -465,6 +480,38 @@
     dome_fossil:   { id: 'dome_fossil',   name: 'Dome Fossil',   category: 'fossil', price: 0, revivesTo: 140, desc: 'A hard shell fossil unearthed via Rock Smash. Give to the traveling Fossil Maniac to revive Kabuto!' },
     old_amber:     { id: 'old_amber',     name: 'Old Amber',     category: 'fossil', price: 0, revivesTo: 142, desc: 'Translucent stone containing ancient DNA. Give to the traveling Fossil Maniac to revive Aerodactyl!' }
   };
+
+  const CHEF_RECIPES = [
+    {
+      id: 'poffin',
+      name: 'Chef Poffin',
+      berriesRequired: 3,
+      requireMixed: false,
+      costPokedollars: 200,
+      desc: 'Large Partner Friendship (+18 ♥) or prevents wild Pokémon from fleeing for 2 turns (+3% Pity).'
+    },
+    {
+      id: 'silver_berry',
+      name: 'Silver Berry',
+      berriesRequired: 5,
+      requireMixed: false,
+      costPokedollars: 500,
+      desc: 'Strong ×1.6 catch boost + adds +3% species Pity Bonus on escape.'
+    },
+    {
+      id: 'golden_berry',
+      name: 'Golden Berry',
+      berriesRequired: 8,
+      requireMixed: true,
+      costPokedollars: 1000,
+      desc: 'Major ×2.2 catch boost + +50% Catch XP + adds +3% species Pity Bonus on escape.'
+    }
+  ];
+
+  const HELD_ITEM_IDS = [
+    'everstone', 'lucky_egg', 'soothe_bell', 'amulet_coin',
+    'smoke_ball', 'focus_band', 'kings_rock', 'metal_coat', 'dragon_scale'
+  ];
 
   const TREASURES = [
     { id: 'seashell',      name: 'Pretty Seashell', sell: 350,  biomes: ['beach','water'], icon: '🐚' },
@@ -528,6 +575,8 @@
     CHARACTERISTICS: CHARACTERISTICS,
     ITEMS: ITEMS,
     POKE_BALL_IDS: POKE_BALL_IDS,
+    CHEF_RECIPES: CHEF_RECIPES,
+    HELD_ITEM_IDS: HELD_ITEM_IDS,
     TREASURES: TREASURES,
     TREASURES_BY_ID: TREASURES_BY_ID,
     getSpriteUrl: getSpriteUrl,

@@ -172,6 +172,14 @@
       persistedSpawns: [],
       postEncounterCooldownUntil: 0,
       lastBirthdayGiftYear: 0,
+      lastLat: null,
+      lastLon: null,
+      speciesPity: {},
+      catchCombo: { activeSpeciesId: null, count: 0 },
+      activeAttraction: null,
+      foragingPackages: [],
+      lastActiveAppTs: Date.now(),
+      caretakerStay: null,
       stats: {
         encountersTotal: 0,
         totalCatches: 0,
@@ -256,6 +264,16 @@
       if (!Array.isArray(merged.persistedSpawns)) merged.persistedSpawns = [];
       if (typeof merged.postEncounterCooldownUntil !== 'number') merged.postEncounterCooldownUntil = 0;
       if (typeof merged.lastBirthdayGiftYear !== 'number') merged.lastBirthdayGiftYear = 0;
+      if (typeof merged.lastLat !== 'number') merged.lastLat = null;
+      if (typeof merged.lastLon !== 'number') merged.lastLon = null;
+      if (!merged.speciesPity || typeof merged.speciesPity !== 'object') merged.speciesPity = {};
+      if (!merged.catchCombo || typeof merged.catchCombo !== 'object') {
+        merged.catchCombo = { activeSpeciesId: null, count: 0 };
+      }
+      if (!merged.activeAttraction || typeof merged.activeAttraction !== 'object') merged.activeAttraction = null;
+      if (!Array.isArray(merged.foragingPackages)) merged.foragingPackages = [];
+      if (typeof merged.lastActiveAppTs !== 'number') merged.lastActiveAppTs = Date.now();
+      if (!merged.caretakerStay || typeof merged.caretakerStay !== 'object') merged.caretakerStay = null;
       merged.stats = Object.assign({}, base.stats, parsed.stats || {});
       const spBase = base.stats.speedProfile;
       const spParsed = (parsed.stats && parsed.stats.speedProfile) || {};
@@ -285,7 +303,6 @@
       if (!Array.isArray(merged.plantedBerries)) merged.plantedBerries = [];
       if (!Array.isArray(merged.foundHiddenCells)) merged.foundHiddenCells = [];
       if (!Array.isArray(merged.clearedTileAssets)) merged.clearedTileAssets = [];
-      if ((merged.bag.old_rod || 0) < 1) merged.bag.old_rod = 1;
       if (!merged.pokedex || typeof merged.pokedex !== 'object') merged.pokedex = {};
       return merged;
     } catch (e) {
@@ -329,6 +346,12 @@
       if (typeof o.heightMeters === 'number') {
         entry.minHeightM = entry.minHeightM === null ? o.heightMeters : Math.min(entry.minHeightM, o.heightMeters);
         entry.maxHeightM = entry.maxHeightM === null ? o.heightMeters : Math.max(entry.maxHeightM, o.heightMeters);
+      }
+      if (Array.isArray(o.fieldStamps) && o.fieldStamps.length) {
+        if (!Array.isArray(entry.fieldStamps)) entry.fieldStamps = [];
+        o.fieldStamps.forEach(function (st) {
+          if (st && entry.fieldStamps.indexOf(st) === -1) entry.fieldStamps.push(st);
+        });
       }
     }
     state.pokedex[speciesId] = entry;

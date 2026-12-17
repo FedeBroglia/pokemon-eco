@@ -60,9 +60,10 @@
       state.stats.distanceMeters = +(d.totalDistanceMeters).toFixed(1);
     }
 
-    // Egg Hatching Acceleration: every full 100m accumulated subtracts 1 minute (60,000 ms) from every active Egg's hatchAt!
+    // Egg Hatching Acceleration: every full 100m walked subtracts 5 minutes (300,000 ms) from every active Egg's hatchAt!
     const totalRem = d.eggDistanceRemainderMeters + distM;
-    const eggMinutesReduced = Math.floor(totalRem / 100);
+    const hundredMeterBlocks = Math.floor(totalRem / 100);
+    const eggMinutesReduced = hundredMeterBlocks * 5;
     d.eggDistanceRemainderMeters = +(totalRem % 100).toFixed(2);
 
     if (eggMinutesReduced > 0 && Array.isArray(state.eggs) && state.eggs.length > 0) {

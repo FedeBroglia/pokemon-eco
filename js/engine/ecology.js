@@ -450,10 +450,32 @@
         weight *= bugMult;
         reasons.push((isRainforest ? 'Rainforest / Humid Forest Bug Surge ×' : 'Forest Bug Surge ×') + bugMult);
       }
-      // Nighttime Move Flash Light Attraction!
-      if (flashNightActive && [12, 25, 35, 43, 46, 48, 49, 63, 81, 92, 100, 120].indexOf(sp.id) !== -1) {
+      // Nighttime OR Foggy Move Flash Light Attraction!
+      if ((flashNightActive || (!!env.flashActive && weatherId === 'fog')) && [12, 25, 35, 43, 46, 48, 49, 63, 81, 92, 100, 120].indexOf(sp.id) !== -1) {
         weight *= 2.4;
-        reasons.push('Nighttime Flash Light Halo ×2.4');
+        reasons.push((weatherId === 'fog' ? 'Fog-Clearing Flash Light ×2.4' : 'Nighttime Flash Light Halo ×2.4'));
+      }
+      // Player-Triggered Spawn-Attraction Baits (Floral Bait, Tidal Bait, Lunar Incense — surfaced on PokéNav!)
+      const attr = env.activeAttraction;
+      if (attr && Date.now() < (attr.until || 0) && Array.isArray(attr.boostTypes)) {
+        const hitAttr = sp.types.some(function (t) { return attr.boostTypes.indexOf(t) !== -1; });
+        if (hitAttr) {
+          weight *= 2.6;
+          reasons.push('Your ' + attr.name + ' ×2.6');
+        }
+      }
+      // Real-World Regional Exclusives (inspired by Pokémon GO — applies cleanly on live coords, stays testable in Manual Override!)
+      if (env.sourceMode !== 'Manual Override' && typeof env.lat === 'number' && typeof env.lon === 'number') {
+        const regCheck = checkRegionalHome(sp.id, env.lat, env.lon);
+        if (regCheck) {
+          if (regCheck.inHome) {
+            weight *= 2.2;
+            reasons.push('Regional Native (' + regCheck.region + ') ×2.2');
+          } else {
+            weight *= 0.04;
+            reasons.push('Outside Home Region (' + regCheck.region + ') ×0.04');
+          }
+        }
       }
       if (humidAir && (sp.temp === 'humid' || sp.types.indexOf('Bug') !== -1)) {
         weight *= 1.5;
@@ -734,13 +756,17 @@
     const movement = (env && env.movement) || 'walking';
     const esc = sp.escapeBehavior || 'standard';
 
+    if (berryId === 'poffin' && (encounter.calmTurnsLeft || 0) > 0) {
+      return { chance: 0, baseSpeed: baseSpeed, behavior: esc, method: 'Calmed by Chef Poffin (0% flee!)' };
+    }
+
     if (esc === 'stands_ground') {
       return { chance: 0, baseSpeed: baseSpeed, behavior: esc, method: 'Stands Ground (Never Flees)' };
     }
 
     if (esc === 'teleport') {
       let tpFlee = movement === 'still' ? 0.20 : movement === 'brisk' ? 0.85 : 0.65;
-      if (berryId === 'razz_berry') tpFlee *= 0.55;
+      if (berryId === 'razz_berry' || berryId === 'silver_berry' || berryId === 'golden_berry') tpFlee *= 0.55;
       return {
         chance: Math.max(0.08, Math.min(0.90, tpFlee)),
         baseSpeed: baseSpeed,
@@ -753,13 +779,13 @@
     if (esc === 'skittish') flee *= 1.75;
     if (movement === 'still') flee *= 0.65;
     if (movement === 'brisk') flee *= 1.30;
-    if (berryId === 'razz_berry') flee *= 0.55;
+    if (berryId === 'razz_berry' || berryId === 'silver_berry' || berryId === 'golden_berry') flee *= 0.55;
 
     return {
       chance: Math.max(0.02, Math.min(0.75, flee)),
       baseSpeed: baseSpeed,
       behavior: esc,
-      method: (esc === 'skittish' ? 'Skittish (×1.75) · ' : '') + 'Mainline Base Speed (' + baseSpeed + ')' + (berryId === 'razz_berry' ? ' · Calmed by Berry' : '')
+      method: (esc === 'skittish' ? 'Skittish (×1.75) · ' : '') + 'Mainline Base Speed (' + baseSpeed + ')' + (berryId ? ' · Calmed by Treat' : '')
     };
   }
 
@@ -788,9 +814,17 @@
     return rules.map(describeEvoRule).join(' or ');
   }
 
+  // Reads effective stat species (supports Everstone "True-to-Self" stat evolution on unevolved Partners!)
+  function getEffectiveStatsSpecies(mon) {
+    if (!mon) return null;
+    const statId = (mon.everstoneEvolved && mon.statOverrideSpeciesId) ? mon.statOverrideSpeciesId : mon.speciesId;
+    return PokeEco.Data.SPECIES_BY_ID[statId] || PokeEco.Data.SPECIES_BY_ID[mon.speciesId] || null;
+  }
+
   function getEvolutionOptions(mon, bag, env) {
-    const sp = PokeEco.Data.SPECIES_BY_ID[mon.speciesId];
-    const rules = normalizeEvoRules(sp);
+    // If Everstone-evolved (e.g. Bulbasaur with Ivysaur stats), check next evolution stage from statOverrideSpeciesId!
+    const effSp = getEffectiveStatsSpecies(mon);
+    const rules = normalizeEvoRules(effSp);
     const opts = [];
 
     rules.forEach(function (rule) {
@@ -852,9 +886,264 @@
     }
     const oldName = oldSp ? oldSp.name : ('#' + mon.speciesId);
     mon.speciesId = nextSp.id;
+    mon.everstoneEvolved = false;
+    mon.statOverrideSpeciesId = null;
     mon.baseHeightM = +(nextSp.heightDm / 10).toFixed(2);
     mon.heightMeters = Math.max(0.05, +(mon.baseHeightM * (mon.sizeMult || 1)).toFixed(2));
     return { fromId: oldSp ? oldSp.id : null, fromName: oldName, toId: nextSp.id, toName: nextSp.name };
+  }
+
+  // Partner Everstone Gift: "True-to-Self" Stat Evolution — keeps unevolved look, name & cry while upgrading stats!
+  function everstoneEvolvePokemonInstance(mon, toId) {
+    const baseSp = PokeEco.Data.SPECIES_BY_ID[mon.speciesId];
+    const targetSp = PokeEco.Data.SPECIES_BY_ID[toId];
+    if (!baseSp || !targetSp) return null;
+    mon.everstoneEvolved = true;
+    mon.statOverrideSpeciesId = targetSp.id;
+    if (!Array.isArray(mon.fieldStamps)) mon.fieldStamps = [];
+    if (mon.fieldStamps.indexOf('True-to-Self ★') === -1) mon.fieldStamps.push('True-to-Self ★');
+    return {
+      fromId: baseSp.id,
+      fromName: mon.nickname || baseSp.name,
+      toId: targetSp.id,
+      toName: targetSp.name,
+      isEverstone: true
+    };
+  }
+
+  // --- Real-World Regional Exclusives (Pokémon GO-style) ---
+  function checkRegionalHome(speciesId, lat, lon) {
+    if (speciesId === 128) {
+      return { region: 'North America', inHome: lat >= 14 && lat <= 72 && lon >= -170 && lon <= -52 };
+    }
+    if (speciesId === 122) {
+      return { region: 'Europe', inHome: lat >= 35 && lat <= 71 && lon >= -12 && lon <= 42 };
+    }
+    if (speciesId === 83) {
+      return { region: 'East Asia', inHome: lat >= 18 && lat <= 54 && lon >= 95 && lon <= 150 };
+    }
+    if (speciesId === 115) {
+      return { region: 'Australia & Oceania', inHome: lat >= -48 && lat <= -10 && lon >= 110 && lon <= 180 };
+    }
+    return null;
+  }
+
+  // --- Exact Pokémon: Let's Go Catch Combo / Chaining Table (No Lure / No Shiny Charm) ---
+  function getCatchComboBonus(catchCombo, speciesId) {
+    const count = (catchCombo && catchCombo.activeSpeciesId === speciesId) ? (catchCombo.count || 0) : 0;
+    if (count >= 31) return { count: count, shinyRolls: 12, maxIvs: 4, catchMult: 1.50, xpMult: 2.5, tierLabel: 'Chain 31+ (12× Shiny · 4 IVs · +50% Catch · 2.5× XP)' };
+    if (count >= 21) return { count: count, shinyRolls: 8,  maxIvs: 3, catchMult: 1.30, xpMult: 2.0, tierLabel: 'Chain 21–30 (8× Shiny · 3 IVs · +30% Catch · 2.0× XP)' };
+    if (count >= 11) return { count: count, shinyRolls: 4,  maxIvs: 2, catchMult: 1.15, xpMult: 1.5, tierLabel: 'Chain 11–20 (4× Shiny · 2 IVs · +15% Catch · 1.5× XP)' };
+    return { count: count, shinyRolls: 1, maxIvs: 0, catchMult: 1.00, xpMult: 1.0, tierLabel: count > 0 ? ('Chain ' + count) : '' };
+  }
+
+  // --- Scrapbook Wild Behavior Roll & Ecological Field Research Stamps ---
+  function rollWildBehavior(env, overworldMoveState) {
+    if (overworldMoveState === 'sleeping') return 'sleeping';
+    if (overworldMoveState === 'fleeing') return 'startled';
+    if (overworldMoveState === 'chasing') return 'attacking';
+    if (overworldMoveState === 'hopping') return 'hopping';
+    if (overworldMoveState === 'moving' || overworldMoveState === 'departing') return 'walking';
+    if (overworldMoveState === 'idle' || overworldMoveState === 'curious') return 'idling';
+    const r = Math.random();
+    if (env && env.time === 'night' && r < 0.26) return 'sleeping';
+    if (env && (env.thunderstorm || env.weather === 'rain') && r < 0.20) return 'attacking';
+    if (env && env.weather === 'clear' && r < 0.22) return 'hopping';
+    if (r < 0.45) return 'idling';
+    if (r < 0.78) return 'walking';
+    return 'startled';
+  }
+
+  function computeEcologicalFieldStamps(enc, env) {
+    const stamps = [];
+    if (!env) return stamps;
+    if (env.thunderstorm) stamps.push('Thunderstorm Catch');
+    else if (env.weather === 'rain') stamps.push('Caught in Live Rain');
+    else if (env.weather === 'snow') stamps.push('Snowfall Find');
+    else if (env.weather === 'fog') stamps.push('Misty Fog Catch');
+    if (env.onBridge) stamps.push('Bridge Encounter');
+    if (env.time === 'night' && env.moon === 'full') stamps.push('Full Moon Encounter');
+    else if (env.time === 'night' && env.moon === 'new') stamps.push('New Moon Encounter');
+    else if (env.time === 'dawn' || env.time === 'dusk') stamps.push('Golden Hour');
+    if ((env.elevationM || 0) >= 2000) stamps.push('Alpine Peak');
+    else if ((env.elevationM || 0) >= 1000) stamps.push('Highland Catch');
+    if (env.onWater || env.nearWater) stamps.push('Shoreline Encounter');
+    if (enc && enc.shiny) stamps.push('★ Shiny Discovery');
+    if (enc && enc.size && enc.size.code === 'HUGE ★') stamps.push('HUGE ★ Specimen');
+    if (enc && enc.size && enc.size.code === 'TINY ★') stamps.push('TINY ★ Specimen');
+    return stamps;
+  }
+
+  function rollPerfectIvSummary(guaranteedMaxIvs) {
+    const statNames = ['HP', 'Atk', 'Def', 'SpA', 'SpD', 'Spe'];
+    const ivs = {};
+    statNames.forEach(function (k) { ivs[k] = Math.floor(Math.random() * 32); });
+    const count = Math.min(6, Math.max(0, guaranteedMaxIvs || 0));
+    const shuffled = statNames.slice().sort(function () { return Math.random() - 0.5; });
+    for (let i = 0; i < count; i++) ivs[shuffled[i]] = 31;
+    return ivs;
+  }
+
+  // --- Partner Weather & Biome Mood Buff Check (2× Partner Friendship when in favorite environment!) ---
+  function isPartnerInFavoriteEnv(partner, env) {
+    if (!partner || !env) return { happy: false, reason: '' };
+    const sp = PokeEco.Data.SPECIES_BY_ID[partner.speciesId];
+    if (!sp) return { happy: false, reason: '' };
+    const types = sp.types || [];
+    if ((env.weather === 'rain' || env.onWater || env.nearWater || env.biome === 'freshwater' || env.biome === 'saltwater' || env.biome === 'beach') && types.indexOf('Water') !== -1) {
+      return { happy: true, reason: 'Loves the rain & water (2× Friendship!)' };
+    }
+    if ((env.biome === 'park' || env.biome === 'forest' || env.biome === 'grassland') && (types.indexOf('Grass') !== -1 || types.indexOf('Bug') !== -1)) {
+      return { happy: true, reason: 'Thriving in green nature (2× Friendship!)' };
+    }
+    if ((env.weather === 'clear' || (env.tempC || 20) >= 27 || env.biome === 'desert') && types.indexOf('Fire') !== -1) {
+      return { happy: true, reason: 'Basking in warm sunshine (2× Friendship!)' };
+    }
+    if ((env.weather === 'snow' || (env.tempC || 20) <= 4 || env.biome === 'tundra') && types.indexOf('Ice') !== -1) {
+      return { happy: true, reason: 'Energized by crisp chill (2× Friendship!)' };
+    }
+    if ((env.biome === 'mountain' || env.biome === 'cave' || (env.elevationM || 0) >= 1000) && (types.indexOf('Rock') !== -1 || types.indexOf('Ground') !== -1)) {
+      return { happy: true, reason: 'At home in rocky terrain (2× Friendship!)' };
+    }
+    if ((env.weather === 'windy' || (env.windKmh || 0) >= 18) && types.indexOf('Flying') !== -1) {
+      return { happy: true, reason: 'Soaring on the breeze (2× Friendship!)' };
+    }
+    if ((env.time === 'night' || env.weather === 'fog') && (types.indexOf('Ghost') !== -1 || types.indexOf('Psychic') !== -1 || types.indexOf('Fairy') !== -1)) {
+      return { happy: true, reason: 'Enchanted by the night/mist (2× Friendship!)' };
+    }
+    if ((env.thunderstorm || env.biome === 'urban') && types.indexOf('Electric') !== -1) {
+      return { happy: true, reason: 'Charged up by the area (2× Friendship!)' };
+    }
+    return { happy: false, reason: '' };
+  }
+
+  // --- Nature-Based Passive 6-Slot Party Foraging (All 25 Mainline Natures!) ---
+  const NATURE_FORAGE_POOLS = {
+    atk: {
+      natures: ['Lonely', 'Brave', 'Adamant', 'Naughty'],
+      label: 'Bold Hunter Finds',
+      items: [
+        { kind: 'treasure', id: 'nugget', qty: 1 },
+        { kind: 'treasure', id: 'stardust', qty: 1 },
+        { kind: 'item', id: 'helix_fossil', qty: 1 },
+        { kind: 'item', id: 'dome_fossil', qty: 1 },
+        { kind: 'coins', qty: 180 }
+      ]
+    },
+    def: {
+      natures: ['Bold', 'Relaxed', 'Impish', 'Lax'],
+      label: 'Sturdy Gatherer Finds',
+      items: [
+        { kind: 'treasure', id: 'big_mushroom', qty: 1 },
+        { kind: 'treasure', id: 'pearl', qty: 1 },
+        { kind: 'treasure', id: 'seashell', qty: 1 },
+        { kind: 'item', id: 'honey_lure', qty: 1 }
+      ]
+    },
+    spe: {
+      natures: ['Timid', 'Hasty', 'Jolly', 'Naive'],
+      label: 'Swift Scout Finds',
+      items: [
+        { kind: 'item', id: 'poke_ball', qty: 2 },
+        { kind: 'item', id: 'great_ball', qty: 1 },
+        { kind: 'coins', qty: 220 }
+      ]
+    },
+    spa: {
+      natures: ['Modest', 'Mild', 'Quiet', 'Rash'],
+      label: 'Clever Botanist Finds',
+      items: [
+        { kind: 'item', id: 'razz_berry', qty: 2 },
+        { kind: 'item', id: 'pinap_berry', qty: 2 },
+        { kind: 'item', id: 'leaf_stone', qty: 1 },
+        { kind: 'item', id: 'water_stone', qty: 1 }
+      ]
+    },
+    spd: {
+      natures: ['Calm', 'Gentle', 'Sassy', 'Careful'],
+      label: 'Gentle Caretaker Finds',
+      items: [
+        { kind: 'item', id: 'razz_berry', qty: 2 },
+        { kind: 'item', id: 'poffin', qty: 1 },
+        { kind: 'item', id: 'fishing_lure', qty: 2 }
+      ]
+    },
+    neu: {
+      natures: ['Hardy', 'Docile', 'Serious', 'Bashful', 'Quirky'],
+      label: 'Curious Keepsake Finds',
+      items: [
+        { kind: 'item', id: 'poke_ball', qty: 2 },
+        { kind: 'item', id: 'razz_berry', qty: 2 },
+        { kind: 'treasure', id: 'pretty_feather', qty: 1 },
+        { kind: 'coins', qty: 160 }
+      ]
+    }
+  };
+
+  function getNatureForagePool(natureName) {
+    const keys = Object.keys(NATURE_FORAGE_POOLS);
+    for (let i = 0; i < keys.length; i++) {
+      const pool = NATURE_FORAGE_POOLS[keys[i]];
+      if (pool.natures.indexOf(natureName) !== -1) return pool;
+    }
+    return NATURE_FORAGE_POOLS.neu;
+  }
+
+  function rollForagingPackage(party) {
+    const active = Array.isArray(party) ? party.slice(0, 6) : [];
+    if (!active.length) return null;
+    const finds = [];
+    // Pick 2–3 party helpers per 3h foraging block so rewards feel meaningful without flooding the bag!
+    const contributors = active.slice().sort(function () { return Math.random() - 0.5; }).slice(0, Math.min(active.length, 2 + (Math.random() < 0.45 ? 1 : 0)));
+    contributors.forEach(function (mon) {
+      const sp = PokeEco.Data.SPECIES_BY_ID[mon.speciesId];
+      const pool = getNatureForagePool(mon.nature || 'Hardy');
+      // Slightly rarer chance for evolution stones/fossils inside spa/atk pools
+      let picked = pool.items[Math.floor(Math.random() * pool.items.length)];
+      if ((picked.id === 'leaf_stone' || picked.id === 'water_stone' || picked.id === 'helix_fossil' || picked.id === 'dome_fossil') && Math.random() < 0.72) {
+        picked = pool.items[0];
+      }
+      finds.push({
+        finderName: mon.nickname || (sp ? sp.name : 'Pokémon'),
+        finderNature: mon.nature || 'Hardy',
+        kind: picked.kind,
+        id: picked.id || null,
+        qty: picked.qty || 1
+      });
+    });
+    return {
+      id: 'forage_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      createdAt: Date.now(),
+      finds: finds
+    };
+  }
+
+  // --- Mystery Egg Generator (6h Common / 12h Uncommon / 24h Rare Real-Time Countdown!) ---
+  function createRandomEgg(env) {
+    const roll = Math.random();
+    let tier = 'common';
+    let hours = 6;
+    let pool = [10, 13, 16, 19, 21, 29, 32, 41, 43, 60, 69, 74, 129];
+    if (roll < 0.16) {
+      tier = 'rare';
+      hours = 24;
+      pool = [1, 4, 7, 113, 115, 123, 127, 131, 133, 137, 143, 147];
+    } else if (roll < 0.48) {
+      tier = 'uncommon';
+      hours = 12;
+      pool = [25, 35, 37, 39, 54, 58, 63, 77, 79, 81, 92, 95, 102, 104, 111, 116, 120];
+    }
+    const speciesId = pool[Math.floor(Math.random() * pool.length)];
+    return {
+      eggId: 'egg_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+      speciesId: speciesId,
+      rarityTier: tier,
+      totalHours: hours,
+      createdAt: Date.now(),
+      hatchAt: Date.now() + hours * 3600000,
+      bonusMinutesReduced: 0,
+      originArea: (env && env.areaName) || 'Wild Discovery'
+    };
   }
 
   // --- Size Variation Algorithm ---
@@ -957,7 +1246,7 @@
     return pool[Math.floor(Math.random() * pool.length)].name;
   }
 
-  function createEncounterFromTable(tableResult, env) {
+  function createEncounterFromTable(tableResult, env, catchCombo) {
     const hit = rollSampleSpawn(tableResult);
     if (!hit) return null;
     const sp = hit.species;
@@ -966,7 +1255,13 @@
       : sp.stage === 3 ? 28 + Math.floor(Math.random() * 12)
       : 45 + Math.floor(Math.random() * 6);
     const level = Math.min(60, baseLevel + (hit.weatherBoost ? 4 : 0));
-    const shiny = Math.floor(Math.random() * SHINY_DENOMINATOR) === 0;
+
+    // Apply Exact Let's Go Catch Combo shiny rolls & guaranteed max IVs!
+    const combo = getCatchComboBonus(catchCombo, sp.id);
+    let shiny = false;
+    for (let r = 0; r < combo.shinyRolls; r++) {
+      if (Math.floor(Math.random() * SHINY_DENOMINATOR) === 0) { shiny = true; break; }
+    }
 
     return {
       speciesId: sp.id,
@@ -975,14 +1270,18 @@
       gender: rollGender(sp.genderRate),
       ability: rollAbility(sp),
       shiny: shiny,
+      ivs: rollPerfectIvSummary(combo.maxIvs),
+      comboCountAtSpawn: combo.count,
       size: rollSizeVariation(sp.heightDm),
       nature: rollNature(),
       characteristic: rollCharacteristic(),
+      wildBehavior: rollWildBehavior(env, null),
       weatherBoost: !!hit.weatherBoost,
       spawnPercent: hit.percent,
       spawnWeight: hit.weight,
       reasons: hit.reasons.slice(),
       throwsMade: 0,
+      calmTurnsLeft: 0,
       spawnedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     };
   }
@@ -1111,33 +1410,50 @@
     const baseRatio = Math.max(0.06, Math.min(0.88, sp.catchRate / 260));
     const levelPenalty = Math.max(0.68, 1 - encounter.level * 0.006);
     const berryMult = berry && berry.mult ? berry.mult : 1.0;
-    const chance = Math.max(0.08, Math.min(0.98, baseRatio * mult * berryMult * levelPenalty));
+    const combo = getCatchComboBonus(c.catchCombo, sp.id);
+    const pityBonus = Math.max(0, Math.min(0.50, ((c.pityPct || 0) / 100)));
+    const rawChance = (baseRatio * mult * berryMult * combo.catchMult * levelPenalty) + pityBonus;
+    const chance = Math.max(0.05, Math.min(0.95, rawChance));
 
-    return { chance: chance, mult: mult, note: note };
+    return { chance: chance, mult: mult, note: note, pityPct: c.pityPct || 0, comboMult: combo.catchMult };
   }
 
   function computeCatchChance(encounter, ballId, berryId, ctx) {
     return computeCatchBallInfo(encounter, ballId, berryId, ctx).chance;
   }
 
+  // Rebalanced Mainline-Paced Leveling Curve (prevents instant over-leveling & premature evolution!)
   function xpForNextLevel(level) {
-    return Math.floor(35 + level * level * 4.2);
+    return Math.floor(75 + level * level * 8.5);
   }
 
-  function awardSharedCatchXp(party, encounter, berryId) {
+  function awardSharedCatchXp(party, encounter, berryId, opts) {
+    const o = opts || {};
+    const partnerUid = o.partnerUid || (party[0] && party[0].uid) || null;
     const berry = berryId ? PokeEco.Data.ITEMS[berryId] : null;
-    const sizeBonus = encounter.size.isUltraRare ? 1.5
-      : (encounter.size.code === 'XXS' || encounter.size.code === 'XXL') ? 1.25 : 1.0;
-    const boostBonus = encounter.weatherBoost ? 1.2 : 1.0;
-    const xpMult = (berry && berry.xpMult ? berry.xpMult : 1.0) * sizeBonus * boostBonus;
-    const gained = Math.max(25, Math.round((encounter.species.baseXp * (0.65 + encounter.level * 0.07)) * xpMult));
+    const sizeBonus = encounter.size.isUltraRare ? 1.35
+      : (encounter.size.code === 'XXS' || encounter.size.code === 'XXL') ? 1.15 : 1.0;
+    const boostBonus = encounter.weatherBoost ? 1.15 : 1.0;
+    const combo = getCatchComboBonus(o.catchCombo, encounter.speciesId);
+    const xpMult = (berry && berry.xpMult ? berry.xpMult : 1.0) * sizeBonus * boostBonus * combo.xpMult;
+    const baseGained = Math.max(12, Math.round((encounter.species.baseXp * (0.34 + encounter.level * 0.038)) * xpMult));
 
     const events = [];
     party.forEach(function (mon) {
-      const friendGain = mon.caughtBall === 'luxury_ball' ? 6 : 3;
-      mon.friendship = Math.min(255, (mon.friendship || 70) + friendGain);
+      const isPartner = mon.uid === partnerUid;
+      // Global Friendship Rule: catch Friendship goes STRICTLY to the Following Partner (never full party outside Café Mode!)
+      if (isPartner) {
+        let friendGain = mon.caughtBall === 'luxury_ball' ? 3 : 2;
+        if (mon.heldItem === 'soothe_bell') friendGain = Math.round(friendGain * 1.5);
+        mon.friendship = Math.min(255, (mon.friendship || 70) + friendGain);
+      }
       if (mon.level >= 100) return;
-      mon.xp = (mon.xp || 0) + gained;
+
+      // Partner earns 80% catch XP; bench party members earn gentle 22% passive XP Share (+ Lucky Egg ×1.5 if held!)
+      let monXp = Math.max(4, Math.round(baseGained * (isPartner ? 0.80 : 0.22)));
+      if (mon.heldItem === 'lucky_egg') monXp = Math.round(monXp * 1.5);
+      mon.xp = (mon.xp || 0) + monXp;
+
       let leveled = false;
       while (mon.level < 100 && mon.xp >= xpForNextLevel(mon.level)) {
         mon.xp -= xpForNextLevel(mon.level);
@@ -1151,15 +1467,16 @@
         });
       }
       if (leveled) {
-        const sp = PokeEco.Data.SPECIES_BY_ID[mon.speciesId];
-        normalizeEvoRules(sp).forEach(function (rule) {
+        const effSp = getEffectiveStatsSpecies(mon);
+        normalizeEvoRules(effSp).forEach(function (rule) {
           if (rule.level && mon.level >= rule.level) {
             const nextSp = PokeEco.Data.SPECIES_BY_ID[rule.to];
             if (nextSp) {
               events.push({
                 type: 'evo_ready',
                 uid: mon.uid,
-                name: mon.nickname || sp.name,
+                isPartner: isPartner,
+                name: mon.nickname || PokeEco.Data.SPECIES_BY_ID[mon.speciesId].name,
                 toId: nextSp.id,
                 toName: nextSp.name
               });
@@ -1169,7 +1486,7 @@
       }
     });
 
-    return { gained: gained, events: events };
+    return { gained: baseGained, events: events };
   }
 
   // --- Partner-Only Friendship-Unlocked Field Abilities (MOs) ---
@@ -1639,7 +1956,16 @@
     computeWildFleeChance: computeWildFleeChance,
     describeSpeciesEvolutions: describeSpeciesEvolutions,
     getEvolutionOptions: getEvolutionOptions,
+    getEffectiveStatsSpecies: getEffectiveStatsSpecies,
     evolvePokemonInstance: evolvePokemonInstance,
+    everstoneEvolvePokemonInstance: everstoneEvolvePokemonInstance,
+    checkRegionalHome: checkRegionalHome,
+    getCatchComboBonus: getCatchComboBonus,
+    rollWildBehavior: rollWildBehavior,
+    computeEcologicalFieldStamps: computeEcologicalFieldStamps,
+    isPartnerInFavoriteEnv: isPartnerInFavoriteEnv,
+    rollForagingPackage: rollForagingPackage,
+    createRandomEgg: createRandomEgg,
     createEncounterFromTable: createEncounterFromTable,
     createSpecialEncounter: createSpecialEncounter,
     createStarterPokemon: createStarterPokemon,
