@@ -432,10 +432,10 @@
           lvUps++;
         }
         result.xpSummary.push(tName + ' completed a ' + minsCapped + 'm workout: +' + finalXp + ' XP' + (lvUps > 0 ? (' (Leveled up to Lv.' + trainee.level + '!)') : '') + '.');
-        // Partner-only Friendship rule!
+        // Partner-only Friendship rule (paced so 255 ♥ takes ~1 week+ of active play)
         if (partner && trainee.uid === partner.uid) {
           const fMult = trainee.heldItem === 'soothe_bell' ? 1.5 : 1.0;
-          const fGain = Math.round((8 + Math.floor(minsCapped / 10)) * fMult);
+          const fGain = Math.round((4 + Math.floor(minsCapped / 20)) * fMult);
           trainee.friendship = Math.min(255, (trainee.friendship || 70) + fGain);
           result.friendshipNote = tName + ' gained +' + fGain + ' ♥ Partner Friendship from training together!';
         }
@@ -458,7 +458,7 @@
         const spP = Data.SPECIES_BY_ID[partner.speciesId];
         const pName = partner.nickname || (spP ? spP.name : 'Your Partner');
         const fMult = partner.heldItem === 'soothe_bell' ? 1.5 : 1.0;
-        const fGain = Math.round((6 + Math.floor(minsCapped / 12)) * fMult);
+        const fGain = Math.round((3 + Math.floor(minsCapped / 25)) * fMult);
         partner.friendship = Math.min(255, (partner.friendship || 70) + fGain);
         result.friendshipNote = pName + ' sat quietly by your side (+' + fGain + ' ♥ Partner Friendship).';
       }
@@ -482,7 +482,7 @@
     // 5. CAFÉ & MEAL MODE (SOLE mode granting Friendship to ALL 6 Party Pokémon + Traveling Chef + Food Visitor!)
     if (modeId === 'cafe_meal') {
       const usedBerry = !!(session.config && session.config.usedBerryId);
-      const baseFriend = usedBerry ? 18 : 12;
+      const baseFriend = usedBerry ? 10 : 6;
       const party = state.party || [];
       let leveled = [];
       const sharedXp = usedBerry ? 160 : 110;

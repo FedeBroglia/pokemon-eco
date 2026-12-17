@@ -175,26 +175,29 @@
   }
 
   // Ecological Habitat Exclusion Gate:
-  // - On Open Water (freshwater / saltwater): GUARANTEES Water-type / native aquatic spawns!
+  // - On Open Water (env.onWater OR freshwater / saltwater): STRICTLY Water-types, Aquatic & winged Flying-types (plus Bridge Snorlax on bridges / Ice in Cold Snap)!
   // - Dry Inland (no water biome, no water OSM tag, nearWater=false): BLOCKS swimming-only species!
   // - Near Water (shoreline): unlocks & strongly boosts Water-type / aquatic spawns alongside land species!
-  function isAllowedInBiome(sp, biome, osmTags, nearWaterFlag, coldSnap, snowOnGround) {
+  function isAllowedInBiome(sp, biome, osmTags, nearWaterFlag, coldSnap, snowOnGround, onOpenWaterFlag) {
     const isWaterRelated = isWaterRelatedSpecies(sp);
+    const isWingedFlyer = sp.types.indexOf('Flying') !== -1 && sp.id !== 84 && sp.id !== 85; // Exclude flightless Doduo/Dodrio over open ocean!
     const isIceType = sp.types.indexOf('Ice') !== -1;
     const isFireType = sp.types.indexOf('Fire') !== -1;
     const isGrassOrBug = sp.types.indexOf('Grass') !== -1 || sp.types.indexOf('Bug') !== -1;
     const nativeToBiome = sp.biomes.indexOf(biome) !== -1;
+    const onOpenWater = !!(onOpenWaterFlag || biome === 'freshwater' || biome === 'saltwater');
 
     // Land far away from real natural water blocks swimming-only fish (even during Rain, near fountains or swimming pools!)
-    if (hasTrait(sp, 'swimming_only') && !hasNaturalWaterForFish(biome, osmTags, nearWaterFlag)) {
+    if (!onOpenWater && hasTrait(sp, 'swimming_only') && !hasNaturalWaterForFish(biome, osmTags, nearWaterFlag)) {
       return false;
     }
 
-    if (biome === 'freshwater' || biome === 'saltwater') {
+    if (onOpenWater) {
       // Sleeping Bridge Blockers (Snorlax) can ALWAYS appear on bridges spanning over water!
       if (hasTrait(sp, 'sleeping_blocker') && (osmTags || []).indexOf('bridge') !== -1) return true;
-      // Being ON water guarantees water-type or native aquatic species (plus Ice on frozen water in Cold Snap)
-      if (nativeToBiome || isWaterRelated) return true;
+      // Open Ocean / Lake Gate: Water-types (including Wartortle/Blastoise/Slowpoke), native aquatic species, winged Flying-types, or Ice in Cold Snap!
+      // Blocks non-water/non-flying land & urban Pokémon (Grimer, Raichu, Meowth, Voltorb, Weezing, Caterpie, etc.) even during Weather/City fallback!
+      if (isWaterRelated || isWingedFlyer) return true;
       if ((coldSnap || snowOnGround) && isIceType) return true;
       return false;
     }
@@ -219,11 +222,12 @@
     return true;
   }
 
-  function getBiomeFilterDescription(biome, osmTags, nearWaterFlag) {
+  function getBiomeFilterDescription(biome, osmTags, nearWaterFlag, onOpenWaterFlag) {
     const notes = [];
     const nearW = hasNearbyWater(biome, osmTags, nearWaterFlag);
-    if (biome === 'freshwater' || biome === 'saltwater') {
-      notes.push('On Water (Guaranteed Aquatic): 100% Water-type & aquatic species only');
+    const onOpenWater = !!(onOpenWaterFlag || biome === 'freshwater' || biome === 'saltwater');
+    if (onOpenWater) {
+      notes.push('On Open Water (Ocean/Lake Gate): Water-types, Aquatic & Flying Pokémon only (inland species blocked)');
     } else if (nearW) {
       notes.push('Near Water (Shoreline Proximity): Water-type & aquatic species unlocked & heavily boosted (×3.0)');
     } else {
@@ -271,8 +275,8 @@
     const nestId = biome === 'park' ? getParkNestSpeciesId(env.parkName || env.areaName) : null;
 
     const isWaterBiome = biome === 'freshwater' || biome === 'saltwater' || biome === 'beach';
-    const nearWater = hasNearbyWater(biome, osmTags, !!env.nearWater);
-    const onOpenWater = biome === 'freshwater' || biome === 'saltwater';
+    const nearWater = hasNearbyWater(biome, osmTags, !!env.nearWater || !!env.onWater);
+    const onOpenWater = !env.onBridge && !!(env.onWater || biome === 'freshwater' || biome === 'saltwater');
     const coldSnap = tempC < 5 || (tempC < 8 && (isWaterBiome || nearWater));
     const coolDay = !coldSnap && tempC < 13;
     const warmDay = tempC >= 24 && tempC <= 30;
@@ -330,7 +334,7 @@
       }
 
       // Trait- & Rule-driven Hard Ecological Gates
-      if (!isAllowedInBiome(sp, biome, osmTags, nearWater, coldSnap, snowOnGround)) return;
+      if (!isAllowedInBiome(sp, biome, osmTags, nearWater, coldSnap, snowOnGround, onOpenWater)) return;
       if (sp.moon === 'full' && time !== 'night') return;
 
       const inBiome = sp.biomes.indexOf(biome) !== -1;
@@ -340,6 +344,9 @@
       const isCoastalEnv = biome === 'saltwater' || biome === 'beach' || osmTags.indexOf('pier') !== -1 || osmTags.indexOf('lighthouse') !== -1;
       const isSaltwaterOnlySwimmer = hasTrait(sp, 'swimming_only') && sp.biomes.indexOf('freshwater') === -1 && sp.biomes.indexOf('saltwater') !== -1;
       const shorelineWaterUnlock = nearWater && !onOpenWater && isWaterRelatedSpecies(sp) && (!isSaltwaterOnlySwimmer || isCoastalEnv);
+      // Open-water / Ocean unlocks ALL Water-types (including Wartortle, Blastoise, Slowpoke) & winged Flying-types!
+      const openWaterAquaticUnlock = onOpenWater && isWaterRelatedSpecies(sp);
+      const openWaterFlyerUnlock = onOpenWater && !isWaterRelatedSpecies(sp) && sp.types.indexOf('Flying') !== -1 && sp.id !== 84 && sp.id !== 85;
       // Rain unlocks & boosts amphibious / walking Water-types inland (Krabby, Squirtle, Psyduck, Poliwag, Slowpoke) — NEVER swimming-only fish!
       const isAmphibiousWater = sp.types.indexOf('Water') !== -1 && !hasTrait(sp, 'swimming_only');
       const rainAmphibiousUnlock = (weatherId === 'rain' || heavyDownpour) && !onOpenWater && isAmphibiousWater && sp.rarityTier !== 'ultra_rare';
@@ -361,7 +368,7 @@
       });
       const gentleLandSpillover = isRegularLandBiome && isLandSpecies && sp.stage <= 2 && sp.rarityTier !== 'ultra_rare' && !sp.moon;
 
-      if (!inBiome && !osmHit && !shorelineWaterUnlock && !rainAmphibiousUnlock && !coldIceUnlock && !hotFireUnlock && !altitudeUnlock && !incenseUnlock && !chargingUnlock && !birthdayUnlock && !anniversaryUnlock && !nestMatch && !gentleLandSpillover) {
+      if (!inBiome && !osmHit && !shorelineWaterUnlock && !openWaterAquaticUnlock && !openWaterFlyerUnlock && !rainAmphibiousUnlock && !coldIceUnlock && !hotFireUnlock && !altitudeUnlock && !incenseUnlock && !chargingUnlock && !birthdayUnlock && !anniversaryUnlock && !nestMatch && !gentleLandSpillover) {
         return;
       }
 
@@ -371,7 +378,17 @@
       weight *= rTier.mult;
       reasons.push('Stage ' + sp.stage + ' · ' + rTier.label + ' (×' + rTier.mult + ')');
 
-      if (inBiome) {
+      if (inBiome && !onOpenWater) {
+        reasons.push('Biome: ' + biome);
+      } else if (openWaterAquaticUnlock) {
+        const seaNative = sp.biomes.indexOf('saltwater') !== -1 || sp.biomes.indexOf('freshwater') !== -1;
+        const aqMult = seaNative ? 1.15 : 0.72;
+        weight *= aqMult;
+        reasons.push((seaNative ? 'Open Water Aquatic ×' : 'Open Water Water-Type ×') + aqMult);
+      } else if (openWaterFlyerUnlock) {
+        weight *= 0.45;
+        reasons.push('Open Water Aerial Flyer ×0.45');
+      } else if (inBiome) {
         reasons.push('Biome: ' + biome);
       } else if (shorelineWaterUnlock) {
         // Being right next to a body of water naturally unlocks & boosts Water-types (amphibious/walking species favored over fish on land!)
@@ -714,7 +731,7 @@
         onOpenWater: onOpenWater,
         nearWater: nearWater,
         veteranBonusActive: daysPlayed >= 365,
-        biomeFilterDesc: getBiomeFilterDescription(biome, osmTags, !!env.nearWater),
+        biomeFilterDesc: getBiomeFilterDescription(biome, osmTags, !!env.nearWater, onOpenWater),
         nestSpecies: nestId ? PokeEco.Data.SPECIES_BY_ID[nestId] : null
       }
     };
@@ -1466,8 +1483,9 @@
     party.forEach(function (mon) {
       const isPartner = mon.uid === partnerUid;
       // Global Friendship Rule: catch Friendship goes STRICTLY to the Following Partner (never full party outside Café Mode!)
+      // Paced so full Friendship (255 ♥) takes at least ~1 week of active play!
       if (isPartner) {
-        let friendGain = mon.caughtBall === 'luxury_ball' ? 3 : 2;
+        let friendGain = mon.caughtBall === 'luxury_ball' ? 2 : 1;
         if (mon.heldItem === 'soothe_bell') friendGain = Math.round(friendGain * 1.5);
         mon.friendship = Math.min(255, (mon.friendship || 70) + friendGain);
       }

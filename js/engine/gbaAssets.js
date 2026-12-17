@@ -986,7 +986,8 @@
   function drawOfficialRedSprite(canvas, dir, stepIdx, mode, nowMs) {
     if (!canvas) return false;
     const useMode = mode || 'normal';
-    const rec = getOfficialRedSheet(useMode) || getOfficialRedSheet('normal');
+    const sheetKey = useMode === 'surf_fish' ? 'fish' : useMode;
+    const rec = getOfficialRedSheet(sheetKey) || getOfficialRedSheet('normal');
     if (!rec || !rec.ready) return false;
 
     const ctx = canvas.getContext('2d');
@@ -997,19 +998,21 @@
 
     const d = dir || 'down';
     const step = stepIdx || 0; // 0=stand, 1=step1, 2=step2
+    const nowT = nowMs || Date.now();
+    const bobFrame = Math.floor(nowT / 360) % 2;
     let fw = 16;
     const fh = 32;
     let frameIndex = 0;
     let flipX = false;
 
     if (useMode === 'surf') {
-      // Official FireRed Surfing sprite (red_surf.png has 3 static directional frames: 0=down, 1=up, 2=left/right-flipped!)
-      // Never cycle step indices here or %3 will rotate Red in circles! Smooth waveBob animates the surf ride.
+      // Official FireRed red_surf.png (288x32 = 9 frames of 32x32):
+      // 0 & 1 = Facing DOWN, 2 & 3 = Facing UP, 4 & 5 = Facing LEFT (flip horizontally for RIGHT)!
       fw = 32;
-      if (d === 'down') frameIndex = 0;
-      else if (d === 'up') frameIndex = 1;
-      else if (d === 'left') frameIndex = 2;
-      else { frameIndex = 2; flipX = true; }
+      if (d === 'down') frameIndex = 0 + bobFrame;
+      else if (d === 'up') frameIndex = 2 + bobFrame;
+      else if (d === 'left') frameIndex = 4 + bobFrame;
+      else { frameIndex = 4 + bobFrame; flipX = true; }
     } else if (useMode === 'bike') {
       fw = 32;
       if (d === 'down') frameIndex = step === 0 ? 0 : (step === 1 ? 3 : 4);
@@ -1038,24 +1041,62 @@
     const dw = fw * scale;
     const dh = fh * scale;
     const dx = Math.round((cw - dw) / 2);
-    const waveBob = useMode === 'surf' ? Math.round(Math.sin((nowMs || Date.now()) / 260) * 2) : 0;
+    const isSurfingAny = useMode === 'surf' || useMode === 'surf_fish';
+    const waveBob = isSurfingAny ? Math.round(Math.sin(nowT / 260) * 2) : 0;
     const dy = Math.round(ch - dh - 1 + waveBob);
 
-    if (useMode === 'fish') {
+    if (useMode === 'fish' || useMode === 'surf_fish') {
       fw = 32;
-      // Red holding Fishing Rod (pret/pokefirered red_fish.png)
-      const fIdx = d === 'down' ? 0 : d === 'up' ? 4 : 8;
-      const fMax = Math.max(1, Math.floor(rec.img.naturalWidth / 32));
-      const fUse = (fIdx + (step % 2)) % fMax;
       const fdw = 32 * scale;
       const fdx = Math.round((cw - fdw) / 2);
+
+      // If fishing WHILE surfing, render white wake + official FireRed Surf Pokémon (surf_blob.png) underneath Red!
+      if (useMode === 'surf_fish') {
+        const t = nowT / 320;
+        const rx = 20 + Math.round(Math.sin(t) * 2);
+        const ripY = Math.round(ch - 14 + waveBob);
+        ctx.save();
+        ctx.fillStyle = 'rgba(24, 68, 136, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(cw / 2, ripY + 1, rx + 2, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(224, 248, 255, 0.92)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(cw / 2, ripY, rx, 5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        const blobRec = getOfficialRedSheet('surf_blob');
+        if (blobRec && blobRec.ready) {
+          // surf_blob.png (192x32 = 6 frames of 32x32): 0-1 DOWN, 2-3 UP, 4-5 LEFT (flip for RIGHT)
+          const bIdx = (d === 'down' ? 0 : d === 'up' ? 2 : 4) + bobFrame;
+          ctx.save();
+          if (d === 'right') {
+            ctx.translate(cw, 0);
+            ctx.scale(-1, 1);
+            ctx.drawImage(blobRec.img, bIdx * 32, 0, 32, 32, cw - fdx - fdw, dy, fdw, dh);
+          } else {
+            ctx.drawImage(blobRec.img, bIdx * 32, 0, 32, 32, fdx, dy, fdw, dh);
+          }
+          ctx.restore();
+        }
+      }
+
+      // Official pret/pokefirered red_fish.png (384x32 = 12 frames of 32x32):
+      // 0-3 = Facing LEFT (flip for RIGHT), 4-7 = Facing UP, 8-11 = Facing DOWN; frames +2/+3 hold the rod cast!
+      const fBase = d === 'down' ? 8 : d === 'up' ? 4 : 0;
+      const fMax = Math.max(1, Math.floor(rec.img.naturalWidth / 32));
+      const rodAnim = Math.floor(nowT / 420) % 2;
+      const fUse = (fBase + 2 + rodAnim) % fMax;
+      const fishDy = useMode === 'surf_fish' ? (dy - 6) : dy;
       ctx.save();
       if (d === 'right') {
         ctx.translate(cw, 0);
         ctx.scale(-1, 1);
-        ctx.drawImage(rec.img, fUse * 32, 0, 32, fh, cw - fdx - fdw, dy, fdw, dh);
+        ctx.drawImage(rec.img, fUse * 32, 0, 32, fh, cw - fdx - fdw, fishDy, fdw, dh);
       } else {
-        ctx.drawImage(rec.img, fUse * 32, 0, 32, fh, fdx, dy, fdw, dh);
+        ctx.drawImage(rec.img, fUse * 32, 0, 32, fh, fdx, fishDy, fdw, dh);
       }
       ctx.restore();
       return true;
@@ -1063,7 +1104,7 @@
 
     if (useMode === 'surf') {
       // Animated FireRed surf wake ripples hugged tightly right beneath Red's surfing sprite!
-      const t = (nowMs || Date.now()) / 320;
+      const t = nowT / 320;
       const rx = 20 + Math.round(Math.sin(t) * 2);
       const ripY = Math.round(ch - 14 + waveBob);
       ctx.save();

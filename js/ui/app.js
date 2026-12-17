@@ -114,7 +114,8 @@
   const initialMoon = WorldApi.getMoonPhase(nowInit);
   postEncounterCooldownUntil = state.postEncounterCooldownUntil || 0;
 
-  // Universal Distance Service subscriber: Partner-only walking Friendship (+1 ♥ per 350m, 2× in favorite env, ×1.5 with Soothe Bell!)
+  // Universal Distance Service subscriber: Partner-only walking Friendship (+1 ♥ per 800m, 2× in favorite env, ×1.5 with Soothe Bell!)
+  // Paced so reaching full Friendship (255 ♥) takes at least ~1 week of active play!
   if (DistanceService && typeof DistanceService.subscribe === 'function') {
     DistanceService.subscribe(function (evt, st) {
       if (!st || !st.started) return;
@@ -124,9 +125,9 @@
       let mult = favMood.happy ? 2.0 : 1.0;
       if (partner.heldItem === 'soothe_bell') mult *= 1.5;
       st.walkFriendMeters = (st.walkFriendMeters || 0) + evt.addedMeters * mult;
-      if (st.walkFriendMeters >= 350) {
-        const pts = Math.floor(st.walkFriendMeters / 350);
-        st.walkFriendMeters -= pts * 350;
+      if (st.walkFriendMeters >= 800) {
+        const pts = Math.floor(st.walkFriendMeters / 800);
+        st.walkFriendMeters -= pts * 800;
         partner.friendship = Math.min(255, (partner.friendship || 70) + pts);
         syncFieldMoveControls();
       }
@@ -2045,8 +2046,10 @@
       let limitBadge = m.costNote;
       if (m.id === 'auto_catch') {
         const used = daily.autoCatchUsed || 0;
-        dailyLocked = used >= 1;
-        limitBadge = (used >= 1 ? 'Used Today (1/1)' : 'Available Today (0/1)') + ' · Safari Ball 1.9× buff';
+        dailyLocked = !state.devMode && used >= 1;
+        limitBadge = state.devMode
+          ? ('Dev Mode: Unlimited (used ' + used + '× today) · Safari Ball 1.9× buff')
+          : ((used >= 1 ? 'Used Today (1/1)' : 'Available Today (0/1)') + ' · Safari Ball 1.9× buff');
       } else if (m.id === 'cafe_meal') {
         const used = daily.cafeModesUsed || 0;
         dailyLocked = used >= 2;
@@ -2137,9 +2140,9 @@
         const hasPinap = (state.bag && state.bag.pinap_berry) || 0;
         const selB = document.createElement('select');
         selB.innerHTML =
-          '<option value="">No Berry (Standard Meal +12 ♥ all)</option>' +
-          (hasRazz > 0 ? ('<option value="razz_berry">Spend 1× Razz Berry (+18 ♥ all · own ' + hasRazz + ')</option>') : '') +
-          (hasPinap > 0 ? ('<option value="pinap_berry">Spend 1× Pinap Berry (+18 ♥ all · own ' + hasPinap + ')</option>') : '');
+          '<option value="">No Berry (Standard Meal +6 ♥ all)</option>' +
+          (hasRazz > 0 ? ('<option value="razz_berry">Spend 1× Razz Berry (+10 ♥ all · own ' + hasRazz + ')</option>') : '') +
+          (hasPinap > 0 ? ('<option value="pinap_berry">Spend 1× Pinap Berry (+10 ♥ all · own ' + hasPinap + ')</option>') : '');
         cfgWrap.appendChild(selB);
         card.appendChild(cfgWrap);
         getConfig = function () { return { usedBerryId: selB.value || null }; };
@@ -2168,7 +2171,7 @@
     const meta = IdleModes.MODE_META[modeId];
     if (!meta) return;
     const daily = ensureTodayDaily();
-    if (modeId === 'auto_catch' && (daily.autoCatchUsed || 0) >= 1) {
+    if (modeId === 'auto_catch' && !state.devMode && (daily.autoCatchUsed || 0) >= 1) {
       showToast('Auto-Catch Field Bracelet has already been used today (1/1).');
       return;
     }
@@ -3824,7 +3827,11 @@
         cutsUsed: 0,
         rockSmashesUsed: 0,
         headbuttsUsed: 0,
-        sweetScentsUsed: 0
+        sweetScentsUsed: 0,
+        flashesUsed: 0,
+        autoCatchUsed: 0,
+        cafeModesUsed: 0,
+        partnerTreatsUsed: 0
       };
     }
     return state.daily;
@@ -4036,7 +4043,7 @@
   }
 
   function getRedSpriteMode() {
-    if (redIsFishing) return 'fish';
+    if (redIsFishing) return isPlayerOnWaterLive() ? 'surf_fish' : 'fish';
     if (isPlayerOnWaterLive()) return 'surf';
     if (walker) {
       const spd = walker.speedMs || 0;
@@ -4275,7 +4282,7 @@
     partnerPickupAnim = null;
     const partner = getLeadPartner();
     if (partner) {
-      partner.friendship = Math.min(255, (partner.friendship || 70) + 6);
+      partner.friendship = Math.min(255, (partner.friendship || 70) + 3);
     }
     const today = Storage.getTodayKey();
     state.partnerPickupDate = today;
@@ -4297,14 +4304,14 @@
         date: today
       });
       state.bag.razz_berry = (state.bag.razz_berry || 0) + 1;
-      msg = p.partnerName + ' brought you ' + p.souvenir.emoji + ' ' + p.souvenir.name + ' & 1× Razz Berry (+6 ♥)!';
+      msg = p.partnerName + ' brought you ' + p.souvenir.emoji + ' ' + p.souvenir.name + ' & 1× Razz Berry (+3 ♥)!';
       toastIco = 'razz_berry';
     } else if (roll < 0.88) {
       const singles = ['poke_ball', 'poke_ball', 'razz_berry', 'pinap_berry', 'great_ball', 'fishing_lure'];
       const pickedId = singles[Math.floor(Math.random() * singles.length)];
       state.bag[pickedId] = (state.bag[pickedId] || 0) + 1;
       toastIco = pickedId;
-      msg = p.partnerName + ' found 1× ' + Data.ITEMS[pickedId].name + ' for you (+6 ♥)!';
+      msg = p.partnerName + ' found 1× ' + Data.ITEMS[pickedId].name + ' for you (+3 ♥)!';
     } else {
       const rareBundles = [
         [{ id: 'great_ball', qty: 2 }, { id: 'razz_berry', qty: 1 }],
@@ -4317,7 +4324,7 @@
         return b.qty + '× ' + Data.ITEMS[b.id].name;
       });
       toastIco = chosen[0].id;
-      msg = 'Lucky find! ' + p.partnerName + ' brought a rare bundle: ' + parts.join(' + ') + ' (+6 ♥)!';
+      msg = 'Lucky find! ' + p.partnerName + ' brought a rare bundle: ' + parts.join(' + ') + ' (+3 ♥)!';
     }
 
     Storage.save(state);
@@ -4377,7 +4384,7 @@
         partnerTargetLat = walker.lat;
         partnerTargetLon = walker.lon;
         const dRed = WorldApi.haversineMeters(partnerLat, partnerLon, walker.lat, walker.lon);
-        if (dRed <= 9.5) {
+        if (dRed <= 5.2) {
           partnerPickupAnim.phase = 'waiting_claim';
           partnerEmoteSymbol = '🎁';
           partnerEmoteUntil = now + 60000;
@@ -4436,59 +4443,65 @@
         partnerAbilityTarget = null;
         const ga = partnerAutoGatherTarget;
         const cosG = Math.max(0.2, Math.cos((ga.lat * Math.PI) / 180));
-        partnerTargetLat = ga.lat - (4.5 / 111320);
-        partnerTargetLon = ga.lon - (4.5 / (111320 * cosG));
-        const dPartnerToObj = WorldApi.haversineMeters(partnerLat, partnerLon, ga.lat, ga.lon);
-        if (dPartnerToObj <= 8.5) {
-          partnerAutoGatherTarget = null;
-          const pSpG = Data.SPECIES_BY_ID[partner.speciesId];
-          const pNameG = partner.nickname || (pSpG ? pSpG.name : 'Your Partner');
-          if (ga.kind === 'berry_tree') {
-            const wildBerryId = ga.subType === 'pinap_berry' ? 'pinap_berry' : 'razz_berry';
-            const qty = 2 + Math.floor(Math.random() * 2);
-            state.bag[wildBerryId] = (state.bag[wildBerryId] || 0) + qty;
-            removeWorldAsset(ga);
-            Storage.save(state);
-            renderProfileUI();
-            syncFieldMoveControls();
-            if (SoundFx && SoundFx.playSpawnChime) SoundFx.playSpawnChime({ volume: 0.65 });
-            partnerEmoteSymbol = '♥';
-            partnerEmoteUntil = now + 2200;
-            showToast(pNameG + ' ran ahead and picked ' + qty + '× ' + Data.ITEMS[wildBerryId].name + ' for you!', 'partner', wildBerryId);
-          } else if (ga.kind === 'item_ball') {
-            if (Math.random() < 0.12) {
-              ga.partnerSkipped = true;
-              partnerEmoteSymbol = '!';
-              partnerEmoteUntil = now + 2400;
-              showToast(pNameG + ' sniffed a Poké Ball on the ground and jumped back — it moved!', 'partner');
-            } else {
+        partnerTargetLat = ga.lat - (3.8 / 111320);
+        partnerTargetLon = ga.lon - (3.8 / (111320 * cosG));
+        const dPartnerToStand = WorldApi.haversineMeters(partnerLat, partnerLon, partnerTargetLat, partnerTargetLon);
+        // Wait until Partner visually arrives right beside the object (+ brief 180ms pickup beat) BEFORE removing it & firing the toast!
+        if (dPartnerToStand <= 2.4) {
+          if (!ga._partnerArrivedAt) {
+            ga._partnerArrivedAt = now;
+          }
+          if (now - ga._partnerArrivedAt >= 180) {
+            partnerAutoGatherTarget = null;
+            const pSpG = Data.SPECIES_BY_ID[partner.speciesId];
+            const pNameG = partner.nickname || (pSpG ? pSpG.name : 'Your Partner');
+            if (ga.kind === 'berry_tree') {
+              const wildBerryId = ga.subType === 'pinap_berry' ? 'pinap_berry' : 'razz_berry';
+              const qty = 2 + Math.floor(Math.random() * 2);
+              state.bag[wildBerryId] = (state.bag[wildBerryId] || 0) + qty;
               removeWorldAsset(ga);
-              let gMsg = '';
-              let gIco = null;
-              if (Math.random() < 0.08 && (!Array.isArray(state.eggs) || state.eggs.length < 6)) {
-                const egg = Ecology.createRandomEgg(env);
-                if (!Array.isArray(state.eggs)) state.eggs = [];
-                state.eggs.push(egg);
-                gMsg = pNameG + ' opened a Poké Ball on the ground and brought you a ' + egg.rarityTier + ' Mystery Egg!';
-              } else {
-                const found = Ecology.rollGroundItemBall(env, worldAssetRates);
-                if (found.kind === 'coins') {
-                  state.pokedollars += found.coins;
-                  gMsg = pNameG + ' opened a Poké Ball on the ground and brought you ₽' + found.coins.toLocaleString() + '!';
-                } else {
-                  state.bag[found.item.id] = (state.bag[found.item.id] || 0) + found.qty;
-                  gMsg = pNameG + ' opened a Poké Ball on the ground and brought you ' + found.qty + '× ' + found.item.name + '!';
-                  gIco = found.item.id;
-                }
-              }
               Storage.save(state);
               renderProfileUI();
               syncFieldMoveControls();
-              if (activeTab === 'storage') renderStorage();
               if (SoundFx && SoundFx.playSpawnChime) SoundFx.playSpawnChime({ volume: 0.65 });
               partnerEmoteSymbol = '♥';
               partnerEmoteUntil = now + 2200;
-              showToast(gMsg, 'partner', gIco);
+              showToast(pNameG + ' ran ahead and picked ' + qty + '× ' + Data.ITEMS[wildBerryId].name + ' for you!', 'partner', wildBerryId);
+            } else if (ga.kind === 'item_ball') {
+              if (Math.random() < 0.12) {
+                ga.partnerSkipped = true;
+                partnerEmoteSymbol = '!';
+                partnerEmoteUntil = now + 2400;
+                showToast(pNameG + ' sniffed a Poké Ball on the ground and jumped back — it moved!', 'partner');
+              } else {
+                removeWorldAsset(ga);
+                let gMsg = '';
+                let gIco = null;
+                if (Math.random() < 0.08 && (!Array.isArray(state.eggs) || state.eggs.length < 6)) {
+                  const egg = Ecology.createRandomEgg(env);
+                  if (!Array.isArray(state.eggs)) state.eggs = [];
+                  state.eggs.push(egg);
+                  gMsg = pNameG + ' opened a Poké Ball on the ground and brought you a ' + egg.rarityTier + ' Mystery Egg!';
+                } else {
+                  const found = Ecology.rollGroundItemBall(env, worldAssetRates);
+                  if (found.kind === 'coins') {
+                    state.pokedollars += found.coins;
+                    gMsg = pNameG + ' opened a Poké Ball on the ground and brought you ₽' + found.coins.toLocaleString() + '!';
+                  } else {
+                    state.bag[found.item.id] = (state.bag[found.item.id] || 0) + found.qty;
+                    gMsg = pNameG + ' opened a Poké Ball on the ground and brought you ' + found.qty + '× ' + found.item.name + '!';
+                    gIco = found.item.id;
+                  }
+                }
+                Storage.save(state);
+                renderProfileUI();
+                syncFieldMoveControls();
+                if (activeTab === 'storage') renderStorage();
+                if (SoundFx && SoundFx.playSpawnChime) SoundFx.playSpawnChime({ volume: 0.65 });
+                partnerEmoteSymbol = '♥';
+                partnerEmoteUntil = now + 2200;
+                showToast(gMsg, 'partner', gIco);
+              }
             }
           }
         }
@@ -4528,8 +4541,8 @@
           partnerTargetLat = moAsset.lat - (5.2 / 111320);
           partnerTargetLon = moAsset.lon - (5.5 / (111320 * cosA));
           if (isFullFriendship && !moAsset.partnerAutoMoRolled && activeTab === 'play' && !isAnyUiOverlayOpen()) {
-            const dPartnerToMo = WorldApi.haversineMeters(partnerLat, partnerLon, moAsset.lat, moAsset.lon);
-            if (dPartnerToMo <= 8.5) {
+            const dPartnerToMo = WorldApi.haversineMeters(partnerLat, partnerLon, partnerTargetLat, partnerTargetLon);
+            if (dPartnerToMo <= 2.4) {
               moAsset.partnerAutoMoRolled = true;
               if (Math.random() < 0.30) {
                 partnerAbilityTarget = null;
@@ -4553,13 +4566,13 @@
         const dx = (partnerTargetLon - partnerLon) * cosLat;
         partnerHeadingRad = Math.atan2(dx, dy);
 
-        // Brisk ~12.5 m/s sprint when fetching a souvenir OR running over to prompt a field ability!
+        // Fast 28 m/s sprint (~2.5x normal speed) when fetching a souvenir, auto-gathering items, or running to a field ability!
         if (dist > 90) {
           partnerLat = partnerTargetLat;
           partnerLon = partnerTargetLon;
         } else {
           const isFastAction = (partnerPickupAnim && (partnerPickupAnim.phase === 'going' || partnerPickupAnim.phase === 'returning')) || !!partnerAbilityTarget || !!partnerAutoGatherTarget;
-          const baseGlide = isFastAction ? 12.5 : Math.max(2.4, (walker ? walker.speedMs : 1.5) * 1.15);
+          const baseGlide = isFastAction ? 28.0 : Math.max(2.4, (walker ? walker.speedMs : 1.5) * 1.15);
           const stepM = Math.min(dist, baseGlide * 0.065);
           const frac = stepM / dist;
           partnerLat += dy * frac;
@@ -4880,32 +4893,36 @@
     const b = env.biome || 'park';
     const tags = env.osmTags || [];
     const hasTag = function (t) { return tags.indexOf(t) !== -1; };
-    const nearW = !!(env.nearWater || env.onWater || b === 'freshwater' || b === 'saltwater' || b === 'beach' || b === 'wetland');
+    const isOnOpenWater = !env.onBridge && !!(env.onWater || b === 'freshwater' || b === 'saltwater');
+    const nearW = !!(env.nearWater || isOnOpenWater || b === 'beach' || b === 'wetland');
     const isGreen = b === 'park' || b === 'forest' || b === 'grassland' || b === 'farmland' || b === 'wetland' || hasTag('tree') || hasTag('garden') || hasTag('orchard') || hasTag('hedge_row');
     const isRocky = b === 'mountain' || b === 'cave' || b === 'desert' || b === 'beach' || b === 'industrial' || b === 'volcanic' || env.elevationM >= 1000 || hasTag('quarry') || hasTag('cave_entrance');
-    const isSoftGround = !env.onWater && (b !== 'city' || hasTag('garden') || hasTag('pitch') || hasTag('tree') || hasTag('dog_park'));
+    const isSoftGround = !isOnOpenWater && (b !== 'city' || hasTag('garden') || hasTag('pitch') || hasTag('tree') || hasTag('dog_park'));
 
     const r = worldAssetRates || Storage.DEFAULT_WORLD_ASSET_RATES;
     const specs = [];
-    if (includeWaterRipples && nearW) specs.push({ kind: 'water_ripple', wantWater: true, weight: env.onWater ? 10 : 5 });
-    if (!env.onWater) {
-      if ((r.item_ball || 0) > 0) specs.push({ kind: 'item_ball', wantWater: false, weight: r.item_ball });
-      if (isGreen) {
-        // Cut-Plants & Headbutt Trees are MUCH more common in Forests (×2.8) and Humid Rainforests (×3.6)!
-        const isForest = b === 'forest' || hasTag('tree') || hasTag('orchard') || hasTag('hedge_row');
-        const isRainforest = isForest && ((env.humidity || 0) >= 75 || env.weather === 'rain');
-        const treeBoost = isRainforest ? 3.6 : (b === 'forest' ? 2.8 : (isForest ? 1.8 : 1.0));
-        if ((r.headbutt_tree || 0) > 0) specs.push({ kind: 'headbutt_tree', wantWater: false, weight: r.headbutt_tree * treeBoost });
-        if ((r.cut_bush || 0) > 0) specs.push({ kind: 'cut_bush', wantWater: false, weight: r.cut_bush * treeBoost });
-        if ((r.razz_berry_tree || 0) > 0) specs.push({ kind: 'berry_tree', subType: 'razz_berry', wantWater: false, weight: r.razz_berry_tree });
-        if ((r.pinap_berry_tree || 0) > 0) specs.push({ kind: 'berry_tree', subType: 'pinap_berry', wantWater: false, weight: r.pinap_berry_tree });
-      }
-      if (isRocky && (r.smash_rock || 0) > 0) {
-        specs.push({ kind: 'smash_rock', wantWater: false, weight: r.smash_rock });
-      }
-      if (isSoftGround && (r.dig_patch || 0) > 0) {
-        specs.push({ kind: 'dig_patch', wantWater: false, weight: r.dig_patch });
-      }
+    if (includeWaterRipples && nearW) specs.push({ kind: 'water_ripple', wantWater: true, weight: isOnOpenWater ? 10 : 5 });
+    // On open ocean / lakes: ONLY Water Ripples & floating Item Poké Balls — NEVER soft dirt Dig patches, trees, shrubs, or rocks!
+    if (isOnOpenWater) {
+      if ((r.item_ball || 0) > 0) specs.push({ kind: 'item_ball', wantWater: true, weight: Math.max(1, r.item_ball * 0.7) });
+      return specs;
+    }
+    if ((r.item_ball || 0) > 0) specs.push({ kind: 'item_ball', wantWater: false, weight: r.item_ball });
+    if (isGreen) {
+      // Cut-Plants & Headbutt Trees are MUCH more common in Forests (×2.8) and Humid Rainforests (×3.6)!
+      const isForest = b === 'forest' || hasTag('tree') || hasTag('orchard') || hasTag('hedge_row');
+      const isRainforest = isForest && ((env.humidity || 0) >= 75 || env.weather === 'rain');
+      const treeBoost = isRainforest ? 3.6 : (b === 'forest' ? 2.8 : (isForest ? 1.8 : 1.0));
+      if ((r.headbutt_tree || 0) > 0) specs.push({ kind: 'headbutt_tree', wantWater: false, weight: r.headbutt_tree * treeBoost });
+      if ((r.cut_bush || 0) > 0) specs.push({ kind: 'cut_bush', wantWater: false, weight: r.cut_bush * treeBoost });
+      if ((r.razz_berry_tree || 0) > 0) specs.push({ kind: 'berry_tree', subType: 'razz_berry', wantWater: false, weight: r.razz_berry_tree });
+      if ((r.pinap_berry_tree || 0) > 0) specs.push({ kind: 'berry_tree', subType: 'pinap_berry', wantWater: false, weight: r.pinap_berry_tree });
+    }
+    if (isRocky && (r.smash_rock || 0) > 0) {
+      specs.push({ kind: 'smash_rock', wantWater: false, weight: r.smash_rock });
+    }
+    if (isSoftGround && (r.dig_patch || 0) > 0) {
+      specs.push({ kind: 'dig_patch', wantWater: false, weight: r.dig_patch });
     }
     return specs;
   }
@@ -4938,6 +4955,11 @@
       spec = { kind: 'berry_tree', subType: Math.random() < 0.55 ? 'razz_berry' : 'pinap_berry', wantWater: false };
     } else if (requestedKind === 'water_ripple') {
       spec = { kind: 'water_ripple', wantWater: true };
+    } else if (requestedKind === 'item_ball') {
+      const onW = !env.onBridge && !!(env.onWater || env.biome === 'freshwater' || env.biome === 'saltwater');
+      spec = { kind: 'item_ball', wantWater: onW };
+    } else if (requestedKind === 'dig_patch' && !env.onBridge && (env.onWater || env.biome === 'freshwater' || env.biome === 'saltwater')) {
+      return null;
     } else {
       spec = { kind: requestedKind, wantWater: false };
     }
@@ -5013,8 +5035,14 @@
       if (worldAssets.some(function (a) { return a.staticId === staticId; })) continue;
 
       const hKind = hashTileSeed(staticId + '_kind');
+      let r = ((hKind % 1000) / 1000) * totalW;
+      let spec = pool[0];
+      for (let i = 0; i < pool.length; i++) {
+        r -= pool[i].weight;
+        if (r <= 0) { spec = pool[i]; break; }
+      }
 
-      // Pick a deterministic open-ground spot inside the tile — NEVER on water and NEVER on top of a 3D building!
+      // Pick a deterministic spot inside the tile — land objects NEVER on water/buildings; ocean item balls on water!
       let aLat = null;
       let aLon = null;
       for (let retry = 0; retry < 12; retry++) {
@@ -5023,20 +5051,17 @@
         const candLat = south + (0.12 + ((hLat % 1000) / 1000) * 0.76) * latStep;
         const candLon = west + (0.12 + ((hLon % 1000) / 1000) * 0.76) * lonStep;
         const isW = WorldApi.isPointOnWaterSync ? WorldApi.isPointOnWaterSync(candLat, candLon) : null;
-        if (isW === true || (isW === null && env.onWater)) continue;
-        if (isPointOnBuilding(candLat, candLon)) continue;
+        if (spec.wantWater) {
+          if (isW === false) continue;
+        } else {
+          if (isW === true || (isW === null && (env.onWater || env.biome === 'freshwater' || env.biome === 'saltwater'))) continue;
+          if (isPointOnBuilding(candLat, candLon)) continue;
+        }
         aLat = candLat;
         aLon = candLon;
         break;
       }
       if (aLat === null) continue;
-
-      let r = ((hKind % 1000) / 1000) * totalW;
-      let spec = pool[0];
-      for (let i = 0; i < pool.length; i++) {
-        r -= pool[i].weight;
-        if (r <= 0) { spec = pool[i]; break; }
-      }
 
       addWorldAssetMarker({
         id: staticId,
@@ -6475,6 +6500,14 @@
           filter: ['==', 'kind', 'bike_trail'],
           paint: { 'line-color': '#334155', 'line-width': 3.5, 'line-dasharray': [2, 2.5], 'line-opacity': 0.85 }
         });
+        // Crisp white foam wake line left behind Red when Surfing on water!
+        map.addLayer({
+          id: 'eco-surf-trail',
+          type: 'line',
+          source: 'eco-overlays',
+          filter: ['==', 'kind', 'surf_trail'],
+          paint: { 'line-color': '#ffffff', 'line-width': 3.6, 'line-dasharray': [2.4, 2.2], 'line-opacity': 0.90 }
+        });
         // Fading pixel-style footsteps left behind when walking/running (disappear naturally after ~24s!)
         map.addLayer({
           id: 'eco-footsteps',
@@ -6528,13 +6561,20 @@
       geometry: { type: 'Polygon', coordinates: makeGeoCircleCoords(walker.lat, walker.lon, 180, 48) }
     });
 
-    // Build contiguous dotted Bike/Transit/Turbo track segments AND alternating fading Walking footsteps!
+    // Build contiguous dotted Bike/Transit tracks, white Surf wake lines, AND alternating fading Walking footsteps!
     let curBikeSeg = [];
     let prevBikePt = null;
+    let curSurfSeg = [];
+    let prevSurfPt = null;
     for (let i = 0; i < fadingTrailPts.length; i++) {
       const p = fadingTrailPts[i];
       const ageFrac = Math.max(0, 1 - (now - p.ts) / 24000);
       if (p.mode === 'bike') {
+        if (curSurfSeg.length >= 2) {
+          features.push({ type: 'Feature', properties: { kind: 'surf_trail' }, geometry: { type: 'LineString', coordinates: curSurfSeg } });
+        }
+        curSurfSeg = [];
+        prevSurfPt = null;
         if (prevBikePt && WorldApi.haversineMeters(prevBikePt.lat, prevBikePt.lon, p.lat, p.lon) > 55) {
           if (curBikeSeg.length >= 2) {
             features.push({ type: 'Feature', properties: { kind: 'bike_trail' }, geometry: { type: 'LineString', coordinates: curBikeSeg } });
@@ -6543,12 +6583,31 @@
         }
         curBikeSeg.push([p.lon, p.lat]);
         prevBikePt = p;
+      } else if (p.mode === 'surf') {
+        if (curBikeSeg.length >= 2) {
+          features.push({ type: 'Feature', properties: { kind: 'bike_trail' }, geometry: { type: 'LineString', coordinates: curBikeSeg } });
+        }
+        curBikeSeg = [];
+        prevBikePt = null;
+        if (prevSurfPt && WorldApi.haversineMeters(prevSurfPt.lat, prevSurfPt.lon, p.lat, p.lon) > 55) {
+          if (curSurfSeg.length >= 2) {
+            features.push({ type: 'Feature', properties: { kind: 'surf_trail' }, geometry: { type: 'LineString', coordinates: curSurfSeg } });
+          }
+          curSurfSeg = [];
+        }
+        curSurfSeg.push([p.lon, p.lat]);
+        prevSurfPt = p;
       } else {
         if (curBikeSeg.length >= 2) {
           features.push({ type: 'Feature', properties: { kind: 'bike_trail' }, geometry: { type: 'LineString', coordinates: curBikeSeg } });
         }
         curBikeSeg = [];
         prevBikePt = null;
+        if (curSurfSeg.length >= 2) {
+          features.push({ type: 'Feature', properties: { kind: 'surf_trail' }, geometry: { type: 'LineString', coordinates: curSurfSeg } });
+        }
+        curSurfSeg = [];
+        prevSurfPt = null;
         if (ageFrac > 0.04) {
           features.push({
             type: 'Feature',
@@ -6563,6 +6622,13 @@
         type: 'Feature',
         properties: { kind: 'bike_trail' },
         geometry: { type: 'LineString', coordinates: curBikeSeg }
+      });
+    }
+    if (curSurfSeg.length >= 2) {
+      features.push({
+        type: 'Feature',
+        properties: { kind: 'surf_trail' },
+        geometry: { type: 'LineString', coordinates: curSurfSeg }
       });
     }
 
@@ -7367,22 +7433,23 @@
     // Accumulate walked distance & steps into local save
     const actualMovedM = pos.rawMovedM || pos.movedM || 0;
     if (actualMovedM > 0) {
-      // Uses rawMovedM so Bike, Transit & Turbo ALWAYS leave a smooth fading dotted line (even though movedM is 0 for step counting)!
+      // Uses rawMovedM so Bike, Transit, Turbo & Surfing ALWAYS leave a smooth fading trail!
       const redModeNow = getRedSpriteMode();
-      const isFastTrail = redModeNow === 'bike' ||
-        (walker && (walker.joySpeedMs >= 5.0 || walker.speedMs >= 3.8 || walker.pace === 'cycling' || walker.pace === 'transit'));
-      if (redModeNow !== 'surf' && pos.source !== 'teleport') {
+      const isSurfTrail = redModeNow === 'surf' || redModeNow === 'surf_fish';
+      const isFastTrail = !isSurfTrail && (redModeNow === 'bike' ||
+        (walker && (walker.joySpeedMs >= 5.0 || walker.speedMs >= 3.8 || walker.pace === 'cycling' || walker.pace === 'transit')));
+      if (pos.source !== 'teleport') {
         const lastTp = fadingTrailPts.length ? fadingTrailPts[fadingTrailPts.length - 1] : null;
-        const stepSpacingM = isFastTrail ? 2.5 : 3.2;
+        const stepSpacingM = isSurfTrail ? 2.4 : (isFastTrail ? 2.5 : 3.2);
         if (!lastTp || WorldApi.haversineMeters(lastTp.lat, lastTp.lon, pos.lat, pos.lon) >= stepSpacingM) {
           stepFootSide = -stepFootSide;
           const cosL = Math.max(0.2, Math.cos((pos.lat * Math.PI) / 180));
-          const footOff = isFastTrail ? 0 : (stepFootSide * 0.9);
+          const footOff = (isFastTrail || isSurfTrail) ? 0 : (stepFootSide * 0.9);
           fadingTrailPts.push({
             lat: pos.lat,
             lon: pos.lon + footOff / (111320 * cosL),
             ts: Date.now(),
-            mode: isFastTrail ? 'bike' : 'walk'
+            mode: isSurfTrail ? 'surf' : (isFastTrail ? 'bike' : 'walk')
           });
           if (fadingTrailPts.length > 220) fadingTrailPts.shift();
         }
@@ -10452,26 +10519,35 @@
     heldBar.appendChild(heldBtn);
     body.appendChild(heldBar);
 
-    // Phase 4: Partner-Only Berry / Poffin Feeding Care Bar (strictly Partner-only Friendship!)
+    // Phase 4: Partner-Only Berry / Poffin Feeding Care Bar (strictly Partner-only Friendship, capped at 3 treats/day!)
     if (isPartner) {
+      const dailyCare = ensureTodayDaily();
+      const treatsUsed = dailyCare.partnerTreatsUsed || 0;
+      const treatsLimit = 3;
       const careBar = document.createElement('div');
       careBar.className = 'partner-care-bar';
       const careLbl = document.createElement('span');
-      careLbl.innerHTML = '<strong>Partner Care:</strong>';
+      careLbl.innerHTML = '<strong>Partner Care (' + treatsUsed + '/' + treatsLimit + ' today):</strong>';
       careBar.appendChild(careLbl);
       [
-        { id: 'razz_berry', gain: 6, label: 'Razz (+6♥)' },
-        { id: 'pinap_berry', gain: 6, label: 'Pinap (+6♥)' },
-        { id: 'poffin', gain: 18, label: 'Poffin (+18♥)' }
+        { id: 'razz_berry', gain: 3, label: 'Razz (+3♥)' },
+        { id: 'pinap_berry', gain: 3, label: 'Pinap (+3♥)' },
+        { id: 'poffin', gain: 8, label: 'Poffin (+8♥)' }
       ].forEach(function (treat) {
         const qty = (state.bag && state.bag[treat.id]) || 0;
         const b = document.createElement('button');
         b.type = 'button';
-        b.disabled = qty <= 0 || (mon.friendship || 0) >= 255;
+        b.disabled = qty <= 0 || (mon.friendship || 0) >= 255 || treatsUsed >= treatsLimit;
         b.textContent = treat.label + ' [' + qty + ']';
         b.addEventListener('click', function () {
+          const dc = ensureTodayDaily();
+          if ((dc.partnerTreatsUsed || 0) >= treatsLimit) {
+            showToast((mon.nickname || sp.name) + ' is full for today! (Max ' + treatsLimit + ' Partner treats per day.)', 'partner');
+            return;
+          }
           if ((state.bag[treat.id] || 0) <= 0) return;
           state.bag[treat.id] -= 1;
+          dc.partnerTreatsUsed = (dc.partnerTreatsUsed || 0) + 1;
           const mult = mon.heldItem === 'soothe_bell' ? 1.5 : 1.0;
           const add = Math.round(treat.gain * mult);
           mon.friendship = Math.min(255, (mon.friendship || 70) + add);
@@ -10479,7 +10555,7 @@
           renderStorage();
           openStorageMonModal(mon, inParty);
           if (SoundFx) SoundFx.playCry(mon.speciesId, { volume: 0.36, pitchSpread: 0.06 });
-          showToast((mon.nickname || sp.name) + ' happily ate the ' + Data.ITEMS[treat.id].name + '! (+' + add + '♥ Partner Friendship)', 'partner', treat.id);
+          showToast((mon.nickname || sp.name) + ' happily ate the ' + Data.ITEMS[treat.id].name + '! (+' + add + '♥ Partner Friendship · ' + dc.partnerTreatsUsed + '/' + treatsLimit + ' today)', 'partner', treat.id);
         });
         careBar.appendChild(b);
       });
