@@ -22,7 +22,7 @@
     maxMapSpawns: 5,
     spawnMinSec: 18,
     spawnMaxSec: 34,
-    postEncounterCooldownSec: 22,
+    postEncounterCooldownSec: 10,
     stayMinMin: 5.0,
     stayMaxMin: 8.0,
     spawnRingMinM: 28,
@@ -304,12 +304,12 @@
   const PREDATOR_IDS = [17, 18, 22, 23, 24, 52]; // Pidgeotto, Pidgeot, Fearow, Ekans, Arbok, Meowth (item-curious)
   const PREY_IDS = [10, 13, 19, 46]; // Caterpie, Weedle, Rattata, Paras
   const OVERHEAD_FLOCK_IDS = [16, 17, 21, 22, 41];
-  const RARE_OVERHEAD_FLYER_IDS = [6, 18, 149]; // Charizard, Pidgeot, Dragonite
-  // Flying or Levitating Pokémon (eligible for 30% solo overhead flight & 30% passing overhead flying migrations!)
+  // ALL Gen 1 Flying-capable & Levitating Pokémon (universal 30% chance to spawn flying overhead when solo,
+  // or 30% chance for a migratory/flock group to be a passing overhead flying group!).
   // Excludes flightless birds (Doduo #84, Dodrio #85) and sea-bound Gyarados (#130).
   const FLYING_OR_LEVITATING_IDS = [
     6, 12, 15, 16, 17, 18, 21, 22, 41, 42, 49, 63, 81, 82, 83,
-    92, 93, 109, 110, 121, 123, 137, 142, 144, 145, 146, 149, 150, 151
+    92, 93, 109, 110, 121, 123, 137, 142, 144, 145, 146, 148, 149, 150, 151
   ];
   function isFlyingOrLevitatingSpecies(sp) {
     if (!sp) return false;
@@ -331,15 +331,25 @@
     41:  ['Hover', 'Float', 'Walk', 'Idle'],     // Zubat flapping flight
     42:  ['Hover', 'Float', 'Walk', 'Idle'],     // Golbat flapping flight
     49:  ['Hover', 'Float', 'Walk', 'Idle'],     // Venomoth moth flight
+    63:  ['Hover', 'Float', 'Idle', 'Walk'],     // Abra levitating meditation glide
     81:  ['Hover', 'Float', 'Walk', 'Idle'],     // Magnemite levitating glide
     82:  ['Hover', 'Float', 'Walk', 'Idle'],     // Magneton levitating glide
+    83:  ['Hover', 'Charge', 'Float', 'Walk'],   // Farfetch'd wing flight
     92:  ['Hover', 'Float', 'Walk', 'Idle'],     // Gastly floating drift
     93:  ['Hover', 'Float', 'Walk', 'Idle'],     // Haunter floating drift
     109: ['Hover', 'Float', 'Walk', 'Idle'],     // Koffing floating drift
     110: ['Hover', 'Float', 'Walk', 'Idle'],     // Weezing floating drift
+    121: ['Hover', 'Float', 'Walk', 'Idle'],     // Starmie spinning levitation
     123: ['Charge', 'Hover', 'Float', 'Walk'],   // Scyther high-speed wing glide
     137: ['Hover', 'Float', 'Walk', 'Idle'],     // Porygon levitating glide
-    149: ['Special0', 'Charge', 'Hover', 'Walk'] // Dragonite sky wing-beat flight
+    142: ['Hover', 'Charge', 'Float', 'Walk'],   // Aerodactyl soaring flight
+    144: ['Hover', 'Charge', 'Float', 'Walk'],   // Articuno sky glide
+    145: ['Hover', 'Charge', 'Float', 'Walk'],   // Zapdos sky glide
+    146: ['Hover', 'Charge', 'Float', 'Walk'],   // Moltres sky glide
+    148: ['Hover', 'Float', 'Charge', 'Walk'],   // Dragonair airy serpentine glide
+    149: ['Special0', 'Charge', 'Hover', 'Walk'], // Dragonite sky wing-beat flight
+    150: ['Hover', 'Float', 'Charge', 'Walk'],   // Mewtwo psychic levitation
+    151: ['Hover', 'Float', 'Walk', 'Idle']      // Mew playful levitation
   };
 
   const BIOME_SOUVENIRS = {
@@ -832,14 +842,13 @@
     }
     if ($('btn-open-suggested-idle')) {
       $('btn-open-suggested-idle').addEventListener('click', function () {
-        if ($('idle-suggest-banner')) $('idle-suggest-banner').hidden = true;
+        dismissIdleSuggestBanner(true);
         togglePokenavPopup('idle');
       });
     }
     if ($('btn-dismiss-idle-suggest')) {
       $('btn-dismiss-idle-suggest').addEventListener('click', function () {
-        if ($('idle-suggest-banner')) $('idle-suggest-banner').hidden = true;
-        idleSuggestDismissedUntil = Date.now() + 45 * 60000;
+        dismissIdleSuggestBanner(true);
       });
     }
     if ($('btn-dev-forage')) {
@@ -854,9 +863,6 @@
           showToast('Your Party returned with a Nature Foraging Package! Tap 🎒 Party Finds to collect.', 'partner');
         }
       });
-    }
-    if ($('btn-dev-rare-flyer')) {
-      $('btn-dev-rare-flyer').addEventListener('click', function () { spawnRareSoloOverheadFlyer(true); });
     }
     if ($('btn-forage-pouch')) {
       $('btn-forage-pouch').addEventListener('click', collectAllForagingPackages);
@@ -1180,7 +1186,7 @@
         const spId = Number(($('ctrl-dev-spawn-species') && $('ctrl-dev-spawn-species').value) || 1);
         const sp = Data.SPECIES_BY_ID[spId];
         if (!sp) return;
-        spawnWildOnMap(true, null, { speciesId: spId, reason: 'Dev Selected Spawn' });
+        spawnWildOnMap(true, null, { speciesId: spId, allowSoloOverhead: true, reason: 'Dev Selected Spawn' });
       });
     }
     $('btn-field-dig').addEventListener('click', function () { handleFieldDig(true); });
@@ -2387,24 +2393,70 @@
     modal.hidden = false;
   }
 
+  let idleSuggestFadeTimerId = null;
+  let idleSuggestHideTimerId = null;
+  let activeIdleSuggestKey = '';
+
+  function dismissIdleSuggestBanner(recordDaily) {
+    if (idleSuggestFadeTimerId) { clearTimeout(idleSuggestFadeTimerId); idleSuggestFadeTimerId = null; }
+    if (idleSuggestHideTimerId) { clearTimeout(idleSuggestHideTimerId); idleSuggestHideTimerId = null; }
+    const banner = $('idle-suggest-banner');
+    if (banner) {
+      banner.classList.remove('is-fading');
+      banner.hidden = true;
+    }
+    if (recordDaily && activeIdleSuggestKey) {
+      const daily = ensureTodayDaily();
+      if (!Array.isArray(daily.dismissedIdleSuggests)) daily.dismissedIdleSuggests = [];
+      if (daily.dismissedIdleSuggests.indexOf(activeIdleSuggestKey) === -1) {
+        daily.dismissedIdleSuggests.push(activeIdleSuggestKey);
+        Storage.save(state);
+      }
+    }
+    activeIdleSuggestKey = '';
+  }
+
   function maybeSuggestContextualIdleMode() {
     if (!IdleModes || !state || !state.started || state.activeIdleSession) return;
     if (isAnyUiOverlayOpen() || activeTab !== 'play') return;
     const now = Date.now();
-    if (now < idleSuggestDismissedUntil) return;
     // Only suggest gently after standing still / strolling slowly for ~90s+ (never spam while walking fast!)
     const stillMs = redLastMoveTs ? (now - redLastMoveTs) : 0;
     if (stillMs < 90000) return;
     const sug = IdleModes.detectSuggestedMode(env, state);
     if (!sug) return;
-    const key = sug.modeId + '::' + (env.areaName || env.biome);
-    if (key === lastIdleSuggestKey) return;
-    lastIdleSuggestKey = key;
+    const placeKey = (env.areaName && env.areaName !== 'Unnamed Area') ? env.areaName : (env.gridCell || env.biome || 'spot');
+    const key = sug.modeId + '::' + placeKey;
+    const daily = ensureTodayDaily();
+    if (!Array.isArray(daily.dismissedIdleSuggests)) daily.dismissedIdleSuggests = [];
+    // Never show the same Idle Mode suggestion for the same gym/café/library/park more than once per day!
+    if (daily.dismissedIdleSuggests.indexOf(key) !== -1 || key === activeIdleSuggestKey) return;
+
+    daily.dismissedIdleSuggests.push(key);
+    Storage.save(state);
+    activeIdleSuggestKey = key;
+
     const banner = $('idle-suggest-banner');
     const copy = $('idle-suggest-copy');
     if (banner && copy) {
+      if (idleSuggestFadeTimerId) clearTimeout(idleSuggestFadeTimerId);
+      if (idleSuggestHideTimerId) clearTimeout(idleSuggestHideTimerId);
       copy.innerHTML = '<strong>' + escapeHtml(sug.title) + '</strong><br/><span>' + escapeHtml(sug.body) + '</span>';
+      banner.classList.remove('is-fading');
       banner.hidden = false;
+      // Smoothly auto-fade out after 9 seconds so it never clutters the screen!
+      idleSuggestFadeTimerId = setTimeout(function () {
+        idleSuggestFadeTimerId = null;
+        if (banner && !banner.hidden) {
+          banner.classList.add('is-fading');
+          idleSuggestHideTimerId = setTimeout(function () {
+            idleSuggestHideTimerId = null;
+            banner.classList.remove('is-fading');
+            banner.hidden = true;
+            activeIdleSuggestKey = '';
+          }, 760);
+        }
+      }, 9000);
     }
   }
 
@@ -2712,7 +2764,7 @@
         const nowCheck = Date.now();
         const cap = getEffectiveSpawnCap();
         const autoOn = !$('ctrl-auto-spawn-map') || $('ctrl-auto-spawn-map').checked;
-        if (isGameStarted() && !document.hidden && nowCheck >= spawnGraceUntil && nowCheck >= postEncounterCooldownUntil && !isAnyUiOverlayOpen() && autoOn && mapSpawns.length < cap) {
+        if (isGameStarted() && !document.hidden && nowCheck >= spawnGraceUntil && (mapSpawns.length === 0 || nowCheck >= postEncounterCooldownUntil) && !isAnyUiOverlayOpen() && autoOn && mapSpawns.length < cap) {
           // Always spawn when map is empty (0 Pokémon); relaxed 65% pacing once 1+ Pokémon are already present!
           if (mapSpawns.length < 1 || lureActive || flashBoost || Math.random() < 0.65) {
             spawnWildOnMap(false);
@@ -3269,6 +3321,18 @@
     }, 50);
   }
 
+  function getMinGroundHorizonY() {
+    if (!map) return 0;
+    const canvasEl = map.getCanvas ? map.getCanvas() : null;
+    const viewH = (canvasEl && canvasEl.clientHeight) || global.innerHeight || 600;
+    const pitch = map.getPitch ? map.getPitch() : 0;
+    const halfFovRad = (36.87 / 2) * (Math.PI / 180);
+    const focalPx = viewH / (2 * Math.tan(halfFovRad));
+    const centerY = (viewH + getCurrentCameraTopPadPx()) * 0.5;
+    const horizonPx = pitch > 10 ? (centerY - focalPx * Math.tan(((90 - pitch) * Math.PI) / 180)) : -999;
+    return Math.max(0, horizonPx + 14);
+  }
+
   function isPointVisibleInMapViewport(lat, lon) {
     if (!map || typeof map.project !== 'function') return true;
     try {
@@ -3277,7 +3341,8 @@
       const w = c.clientWidth || global.innerWidth || 800;
       const h = c.clientHeight || global.innerHeight || 600;
       const pt = map.project([lon, lat]);
-      return pt.x >= 32 && pt.x <= (w - 32) && pt.y >= Math.round(h * 0.24) && pt.y <= (h - 68);
+      const minVisY = Math.max(Math.round(h * 0.24), Math.round(getMinGroundHorizonY() + 14));
+      return pt.x >= 32 && pt.x <= (w - 32) && pt.y >= minVisY && pt.y <= (h - 68);
     } catch (e) {
       return true;
     }
@@ -3300,15 +3365,17 @@
         return cand;
       }
     }
-    // Guaranteed in-vision screen-space fallback using map.unproject so spawns NEVER appear outside your camera view!
+    // Guaranteed in-vision screen-space fallback BELOW the horizon line so spawns NEVER cull hidden on mobile portrait!
     if (preferVisible && map && typeof map.unproject === 'function') {
       try {
         const c = map.getCanvas ? map.getCanvas() : null;
         const w = (c && c.clientWidth) || global.innerWidth || 800;
         const h = (c && c.clientHeight) || global.innerHeight || 600;
+        const topY = Math.max(h * 0.28, getMinGroundHorizonY() + 20);
+        const spanY = Math.max(40, (h - 90) - topY);
         for (let k = 0; k < 14; k++) {
           const sx = w * (0.14 + Math.random() * 0.72);
-          const sy = h * (0.28 + Math.random() * 0.46);
+          const sy = topY + Math.random() * spanY;
           const ll = map.unproject([sx, sy]);
           const dU = WorldApi.haversineMeters(lat, lon, ll.lat, ll.lng);
           if (dU >= minM && dU <= safeMaxM) {
@@ -3605,15 +3672,15 @@
     const isNaturalGroupLead = isNaturalFlock || isHerdSentinelLead;
     const groupId = (opts && opts.groupId) ? opts.groupId : (isNaturalGroupLead ? ('grp_' + id) : null);
 
-    // 30% Rule for Passing Groups & Solo Overhead Flyers:
+    // Universal 30% Rule for Passing Groups & Solo Overhead Flyers:
     // - Natural flying/levitating flock (Pidgey, Spearow): 30% chance to spawn as a passing OVERHEAD flying group!
     // - Natural walking herd (Tauros, Ponyta, Nidorans): 30% chance to spawn as a brisk passing STAMPEDE!
-    // - Any solo flying or levitating Pokémon (NOT part of a group/migration): ~30% chance to fly overhead!
+    // - ANY solo flying-capable or levitating Pokémon (including Dragonite, Charizard, Pidgeot, Zubat, Magnemite, Gastly, etc.):
+    //   clean universal 30% chance to spawn flying overhead!
     const isNaturalOverheadGroup = isNaturalGroupLead && canFlyOrLevitate && Math.random() < 0.30;
     const isNaturalStampedeGroup = isNaturalGroupLead && !canFlyOrLevitate && Math.random() < 0.30;
-    const isRareBigFlyer = !opts && !isNaturalGroupLead && RARE_OVERHEAD_FLYER_IDS.indexOf(enc.speciesId) !== -1;
-    const soloFlyChance = isRareBigFlyer ? ((env.elevationM || 0) >= 1000 ? 0.50 : 0.30) : 0.30;
-    const isSoloOverheadFlyer = !opts && !isNaturalGroupLead && canFlyOrLevitate && !isBridgeSnorlax && Math.random() < soloFlyChance;
+    const canRollSoloOverhead = (!opts || !!opts.allowSoloOverhead) && !isNaturalGroupLead && canFlyOrLevitate && !isBridgeSnorlax;
+    const isSoloOverheadFlyer = canRollSoloOverhead && Math.random() < 0.30;
     const effectiveOverhead = (opts && typeof opts.isOverheadFlock === 'boolean')
       ? (opts.isOverheadFlock && canFlyOrLevitate)
       : (isNaturalOverheadGroup || isSoloOverheadFlyer);
@@ -3731,10 +3798,7 @@
     if (!spawnObj.isMigration && !spawnObj.isOverheadFlock) savePersistedSpawns();
 
     // Phase 3+: Overhead Flyer / Stampede / Partner Rare-Spawn Notifications
-    if (isRareBigFlyer && isSoloOverheadFlyer && state.started && activeTab === 'play' && !isCatchScreenActive()) {
-      if (SoundFx) SoundFx.playCry(enc.speciesId, { volume: 0.42, pitchSpread: 0.04 });
-      showToast('Look up!! A wild ' + enc.species.name + ' is soaring high overhead — tap it quickly before it flies past!', 'partner');
-    } else if (isNaturalStampedeGroup && state.started && activeTab === 'play' && !isCatchScreenActive()) {
+    if (isNaturalStampedeGroup && state.started && activeTab === 'play' && !isCatchScreenActive()) {
       showToast('Watch out! A ' + enc.species.name + ' stampede is racing through the area — tap them as they run past!', 'encounter');
     } else if (isNaturalOverheadGroup && state.started && activeTab === 'play' && !isCatchScreenActive()) {
       showToast('A flock of ' + enc.species.name + ' is flying overhead — tap them as they pass!', 'encounter');
@@ -3904,8 +3968,12 @@
         flashesUsed: 0,
         autoCatchUsed: 0,
         cafeModesUsed: 0,
-        partnerTreatsUsed: 0
+        partnerTreatsUsed: 0,
+        dismissedIdleSuggests: []
       };
+    }
+    if (!Array.isArray(state.daily.dismissedIdleSuggests)) {
+      state.daily.dismissedIdleSuggests = [];
     }
     return state.daily;
   }
@@ -6397,35 +6465,6 @@
     modal.hidden = false;
   }
 
-  // --- Phase 3: Rare Solo Overhead Flyers (Charizard, Dragonite, Pidgeot gliding majestically high overhead!) ---
-  function spawnRareSoloOverheadFlyer(isManual) {
-    if (!walker || !map) return;
-    const pool = [6, 149, 18]; // Charizard, Dragonite, Pidgeot
-    const spId = pool[Math.floor(Math.random() * pool.length)];
-    const sp = Data.SPECIES_BY_ID[spId];
-    if (!sp) return;
-    const travelHeading = Math.random() * Math.PI * 2;
-    const startAngle = travelHeading + Math.PI;
-    const cosLat = Math.max(0.2, Math.cos((walker.lat * Math.PI) / 180));
-    const startDistM = 84;
-    const sLat = walker.lat + (Math.cos(startAngle) * startDistM) / 111320;
-    const sLon = walker.lon + (Math.sin(startAngle) * startDistM) / (111320 * cosLat);
-    spawnWildOnMap(true, null, {
-      speciesId: spId,
-      lat: sLat,
-      lon: sLon,
-      forcedState: 'moving',
-      isOverheadFlock: true,
-      isMigration: true,
-      headingRad: travelHeading,
-      reason: 'Rare Solo Overhead Flyer'
-    });
-    if (SoundFx && activeTab === 'play' && !isCatchScreenActive()) {
-      SoundFx.playCry(spId, { volume: 0.42, pitchSpread: 0.04 });
-    }
-    showToast('Look up!! A majestic ' + sp.name + ' is soaring high overhead — tap it quickly before it flies past!', 'partner');
-  }
-
   // Diverse Randomized Weather & Biome Migrations (includes Water Magikarp Schools, Overhead Flying Bird Flocks & Rare Evolved Leaders!)
   function pickMigrationForEnv() {
     const candidates = [];
@@ -7795,19 +7834,20 @@
         o.osmTags.indexOf('waterfall') !== -1 ||
         o.osmTags.indexOf('fountain') !== -1;
 
+      const renderedWaterHit = !o.onBridge && isPointOnRenderedWater(lat, lon, false) === true;
       if (o.onBridge) {
         // Walking across a mapped bridge span (e.g. Brooklyn Bridge): never let the water underneath overwrite the bridge deck!
         o.onWater = false;
         if (tw.checked && (tw.onWater || tw.nearWater)) o.nearWater = true;
         o.source = (o.source || 'OSM') + ' + Bridge Span';
-      } else if (tw.checked && tw.onWater && !o.onWater) {
+      } else if (((tw.checked && tw.onWater) || renderedWaterHit) && !o.onWater) {
         const waterBiome = osmSaltHint ? 'saltwater' : (osmFreshHint ? 'freshwater' : (w.elevationM <= 2 ? 'saltwater' : 'freshwater'));
         o.biome = waterBiome;
         o.onWater = true;
         o.nearWater = true;
         o.biomeScores = Object.assign({}, o.biomeScores || {});
         o.biomeScores[waterBiome] = (o.biomeScores[waterBiome] || 0) + 100;
-        o.source = (o.source || 'OSM') + ' + Map Tile Water';
+        o.source = (o.source || 'OSM') + (renderedWaterHit && !(tw.checked && tw.onWater) ? ' + Vector Map Water' : ' + Map Tile Water');
         if (!o.areaName || o.areaName === 'Unnamed Area' || o.areaName.indexOf('Offline Fallback') === 0) {
           o.areaName = waterBiome === 'saltwater' ? 'Open Ocean / Saltwater' : 'Open Lake / Freshwater';
         }
@@ -9746,7 +9786,7 @@
       // 3) Auto-closes the catch screen cleanly at 1550ms!
       const wc = $('enc-wild-center');
       const spTypes = (enc.species && enc.species.types) || [];
-      const isFlyOrAir = isFlyingOverworldSpecies(enc.species) || spTypes.indexOf('Flying') !== -1 || spTypes.indexOf('Ghost') !== -1 || spTypes.indexOf('Psychic') !== -1 || spTypes.indexOf('Dragon') !== -1;
+      const isFlyOrAir = isFlyingOrLevitatingSpecies(enc.species) || spTypes.indexOf('Flying') !== -1 || spTypes.indexOf('Ghost') !== -1 || spTypes.indexOf('Psychic') !== -1 || spTypes.indexOf('Dragon') !== -1;
       const isWaterMon = spTypes.indexOf('Water') !== -1 || !!env.onWater;
       const stage = $('enc-stage');
 

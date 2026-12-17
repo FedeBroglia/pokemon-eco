@@ -1137,13 +1137,38 @@
   // in exact RGB(191, 217, 242) with Access-Control-Allow-Origin: * — works even in open ocean
   // or huge lakes where OSM has zero nodes nearby!
   function isEsriWaterPixel(r, g, b) {
-    return (
-      Math.abs(r - 191) <= 16 &&
-      Math.abs(g - 217) <= 16 &&
-      Math.abs(b - 242) <= 16 &&
-      (b - r) >= 28 &&
-      (b - g) >= 12
+    // Matches both coastal/inland Esri water RGB(191,217,242) and deeper open-ocean Esri blue shades!
+    const nearClassic = (
+      Math.abs(r - 191) <= 22 &&
+      Math.abs(g - 217) <= 22 &&
+      Math.abs(b - 242) <= 22 &&
+      (b - r) >= 24 &&
+      (b - g) >= 10
     );
+    const deepOceanBlue = (
+      r >= 115 && r <= 205 &&
+      g >= 155 && g <= 230 &&
+      b >= 195 && b <= 255 &&
+      (b - r) >= 26 &&
+      (b - g) >= 10
+    );
+    return nearClassic || deepOceanBlue;
+  }
+
+  function isBlankNoDataEsriTile(data) {
+    // Esri zoom-14 deep-ocean tiles without detailed tiles return solid gray/tan (~RGB 204,204,204 or 230,230,230)
+    if (!data || data.length < 16) return false;
+    const r0 = data[0], g0 = data[1], b0 = data[2];
+    if (Math.abs(r0 - g0) > 6 || Math.abs(g0 - b0) > 6) return false;
+    if (r0 < 185 || r0 > 248) return false;
+    const sampleOffsets = [0, 64, 128, 192, 250];
+    for (let i = 0; i < sampleOffsets.length; i++) {
+      const idx = (sampleOffsets[i] * 256 + sampleOffsets[i]) * 4;
+      if (Math.abs(data[idx] - r0) > 8 || Math.abs(data[idx + 1] - g0) > 8 || Math.abs(data[idx + 2] - b0) > 8) {
+        return false;
+      }
+    }
+    return true;
   }
 
   // Cached Esri zoom-14 tile ImageData for instant 0ms water-pixel checks on world assets!
@@ -1171,11 +1196,12 @@
     return isEsriWaterPixel(data[idx], data[idx + 1], data[idx + 2]);
   }
 
-  function detectWaterFromMapTile(lat, lon) {
+  function detectWaterFromMapTile(lat, lon, zoomOverride) {
     if (typeof document === 'undefined' || typeof Image === 'undefined') {
       return Promise.resolve({ checked: false, onWater: false, nearWater: false });
     }
-    const tp = latLonToTilePixel(lat, lon, 14);
+    const useZoom = zoomOverride || 14;
+    const tp = latLonToTilePixel(lat, lon, useZoom);
     const zoom = tp.z, tx = tp.tx, ty = tp.ty, px = tp.px, py = tp.py;
 
     const url = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/' + zoom + '/' + ty + '/' + tx;
@@ -1218,7 +1244,12 @@
       }
 
       if (waterTileDataCache[tp.key]) {
-        resolve(analyzeTileData(waterTileDataCache[tp.key]));
+        const cachedRes = analyzeTileData(waterTileDataCache[tp.key]);
+        if (!cachedRes.onWater && useZoom === 14 && isBlankNoDataEsriTile(waterTileDataCache[tp.key])) {
+          detectWaterFromMapTile(lat, lon, 7).then(resolve);
+          return;
+        }
+        resolve(cachedRes);
         return;
       }
 
@@ -1242,6 +1273,11 @@
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, 256, 256);
           const data = ctx.getImageData(0, 0, 256, 256).data;
+          // Deep ocean tiles at zoom 14 often return blank Esri "Map data not available" gray tiles -> fall back to zoom 7!
+          if (useZoom === 14 && isBlankNoDataEsriTile(data)) {
+            detectWaterFromMapTile(lat, lon, 7).then(resolve);
+            return;
+          }
           // Keep cache tidy (up to 16 recent tiles)
           const cKeys = Object.keys(waterTileDataCache);
           if (cKeys.length > 16) delete waterTileDataCache[cKeys[0]];
@@ -1256,6 +1292,10 @@
         if (done) return;
         done = true;
         clearTimeout(timer);
+        if (useZoom === 14) {
+          detectWaterFromMapTile(lat, lon, 7).then(resolve);
+          return;
+        }
         resolve({ checked: false, onWater: false, nearWater: false, reason: 'tile load error' });
       };
 

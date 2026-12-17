@@ -157,7 +157,8 @@
         flashesUsed: 0,
         autoCatchUsed: 0,
         cafeModesUsed: 0,
-        partnerTreatsUsed: 0
+        partnerTreatsUsed: 0,
+        dismissedIdleSuggests: []
       },
       lureUntil: 0,
       repelUntil: 0,
@@ -255,8 +256,11 @@
           flashesUsed: 0,
           autoCatchUsed: 0,
           cafeModesUsed: 0,
-          partnerTreatsUsed: 0
+          partnerTreatsUsed: 0,
+          dismissedIdleSuggests: []
         };
+      } else if (!Array.isArray(merged.daily.dismissedIdleSuggests)) {
+        merged.daily.dismissedIdleSuggests = [];
       }
       if (typeof merged.repelUntil !== 'number') merged.repelUntil = 0;
       if (typeof merged.devMode !== 'boolean') merged.devMode = false;
