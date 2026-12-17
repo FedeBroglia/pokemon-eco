@@ -175,12 +175,13 @@
   }
 
   // Ecological Habitat Exclusion Gate:
-  // - On Open Water (env.onWater OR freshwater / saltwater): STRICTLY Water-types, Aquatic & winged Flying-types (plus Bridge Snorlax on bridges / Ice in Cold Snap)!
+  // - On Open Water (env.onWater OR freshwater / saltwater): Predominantly Water-types & winged Flying-types (~95%),
+  //   while allowing very rare land strays (future rafts/islets) instead of 100% hard-blocking!
   // - Dry Inland (no water biome, no water OSM tag, nearWater=false): BLOCKS swimming-only species!
   // - Near Water (shoreline): unlocks & strongly boosts Water-type / aquatic spawns alongside land species!
   function isAllowedInBiome(sp, biome, osmTags, nearWaterFlag, coldSnap, snowOnGround, onOpenWaterFlag) {
     const isWaterRelated = isWaterRelatedSpecies(sp);
-    const isWingedFlyer = sp.types.indexOf('Flying') !== -1 && sp.id !== 84 && sp.id !== 85; // Exclude flightless Doduo/Dodrio over open ocean!
+    const isWingedFlyer = sp.types.indexOf('Flying') !== -1 && sp.id !== 84 && sp.id !== 85; // Exclude flightless Doduo/Dodrio as flyers
     const isIceType = sp.types.indexOf('Ice') !== -1;
     const isFireType = sp.types.indexOf('Fire') !== -1;
     const isGrassOrBug = sp.types.indexOf('Grass') !== -1 || sp.types.indexOf('Bug') !== -1;
@@ -195,10 +196,12 @@
     if (onOpenWater) {
       // Sleeping Bridge Blockers (Snorlax) can ALWAYS appear on bridges spanning over water!
       if (hasTrait(sp, 'sleeping_blocker') && (osmTags || []).indexOf('bridge') !== -1) return true;
-      // Open Ocean / Lake Gate: Water-types (including Wartortle/Blastoise/Slowpoke), native aquatic species, winged Flying-types, or Ice in Cold Snap!
-      // Blocks non-water/non-flying land & urban Pokémon (Grimer, Raichu, Meowth, Voltorb, Weezing, Caterpie, etc.) even during Weather/City fallback!
+      // Water-types (including Wartortle/Blastoise/Slowpoke), native aquatic species, winged Flying-types, or Ice in Cold Snap
       if (isWaterRelated || isWingedFlyer) return true;
       if ((coldSnap || snowOnGround) && isIceType) return true;
+      // Non-water land species are NOT 100% blocked on open water — regular Stage 1–2 species can appear very rarely
+      // (future raft / tiny sandbar islet cameos), while ultra-rare & moon-locked land exclusives stay on land!
+      if (sp.stage <= 2 && sp.rarityTier !== 'ultra_rare' && !sp.moon) return true;
       return false;
     }
 
@@ -227,7 +230,7 @@
     const nearW = hasNearbyWater(biome, osmTags, nearWaterFlag);
     const onOpenWater = !!(onOpenWaterFlag || biome === 'freshwater' || biome === 'saltwater');
     if (onOpenWater) {
-      notes.push('On Open Water (Ocean/Lake Gate): Water-types, Aquatic & Flying Pokémon only (inland species blocked)');
+      notes.push('On Open Water (Ocean/Lake): Predominantly Water-types & Flying Pokémon (~95%), plus very rare land strays (future rafts/islets)');
     } else if (nearW) {
       notes.push('Near Water (Shoreline Proximity): Water-type & aquatic species unlocked & heavily boosted (×3.0)');
     } else {
@@ -344,13 +347,15 @@
       const isCoastalEnv = biome === 'saltwater' || biome === 'beach' || osmTags.indexOf('pier') !== -1 || osmTags.indexOf('lighthouse') !== -1;
       const isSaltwaterOnlySwimmer = hasTrait(sp, 'swimming_only') && sp.biomes.indexOf('freshwater') === -1 && sp.biomes.indexOf('saltwater') !== -1;
       const shorelineWaterUnlock = nearWater && !onOpenWater && isWaterRelatedSpecies(sp) && (!isSaltwaterOnlySwimmer || isCoastalEnv);
-      // Open-water / Ocean unlocks ALL Water-types (including Wartortle, Blastoise, Slowpoke) & winged Flying-types!
+      // Open-water / Ocean unlocks ALL Water-types (including Wartortle, Blastoise, Slowpoke), winged Flying-types,
+      // AND a very rare land stray/islet cameo (~3–5% combined total across all non-water species)!
       const openWaterAquaticUnlock = onOpenWater && isWaterRelatedSpecies(sp);
       const openWaterFlyerUnlock = onOpenWater && !isWaterRelatedSpecies(sp) && sp.types.indexOf('Flying') !== -1 && sp.id !== 84 && sp.id !== 85;
       // Rain unlocks & boosts amphibious / walking Water-types inland (Krabby, Squirtle, Psyduck, Poliwag, Slowpoke) — NEVER swimming-only fish!
       const isAmphibiousWater = sp.types.indexOf('Water') !== -1 && !hasTrait(sp, 'swimming_only');
       const rainAmphibiousUnlock = (weatherId === 'rain' || heavyDownpour) && !onOpenWater && isAmphibiousWater && sp.rarityTier !== 'ultra_rare';
       const coldIceUnlock = (coldSnap || snowOnGround) && (sp.types.indexOf('Ice') !== -1 || sp.temp === 'cold');
+      const openWaterRareStray = onOpenWater && !openWaterAquaticUnlock && !openWaterFlyerUnlock && !coldIceUnlock && sp.stage <= 2 && sp.rarityTier !== 'ultra_rare' && !sp.moon;
       const hotFireUnlock = heatwave && sp.types.indexOf('Fire') !== -1;
       const isMtMoonAlpine = hasTrait(sp, 'mt_moon_alpine');
       const altitudeUnlock = highAltitude && (isMtMoonAlpine || sp.types.indexOf('Rock') !== -1 || sp.types.indexOf('Flying') !== -1 || sp.biomes.indexOf('mountain') !== -1 || ((alpine || extremeSummit) && (sp.types.indexOf('Dragon') !== -1 || sp.types.indexOf('Ice') !== -1)));
@@ -368,7 +373,7 @@
       });
       const gentleLandSpillover = isRegularLandBiome && isLandSpecies && sp.stage <= 2 && sp.rarityTier !== 'ultra_rare' && !sp.moon;
 
-      if (!inBiome && !osmHit && !shorelineWaterUnlock && !openWaterAquaticUnlock && !openWaterFlyerUnlock && !rainAmphibiousUnlock && !coldIceUnlock && !hotFireUnlock && !altitudeUnlock && !incenseUnlock && !chargingUnlock && !birthdayUnlock && !anniversaryUnlock && !nestMatch && !gentleLandSpillover) {
+      if (!inBiome && !osmHit && !shorelineWaterUnlock && !openWaterAquaticUnlock && !openWaterFlyerUnlock && !openWaterRareStray && !rainAmphibiousUnlock && !coldIceUnlock && !hotFireUnlock && !altitudeUnlock && !incenseUnlock && !chargingUnlock && !birthdayUnlock && !anniversaryUnlock && !nestMatch && !gentleLandSpillover) {
         return;
       }
 
@@ -382,12 +387,15 @@
         reasons.push('Biome: ' + biome);
       } else if (openWaterAquaticUnlock) {
         const seaNative = sp.biomes.indexOf('saltwater') !== -1 || sp.biomes.indexOf('freshwater') !== -1;
-        const aqMult = seaNative ? 1.15 : 0.72;
+        const aqMult = seaNative ? 1.55 : 0.95;
         weight *= aqMult;
         reasons.push((seaNative ? 'Open Water Aquatic ×' : 'Open Water Water-Type ×') + aqMult);
       } else if (openWaterFlyerUnlock) {
-        weight *= 0.45;
-        reasons.push('Open Water Aerial Flyer ×0.45');
+        weight *= 0.48;
+        reasons.push('Open Water Aerial Flyer ×0.48');
+      } else if (openWaterRareStray) {
+        weight *= 0.014;
+        reasons.push('Rare Open-Water Stray (Islet/Raft) ×0.014');
       } else if (inBiome) {
         reasons.push('Biome: ' + biome);
       } else if (shorelineWaterUnlock) {

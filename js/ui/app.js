@@ -112,7 +112,7 @@
   let state = Storage.load();
   const nowInit = new Date();
   const initialMoon = WorldApi.getMoonPhase(nowInit);
-  postEncounterCooldownUntil = state.postEncounterCooldownUntil || 0;
+  postEncounterCooldownUntil = Math.min(state.postEncounterCooldownUntil || 0, Date.now() + 25000);
 
   // Universal Distance Service subscriber: Partner-only walking Friendship (+1 ♥ per 800m, 2× in favorite env, ×1.5 with Soothe Bell!)
   // Paced so reaching full Friendship (255 ♥) takes at least ~1 week of active play!
@@ -305,11 +305,41 @@
   const PREY_IDS = [10, 13, 19, 46]; // Caterpie, Weedle, Rattata, Paras
   const OVERHEAD_FLOCK_IDS = [16, 17, 21, 22, 41];
   const RARE_OVERHEAD_FLYER_IDS = [6, 18, 149]; // Charizard, Pidgeot, Dragonite
-  // Official PMDCollab flying / wing-flapping animations per species (NEVER walking-on-feet in the sky!)
+  // Flying or Levitating Pokémon (eligible for 30% solo overhead flight & 30% passing overhead flying migrations!)
+  // Excludes flightless birds (Doduo #84, Dodrio #85) and sea-bound Gyarados (#130).
+  const FLYING_OR_LEVITATING_IDS = [
+    6, 12, 15, 16, 17, 18, 21, 22, 41, 42, 49, 63, 81, 82, 83,
+    92, 93, 109, 110, 121, 123, 137, 142, 144, 145, 146, 149, 150, 151
+  ];
+  function isFlyingOrLevitatingSpecies(sp) {
+    if (!sp) return false;
+    if (sp.id === 84 || sp.id === 85 || sp.id === 130) return false;
+    if (FLYING_OR_LEVITATING_IDS.indexOf(sp.id) !== -1) return true;
+    return Array.isArray(sp.types) && sp.types.indexOf('Flying') !== -1;
+  }
+
+  // Official PMDCollab flying / wing-flapping / hovering animations per species (NEVER walking-on-feet in the sky!)
   const OVERHEAD_FLIGHT_ANIMS = {
-    6:   ['Charge', 'Hover', 'Float', 'Walk'],   // Charizard horizontal soaring glide!
-    18:  ['Shoot', 'Charge', 'Hover', 'Walk'],   // Pidgeot full wing-flap flight!
-    149: ['Special0', 'Charge', 'Hover', 'Walk'] // Dragonite sky wing-beat flight!
+    6:   ['Charge', 'Hover', 'Float', 'Walk'],   // Charizard horizontal soaring glide
+    12:  ['Hover', 'Float', 'Walk', 'Idle'],     // Butterfree fluttering overhead
+    15:  ['Charge', 'Hover', 'Float', 'Walk'],   // Beedrill buzzing flight
+    16:  ['Hover', 'Charge', 'Float', 'Walk'],   // Pidgey soaring flight
+    17:  ['Hover', 'Charge', 'Float', 'Walk'],   // Pidgeotto soaring flight
+    18:  ['Shoot', 'Charge', 'Hover', 'Walk'],   // Pidgeot full wing-flap flight
+    21:  ['Hover', 'Charge', 'Float', 'Walk'],   // Spearow swooping flight
+    22:  ['Hover', 'Charge', 'Float', 'Walk'],   // Fearow gliding flight
+    41:  ['Hover', 'Float', 'Walk', 'Idle'],     // Zubat flapping flight
+    42:  ['Hover', 'Float', 'Walk', 'Idle'],     // Golbat flapping flight
+    49:  ['Hover', 'Float', 'Walk', 'Idle'],     // Venomoth moth flight
+    81:  ['Hover', 'Float', 'Walk', 'Idle'],     // Magnemite levitating glide
+    82:  ['Hover', 'Float', 'Walk', 'Idle'],     // Magneton levitating glide
+    92:  ['Hover', 'Float', 'Walk', 'Idle'],     // Gastly floating drift
+    93:  ['Hover', 'Float', 'Walk', 'Idle'],     // Haunter floating drift
+    109: ['Hover', 'Float', 'Walk', 'Idle'],     // Koffing floating drift
+    110: ['Hover', 'Float', 'Walk', 'Idle'],     // Weezing floating drift
+    123: ['Charge', 'Hover', 'Float', 'Walk'],   // Scyther high-speed wing glide
+    137: ['Hover', 'Float', 'Walk', 'Idle'],     // Porygon levitating glide
+    149: ['Special0', 'Charge', 'Hover', 'Walk'] // Dragonite sky wing-beat flight
   };
 
   const BIOME_SOUVENIRS = {
@@ -2651,12 +2681,12 @@
     // Restore persisted wild Pokémon right away so reloading NEVER rerolls spawns!
     const restoredCount = restorePersistedSpawns();
 
-    // Gently seed 1 starter wild Pokémon ONLY if none were restored and no cooldown is active
+    // Gently seed 1–2 initial wild Pokémon whenever none were restored (retries cleanly if an overlay was open at boot!)
     setTimeout(function () {
       if (!isGameStarted() || isAnyUiOverlayOpen()) return;
       cleanupExpiredMapSpawns();
       if (restoredCount > 0 || Date.now() < postEncounterCooldownUntil) return;
-      if ($('ctrl-auto-spawn-map') && $('ctrl-auto-spawn-map').checked && mapSpawns.length < 1) {
+      if ((!$('ctrl-auto-spawn-map') || $('ctrl-auto-spawn-map').checked) && mapSpawns.length < 1) {
         spawnWildOnMap(false);
       }
     }, graceMs + 250);
@@ -2667,18 +2697,23 @@
       const flashBoost = isFlashActiveNow();
       const minMs = Math.max(4000, Math.round((debugConfig.spawnMinSec || 18) * 1000));
       const maxMs = Math.max(minMs + 2000, Math.round((debugConfig.spawnMaxSec || 34) * 1000));
-      const delayMs = lureActive
-        ? Math.round(minMs * 0.58 + Math.random() * (maxMs - minMs) * 0.58)
-        : flashBoost
-          ? Math.round(minMs * 0.72 + Math.random() * (maxMs - minMs) * 0.72)
-          : (minMs + Math.floor(Math.random() * (maxMs - minMs)));
+      // When the map is completely empty (0 Pokémon), poll quickly (5–7s) so players never stare at an empty world!
+      // Once 1+ Pokémon are around, keep the relaxed 18–34s organic pacing.
+      const emptyMapNow = mapSpawns.length === 0;
+      const delayMs = emptyMapNow
+        ? (4500 + Math.floor(Math.random() * 2500))
+        : lureActive
+          ? Math.round(minMs * 0.58 + Math.random() * (maxMs - minMs) * 0.58)
+          : flashBoost
+            ? Math.round(minMs * 0.72 + Math.random() * (maxMs - minMs) * 0.72)
+            : (minMs + Math.floor(Math.random() * (maxMs - minMs)));
       mapSpawnTimerId = setTimeout(function () {
         cleanupExpiredMapSpawns();
         const nowCheck = Date.now();
         const cap = getEffectiveSpawnCap();
         const autoOn = !$('ctrl-auto-spawn-map') || $('ctrl-auto-spawn-map').checked;
         if (isGameStarted() && !document.hidden && nowCheck >= spawnGraceUntil && nowCheck >= postEncounterCooldownUntil && !isAnyUiOverlayOpen() && autoOn && mapSpawns.length < cap) {
-          // Relaxed organic pacing so wild Pokémon never overwhelm you immediately after catches
+          // Always spawn when map is empty (0 Pokémon); relaxed 65% pacing once 1+ Pokémon are already present!
           if (mapSpawns.length < 1 || lureActive || flashBoost || Math.random() < 0.65) {
             spawnWildOnMap(false);
           }
@@ -3024,17 +3059,22 @@
           continue;
         }
 
-        // 3. Weather Migration Flocks/Herds & Overhead Bird Flocks (Smooth 20 FPS Glide, NEVER walk into player!)
-        if ((s.isMigration || s.isOverheadFlock) && s.moveState === 'moving') {
-          // Grounded non-aggressive migration/pack members smoothly veer around Red so they NEVER collide into you!
-          if (!s.isOverheadFlock && !s.isTerritorial && walker && distToRed < 26) {
+        // 3. Weather Migrations, Overhead Flyers & Walking Stampedes (Smooth 20 FPS Glide, NEVER walk into player!)
+        if ((s.isMigration || s.isOverheadFlock || s.isStampede) && s.moveState === 'moving') {
+          // Grounded non-aggressive migration/stampede members smoothly veer around Red so they NEVER collide into you!
+          if (!s.isOverheadFlock && !s.isTerritorial && walker && distToRed < 24) {
             const toRedM = Math.atan2((walker.lon - s.lon) * cosLatS, walker.lat - s.lat);
             const diffM = Math.atan2(Math.sin(s.headingRad - toRedM), Math.cos(s.headingRad - toRedM));
             if (Math.abs(diffM) < 1.25) {
               s.headingRad = toRedM + (diffM >= 0 ? 1.55 : -1.55);
             }
           }
-          const migSpd = s.isOverheadFlock ? (debugConfig.flockSpeedMs || 22.0) : Math.max(3.4, (s.speedMs || 2.6) * spdMult);
+          // Overhead flocks soar fast; solo overhead flyers glide smoothly (~12–18 m/s); walking stampedes bolt at ~1.6× natural speed!
+          const migSpd = s.isOverheadFlock
+            ? (s.groupId ? (debugConfig.flockSpeedMs || 22.0) : Math.max(11.5, Math.min(18.5, (s.speedMs || 3.4) * 3.8)))
+            : s.isStampede
+              ? Math.max(5.4, (s.speedMs || 3.2) * 1.65 * spdMult)
+              : Math.max(3.4, (s.speedMs || 2.6) * spdMult);
           const stepM = migSpd * dtSec;
           s.lat += (Math.cos(s.headingRad) * stepM) / 111320;
           s.lon += (Math.sin(s.headingRad) * stepM) / (111320 * cosLatS);
@@ -3559,12 +3599,28 @@
     }
 
     const elevationMode = getOverworldElevationMode(enc.species, env.onWater);
+    const canFlyOrLevitate = isFlyingOrLevitatingSpecies(enc.species);
     const isNaturalFlock = !opts && FLOCK_SPECIES_IDS.indexOf(enc.speciesId) !== -1;
     const isHerdSentinelLead = !opts && SENTINEL_HERD_IDS.indexOf(enc.speciesId) !== -1;
-    const groupId = (opts && opts.groupId) ? opts.groupId : ((isNaturalFlock || isHerdSentinelLead) ? ('grp_' + id) : null);
+    const isNaturalGroupLead = isNaturalFlock || isHerdSentinelLead;
+    const groupId = (opts && opts.groupId) ? opts.groupId : (isNaturalGroupLead ? ('grp_' + id) : null);
 
-    // Grazing Herd Sentinel: guaranteed LARGE (XXL or HUGE ★) awake lookout watching over the grazing herd!
-    const isSentinel = isHerdSentinelLead || !!(opts && opts.isSentinel);
+    // 30% Rule for Passing Groups & Solo Overhead Flyers:
+    // - Natural flying/levitating flock (Pidgey, Spearow): 30% chance to spawn as a passing OVERHEAD flying group!
+    // - Natural walking herd (Tauros, Ponyta, Nidorans): 30% chance to spawn as a brisk passing STAMPEDE!
+    // - Any solo flying or levitating Pokémon (NOT part of a group/migration): ~30% chance to fly overhead!
+    const isNaturalOverheadGroup = isNaturalGroupLead && canFlyOrLevitate && Math.random() < 0.30;
+    const isNaturalStampedeGroup = isNaturalGroupLead && !canFlyOrLevitate && Math.random() < 0.30;
+    const isRareBigFlyer = !opts && !isNaturalGroupLead && RARE_OVERHEAD_FLYER_IDS.indexOf(enc.speciesId) !== -1;
+    const soloFlyChance = isRareBigFlyer ? ((env.elevationM || 0) >= 1000 ? 0.50 : 0.30) : 0.30;
+    const isSoloOverheadFlyer = !opts && !isNaturalGroupLead && canFlyOrLevitate && !isBridgeSnorlax && Math.random() < soloFlyChance;
+    const effectiveOverhead = (opts && typeof opts.isOverheadFlock === 'boolean')
+      ? (opts.isOverheadFlock && canFlyOrLevitate)
+      : (isNaturalOverheadGroup || isSoloOverheadFlyer);
+    const effectiveStampede = !effectiveOverhead && (!!(opts && opts.isStampede) || isNaturalStampedeGroup);
+
+    // Grazing Herd Sentinel: guaranteed LARGE (XXL or HUGE ★) awake lookout watching over non-stampeding grazing herds!
+    const isSentinel = (isHerdSentinelLead && !effectiveStampede) || !!(opts && opts.isSentinel);
     if (isSentinel && enc.size) {
       const makeHuge = Math.random() < 0.35;
       enc.size.code = makeHuge ? 'HUGE ★' : 'XXL';
@@ -3576,20 +3632,18 @@
       sizeScale = makeHuge ? 1.30 : 1.18;
     }
 
-    // Natural Rare Overhead Flyers: ONLY when Charizard (#6), Pidgeot (#18), or Dragonite (#149) rolls naturally from
-    // the area's own spawn table (never inflating their rarity!), give it a chance (45% normal / 75% at 1,000m+ altitude)
-    // to soar overhead at the exact same sky height as migratory flocks!
-    const isNaturalRareFlyer = !opts && RARE_OVERHEAD_FLYER_IDS.indexOf(enc.speciesId) !== -1 &&
-      Math.random() < ((env.elevationM || 0) >= 1000 ? 0.75 : 0.45);
-    const effectiveOverhead = !!(opts && opts.isOverheadFlock) || isNaturalRareFlyer;
     let naturalFlyHeading = null;
-    if (isNaturalRareFlyer) {
+    if (isSoloOverheadFlyer || isNaturalOverheadGroup || isNaturalStampedeGroup) {
       naturalFlyHeading = Math.random() * Math.PI * 2;
       const startAngleF = naturalFlyHeading + Math.PI;
+      const sideSignF = Math.random() < 0.5 ? 1 : -1;
+      const perpAngleF = naturalFlyHeading + sideSignF * (Math.PI / 2);
+      const lateralMF = isNaturalStampedeGroup ? (26 + Math.random() * 14) : (14 + Math.random() * 18);
+      const startDistMF = isSoloOverheadFlyer ? 74 : 78;
       const cosLF = Math.max(0.2, Math.cos((walker.lat * Math.PI) / 180));
-      const fLat = walker.lat + (Math.cos(startAngleF) * 82) / 111320;
-      const fLon = walker.lon + (Math.sin(startAngleF) * 82) / (111320 * cosLF);
-      pt = { lat: fLat, lon: fLon, distM: 82 };
+      const fLat = walker.lat + (Math.cos(startAngleF) * startDistMF + Math.cos(perpAngleF) * lateralMF) / 111320;
+      const fLon = walker.lon + (Math.sin(startAngleF) * startDistMF + Math.sin(perpAngleF) * lateralMF) / (111320 * cosLF);
+      pt = { lat: fLat, lon: fLon, distM: Math.round(WorldApi.haversineMeters(walker.lat, walker.lon, fLat, fLon)) };
     }
 
     // Phase 3+: Partner Silhouette Speech Bubble for BOTH Rare Discoveries AND Unregistered (Uncaught) Nearby Pokémon!
@@ -3597,7 +3651,7 @@
     const isRareDiscovery = !!(enc.shiny || (enc.size && enc.size.isUltraRare) ||
       (enc.species && enc.species.rarityTier === 'ultra_rare') ||
       (!opts && typeof enc.spawnPercent === 'number' && enc.spawnPercent < 1.2));
-    if ((isRareDiscovery || isUnregistered) && !opts && !effectiveOverhead && !isBridgeSnorlax && pt && pt.distM > 50) {
+    if ((isRareDiscovery || isUnregistered) && !opts && !effectiveOverhead && !effectiveStampede && !isBridgeSnorlax && pt && pt.distM > 50) {
       const visPt = randomPointAround(walker.lat, walker.lon, 24, 48, true);
       if (visPt) pt = visPt;
     }
@@ -3635,13 +3689,14 @@
       isLightMoth: LIGHT_MOTH_IDS.indexOf(enc.speciesId) !== -1,
       isSentinel: isSentinel,
       isOverheadFlock: effectiveOverhead,
-      isMigration: !!(opts && opts.isMigration) || isNaturalRareFlyer,
+      isStampede: effectiveStampede,
+      isMigration: !!(opts && opts.isMigration) || isSoloOverheadFlyer || isNaturalOverheadGroup || isNaturalStampedeGroup,
       groupId: groupId,
       sleepProb: sleepProb,
       idleProb: idleProb,
       sizeScale: sizeScale,
       elevationMode: elevationMode,
-      moveState: effectiveOverhead ? 'moving' : (isSentinel ? 'idle' : startState),
+      moveState: (effectiveOverhead || effectiveStampede) ? 'moving' : (isSentinel ? 'idle' : startState),
       headingRad: naturalFlyHeading !== null ? naturalFlyHeading : ((opts && typeof opts.headingRad === 'number') ? opts.headingRad : (Math.random() * Math.PI * 2)),
       animStartedAt: nowTs,
       alertUntil: 0,
@@ -3675,10 +3730,14 @@
     updateMapSpawnCounter();
     if (!spawnObj.isMigration && !spawnObj.isOverheadFlock) savePersistedSpawns();
 
-    // Phase 3: Partner Rare-Spawn Reaction (Shiny, HUGE/TINY ★, Ultra-Rare tier, or <1.2% spawn rate!)
-    if (isNaturalRareFlyer && state.started && activeTab === 'play' && !isCatchScreenActive()) {
+    // Phase 3+: Overhead Flyer / Stampede / Partner Rare-Spawn Notifications
+    if (isRareBigFlyer && isSoloOverheadFlyer && state.started && activeTab === 'play' && !isCatchScreenActive()) {
       if (SoundFx) SoundFx.playCry(enc.speciesId, { volume: 0.42, pitchSpread: 0.04 });
       showToast('Look up!! A wild ' + enc.species.name + ' is soaring high overhead — tap it quickly before it flies past!', 'partner');
+    } else if (isNaturalStampedeGroup && state.started && activeTab === 'play' && !isCatchScreenActive()) {
+      showToast('Watch out! A ' + enc.species.name + ' stampede is racing through the area — tap them as they run past!', 'encounter');
+    } else if (isNaturalOverheadGroup && state.started && activeTab === 'play' && !isCatchScreenActive()) {
+      showToast('A flock of ' + enc.species.name + ' is flying overhead — tap them as they pass!', 'encounter');
     } else if ((isRareDiscovery || isUnregistered) && state.started && activeTab === 'play' && !isCatchScreenActive() && !(opts && opts.silentCry)) {
       const pMon = getLeadPartner();
       if (pMon) {
@@ -3699,20 +3758,24 @@
     }
 
     // Flock / Grazing Herd spawning: Pidgey, Spearow, Tauros, Ponyta & Nidorans naturally appear in groups of 2–4!
-    // Every companion is kept >= 32m away from Red AND cries are staggered with individual pitch variation!
+    // If rolled as an Overhead Flying Group OR a Walking Stampede, companions fly/run together along the same heading!
     if (isNaturalFlock || isHerdSentinelLead) {
       const companions = 1 + Math.floor(Math.random() * 3); // 1 to 3 extra members (total 2–4)
       const herdCryIds = [enc.speciesId];
       for (let c = 0; c < companions; c++) {
         let cpt = null;
-        for (let tries = 0; tries < 14; tries++) {
-          const cand = randomPointAround(pt.lat, pt.lon, 10, 24);
-          if (WorldApi.haversineMeters(walker.lat, walker.lon, cand.lat, cand.lon) >= 32 && isFarEnoughFromOtherSpawns(cand.lat, cand.lon, 10)) {
-            cpt = cand;
-            break;
+        if (isNaturalOverheadGroup || isNaturalStampedeGroup) {
+          cpt = randomPointAround(pt.lat, pt.lon, 5, 16);
+        } else {
+          for (let tries = 0; tries < 14; tries++) {
+            const cand = randomPointAround(pt.lat, pt.lon, 10, 24);
+            if (WorldApi.haversineMeters(walker.lat, walker.lon, cand.lat, cand.lon) >= 32 && isFarEnoughFromOtherSpawns(cand.lat, cand.lon, 10)) {
+              cpt = cand;
+              break;
+            }
           }
+          if (!cpt) cpt = randomPointAround(pt.lat, pt.lon, 10, 20);
         }
-        if (!cpt) cpt = randomPointAround(pt.lat, pt.lon, 10, 20);
         herdCryIds.push(enc.speciesId);
         spawnWildOnMap(false, null, {
           speciesId: enc.speciesId,
@@ -3720,8 +3783,18 @@
           lon: cpt.lon,
           groupId: groupId,
           silentCry: true,
-          forcedState: isHerdSentinelLead ? (Math.random() < 0.45 ? 'sleeping' : 'idle') : (startState === 'sleeping' ? 'sleeping' : null),
-          reason: isHerdSentinelLead ? (enc.species.name + ' Grazing Herd') : (enc.species.name + ' Flock')
+          isMigration: isNaturalOverheadGroup || isNaturalStampedeGroup,
+          isOverheadFlock: isNaturalOverheadGroup,
+          isStampede: isNaturalStampedeGroup,
+          headingRad: (naturalFlyHeading !== null) ? (naturalFlyHeading + (Math.random() - 0.5) * 0.14) : undefined,
+          forcedState: (isNaturalOverheadGroup || isNaturalStampedeGroup)
+            ? 'moving'
+            : (isHerdSentinelLead ? (Math.random() < 0.45 ? 'sleeping' : 'idle') : (startState === 'sleeping' ? 'sleeping' : null)),
+          reason: isNaturalStampedeGroup
+            ? (enc.species.name + ' Stampede')
+            : isNaturalOverheadGroup
+              ? (enc.species.name + ' Overhead Flock')
+              : (isHerdSentinelLead ? (enc.species.name + ' Grazing Herd') : (enc.species.name + ' Flock'))
         });
       }
       if (SoundFx && activeTab === 'play' && !isCatchScreenActive()) {
@@ -5075,14 +5148,15 @@
     }
   }
 
-  // When entering a new 100m tile, roll a relaxed chance for 1 or 2 wild Pokémon already living in that tile!
-  function populateTileWildPokemon(lat, lon) {
+  // When entering a new 100m tile (or arriving after a teleport/boot with 0 spawns), populate 1–2 waiting wild Pokémon!
+  function populateTileWildPokemon(lat, lon, forceSeed) {
     if (!isGameStarted() || isAnyUiOverlayOpen() || !walker || !lastTableResult || !lastTableResult.rows.length) return;
-    if (Date.now() < postEncounterCooldownUntil) return;
+    if (!forceSeed && Date.now() < postEncounterCooldownUntil) return;
     if ($('ctrl-auto-spawn-map') && !$('ctrl-auto-spawn-map').checked) return;
     const bounds = WorldApi.getGridCellBounds(lat, lon);
-    if (Math.random() > 0.48) return; // Relaxed 48% chance a newly entered tile has waiting wild Pokémon
-    const count = Math.random() < 0.70 ? 1 : 2;
+    // Guarantee at least 1 spawn when the map is empty (or forceSeed after teleport); ~55% organic chance on subsequent tiles!
+    if (!forceSeed && mapSpawns.length > 0 && Math.random() > 0.55) return;
+    const count = (forceSeed || mapSpawns.length === 0) ? (Math.random() < 0.65 ? 1 : 2) : (Math.random() < 0.72 ? 1 : 2);
     const cap = getEffectiveSpawnCap();
     for (let i = 0; i < count; i++) {
       if (mapSpawns.length < cap) {
@@ -6404,10 +6478,22 @@
   function triggerWeatherMigration(userTriggered) {
     if (!walker || !map) return;
     const mig = pickMigrationForEnv();
-    activeMigration = { title: mig.title, expiresAt: Date.now() + 55000 };
+    const leadSp = Data.SPECIES_BY_ID[mig.speciesId];
+    const migCanFly = isFlyingOrLevitatingSpecies(leadSp);
+    // Strict 30% Rule for Migratory Groups:
+    // - Flying / Levitating groups: 30% chance to be a Passing Overhead Flying Group (70% lower-altitude foraging flock)!
+    // - Walking groups (Tauros, Ponyta, Rattata, Doduo, etc.): NEVER overhead; 30% chance to be a fast Passing Stampede!
+    const isPassingOverhead = migCanFly && Math.random() < 0.30;
+    const isWalkingStampede = !migCanFly && !mig.wantWater && Math.random() < 0.30;
+    const displayTitle = isPassingOverhead
+      ? ('Passing Overhead ' + (leadSp ? leadSp.name : 'Flying') + ' Migration!')
+      : isWalkingStampede
+        ? ((leadSp ? leadSp.name : 'Wild') + ' Stampede Running Through the Area!')
+        : mig.title;
+    activeMigration = { title: displayTitle, expiresAt: Date.now() + 55000 };
     const banner = $('migration-banner');
     if (banner) {
-      banner.textContent = '★ ' + mig.title + ' Click them as they pass!';
+      banner.textContent = '★ ' + displayTitle + ' Click them as they pass!';
       banner.hidden = false;
       positionToastStack();
     }
@@ -6416,7 +6502,7 @@
     // Offset migration path laterally by 24–34m so herds & flocks pass SCENICALLY beside Red instead of running straight into you!
     const sideSign = Math.random() < 0.5 ? 1 : -1;
     const perpAngle = travelHeading + sideSign * (Math.PI / 2);
-    const lateralM = mig.overhead ? (18 + Math.random() * 16) : (28 + Math.random() * 14);
+    const lateralM = isPassingOverhead ? (18 + Math.random() * 16) : (28 + Math.random() * 14);
     const startDistM = Math.min(108, Math.max(68, getFadeDistancesNow().fadeEndM - 35));
     const cosLat = Math.max(0.2, Math.cos((walker.lat * Math.PI) / 180));
     let baseLat = walker.lat + (Math.cos(startAngle) * startDistM + Math.cos(perpAngle) * lateralM) / 111320;
@@ -6441,13 +6527,14 @@
         silentCry: true,
         forcedState: 'moving',
         isMigration: true,
-        isOverheadFlock: !!mig.overhead,
+        isOverheadFlock: isPassingOverhead,
+        isStampede: isWalkingStampede,
         headingRad: travelHeading + (Math.random() - 0.5) * 0.14,
-        reason: mig.title
+        reason: displayTitle
       });
     }
     if (SoundFx && activeTab === 'play' && !isCatchScreenActive()) SoundFx.playHerdSpawnChimes(migCryIds.length, 0.90);
-    showToast(mig.title + (hasEvoLeader ? ' (Led by an evolved Pokémon!)' : ''), 'encounter');
+    showToast(displayTitle + (hasEvoLeader ? ' (Led by an evolved Pokémon!)' : ''), 'encounter');
     setTimeout(function () {
       if (activeMigration && Date.now() >= activeMigration.expiresAt && $('migration-banner')) {
         $('migration-banner').hidden = true;
@@ -7804,16 +7891,16 @@
       recomputeAndRender();
       if (camConfig.terrain3d) applyCameraPerspective(false);
       if (walker) renderWalkerTelemetry(walker.getSnapshot());
-      if ($('ctrl-auto-spawn-map').checked && mapSpawns.length === 0) {
+      if ((!$('ctrl-auto-spawn-map') || $('ctrl-auto-spawn-map').checked) && mapSpawns.length === 0) {
         const waitLeft = Math.max(0, spawnGraceUntil - Date.now());
         if (waitLeft > 0) {
           setTimeout(function () {
-            if ($('ctrl-auto-spawn-map').checked && mapSpawns.length === 0 && !activeEncounter && !encounterLocked) {
-              populateTileWildPokemon(lat, lon);
+            if ((!$('ctrl-auto-spawn-map') || $('ctrl-auto-spawn-map').checked) && mapSpawns.length === 0 && !activeEncounter && !encounterLocked) {
+              populateTileWildPokemon(lat, lon, true);
             }
           }, waitLeft + 250);
         } else {
-          populateTileWildPokemon(lat, lon);
+          populateTileWildPokemon(lat, lon, true);
         }
       }
       // Rare Weather-Triggered Common Migration / Overhead Bird Flock (1.2% chance + 45-min natural cooldown!)
@@ -7827,6 +7914,9 @@
       } else {
         setStatus('Loaded real data (' + o.source + (o.onWater ? ' · ON WATER' : o.nearWater ? ' · Near Water' : '') + ' + ' + w.source + ') at 100m cell ' + cell.id + '.');
       }
+    }).catch(function (err) {
+      try { recomputeAndRender(); } catch (e) { /* ignore */ }
+      setStatus('Live location refresh recovered (' + ((err && err.message) || 'network hiccup') + ').');
     });
   }
 
@@ -7926,7 +8016,7 @@
     const notes = [];
     if (d.bridgeSnorlaxActive) notes.push('Bridge Snorlax Surge');
     if (d.nestSpecies) notes.push('Park Nest: ' + d.nestSpecies.name + ' (×3)');
-    if (env.onWater) notes.push('On Water (Water/Flying Only)');
+    if (env.onWater) notes.push('On Water (Mostly Water/Flying + Rare Strays)');
     else if (env.nearWater) notes.push('Near Water (Shoreline ×3)');
     if (d.extremeSummit) notes.push('Summit ≥3,000m');
     else if (d.alpine) notes.push('Alpine 2,000m+');

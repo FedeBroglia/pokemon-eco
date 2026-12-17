@@ -282,6 +282,9 @@
       if (!Array.isArray(merged.foragingPackages)) merged.foragingPackages = [];
       if (typeof merged.lastActiveAppTs !== 'number') merged.lastActiveAppTs = Date.now();
       if (!merged.caretakerStay || typeof merged.caretakerStay !== 'object') merged.caretakerStay = null;
+      if (!merged.activeIdleSession || typeof merged.activeIdleSession !== 'object' || !merged.activeIdleSession.modeId) {
+        merged.activeIdleSession = null;
+      }
       merged.stats = Object.assign({}, base.stats, parsed.stats || {});
       const spBase = base.stats.speedProfile;
       const spParsed = (parsed.stats && parsed.stats.speedProfile) || {};
