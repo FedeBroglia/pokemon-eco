@@ -1906,7 +1906,7 @@
     renderProfileUI();
     if (activeTab === 'storage') renderStorage();
     if (activeTab === 'mart') renderMart();
-    if (SoundFx) SoundFx.playPickupJingle();
+    if (SoundFx && SoundFx.playSpawnChime) SoundFx.playSpawnChime({ volume: 0.7 });
     const preview = summaryBits.slice(0, 4).join(' · ') + (summaryBits.length > 4 ? (' (+' + (summaryBits.length - 4) + ' more)') : '');
     showToast('Party Foraging collected! ' + preview, 'partner', firstIcon || 'poke_ball');
   }
@@ -2029,8 +2029,9 @@
     const stayInfo = (state && state.caretakerStay && !state.caretakerStay.returned && state.caretakerStay.mon)
       ? (function () {
           const leftMs = Math.max(0, (state.caretakerStay.returnAt || 0) - Date.now());
-          const hrs = Math.floor(leftMs / 3600000);
-          const mins = Math.ceil((leftMs % 3600000) / 60000);
+          const totalM = Math.ceil(leftMs / 60000);
+          const hrs = Math.floor(totalM / 60);
+          const mins = totalM % 60;
           const sp = Data.SPECIES_BY_ID[state.caretakerStay.mon.speciesId];
           return (state.caretakerStay.mon.nickname || (sp ? sp.name : 'Pokémon')) + ' with Caretaker (' + hrs + 'h ' + mins + 'm left)';
         })()
@@ -5479,38 +5480,41 @@
 
     grid.innerHTML = '';
     (Data.CHEF_RECIPES || []).forEach(function (rec) {
-      const outItem = Data.ITEMS[rec.outputId] || { name: rec.label, desc: rec.desc };
+      const outId = rec.id || rec.outputId;
+      const outName = rec.name || rec.label || outId;
+      const berriesReq = rec.berriesRequired || rec.berriesNeeded || 3;
+      const feeCoins = typeof rec.costPokedollars === 'number' ? rec.costPokedollars : (rec.feeCoins || 200);
+      const outItem = Data.ITEMS[outId] || { name: outName, desc: rec.desc };
       const hasMixed = !rec.requireMixed || (razz >= 1 && pinap >= 1);
-      const hasBerries = totalBerries >= rec.berriesNeeded && hasMixed;
-      const hasCoins = coins >= rec.feeCoins;
+      const hasBerries = totalBerries >= berriesReq && hasMixed;
+      const hasCoins = coins >= feeCoins;
       const canCook = state.started && hasBerries && hasCoins;
       const missingBits = [];
       if (!hasBerries) {
-        missingBits.push(rec.requireMixed ? ('Need ' + rec.berriesNeeded + ' mixed Razz+Pinap') : ('Need ' + rec.berriesNeeded + ' Berries'));
+        missingBits.push(rec.requireMixed ? ('Need ' + berriesReq + ' mixed Razz+Pinap') : ('Need ' + berriesReq + ' Berries'));
       }
-      if (!hasCoins) missingBits.push('Need ₽' + rec.feeCoins.toLocaleString());
+      if (!hasCoins) missingBits.push('Need ₽' + feeCoins.toLocaleString());
 
       const card = document.createElement('div');
       card.className = 'chef-recipe-card' + (canCook ? '' : ' is-locked');
       card.innerHTML =
         '<div>' +
-          '<strong>' + escapeHtml(rec.label) + '</strong> (Owned: ' + ((state.bag && state.bag[rec.outputId]) || 0) + ')<br/>' +
-          '<span class="modifiers-cell">' + escapeHtml(outItem.desc || rec.desc) + '</span><br/>' +
-          '<span class="modifiers-cell">Cost: <strong>' + rec.berriesNeeded + (rec.requireMixed ? ' mixed' : '') + ' Berries + ₽' + rec.feeCoins.toLocaleString() + '</strong>' +
+          '<strong>' + escapeHtml(outName) + '</strong> (Owned: ' + ((state.bag && state.bag[outId]) || 0) + ')<br/>' +
+          '<span class="modifiers-cell">' + escapeHtml(outItem.desc || rec.desc || '') + '</span><br/>' +
+          '<span class="modifiers-cell">Cost: <strong>' + berriesReq + (rec.requireMixed ? ' mixed' : '') + ' Berries + ₽' + feeCoins.toLocaleString() + '</strong>' +
           (missingBits.length ? (' · <span style="color:#b91c1c;">' + escapeHtml(missingBits.join(' & ')) + '</span>') : '') + '</span>' +
         '</div>';
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = canCook ? 'primary-btn' : '';
-      btn.textContent = canCook ? ('Cook (' + rec.berriesNeeded + '🍓 + ₽' + rec.feeCoins + ')') : 'Missing Cost';
+      btn.textContent = canCook ? ('Cook (' + berriesReq + '🍓 + ₽' + feeCoins + ')') : 'Missing Cost';
       btn.disabled = !canCook;
       btn.addEventListener('click', function () {
         if (!state.started) return;
         const rNow = state.bag.razz_berry || 0;
         const pNow = state.bag.pinap_berry || 0;
-        if ((rNow + pNow) < rec.berriesNeeded || (rec.requireMixed && (rNow < 1 || pNow < 1)) || (state.pokedollars || 0) < rec.feeCoins) return;
-        // Deduct Berries (guarantee at least 1 of each when requireMixed, then take from larger pile first)
-        let rem = rec.berriesNeeded;
+        if ((rNow + pNow) < berriesReq || (rec.requireMixed && (rNow < 1 || pNow < 1)) || (state.pokedollars || 0) < feeCoins) return;
+        let rem = berriesReq;
         if (rec.requireMixed) {
           state.bag.razz_berry -= 1;
           state.bag.pinap_berry -= 1;
@@ -5524,13 +5528,13 @@
           } else break;
           rem -= 1;
         }
-        state.pokedollars -= rec.feeCoins;
-        state.bag[rec.outputId] = (state.bag[rec.outputId] || 0) + (rec.outputQty || 1);
+        state.pokedollars -= feeCoins;
+        state.bag[outId] = (state.bag[outId] || 0) + (rec.outputQty || 1);
         Storage.save(state);
         renderProfileUI();
         if (activeTab === 'storage') renderStorage();
-        if (SoundFx) SoundFx.playPickupJingle();
-        showToast('The Traveling Chef cooked 1× ' + outItem.name + '! (-' + rec.berriesNeeded + ' Berries, -₽' + rec.feeCoins + ')', 'partner', rec.outputId);
+        if (SoundFx && SoundFx.playSpawnChime) SoundFx.playSpawnChime({ volume: 0.7 });
+        showToast('The Traveling Chef cooked 1× ' + outItem.name + '! (-' + berriesReq + ' Berries, -₽' + feeCoins + ')', 'partner', outId);
         openChefModal(npc);
       });
       card.appendChild(btn);
@@ -5580,8 +5584,9 @@
       const sp = Data.SPECIES_BY_ID[stay.mon.speciesId];
       const nm = stay.mon.nickname || (sp ? sp.name : 'Your Pokémon');
       const leftMs = Math.max(0, (stay.returnAt || 0) - Date.now());
-      const hrs = Math.floor(leftMs / 3600000);
-      const mins = Math.ceil((leftMs % 3600000) / 60000);
+      const totalM = Math.ceil(leftMs / 60000);
+      const hrs = Math.floor(totalM / 60);
+      const mins = totalM % 60;
       body.innerHTML = stay.returned
         ? ('<strong>' + escapeHtml(nm) + ' has finished its 24-hour stay!</strong> Open your <strong>PokéNav → Inbox</strong> to welcome ' + escapeHtml(nm) + ' home.')
         : ('<strong>' + escapeHtml(nm) + '</strong> is happily training with the Caretaker! Time remaining: <strong>' + hrs + 'h ' + mins + 'm</strong>.<br/>When the 24 hours are up, a quiet message will wait inside your PokéNav Inbox.');
@@ -9312,8 +9317,9 @@
     eggs.forEach(function (egg) {
       const remMs = Math.max(0, (egg.hatchAt || 0) - now);
       const ready = remMs <= 0;
-      const hrs = Math.floor(remMs / 3600000);
-      const mins = Math.ceil((remMs % 3600000) / 60000);
+      const totalM = Math.ceil(remMs / 60000);
+      const hrs = Math.floor(totalM / 60);
+      const mins = totalM % 60;
       const card = document.createElement('div');
       card.className = 'egg-card' + (ready ? ' is-ready' : '');
       card.innerHTML =
@@ -9515,8 +9521,10 @@
         '</div>')
       : '';
     const scrapbookLine = mon.caughtBehavior
-      ? ('<div><strong>Scrapbook Memory:</strong> Caught while <em>' + escapeHtml(mon.caughtBehavior) + '</em> in <strong>' + escapeHtml(mon.caughtPlaceName || mon.caughtArea || 'the wild') + '</strong> (' + escapeHtml(mon.caughtAt || '') + ')</div>')
-      : ('<div><strong>Caught:</strong> ' + itemIconImg(ballId) + escapeHtml(ballLabel) + ' at ' + escapeHtml(mon.caughtArea || 'Unknown') + ' (' + escapeHtml(mon.caughtBiome || '') + ') · ' + escapeHtml(mon.caughtWeather || '') + ' · ' + escapeHtml(mon.caughtAt || '') + '</div>');
+      ? ('<div class="scrapbook-memory"><strong>Scrapbook Memory:</strong> Caught while <em>' + escapeHtml(mon.caughtBehavior) + '</em> in <strong>' + escapeHtml(mon.caughtPlaceName || mon.caughtArea || 'the wild') + '</strong> (' + escapeHtml(mon.caughtAt || '') + ')</div>')
+      : ('<div class="scrapbook-memory"><strong>Scrapbook Memory:</strong> ' + itemIconImg(ballId) + escapeHtml(ballLabel) + ' — ' +
+          (mon.caughtArea === 'Starter Lab' ? 'Met as your faithful Starter Partner' : ('Encountered in <strong>' + escapeHtml(mon.caughtArea || 'the wild') + '</strong> (' + escapeHtml(mon.caughtBiome || '') + ')')) +
+          (mon.caughtAt ? (' · ' + escapeHtml(mon.caughtAt)) : '') + '</div>');
 
     body.innerHTML =
       '<div><strong>Size:</strong> ' + mon.heightMeters.toFixed(2) + ' m (' + formatDeltaPct(mon.sizeDeltaPct || 0) + ' vs ' + (mon.baseHeightM || (sp.heightDm / 10)).toFixed(2) + ' m avg) — <strong>' + escapeHtml(mon.sizeCode || 'M') + '</strong></div>' +
