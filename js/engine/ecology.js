@@ -1118,20 +1118,22 @@
     };
   }
 
-  // --- Mystery Egg Generator (6h Common / 12h Uncommon / 24h Rare Real-Time Countdown!) ---
+  // --- Mystery Egg Generator (65% Common 6h / 30% Uncommon 12h / 5% Rare 24h — No Oversized Species!) ---
   function createRandomEgg(env) {
     const roll = Math.random();
     let tier = 'common';
     let hours = 6;
     let pool = [10, 13, 16, 19, 21, 29, 32, 41, 43, 60, 69, 74, 129];
-    if (roll < 0.16) {
+    if (roll < 0.05) {
       tier = 'rare';
       hours = 24;
-      pool = [1, 4, 7, 113, 115, 123, 127, 131, 133, 137, 143, 147];
-    } else if (roll < 0.48) {
+      // Curated Rare 5% Pool (Starters, Chansey, Eevee, Porygon, Dratini — no Kangaskhan/Scyther/Pinsir/Lapras/Snorlax!)
+      pool = [1, 4, 7, 113, 133, 137, 147];
+    } else if (roll < 0.35) {
       tier = 'uncommon';
       hours = 12;
-      pool = [25, 35, 37, 39, 54, 58, 63, 77, 79, 81, 92, 95, 102, 104, 111, 116, 120];
+      // Curated Uncommon 30% Pool (no Onix or Rhyhorn!)
+      pool = [25, 35, 37, 39, 54, 58, 63, 77, 79, 81, 92, 102, 104, 116, 120];
     }
     const speciesId = pool[Math.floor(Math.random() * pool.length)];
     return {

@@ -195,7 +195,7 @@
   let encAttackEndTimerId = null;
   let activeBerry = null;
   let selectedThrowBerryId = null;
-  let lastRareFlyerAt = 0;
+  let activePartnerRareAlert = null;
   let selectedBallId = 'poke_ball';
   let pogoRingScale = 1.0;
   let pogoRingTimerId = null;
@@ -301,6 +301,13 @@
   const PREDATOR_IDS = [17, 18, 22, 23, 24, 52]; // Pidgeotto, Pidgeot, Fearow, Ekans, Arbok, Meowth (item-curious)
   const PREY_IDS = [10, 13, 19, 46]; // Caterpie, Weedle, Rattata, Paras
   const OVERHEAD_FLOCK_IDS = [16, 17, 21, 22, 41];
+  const RARE_OVERHEAD_FLYER_IDS = [6, 18, 149]; // Charizard, Pidgeot, Dragonite
+  // Official PMDCollab flying / wing-flapping animations per species (NEVER walking-on-feet in the sky!)
+  const OVERHEAD_FLIGHT_ANIMS = {
+    6:   ['Charge', 'Hover', 'Float', 'Walk'],   // Charizard horizontal soaring glide!
+    18:  ['Shoot', 'Charge', 'Hover', 'Walk'],   // Pidgeot full wing-flap flight!
+    149: ['Special0', 'Charge', 'Hover', 'Walk'] // Dragonite sky wing-beat flight!
+  };
 
   const BIOME_SOUVENIRS = {
     beach:      { name: 'Frosted Sea Glass', emoji: '🐚', desc: 'Smoothed by ocean waves along the shore.' },
@@ -1032,20 +1039,24 @@
     }
     if ($('btn-toggle-enc-berries')) {
       $('btn-toggle-enc-berries').addEventListener('click', function () {
+        if (!activeEncounter || encounterLocked || pogoThrowing) return;
         const d = $('enc-berries-drawer');
         if (!d) return;
         const willOpen = d.hidden;
         closeEncDrawers();
+        if (willOpen) renderEncounterControls();
         d.hidden = !willOpen;
       });
     }
     if ($('btn-close-enc-berries')) $('btn-close-enc-berries').addEventListener('click', closeEncDrawers);
     if ($('btn-toggle-enc-balls')) {
       $('btn-toggle-enc-balls').addEventListener('click', function () {
+        if (!activeEncounter || encounterLocked || pogoThrowing) return;
         const d = $('enc-balls-drawer');
         if (!d) return;
         const willOpen = d.hidden;
         closeEncDrawers();
+        if (willOpen) renderEncounterControls();
         d.hidden = !willOpen;
       });
     }
@@ -1086,6 +1097,20 @@
     $('btn-spawn-map-now').addEventListener('click', function () {
       spawnWildOnMap(true);
     });
+    const devSpSel = $('ctrl-dev-spawn-species');
+    if (devSpSel && Data.SPECIES_LIST) {
+      devSpSel.innerHTML = Data.SPECIES_LIST.map(function (sp) {
+        return '<option value="' + sp.id + '">#' + String(sp.id).padStart(3, '0') + ' ' + escapeHtml(sp.name) + '</option>';
+      }).join('');
+    }
+    if ($('btn-spawn-specific')) {
+      $('btn-spawn-specific').addEventListener('click', function () {
+        const spId = Number(($('ctrl-dev-spawn-species') && $('ctrl-dev-spawn-species').value) || 1);
+        const sp = Data.SPECIES_BY_ID[spId];
+        if (!sp) return;
+        spawnWildOnMap(true, null, { speciesId: spId, reason: 'Dev Selected Spawn' });
+      });
+    }
     $('btn-field-dig').addEventListener('click', function () { handleFieldDig(true); });
     if ($('btn-use-repel')) $('btn-use-repel').addEventListener('click', handleUseRepel);
     $('btn-sweet-scent').addEventListener('click', function () { handleSweetScent(true); });
@@ -2356,8 +2381,8 @@
         if (!canvas) continue;
 
         let animPrefs = ['Idle', 'Walk'];
-        // Overhead bird flocks use smooth Hover / Float / Walk wing-beats (NEVER FlapAround which spins!)
-        if (s.isOverheadFlock) animPrefs = ['Hover', 'Float', 'Walk', 'Idle'];
+        // Overhead flyers use true species-matched flight / wing-flap animations (NEVER walking on feet in the sky!)
+        if (s.isOverheadFlock) animPrefs = OVERHEAD_FLIGHT_ANIMS[s.encounter.speciesId] || ['Hover', 'Float', 'Charge', 'Walk', 'Idle'];
         else if (s.moveState === 'sleeping') animPrefs = ['Sleep', 'EventSleep', 'Idle', 'Walk'];
         else if (s.moveState === 'hopping') animPrefs = ['Hop', 'Idle', 'Walk'];
         else if (s.moveState === 'moving' || s.moveState === 'fleeing' || s.moveState === 'departing' || s.moveState === 'chasing' || s.moveState === 'curious') animPrefs = ['Walk', 'Idle'];
@@ -3145,7 +3170,40 @@
       sizeScale = makeHuge ? 1.30 : 1.18;
     }
 
-    if (PmdSprites) PmdSprites.preloadCommonAnims(enc.speciesId, !!enc.shiny);
+    // Natural Rare Overhead Flyers: ONLY when Charizard (#6), Pidgeot (#18), or Dragonite (#149) rolls naturally from
+    // the area's own spawn table (never inflating their rarity!), give it a chance (45% normal / 75% at 1,000m+ altitude)
+    // to soar overhead at the exact same sky height as migratory flocks!
+    const isNaturalRareFlyer = !opts && RARE_OVERHEAD_FLYER_IDS.indexOf(enc.speciesId) !== -1 &&
+      Math.random() < ((env.elevationM || 0) >= 1000 ? 0.75 : 0.45);
+    const effectiveOverhead = !!(opts && opts.isOverheadFlock) || isNaturalRareFlyer;
+    let naturalFlyHeading = null;
+    if (isNaturalRareFlyer) {
+      naturalFlyHeading = Math.random() * Math.PI * 2;
+      const startAngleF = naturalFlyHeading + Math.PI;
+      const cosLF = Math.max(0.2, Math.cos((walker.lat * Math.PI) / 180));
+      const fLat = walker.lat + (Math.cos(startAngleF) * 82) / 111320;
+      const fLon = walker.lon + (Math.sin(startAngleF) * 82) / (111320 * cosLF);
+      pt = { lat: fLat, lon: fLon, distM: 82 };
+    }
+
+    // Phase 3: Partner Rare-Spawn Reaction — keep rare discoveries within clearly visible range (24–50m) so they don't hide off-screen!
+    const isRareDiscovery = !!(enc.shiny || (enc.size && enc.size.isUltraRare) ||
+      (enc.species && enc.species.rarityTier === 'ultra_rare') ||
+      (!opts && typeof enc.spawnPercent === 'number' && enc.spawnPercent < 1.2));
+    if (isRareDiscovery && !opts && !effectiveOverhead && !isBridgeSnorlax && pt && pt.distM > 50) {
+      const visPt = randomPointAround(walker.lat, walker.lon, 24, 48, true);
+      if (visPt) pt = visPt;
+    }
+
+    if (PmdSprites) {
+      PmdSprites.preloadCommonAnims(enc.speciesId, !!enc.shiny);
+      if (effectiveOverhead && OVERHEAD_FLIGHT_ANIMS[enc.speciesId]) {
+        // Trigger immediate preload of the true sky-flight animation sheet!
+        const tmpC = document.createElement('canvas');
+        tmpC.width = 4; tmpC.height = 4;
+        PmdSprites.drawSpriteFrame(tmpC, { speciesId: enc.speciesId, animPrefs: OVERHEAD_FLIGHT_ANIMS[enc.speciesId], shiny: !!enc.shiny, headingRad: 0, elapsedMs: 0 });
+      }
+    }
 
     const nowTs = Date.now();
     const initSleepDur = (isOutOfHoursSleeper || isBridgeSnorlax || isSleepy)
@@ -3169,15 +3227,15 @@
       isTerritorial: TERRITORIAL_SPECIES_IDS.indexOf(enc.speciesId) !== -1,
       isLightMoth: LIGHT_MOTH_IDS.indexOf(enc.speciesId) !== -1,
       isSentinel: isSentinel,
-      isOverheadFlock: !!(opts && opts.isOverheadFlock),
-      isMigration: !!(opts && opts.isMigration),
+      isOverheadFlock: effectiveOverhead,
+      isMigration: !!(opts && opts.isMigration) || isNaturalRareFlyer,
       groupId: groupId,
       sleepProb: sleepProb,
       idleProb: idleProb,
       sizeScale: sizeScale,
       elevationMode: elevationMode,
-      moveState: isSentinel ? 'idle' : startState,
-      headingRad: (opts && typeof opts.headingRad === 'number') ? opts.headingRad : (Math.random() * Math.PI * 2),
+      moveState: effectiveOverhead ? 'moving' : (isSentinel ? 'idle' : startState),
+      headingRad: naturalFlyHeading !== null ? naturalFlyHeading : ((opts && typeof opts.headingRad === 'number') ? opts.headingRad : (Math.random() * Math.PI * 2)),
       animStartedAt: nowTs,
       alertUntil: 0,
       phaseUntil: nowTs + (startState === 'sleeping' && !isSentinel ? initSleepDur : (2000 + Math.floor(Math.random() * 4000))),
@@ -3211,23 +3269,28 @@
     if (!spawnObj.isMigration && !spawnObj.isOverheadFlock) savePersistedSpawns();
 
     // Phase 3: Partner Rare-Spawn Reaction (Shiny, HUGE/TINY ★, Ultra-Rare tier, or <1.2% spawn rate!)
-    const isRareDiscovery = !!(enc.shiny || (enc.size && enc.size.isUltraRare) ||
-      (enc.species && enc.species.rarityTier === 'ultra_rare') ||
-      (!opts && typeof enc.spawnPercent === 'number' && enc.spawnPercent < 1.2));
-    if (isRareDiscovery && state.started && activeTab === 'play' && !isCatchScreenActive() && !(opts && opts.silentCry)) {
+    if (isNaturalRareFlyer && state.started && activeTab === 'play' && !isCatchScreenActive()) {
+      if (SoundFx) SoundFx.playCry(enc.speciesId, { volume: 0.42, pitchSpread: 0.04 });
+      showToast('Look up!! A wild ' + enc.species.name + ' is soaring high overhead — tap it quickly before it flies past!', 'partner');
+    } else if (isRareDiscovery && state.started && activeTab === 'play' && !isCatchScreenActive() && !(opts && opts.silentCry)) {
       const pMon = getLeadPartner();
       if (pMon) {
         const pSp = Data.SPECIES_BY_ID[pMon.speciesId];
         const pName = pMon.nickname || (pSp ? pSp.name : 'Your Partner');
         partnerEmoteSymbol = '★';
-        partnerEmoteUntil = Date.now() + 4500;
+        partnerEmoteUntil = Date.now() + 5500;
         const cosPR = Math.max(0.2, Math.cos((walker.lat * Math.PI) / 180));
         partnerHeadingRad = Math.atan2((pt.lon - walker.lon) * cosPR, pt.lat - walker.lat);
         const dirWord = bearingToCompass(walker.lat, walker.lon, pt.lat, pt.lon);
         const rareDesc = enc.shiny ? 'a shimmering SHINY Pokémon'
           : (enc.size && enc.size.isUltraRare) ? ('an extraordinary ' + enc.size.code + ' Pokémon')
           : 'something super rare';
-        showToast(pName + ' perked up excitedly toward the ' + dirWord + ' — it spotted ' + rareDesc + '!', 'partner');
+        activePartnerRareAlert = {
+          spawnId: spawnObj.id,
+          rareDesc: rareDesc,
+          expiresAt: Date.now() + 25000
+        };
+        showToast(pName + ' perked up excitedly toward the ' + dirWord + ' (~' + (pt.distM || 35) + 'm) — it spotted ' + rareDesc + '!', 'partner');
       }
     }
 
@@ -3723,6 +3786,24 @@
       interactWithWorldAsset(targetAsset);
       return;
     }
+    // 2b. If Partner recently alerted you with ★ to a nearby rare Pokémon still on the map, point right at it!
+    const nowAlert = Date.now();
+    if (activePartnerRareAlert && nowAlert < activePartnerRareAlert.expiresAt && walker) {
+      const targetRare = mapSpawns.find(function (ms) { return ms && ms.id === activePartnerRareAlert.spawnId; });
+      if (targetRare) {
+        const spP = Data.SPECIES_BY_ID[partner.speciesId];
+        const pName = partner.nickname || (spP ? spP.name : 'Your Partner');
+        const distNow = Math.round(WorldApi.haversineMeters(walker.lat, walker.lon, targetRare.lat, targetRare.lon));
+        const dirNow = bearingToCompass(walker.lat, walker.lon, targetRare.lat, targetRare.lon);
+        const cosPA = Math.max(0.2, Math.cos((walker.lat * Math.PI) / 180));
+        partnerHeadingRad = Math.atan2((targetRare.lon - walker.lon) * cosPA, targetRare.lat - walker.lat);
+        partnerEmoteSymbol = '★';
+        partnerEmoteUntil = nowAlert + 3500;
+        showToast(pName + ' points excitedly toward the ' + dirNow + ' (~' + distNow + 'm away) — rotate your camera to spot ' + activePartnerRareAlert.rareDesc + '!', 'partner');
+        return;
+      }
+      activePartnerRareAlert = null;
+    }
     const now = Date.now();
     const wasSleeping = partnerState === 'sleep';
     const reaction = getPartnerReaction(partner);
@@ -4164,9 +4245,10 @@
     worldAssets.push(asset);
   }
 
-  // Phase 3: Dynamic Hiding-Object Escape Chains — startled fleeing Pokémon dive into newly spawned interactive hiding spots!
+  // Phase 3: Dynamic Hiding-Object Escape Chains — very occasionally (~12%) a startled fleeing Pokémon ducks into cover!
   function spawnDynamicEscapeHideAsset(spawnObj) {
     if (!map || !spawnObj || !spawnObj.encounter || !spawnObj.encounter.species) return false;
+    if (Math.random() >= 0.12) return false; // Really rare (~12%) so most fleeing Pokémon simply bolt away normally!
     const sp = spawnObj.encounter.species;
     const types = sp.types || [];
     const now = Date.now();
@@ -7114,12 +7196,6 @@
           spawnTravelingCaretaker(false);
         }
       }
-      // Ultra-rare Solo Overhead Flyer (Charizard, Dragonite, Pidgeot — 0.15% chance + 3-hour cooldown, same sky height as flocks!)
-      const nowFly = Date.now();
-      if (isGameStarted() && !isAnyUiOverlayOpen() && $('ctrl-auto-spawn-map').checked && (nowFly - lastRareFlyerAt > 3 * 3600000) && Math.random() < 0.0015) {
-        lastRareFlyerAt = nowFly;
-        spawnRareSoloOverheadFlyer(false);
-      }
       recomputeAndRender();
       if (camConfig.terrain3d) applyCameraPerspective(false);
       if (walker) renderWalkerTelemetry(walker.getSnapshot());
@@ -8085,6 +8161,7 @@
     if ((state.bag[berryId] || 0) <= 0 || !Data.ITEMS[berryId]) return;
 
     pogoThrowing = true;
+    selectedThrowBerryId = null; // Clear immediately so rapid double-taps cannot double-fire or lock the slot!
     const ballEl = $('enc-throw-ball');
     const ballImg = $('enc-throw-ball-img');
     const ringOuter = $('enc-target-outer');
@@ -8972,9 +9049,23 @@
           wc.classList.remove(escCls);
         }, 680));
       }
+      // Auto-close catch screen cleanly after the stretch + puff escape animation finishes (never leave empty drawers/frozen ball!)
+      if (catchCloseTimerId) clearTimeout(catchCloseTimerId);
+      catchCloseTimerId = setTimeout(function () {
+        catchCloseTimerId = null;
+        if (!activeEncounter) {
+          resetThrowBallElement();
+          $('encounter-box').hidden = true;
+          encounterLocked = false;
+          syncActiveMusicContext();
+        }
+      }, 1250);
       return;
     }
 
+    // Wild Pokémon broke free and stayed put: clear used Berry so the player can toss a fresh Berry on the next turn!
+    activeBerry = null;
+    selectedThrowBerryId = null;
     Storage.save(state);
     renderActiveEncounter(
       $('enc-announcement').textContent,
