@@ -453,8 +453,14 @@
       const hb = Math.round(hdr.getBoundingClientRect().bottom);
       if (hb > anchorBottom) anchorBottom = hb;
     }
+    const isNarrowViewport = (global.innerWidth || 1024) < 920;
+    const locSign = $('location-signboard');
+    if (isNarrowViewport && locSign && !locSign.hidden) {
+      const sb = Math.round(locSign.getBoundingClientRect().bottom);
+      if (sb > anchorBottom) anchorBottom = sb;
+    }
     const banner = $('migration-banner');
-    if (banner && !banner.hidden) {
+    if (isNarrowViewport && banner && !banner.hidden) {
       const bb = Math.round(banner.getBoundingClientRect().bottom);
       if (bb > anchorBottom) anchorBottom = bb;
     }
@@ -7841,6 +7847,7 @@
     el.hidden = false;
     void el.offsetWidth; // trigger smooth slide-down CSS transition
     el.classList.add('is-visible');
+    positionToastStack();
 
     locSignHideTimerId = setTimeout(function () {
       locSignHideTimerId = null;
@@ -7848,6 +7855,7 @@
       locSignRemoveTimerId = setTimeout(function () {
         locSignRemoveTimerId = null;
         el.hidden = true;
+        positionToastStack();
       }, 380);
     }, 3800);
   }

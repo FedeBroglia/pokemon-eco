@@ -1672,19 +1672,20 @@ body.play-mode .setup-panel {
   color: #64748b;
 }
 
-/* Compact Floating Top Notification Popups — Strictly Below Top Tabs & Clear of Map Controls! */
+/* Compact Floating Top-Left Notification Popups — Strictly Below Header & Clear of Top Signboard! */
 .toast-stack {
   position: fixed;
   top: 64px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 10px;
+  transform: none;
   z-index: 2600;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  width: min(340px, calc(100vw - 104px));
+  align-items: flex-start;
+  gap: 5px;
+  width: min(290px, calc(100vw - 68px));
   pointer-events: none;
+  transition: top 0.28s ease;
 }
 
 .toast-msg {
@@ -1701,11 +1702,11 @@ body.play-mode .setup-panel {
   font-size: 14px !important;
   font-weight: 700;
   line-height: 1.25;
-  text-align: center;
+  text-align: left;
   max-width: 100%;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   opacity: 1;
   transition: opacity 0.65s ease, transform 0.45s ease;
   animation: toastSlideIn 0.20s ease-out;
@@ -4161,22 +4162,22 @@ body:not(.dev-mode) [data-dev-only="1"] {
   gap: 6px;
 }
 
-/* Classic FireRed / Gen 3 Pure-CSS Location Signboard (slides down on login & meaningful place changes!) */
+/* Classic FireRed / Gen 3 Pure-CSS Location Signboard (Prominent Top-Center Nameplate Notification!) */
 .location-signboard {
   position: absolute;
   left: 50%;
   top: 10px;
-  transform: translate(-50%, -18px);
+  transform: translate(-50%, -22px);
   opacity: 0;
-  z-index: 675;
-  min-width: 196px;
-  max-width: min(320px, calc(100vw - 28px));
-  background: linear-gradient(180deg, #fffef8 0%, #f4efe0 100%);
+  z-index: 2680;
+  min-width: 240px;
+  max-width: min(390px, calc(100vw - 24px));
+  background: linear-gradient(180deg, #fffef8 0%, #f3ede0 100%);
   border: 3px solid #1e293b;
-  border-radius: 7px;
+  border-radius: 8px;
   box-shadow:
     inset 0 0 0 2px #d6ceb8,
-    0 5px 14px rgba(15, 23, 42, 0.38);
+    0 8px 20px rgba(15, 23, 42, 0.42);
   overflow: hidden;
   pointer-events: none;
   transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease;
@@ -4189,7 +4190,7 @@ body:not(.dev-mode) [data-dev-only="1"] {
   opacity: 1;
 }
 .loc-sign-accent {
-  height: 6px;
+  height: 8px;
   width: 100%;
   background: #3b82f6;
   border-bottom: 2px solid #1e293b;
@@ -4213,11 +4214,11 @@ body:not(.dev-mode) [data-dev-only="1"] {
   background: linear-gradient(90deg, #475569 0%, #94a3b8 100%);
 }
 .loc-sign-body {
-  padding: 6px 14px 7px;
+  padding: 10px 22px 11px;
   text-align: center;
 }
 .loc-sign-title {
-  font-size: 19px;
+  font-size: 24px;
   font-weight: 700;
   color: #0f172a;
   letter-spacing: 0.03em;
@@ -4225,10 +4226,10 @@ body:not(.dev-mode) [data-dev-only="1"] {
   text-shadow: 1px 1px 0 rgba(255, 255, 255, 0.85);
 }
 .loc-sign-sub {
-  margin-top: 2px;
-  font-size: 12px;
+  margin-top: 3px;
+  font-size: 14px;
   color: #475569;
-  line-height: 1.1;
+  line-height: 1.15;
   letter-spacing: 0.02em;
 }
 .loc-sign-sub:empty {
