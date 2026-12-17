@@ -1303,6 +1303,202 @@
     });
   }
 
+  // --- Classic FireRed Location Signboard: Global Ocean/Sea Lookup + Cached Nominatim Reverse Geocode ---
+  const PLACE_CACHE_KEY = 'pokemon_eco_reverse_place_v1';
+  const placeMemCache = {};
+
+  function loadPlaceCache() {
+    try { return JSON.parse(global.localStorage.getItem(PLACE_CACHE_KEY) || '{}'); }
+    catch (e) { return {}; }
+  }
+
+  function savePlaceCache(cache) {
+    try {
+      const keys = Object.keys(cache);
+      if (keys.length > 60) {
+        keys.sort(function (a, b) { return (cache[a].ts || 0) - (cache[b].ts || 0); });
+        for (let i = 0; i < keys.length - 45; i++) delete cache[keys[i]];
+      }
+      global.localStorage.setItem(PLACE_CACHE_KEY, JSON.stringify(cache));
+    } catch (e) { /* ignore */ }
+  }
+
+  function getOceanNameForCoords(lat, lon) {
+    // Major enclosed seas first
+    if (lat >= 30 && lat <= 46 && lon >= -6 && lon <= 37) return { title: 'Mediterranean Sea', subtitle: 'Open Sea' };
+    if (lat >= 9 && lat <= 23 && lon >= -88 && lon <= -60) return { title: 'Caribbean Sea', subtitle: 'Open Sea' };
+    if (lat >= 18 && lat <= 31 && lon >= -98 && lon <= -80) return { title: 'Gulf of Mexico', subtitle: 'Open Sea' };
+    if (lat >= 41 && lat <= 47 && lon >= 27 && lon <= 42) return { title: 'Black Sea', subtitle: 'Open Sea' };
+    if (lat >= 12 && lat <= 30 && lon >= 32 && lon <= 44) return { title: 'Red Sea', subtitle: 'Open Sea' };
+    if (lat >= 53 && lat <= 66 && lon >= 10 && lon <= 30) return { title: 'Baltic Sea', subtitle: 'Open Sea' };
+    if (lat >= 51 && lat <= 61 && lon >= -4 && lon <= 9) return { title: 'North Sea', subtitle: 'Open Sea' };
+    if (lat >= 33 && lat <= 52 && lon >= 127 && lon <= 142) return { title: 'Sea of Japan', subtitle: 'Open Sea' };
+    if (lat >= 2 && lat <= 24 && lon >= 105 && lon <= 121) return { title: 'South China Sea', subtitle: 'Open Sea' };
+    if (lat >= -37 && lat <= -33.5 && lon >= -59 && lon <= -54.5) return { title: 'Río de la Plata', subtitle: 'Estuary' };
+    if (lat >= -46 && lat <= -30 && lon >= 149 && lon <= 174) return { title: 'Tasman Sea', subtitle: 'Open Sea' };
+    if (lat >= -26 && lat <= -9 && lon >= 142 && lon <= 168) return { title: 'Coral Sea', subtitle: 'Open Sea' };
+    if (lat >= 5 && lat <= 25 && lon >= 50 && lon <= 76) return { title: 'Arabian Sea', subtitle: 'Open Sea' };
+    if (lat >= 5 && lat <= 23 && lon >= 80 && lon <= 98) return { title: 'Bay of Bengal', subtitle: 'Open Sea' };
+    // Polar oceans
+    if (lat >= 66) return { title: 'Arctic Ocean', subtitle: 'Open Ocean' };
+    if (lat <= -60) return { title: 'Southern Ocean', subtitle: 'Open Ocean' };
+    // Indian Ocean
+    if (lon >= 20 && lon <= 147 && lat < 30 && lat > -60) {
+      if (lon < 120 || lat < -10) return { title: 'Indian Ocean', subtitle: 'Open Ocean' };
+    }
+    // Atlantic Ocean (roughly -70..20 in South, -80..15 in North)
+    const inAtlantic = (lat >= 0 && lon >= -82 && lon <= 15) || (lat < 0 && lon >= -70 && lon <= 20);
+    if (inAtlantic) {
+      return { title: lat < -5 ? 'South Atlantic Ocean' : 'Atlantic Ocean', subtitle: 'Open Ocean' };
+    }
+    // Pacific Ocean
+    return { title: 'Pacific Ocean', subtitle: 'Open Ocean' };
+  }
+
+  function fetchReversePlace(lat, lon) {
+    const cellKey = Math.round(lat / 0.004) + ':' + Math.round(lon / 0.004); // ~450m cell cache
+    const now = Date.now();
+    if (placeMemCache[cellKey] && (now - placeMemCache[cellKey].ts) < 24 * 3600000) {
+      return Promise.resolve(placeMemCache[cellKey].data);
+    }
+    const stored = loadPlaceCache();
+    if (stored[cellKey] && (now - stored[cellKey].ts) < 24 * 3600000) {
+      placeMemCache[cellKey] = stored[cellKey];
+      return Promise.resolve(stored[cellKey].data);
+    }
+
+    const url =
+      'https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' +
+      lat.toFixed(5) + '&lon=' + lon.toFixed(5) + '&zoom=16&addressdetails=1';
+
+    return fetch(url, { headers: { 'Accept': 'application/json' } })
+      .then(function (res) {
+        if (!res.ok) return null;
+        return res.json();
+      })
+      .then(function (json) {
+        const addr = (json && json.address) || {};
+        const parsed = {
+          neighborhood: (addr.neighbourhood || addr.suburb || addr.quarter || addr.borough || addr.city_district || '').trim(),
+          city: (addr.city || addr.town || addr.village || addr.municipality || addr.hamlet || '').trim(),
+          state: (addr.state || addr.province || addr.region || addr.county || '').trim(),
+          country: (addr.country || '').trim(),
+          waterName: (addr.ocean || addr.sea || addr.bay || addr.water || '').trim()
+        };
+        const entry = { ts: now, data: parsed };
+        placeMemCache[cellKey] = entry;
+        stored[cellKey] = entry;
+        savePlaceCache(stored);
+        return parsed;
+      })
+      .catch(function () {
+        return null;
+      });
+  }
+
+  function isGenericAreaName(name) {
+    if (!name) return true;
+    const s = String(name).trim().toLowerCase();
+    if (!s || s.length < 2) return true;
+    return (
+      s === 'unnamed area' ||
+      s === 'manual test park' ||
+      s.indexOf('offline fallback') === 0 ||
+      s.indexOf('open ocean') === 0 ||
+      s.indexOf('open lake') === 0 ||
+      s.indexOf('area ') === 0
+    );
+  }
+
+  function resolveLocationSign(lat, lon, osmResult, revPlace) {
+    const o = osmResult || {};
+    const p = revPlace || {};
+    const biome = o.biome || 'park';
+    const city = p.city || '';
+    const nbhd = p.neighborhood || '';
+    const state = p.state || '';
+    const country = p.country || '';
+
+    function buildSub(parts) {
+      const seen = {};
+      const out = [];
+      for (let i = 0; i < parts.length; i++) {
+        const v = String(parts[i] || '').trim();
+        if (!v) continue;
+        const low = v.toLowerCase();
+        if (seen[low]) continue;
+        seen[low] = true;
+        out.push(v);
+      }
+      return out.join(', ');
+    }
+
+    // 1. Named Bridge Span (e.g. Brooklyn Bridge)
+    if (o.onBridge && !isGenericAreaName(o.areaName)) {
+      return { title: o.areaName, subtitle: buildSub([city || state, country]), theme: 'landmark' };
+    }
+
+    // 2. Named Major Park / Forest / Nature Reserve (e.g. Parque Sarmiento, Central Park)
+    if (!isGenericAreaName(o.parkName) && (biome === 'park' || biome === 'forest' || biome === 'wetland')) {
+      return { title: o.parkName, subtitle: buildSub([city || state, country]), theme: 'nature' };
+    }
+
+    // 3. Notable Named Natural/Special Zone from Overpass (Beach, Lake, River, Mountain, Cave, Airport)
+    const notableZoneBiomes = {
+      park: 'nature',
+      forest: 'nature',
+      wetland: 'nature',
+      beach: 'water',
+      freshwater: 'water',
+      saltwater: 'water',
+      mountain: 'mountain',
+      cave: 'mountain',
+      glacier: 'mountain',
+      volcanic: 'mountain',
+      desert: 'mountain'
+    };
+    const isAirport = Array.isArray(o.osmTags) && o.osmTags.indexOf('airport') !== -1;
+    if (!isGenericAreaName(o.areaName) && (notableZoneBiomes[biome] || isAirport)) {
+      const th = isAirport ? 'landmark' : (notableZoneBiomes[biome] || 'nature');
+      return { title: o.areaName, subtitle: buildSub([city || state, country]), theme: th };
+    }
+
+    // 4. Open Ocean / Open Sea / Deep Water (e.g. Pacific Ocean, South Atlantic Ocean)
+    if (o.onWater && (biome === 'saltwater' || !city)) {
+      if (p.waterName && !isGenericAreaName(p.waterName)) {
+        return { title: p.waterName, subtitle: buildSub([state, country]) || 'Open Water', theme: 'water' };
+      }
+      const oc = getOceanNameForCoords(lat, lon);
+      return { title: oc.title, subtitle: oc.subtitle, theme: 'water' };
+    }
+
+    // 5. Neighborhood / Suburb / District (e.g. Nueva Córdoba / Córdoba, Argentina)
+    if (nbhd && nbhd.toLowerCase() !== city.toLowerCase()) {
+      return { title: nbhd, subtitle: buildSub([city || state, country]), theme: 'urban' };
+    }
+
+    // 6. City / Town / Village (e.g. Córdoba / Argentina, Villa Carlos Paz / Córdoba, Argentina)
+    if (city) {
+      const subParts = (state && state.toLowerCase() !== city.toLowerCase()) ? [state, country] : [country];
+      return { title: city, subtitle: buildSub(subParts), theme: 'urban' };
+    }
+
+    // 7. Province / State (rural countryside between towns)
+    if (state) {
+      return { title: state, subtitle: country || 'Region', theme: 'region' };
+    }
+
+    // 8. Country or Ocean Fallback
+    if (country) {
+      return { title: country, subtitle: 'Exploration Zone', theme: 'region' };
+    }
+    if (o.onWater) {
+      const oc2 = getOceanNameForCoords(lat, lon);
+      return { title: oc2.title, subtitle: oc2.subtitle, theme: 'water' };
+    }
+    return null;
+  }
+
   PokeEco.WorldApi = {
     getGridCell: getGridCell,
     getGridCellBounds: getGridCellBounds,
@@ -1323,6 +1519,9 @@
     detectWaterFromMapTile: detectWaterFromMapTile,
     isPointOnWaterSync: isPointOnWaterSync,
     searchPlaceName: searchPlaceName,
-    fetchApproxIpLocation: fetchApproxIpLocation
+    fetchApproxIpLocation: fetchApproxIpLocation,
+    getOceanNameForCoords: getOceanNameForCoords,
+    fetchReversePlace: fetchReversePlace,
+    resolveLocationSign: resolveLocationSign
   };
 })(window);

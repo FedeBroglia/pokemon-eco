@@ -1371,6 +1371,10 @@
     }
     processPendingEventsOnOpen();
     refreshPartnerSpriteNow();
+    // Show the FireRed Location Signboard right as the player begins their journey!
+    if (lastResolvedSign) {
+      showLocationSignboard(lastResolvedSign, { forceShow: true });
+    }
     // Kick off 1 gentle initial wild spawn right after the player creates their Trainer Profile!
     spawnGraceUntil = Date.now() + 2500;
     setTimeout(function () {
@@ -7796,6 +7800,58 @@
     loadRealDataForCoords(lat, lon, 'Coordinates Lookup', null);
   }
 
+  // --- Classic FireRed Location Signboard Controller (Login Welcome + Meaningful Place Change + Anti-Bounce) ---
+  let lastShownSignKey = '';
+  let lastResolvedSign = null;
+  let signRecentShownAt = {};
+  let locSignHideTimerId = null;
+  let locSignRemoveTimerId = null;
+
+  function showLocationSignboard(sign, opts) {
+    if (!sign || !sign.title) return;
+    lastResolvedSign = sign;
+    const o = opts || {};
+    if (!isGameStarted() || activeTab !== 'play' || isCatchScreenActive() || (state && state.activeIdleSession)) return;
+    const key = String(sign.title).trim().toLowerCase();
+    if (!key) return;
+    const now = Date.now();
+
+    // Only trigger when first opening/logging in OR when the place genuinely changes!
+    if (!o.forceShow && key === lastShownSignKey) return;
+    // Boundary anti-bounce: if walking near a border, don't ping-pong back to a place shown <60s ago (far teleports always show!)
+    if (!o.forceShow && !o.isTeleport && signRecentShownAt[key] && (now - signRecentShownAt[key]) < 60000) {
+      lastShownSignKey = key;
+      return;
+    }
+
+    lastShownSignKey = key;
+    signRecentShownAt[key] = now;
+
+    const el = $('location-signboard');
+    const titleEl = $('loc-sign-title');
+    const subEl = $('loc-sign-sub');
+    if (!el || !titleEl || !subEl) return;
+
+    if (locSignHideTimerId) { clearTimeout(locSignHideTimerId); locSignHideTimerId = null; }
+    if (locSignRemoveTimerId) { clearTimeout(locSignRemoveTimerId); locSignRemoveTimerId = null; }
+
+    titleEl.textContent = sign.title;
+    subEl.textContent = sign.subtitle || '';
+    el.className = 'location-signboard theme-' + (sign.theme || 'urban');
+    el.hidden = false;
+    void el.offsetWidth; // trigger smooth slide-down CSS transition
+    el.classList.add('is-visible');
+
+    locSignHideTimerId = setTimeout(function () {
+      locSignHideTimerId = null;
+      el.classList.remove('is-visible');
+      locSignRemoveTimerId = setTimeout(function () {
+        locSignRemoveTimerId = null;
+        el.hidden = true;
+      }, 380);
+    }, 3800);
+  }
+
   function loadRealDataForCoords(lat, lon, modeLabel, preferredAreaName) {
     const prevFetchLat = env.lat;
     const prevFetchLon = env.lon;
@@ -7810,11 +7866,13 @@
     Promise.all([
       WorldApi.fetchLiveWeather(lat, lon),
       WorldApi.fetchOsmBiome(lat, lon),
-      WorldApi.detectWaterFromMapTile(lat, lon)
+      WorldApi.detectWaterFromMapTile(lat, lon),
+      WorldApi.fetchReversePlace ? WorldApi.fetchReversePlace(lat, lon) : Promise.resolve(null)
     ]).then(function (res) {
       const w = res[0];
       const o = Object.assign({}, res[1]);
       const tw = res[2] || { checked: false, onWater: false, nearWater: false };
+      const revPlace = res[3] || null;
       const now = new Date();
       const moon = WorldApi.getMoonPhase(now);
 
@@ -7929,6 +7987,14 @@
         }
       }
       recomputeAndRender();
+      if (WorldApi.resolveLocationSign) {
+        const sign = WorldApi.resolveLocationSign(lat, lon, o, revPlace);
+        if (sign) {
+          env.placeTitle = sign.title;
+          env.placeSubtitle = sign.subtitle || '';
+          showLocationSignboard(sign, { isTeleport: isFarTeleportFetch });
+        }
+      }
       if (camConfig.terrain3d) applyCameraPerspective(false);
       if (walker) renderWalkerTelemetry(walker.getSnapshot());
       if ((!$('ctrl-auto-spawn-map') || $('ctrl-auto-spawn-map').checked) && mapSpawns.length === 0) {

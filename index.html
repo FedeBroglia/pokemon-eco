@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="styles/main.css?v=20261217m" />
+  <link rel="stylesheet" href="styles/main.css?v=20261217n" />
 </head>
 <body class="play-mode">
   <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
@@ -107,6 +107,15 @@
     <div id="weather-palette-shader" class="weather-palette-shader"></div>
     <div id="flash-light-overlay" class="flash-light-overlay" hidden></div>
     <div id="sky-horizon" class="sky-horizon"></div>
+
+    <!-- Classic FireRed Pure-CSS Town / Place Nameplate Signboard -->
+    <div id="location-signboard" class="location-signboard" hidden aria-live="polite">
+      <div class="loc-sign-accent"></div>
+      <div class="loc-sign-body">
+        <div id="loc-sign-title" class="loc-sign-title"></div>
+        <div id="loc-sign-sub" class="loc-sign-sub"></div>
+      </div>
+    </div>
 
     <!-- Weather-Triggered Common Migration Alert Banner -->
     <div id="migration-banner" class="migration-banner" hidden></div>
@@ -997,20 +1006,20 @@
   <script defer src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script defer src="js/data/pokeapi_bundle.js"></script>
   <script defer src="js/data/pmd_anims_bundle.js"></script>
-  <script defer src="js/data/red_sprites_bundle.js?v=20261217m"></script>
+  <script defer src="js/data/red_sprites_bundle.js?v=20261217n"></script>
   <script defer src="js/data/firered_assets_bundle.js"></script>
-  <script defer src="js/data/gen1.js?v=20261217m"></script>
-  <script defer src="js/engine/storage.js?v=20261217m"></script>
-  <script defer src="js/engine/distanceService.js?v=20261217m"></script>
-  <script defer src="js/engine/worldApi.js?v=20261217m"></script>
-  <script defer src="js/engine/walker.js?v=20261217m"></script>
-  <script defer src="js/engine/gbaAssets.js?v=20261217m"></script>
-  <script defer src="js/engine/weatherFx.js?v=20261217m"></script>
+  <script defer src="js/data/gen1.js?v=20261217n"></script>
+  <script defer src="js/engine/storage.js?v=20261217n"></script>
+  <script defer src="js/engine/distanceService.js?v=20261217n"></script>
+  <script defer src="js/engine/worldApi.js?v=20261217n"></script>
+  <script defer src="js/engine/walker.js?v=20261217n"></script>
+  <script defer src="js/engine/gbaAssets.js?v=20261217n"></script>
+  <script defer src="js/engine/weatherFx.js?v=20261217n"></script>
   <script defer src="js/engine/pmdSprites.js"></script>
-  <script defer src="js/engine/soundFx.js?v=20261217m"></script>
-  <script defer src="js/engine/ecology.js?v=20261217m"></script>
-  <script defer src="js/engine/idleModes.js?v=20261217m"></script>
-  <script defer src="js/ui/app.js?v=20261217m"></script>
+  <script defer src="js/engine/soundFx.js?v=20261217n"></script>
+  <script defer src="js/engine/ecology.js?v=20261217n"></script>
+  <script defer src="js/engine/idleModes.js?v=20261217n"></script>
+  <script defer src="js/ui/app.js?v=20261217n"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {
