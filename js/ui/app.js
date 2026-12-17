@@ -279,6 +279,7 @@
   let lastAutoMigrationAt = 0;
   let partnerPickupAnim = null;
   let partnerAbilityTarget = null;
+  let partnerAutoGatherTarget = null;
   let lastAutoPickupCheckAt = 0;
   let catchShakeTimers = [];
   let fadingTrailPts = []; // { lat, lon, ts, mode: 'walk' | 'bike', side: -1 | 1 }
@@ -455,22 +456,6 @@
     el.addEventListener('click', function () { fadeRemoveToast(el); });
     stack.appendChild(el);
     setTimeout(function () { fadeRemoveToast(el); }, 2600);
-  }
-
-  let partnerRarePopupTimerId = null;
-  function showPartnerRarePopup(partnerName, speciesId) {
-    const pop = $('partner-rare-popup');
-    const sil = $('partner-rare-silhouette');
-    const txt = $('partner-rare-text');
-    if (!pop || !sil || !txt || isCatchScreenActive()) return;
-    sil.src = Data.getFallbackSpriteUrl(speciesId, false);
-    txt.textContent = partnerName + ' just spotted something rare!';
-    pop.hidden = false;
-    if (partnerRarePopupTimerId) clearTimeout(partnerRarePopupTimerId);
-    partnerRarePopupTimerId = setTimeout(function () {
-      partnerRarePopupTimerId = null;
-      pop.hidden = true;
-    }, 6500);
   }
 
   function updatePlayHudBadge() {
@@ -810,12 +795,6 @@
     }
     if ($('btn-close-caretaker')) {
       $('btn-close-caretaker').addEventListener('click', function () { if ($('caretaker-modal')) $('caretaker-modal').hidden = true; });
-    }
-    if ($('btn-close-partner-rare')) {
-      $('btn-close-partner-rare').addEventListener('click', function () {
-        if (partnerRarePopupTimerId) { clearTimeout(partnerRarePopupTimerId); partnerRarePopupTimerId = null; }
-        if ($('partner-rare-popup')) $('partner-rare-popup').hidden = true;
-      });
     }
     if ($('btn-audio-menu') && $('audio-mixer-popover')) {
       const aBtn = $('btn-audio-menu');
@@ -3299,16 +3278,16 @@
       if (pMon) {
         const pSp = Data.SPECIES_BY_ID[pMon.speciesId];
         const pName = pMon.nickname || (pSp ? pSp.name : 'Your Partner');
-        partnerEmoteSymbol = '★';
-        partnerEmoteUntil = Date.now() + 5500;
         const cosPR = Math.max(0.2, Math.cos((walker.lat * Math.PI) / 180));
         partnerHeadingRad = Math.atan2((pt.lon - walker.lon) * cosPR, pt.lat - walker.lat);
+        // Show the silhouette of the spotted Pokémon inside a dialogue bubble RIGHT ON TOP OF your Partner (instead of ★)!
         activePartnerRareAlert = {
           spawnId: spawnObj.id,
           speciesId: enc.speciesId,
+          bubbleUntil: Date.now() + 9500,
           expiresAt: Date.now() + 25000
         };
-        showPartnerRarePopup(pName, enc.speciesId);
+        showToast(pName + ' just spotted something rare!', 'partner');
       }
     }
 
@@ -3699,6 +3678,7 @@
 
   function buildPartnerHtml() {
     return '<div class="partner-sprite-pin" title="Click to talk to your Partner Pokémon!">' +
+      '<div class="partner-rare-bubble" hidden title="Your Partner spotted something rare!"><img class="partner-rare-bubble-sil" alt="" /></div>' +
       '<button type="button" class="partner-flash-bubble" hidden title="Tap to have your Partner use Flash!">✦ Flash</button>' +
       '<span class="partner-emote" hidden>♥</span>' +
       '<canvas class="partner-sprite-canvas wild-sprite-canvas" width="160" height="200"></canvas>' +
@@ -3804,7 +3784,7 @@
       interactWithWorldAsset(targetAsset);
       return;
     }
-    // 2b. If Partner recently alerted you with ★ to a nearby rare Pokémon still on the map, show the silhouette dialogue box!
+    // 2b. If Partner recently spotted a nearby rare Pokémon still on the map, re-show its silhouette speech bubble over Partner!
     const nowAlert = Date.now();
     if (activePartnerRareAlert && nowAlert < activePartnerRareAlert.expiresAt && walker) {
       const targetRare = mapSpawns.find(function (ms) { return ms && ms.id === activePartnerRareAlert.spawnId; });
@@ -3813,9 +3793,8 @@
         const pName = partner.nickname || (spP ? spP.name : 'Your Partner');
         const cosPA = Math.max(0.2, Math.cos((walker.lat * Math.PI) / 180));
         partnerHeadingRad = Math.atan2((targetRare.lon - walker.lon) * cosPA, targetRare.lat - walker.lat);
-        partnerEmoteSymbol = '★';
-        partnerEmoteUntil = nowAlert + 3500;
-        showPartnerRarePopup(pName, activePartnerRareAlert.speciesId || targetRare.encounter.speciesId);
+        activePartnerRareAlert.bubbleUntil = nowAlert + 7500;
+        showToast(pName + ' just spotted something rare!', 'partner');
         return;
       }
       activePartnerRareAlert = null;
@@ -4048,9 +4027,99 @@
         const cosA = Math.max(0.2, Math.cos((partnerAbilityTarget.asset.lat * Math.PI) / 180));
         partnerTargetLat = partnerAbilityTarget.asset.lat - (5.2 / 111320);
         partnerTargetLon = partnerAbilityTarget.asset.lon - (5.5 / (111320 * cosA));
+        partnerAutoGatherTarget = null;
+      } else if ((partner.friendship || 0) >= 140 && activeTab === 'play' && !isAnyUiOverlayOpen()) {
+        // 3b. High-Friendship Autonomous Partner Foraging (Friendship >= 140):
+        // Automatically dashes over to pick nearby Wild Berry Trees & open Ground Item Poké Balls without needing a prompt!
+        if (partnerAutoGatherTarget) {
+          const stillThere = worldAssets.indexOf(partnerAutoGatherTarget) !== -1;
+          const dFromRed = stillThere ? WorldApi.haversineMeters(walker.lat, walker.lon, partnerAutoGatherTarget.lat, partnerAutoGatherTarget.lon) : 999;
+          if (!stillThere || dFromRed > 52 || partnerAutoGatherTarget.partnerSkipped) {
+            partnerAutoGatherTarget = null;
+          }
+        }
+        if (!partnerAutoGatherTarget) {
+          let bestG = null;
+          let bestGDist = 42;
+          for (let gi = 0; gi < worldAssets.length; gi++) {
+            const ga = worldAssets[gi];
+            if (!ga || ga.partnerSkipped) continue;
+            if (ga.kind !== 'berry_tree' && ga.kind !== 'item_ball') continue;
+            const gd = WorldApi.haversineMeters(walker.lat, walker.lon, ga.lat, ga.lon);
+            if (gd < bestGDist) {
+              bestGDist = gd;
+              bestG = ga;
+            }
+          }
+          if (bestG) partnerAutoGatherTarget = bestG;
+        }
+        if (partnerAutoGatherTarget) {
+          const ga = partnerAutoGatherTarget;
+          const cosG = Math.max(0.2, Math.cos((ga.lat * Math.PI) / 180));
+          partnerTargetLat = ga.lat - (4.5 / 111320);
+          partnerTargetLon = ga.lon - (4.5 / (111320 * cosG));
+          const dPartnerToObj = WorldApi.haversineMeters(partnerLat, partnerLon, ga.lat, ga.lon);
+          if (dPartnerToObj <= 8.5) {
+            partnerAutoGatherTarget = null;
+            const pSpG = Data.SPECIES_BY_ID[partner.speciesId];
+            const pNameG = partner.nickname || (pSpG ? pSpG.name : 'Your Partner');
+            if (ga.kind === 'berry_tree') {
+              const wildBerryId = ga.subType === 'pinap_berry' ? 'pinap_berry' : 'razz_berry';
+              const qty = 2 + Math.floor(Math.random() * 2);
+              state.bag[wildBerryId] = (state.bag[wildBerryId] || 0) + qty;
+              removeWorldAsset(ga);
+              Storage.save(state);
+              renderProfileUI();
+              syncFieldMoveControls();
+              if (SoundFx && SoundFx.playSpawnChime) SoundFx.playSpawnChime({ volume: 0.65 });
+              partnerEmoteSymbol = '♥';
+              partnerEmoteUntil = now + 2200;
+              showToast(pNameG + ' ran ahead and picked ' + qty + '× ' + Data.ITEMS[wildBerryId].name + ' for you!', 'partner', wildBerryId);
+            } else if (ga.kind === 'item_ball') {
+              if (Math.random() < 0.12) {
+                // Safe ambush warning: Partner jumps back without hijacking your screen!
+                ga.partnerSkipped = true;
+                partnerEmoteSymbol = '!';
+                partnerEmoteUntil = now + 2400;
+                showToast(pNameG + ' sniffed a Poké Ball on the ground and jumped back — it moved!', 'partner');
+              } else {
+                removeWorldAsset(ga);
+                let gMsg = '';
+                let gIco = null;
+                if (Math.random() < 0.08 && (!Array.isArray(state.eggs) || state.eggs.length < 6)) {
+                  const egg = Ecology.createRandomEgg(env);
+                  if (!Array.isArray(state.eggs)) state.eggs = [];
+                  state.eggs.push(egg);
+                  gMsg = pNameG + ' opened a Poké Ball on the ground and brought you a ' + egg.rarityTier + ' Mystery Egg!';
+                } else {
+                  const found = Ecology.rollGroundItemBall(env, worldAssetRates);
+                  if (found.kind === 'coins') {
+                    state.pokedollars += found.coins;
+                    gMsg = pNameG + ' opened a Poké Ball on the ground and brought you ₽' + found.coins.toLocaleString() + '!';
+                  } else {
+                    state.bag[found.item.id] = (state.bag[found.item.id] || 0) + found.qty;
+                    gMsg = pNameG + ' opened a Poké Ball on the ground and brought you ' + found.qty + '× ' + found.item.name + '!';
+                    gIco = found.item.id;
+                  }
+                }
+                Storage.save(state);
+                renderProfileUI();
+                syncFieldMoveControls();
+                if (activeTab === 'storage') renderStorage();
+                if (SoundFx && SoundFx.playSpawnChime) SoundFx.playSpawnChime({ volume: 0.65 });
+                partnerEmoteSymbol = '♥';
+                partnerEmoteUntil = now + 2200;
+                showToast(gMsg, 'partner', gIco);
+              }
+            }
+          }
+        }
+      } else {
+        partnerAutoGatherTarget = null;
       }
     } else if (partnerPickupAnim) {
       partnerAbilityTarget = null;
+      partnerAutoGatherTarget = null;
     }
 
     let isGliding = false;
@@ -4067,7 +4136,7 @@
           partnerLat = partnerTargetLat;
           partnerLon = partnerTargetLon;
         } else {
-          const isFastAction = (partnerPickupAnim && (partnerPickupAnim.phase === 'going' || partnerPickupAnim.phase === 'returning')) || !!partnerAbilityTarget;
+          const isFastAction = (partnerPickupAnim && (partnerPickupAnim.phase === 'going' || partnerPickupAnim.phase === 'returning')) || !!partnerAbilityTarget || !!partnerAutoGatherTarget;
           const baseGlide = isFastAction ? 12.5 : Math.max(2.4, (walker ? walker.speedMs : 1.5) * 1.15);
           const stepM = Math.min(dist, baseGlide * 0.065);
           const frac = stepM / dist;
@@ -4101,9 +4170,25 @@
       partnerAnimStartedAt = now;
     }
 
+    // Partner Rare-Spotting Silhouette Speech Bubble directly on top of Partner (replaces ★ star!)
+    const rareBubbleEl = el.querySelector('.partner-rare-bubble');
+    const rareBubbleSil = el.querySelector('.partner-rare-bubble-sil');
+    const rareStillOnMap = !!(activePartnerRareAlert && now < activePartnerRareAlert.bubbleUntil &&
+      mapSpawns.some(function (ms) { return ms && ms.id === activePartnerRareAlert.spawnId; }));
+    if (rareBubbleEl) {
+      rareBubbleEl.hidden = !rareStillOnMap;
+      if (rareStillOnMap && rareBubbleSil) {
+        const wantSilSrc = Data.getFallbackSpriteUrl(activePartnerRareAlert.speciesId, false);
+        if (rareBubbleSil.dataset.sid !== String(activePartnerRareAlert.speciesId)) {
+          rareBubbleSil.dataset.sid = String(activePartnerRareAlert.speciesId);
+          rareBubbleSil.src = wantSilSrc;
+        }
+      }
+    }
+
     // Partner hops happily beside a matching world object WITHOUT any "!" exclamation mark!
     const abilityReady = !!(partnerAbilityTarget && !isGliding);
-    const emoteActive = now < partnerEmoteUntil;
+    const emoteActive = !rareStillOnMap && now < partnerEmoteUntil;
     const emoteEl = el.querySelector('.partner-emote');
     if (emoteEl) {
       emoteEl.hidden = !emoteActive;
@@ -4124,12 +4209,13 @@
         !flashActiveNow &&
         now >= (state.flashCooldownUntil || 0) &&
         flashMo.unlocked &&
-        !emoteActive
+        !emoteActive &&
+        !rareStillOnMap
       );
       flashBtn.hidden = !flashReadyNow;
     }
 
-    const animPrefs = (abilityReady || emoteActive)
+    const animPrefs = (abilityReady || emoteActive || rareStillOnMap)
       ? ['Hop', 'Idle', 'Walk']
       : partnerState === 'walk'
         ? ['Walk', 'Idle']
@@ -4168,7 +4254,7 @@
     }
 
     // Partner always keeps a comfortable personal buffer (~11m behind Red — never crowds on top of Red!)
-    if (partnerPickupAnim || partnerAbilityTarget) return;
+    if (partnerPickupAnim || partnerAbilityTarget || partnerAutoGatherTarget) return;
     const dist = WorldApi.haversineMeters(partnerTargetLat, partnerTargetLon, lat, lon);
     if (dist > 13.0) {
       const dy = lat - partnerTargetLat;
@@ -8640,7 +8726,6 @@
     encounterLocked = false;
     pogoThrowing = false;
     selectedThrowBerryId = null;
-    if ($('partner-rare-popup')) $('partner-rare-popup').hidden = true;
     if ($('enc-catch-ball-stage')) $('enc-catch-ball-stage').hidden = true;
     if ($('enc-catch-flash')) $('enc-catch-flash').hidden = true;
     if ($('enc-catch-stars')) $('enc-catch-stars').hidden = true;

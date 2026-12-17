@@ -3898,56 +3898,64 @@ body:not(.dev-mode) [data-dev-only="1"] {
   50% { transform: scale(1.16); opacity: 1; }
 }
 
-/* Partner Rare-Spotting Silhouette Dialogue Box */
-.partner-rare-popup {
+/* Partner Rare-Spotting Speech Bubble Directly Above Partner's Head */
+.partner-rare-bubble {
   position: absolute;
   left: 50%;
-  bottom: calc(92px + env(safe-area-inset-bottom));
+  bottom: calc(100% - 46px);
   transform: translateX(-50%);
-  z-index: 700;
+  z-index: 16;
+  width: 56px;
+  height: 52px;
+  padding: 4px;
+  background: #ffffff;
+  border: 3px solid #1e3a8a;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.38);
   display: flex;
   align-items: center;
-  gap: 10px;
-  max-width: min(360px, calc(100vw - 24px));
-  padding: 8px 12px !important;
-  background: rgba(255, 255, 255, 0.96) !important;
-  border: 3px solid #1e3a8a !important;
-  border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
-  pointer-events: auto;
-  animation: partnerRarePopIn 0.28s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+  justify-content: center;
+  pointer-events: none;
+  animation: partnerRareBubbleBob 1.3s ease-in-out infinite;
 }
-.partner-rare-popup[hidden] {
+.partner-rare-bubble[hidden] {
   display: none !important;
 }
-@keyframes partnerRarePopIn {
-  0%   { transform: translate(-50%, 16px) scale(0.9); opacity: 0; }
-  100% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+.partner-rare-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-top: 9px solid #1e3a8a;
 }
-.partner-rare-silhouette {
-  width: 56px;
-  height: 56px;
+.partner-rare-bubble::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  transform: translateX(-50%);
+  z-index: 1;
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid #ffffff;
+}
+.partner-rare-bubble-sil {
+  width: 44px;
+  height: 44px;
   object-fit: contain;
   image-rendering: pixelated;
-  filter: brightness(0) drop-shadow(0 0 4px rgba(234, 179, 8, 0.7));
-  flex: 0 0 auto;
-  background: radial-gradient(circle, rgba(254, 240, 138, 0.45) 0%, rgba(254, 240, 138, 0) 72%);
-  border-radius: 50%;
+  filter: brightness(0);
 }
-.partner-rare-copy {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.partner-rare-text {
-  font-size: 17px;
-  font-weight: 700;
-  color: #0f172a;
-  line-height: 1.2;
-}
-.partner-rare-close {
-  flex: 0 0 auto;
-  padding: 2px 7px !important;
-  font-size: 14px !important;
+@keyframes partnerRareBubbleBob {
+  0%, 100% { transform: translate(-50%, 0); }
+  50% { transform: translate(-50%, -6px); }
 }
 
 /* Floating Pointer Drag Ghost for Storage Party <-> PC Box (Desktop + Mobile Touch!) */
