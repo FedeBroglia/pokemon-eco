@@ -433,7 +433,7 @@
       node.classList.add('toast-fading');
       setTimeout(function () {
         if (node.parentNode) node.parentNode.removeChild(node);
-      }, 680);
+      }, 360);
     }
 
     // Softly dim existing notifications and smoothly fade out oldest when stack grows!
@@ -454,7 +454,23 @@
     el.title = 'Click to dismiss';
     el.addEventListener('click', function () { fadeRemoveToast(el); });
     stack.appendChild(el);
-    setTimeout(function () { fadeRemoveToast(el); }, 4500);
+    setTimeout(function () { fadeRemoveToast(el); }, 2600);
+  }
+
+  let partnerRarePopupTimerId = null;
+  function showPartnerRarePopup(partnerName, speciesId) {
+    const pop = $('partner-rare-popup');
+    const sil = $('partner-rare-silhouette');
+    const txt = $('partner-rare-text');
+    if (!pop || !sil || !txt || isCatchScreenActive()) return;
+    sil.src = Data.getFallbackSpriteUrl(speciesId, false);
+    txt.textContent = partnerName + ' just spotted something rare!';
+    pop.hidden = false;
+    if (partnerRarePopupTimerId) clearTimeout(partnerRarePopupTimerId);
+    partnerRarePopupTimerId = setTimeout(function () {
+      partnerRarePopupTimerId = null;
+      pop.hidden = true;
+    }, 6500);
   }
 
   function updatePlayHudBadge() {
@@ -794,6 +810,12 @@
     }
     if ($('btn-close-caretaker')) {
       $('btn-close-caretaker').addEventListener('click', function () { if ($('caretaker-modal')) $('caretaker-modal').hidden = true; });
+    }
+    if ($('btn-close-partner-rare')) {
+      $('btn-close-partner-rare').addEventListener('click', function () {
+        if (partnerRarePopupTimerId) { clearTimeout(partnerRarePopupTimerId); partnerRarePopupTimerId = null; }
+        if ($('partner-rare-popup')) $('partner-rare-popup').hidden = true;
+      });
     }
     if ($('btn-audio-menu') && $('audio-mixer-popover')) {
       const aBtn = $('btn-audio-menu');
@@ -3281,16 +3303,12 @@
         partnerEmoteUntil = Date.now() + 5500;
         const cosPR = Math.max(0.2, Math.cos((walker.lat * Math.PI) / 180));
         partnerHeadingRad = Math.atan2((pt.lon - walker.lon) * cosPR, pt.lat - walker.lat);
-        const dirWord = bearingToCompass(walker.lat, walker.lon, pt.lat, pt.lon);
-        const rareDesc = enc.shiny ? 'a shimmering SHINY Pokémon'
-          : (enc.size && enc.size.isUltraRare) ? ('an extraordinary ' + enc.size.code + ' Pokémon')
-          : 'something super rare';
         activePartnerRareAlert = {
           spawnId: spawnObj.id,
-          rareDesc: rareDesc,
+          speciesId: enc.speciesId,
           expiresAt: Date.now() + 25000
         };
-        showToast(pName + ' perked up excitedly toward the ' + dirWord + ' (~' + (pt.distM || 35) + 'm) — it spotted ' + rareDesc + '!', 'partner');
+        showPartnerRarePopup(pName, enc.speciesId);
       }
     }
 
@@ -3786,20 +3804,18 @@
       interactWithWorldAsset(targetAsset);
       return;
     }
-    // 2b. If Partner recently alerted you with ★ to a nearby rare Pokémon still on the map, point right at it!
+    // 2b. If Partner recently alerted you with ★ to a nearby rare Pokémon still on the map, show the silhouette dialogue box!
     const nowAlert = Date.now();
     if (activePartnerRareAlert && nowAlert < activePartnerRareAlert.expiresAt && walker) {
       const targetRare = mapSpawns.find(function (ms) { return ms && ms.id === activePartnerRareAlert.spawnId; });
       if (targetRare) {
         const spP = Data.SPECIES_BY_ID[partner.speciesId];
         const pName = partner.nickname || (spP ? spP.name : 'Your Partner');
-        const distNow = Math.round(WorldApi.haversineMeters(walker.lat, walker.lon, targetRare.lat, targetRare.lon));
-        const dirNow = bearingToCompass(walker.lat, walker.lon, targetRare.lat, targetRare.lon);
         const cosPA = Math.max(0.2, Math.cos((walker.lat * Math.PI) / 180));
         partnerHeadingRad = Math.atan2((targetRare.lon - walker.lon) * cosPA, targetRare.lat - walker.lat);
         partnerEmoteSymbol = '★';
         partnerEmoteUntil = nowAlert + 3500;
-        showToast(pName + ' points excitedly toward the ' + dirNow + ' (~' + distNow + 'm away) — rotate your camera to spot ' + activePartnerRareAlert.rareDesc + '!', 'partner');
+        showPartnerRarePopup(pName, activePartnerRareAlert.speciesId || targetRare.encounter.speciesId);
         return;
       }
       activePartnerRareAlert = null;
@@ -3922,8 +3938,8 @@
     syncFieldMoveControls();
     if (activeTab === 'storage') renderStorage();
 
-    partnerEmoteSymbol = '★';
-    partnerEmoteUntil = Date.now() + 2600;
+    partnerEmoteSymbol = '♥';
+    partnerEmoteUntil = Date.now() + 2400;
     setStatus(msg);
     showToast(msg, 'partner', toastIco);
   }
@@ -3967,7 +3983,7 @@
       } else if (partnerPickupAnim.phase === 'searching') {
         if (now >= partnerPickupAnim.searchUntil) {
           partnerPickupAnim.phase = 'returning';
-          partnerEmoteSymbol = '★';
+          partnerEmoteSymbol = '🎁';
           partnerEmoteUntil = now + 8000;
         }
       } else if (partnerPickupAnim.phase === 'returning') {
@@ -8368,11 +8384,18 @@
     if (!ballEl) return;
 
     // Tap-to-throw mode (active while ENABLE_POGO_FLICK_THROW is false; flicking code preserved below!)
+    // Uses pointerdown (with dedupe) so micro-movement of finger/mouse NEVER swallows a 2nd tap!
     if (!ENABLE_POGO_FLICK_THROW) {
-      ballEl.addEventListener('click', function (ev) {
+      let lastTapThrowTs = 0;
+      const fireTapThrow = function (ev) {
         ev.preventDefault();
+        const nowT = Date.now();
+        if (nowT - lastTapThrowTs < 160) return;
+        lastTapThrowTs = nowT;
         launchAutoAimedThrow();
-      });
+      };
+      ballEl.addEventListener('pointerdown', fireTapThrow);
+      ballEl.addEventListener('click', fireTapThrow);
       return;
     }
     let dragging = false;
@@ -8610,8 +8633,14 @@
 
     // Reset catch-stage, drawers & Poké Ball completely so every encounter opens clean & full-screen!
     clearCatchShakeTimers();
+    if (catchCloseTimerId) {
+      clearTimeout(catchCloseTimerId);
+      catchCloseTimerId = null;
+    }
     encounterLocked = false;
+    pogoThrowing = false;
     selectedThrowBerryId = null;
+    if ($('partner-rare-popup')) $('partner-rare-popup').hidden = true;
     if ($('enc-catch-ball-stage')) $('enc-catch-ball-stage').hidden = true;
     if ($('enc-catch-flash')) $('enc-catch-flash').hidden = true;
     if ($('enc-catch-stars')) $('enc-catch-stars').hidden = true;
@@ -8671,31 +8700,39 @@
       wildImg.style.transform = 'scale(' + sprScale + ')';
 
       // Zero-Flicker Load Gate: immediately hide previous Pokémon until the new sprite finishes loading!
+      // Skip reloading if the exact same species/shiny sprite is already loaded (keeps breakouts seamless & fast!)
       const targetUrl = Data.getGen5AnimatedUrl(sp.id, enc.shiny, false);
       const fallbackUrl = Data.getFallbackSpriteUrl(sp.id, enc.shiny);
-      const loadToken = String(Date.now()) + '_' + sp.id;
-      wildImg.dataset.loadToken = loadToken;
-      wildImg.classList.add('is-loading');
-      wildImg.removeAttribute('src');
-      if (loadBadge) loadBadge.hidden = false;
-
-      const revealSprite = function () {
-        if (wildImg.dataset.loadToken !== loadToken) return;
+      if (wildImg.dataset.loadedKey === (sp.id + '_' + (enc.shiny ? 1 : 0)) && wildImg.complete && wildImg.naturalWidth > 0) {
         wildImg.classList.remove('is-loading');
         if (loadBadge) loadBadge.hidden = true;
         drawEncounterPixelShadow(performance.now());
-      };
-      wildImg.onload = revealSprite;
-      wildImg.onerror = function () {
-        if (wildImg.dataset.loadToken !== loadToken) return;
-        if (wildImg.src !== fallbackUrl) {
-          wildImg.onerror = revealSprite;
-          wildImg.src = fallbackUrl;
-        } else {
-          revealSprite();
-        }
-      };
-      wildImg.src = targetUrl;
+      } else {
+        const loadToken = String(Date.now()) + '_' + sp.id;
+        wildImg.dataset.loadToken = loadToken;
+        wildImg.dataset.loadedKey = sp.id + '_' + (enc.shiny ? 1 : 0);
+        wildImg.classList.add('is-loading');
+        wildImg.removeAttribute('src');
+        if (loadBadge) loadBadge.hidden = false;
+
+        const revealSprite = function () {
+          if (wildImg.dataset.loadToken !== loadToken) return;
+          wildImg.classList.remove('is-loading');
+          if (loadBadge) loadBadge.hidden = true;
+          drawEncounterPixelShadow(performance.now());
+        };
+        wildImg.onload = revealSprite;
+        wildImg.onerror = function () {
+          if (wildImg.dataset.loadToken !== loadToken) return;
+          if (wildImg.src !== fallbackUrl) {
+            wildImg.onerror = revealSprite;
+            wildImg.src = fallbackUrl;
+          } else {
+            revealSprite();
+          }
+        };
+        wildImg.src = targetUrl;
+      }
     }
 
     // Display the Partner Pokémon in the catch screen ONLY when an ability (Cut, Rock Smash, Headbutt, Dig) triggered this encounter!
@@ -8944,13 +8981,22 @@
           if (ballStage) ballStage.hidden = true;
           if (throwBallEl) throwBallEl.style.visibility = '';
           if (wildCenter) {
+            wildCenter.style.transform = '';
             wildCenter.hidden = false;
-            wildCenter.classList.remove('enc-wild-breakout', 'enc-escape-teleport', 'enc-escape-fly', 'enc-escape-dash');
+            wildCenter.classList.remove('enc-wild-breakout', 'enc-escape-teleport', 'enc-escape-fly', 'enc-escape-dash', 'enc-escape-stretch');
             void wildCenter.offsetWidth;
             wildCenter.classList.add('enc-wild-breakout');
           }
           encounterLocked = false;
-          finalizeBreakoutOutcome(enc, ballId, bonus, ballInfo, chance, shakesToPlay);
+          pogoThrowing = false;
+          try {
+            finalizeBreakoutOutcome(enc, ballId, bonus, ballInfo, chance, shakesToPlay);
+          } catch (err) {
+            encounterLocked = false;
+            pogoThrowing = false;
+            resetThrowBallElement();
+            if (activeEncounter) renderActiveEncounter($('enc-announcement').textContent, 'It broke free! Throw another Poké Ball!');
+          }
         }
         return;
       }
@@ -9013,43 +9059,57 @@
       markEncounterFinished();
       showToast(fleeMsg, null, null, { allowInEncounter: true });
 
-      // Play visible Stretch-Out Escape Animation + Type-Matched Puff Burst (Grass Leaves / Water Drops / Clouds)!
+      // Hide dead Poké Ball immediately so you never see an unclickable ball while the Pokémon escapes!
+      if ($('enc-throw-ball')) $('enc-throw-ball').style.visibility = 'hidden';
+
+      // Two-step visible Escape Choreography:
+      // 1) Pokémon pops visibly out of the ball (320ms) so you clearly SEE Abra/wild Pokémon appear,
+      // 2) THEN plays Teleport Warp Beam (Abra) or Stretch-Zip + Elemental Puff (Grass/Water/Clouds),
+      // 3) Auto-closes the catch screen cleanly at 1550ms!
       const wc = $('enc-wild-center');
       const spTypes = (enc.species && enc.species.types) || [];
       const isFlyOrAir = isFlyingOverworldSpecies(enc.species) || spTypes.indexOf('Flying') !== -1 || spTypes.indexOf('Ghost') !== -1 || spTypes.indexOf('Psychic') !== -1 || spTypes.indexOf('Dragon') !== -1;
       const isWaterMon = spTypes.indexOf('Water') !== -1 || !!env.onWater;
-      if (fleeInfo.behavior === 'teleport') {
-        if (SoundFx) SoundFx.playTeleport();
-      } else {
-        if (SoundFx) SoundFx.playWildEscape();
-      }
       const stage = $('enc-stage');
-      if (stage) {
-        const puffWrap = document.createElement('div');
-        puffWrap.className = 'enc-escape-puff';
-        const pCls = isWaterMon ? ' is-water' : (isFlyOrAir ? ' is-cloud' : '');
-        const dirs = [
-          [-72, -42, -45], [-46, -78, -22], [0, -88, 12],
-          [48, -74, 32], [74, -38, 52], [-58, 10, -68], [58, 12, 64]
-        ];
-        puffWrap.innerHTML = dirs.map(function (d) {
-          return '<span class="esc-puff-p' + pCls + '" style="--px:' + d[0] + 'px;--py:' + d[1] + 'px;--pr:' + d[2] + 'deg;"></span>';
-        }).join('');
-        stage.appendChild(puffWrap);
-        setTimeout(function () { if (puffWrap.parentNode) puffWrap.parentNode.removeChild(puffWrap); }, 860);
-      }
+
       if (wc) {
+        wc.style.transform = '';
         wc.hidden = false;
-        wc.classList.remove('enc-wild-breakout', 'enc-escape-teleport', 'enc-escape-fly', 'enc-escape-dash', 'enc-escape-stretch');
-        void wc.offsetWidth;
-        const escCls = fleeInfo.behavior === 'teleport' ? 'enc-escape-teleport' : 'enc-escape-stretch';
-        wc.classList.add(escCls);
-        catchShakeTimers.push(setTimeout(function () {
-          wc.hidden = true;
-          wc.classList.remove(escCls);
-        }, 680));
       }
-      // Auto-close catch screen cleanly after the stretch + puff escape animation finishes (never leave empty drawers/frozen ball!)
+      catchShakeTimers.push(setTimeout(function () {
+        if (fleeInfo.behavior === 'teleport') {
+          if (SoundFx) SoundFx.playTeleport();
+        } else {
+          if (SoundFx) SoundFx.playWildEscape();
+        }
+        if (stage) {
+          const puffWrap = document.createElement('div');
+          puffWrap.className = 'enc-escape-puff';
+          const pCls = fleeInfo.behavior === 'teleport' ? ' is-cloud' : (isWaterMon ? ' is-water' : (isFlyOrAir ? ' is-cloud' : ''));
+          const dirs = [
+            [-72, -42, -45], [-46, -78, -22], [0, -88, 12],
+            [48, -74, 32], [74, -38, 52], [-58, 10, -68], [58, 12, 64]
+          ];
+          puffWrap.innerHTML = dirs.map(function (d) {
+            return '<span class="esc-puff-p' + pCls + '" style="--px:' + d[0] + 'px;--py:' + d[1] + 'px;--pr:' + d[2] + 'deg;"></span>';
+          }).join('');
+          stage.appendChild(puffWrap);
+          setTimeout(function () { if (puffWrap.parentNode) puffWrap.parentNode.removeChild(puffWrap); }, 880);
+        }
+        if (wc) {
+          wc.style.transform = '';
+          wc.hidden = false;
+          wc.classList.remove('enc-wild-breakout', 'enc-escape-teleport', 'enc-escape-fly', 'enc-escape-dash', 'enc-escape-stretch');
+          void wc.offsetWidth;
+          const escCls = fleeInfo.behavior === 'teleport' ? 'enc-escape-teleport' : 'enc-escape-stretch';
+          wc.classList.add(escCls);
+          catchShakeTimers.push(setTimeout(function () {
+            wc.hidden = true;
+            wc.classList.remove(escCls);
+          }, 800));
+        }
+      }, 320));
+
       if (catchCloseTimerId) clearTimeout(catchCloseTimerId);
       catchCloseTimerId = setTimeout(function () {
         catchCloseTimerId = null;
@@ -9059,7 +9119,7 @@
           encounterLocked = false;
           syncActiveMusicContext();
         }
-      }, 1250);
+      }, 1550);
       return;
     }
 
@@ -9655,7 +9715,9 @@
     const card = document.createElement('div');
     card.setAttribute('role', 'button');
     card.setAttribute('tabindex', '0');
-    card.draggable = true;
+    card.dataset.monUid = mon.uid;
+    card.dataset.inParty = inParty ? '1' : '0';
+    card.draggable = false;
     card.className = 'storage-card' + (isPartner ? ' is-partner' : '') + (hasEvoReady ? ' evo-ready' : '');
     const sprUrl = Data.getFallbackSpriteUrl(sp.id, !!mon.shiny);
     const badges = (isPartner ? '♥' : '') + (mon.shiny ? '★' : '') + (hasEvoReady ? '⬆' : '');
@@ -9668,41 +9730,95 @@
       '<span class="storage-card-name">' + escapeHtml(nameStr) + '</span>' +
       '<span class="storage-card-sub">' + (inParty ? ('♥' + (mon.friendship || 70) + ' · ') : '') + escapeHtml(mon.sizeCode || 'M') + '</span>';
 
-    card.addEventListener('dragstart', function (ev) {
-      dragStorageState = { uid: mon.uid, fromParty: inParty };
-      card.classList.add('is-dragging');
-      if (ev.dataTransfer) {
-        ev.dataTransfer.effectAllowed = 'move';
-        ev.dataTransfer.setData('text/plain', mon.uid);
+    // Universal Pointer-Event Drag-and-Drop (works identically on Windows mouse AND Android touchscreens!)
+    card.addEventListener('pointerdown', function (ev) {
+      if (ev.button !== undefined && ev.button !== 0) return;
+      const startX = ev.clientX;
+      const startY = ev.clientY;
+      const pid = ev.pointerId;
+      let startedDrag = false;
+      let ghost = null;
+
+      function clearHighlights() {
+        document.querySelectorAll('.drop-zone-active, .drop-target-hover').forEach(function (el) {
+          el.classList.remove('drop-zone-active', 'drop-target-hover');
+        });
       }
-    });
-    card.addEventListener('dragend', function () {
-      card.classList.remove('is-dragging');
-      dragStorageState = null;
-      document.querySelectorAll('.drop-zone-active, .drop-target-hover').forEach(function (el) {
-        el.classList.remove('drop-zone-active', 'drop-target-hover');
-      });
-    });
-    card.addEventListener('dragover', function (ev) {
-      if (!dragStorageState || dragStorageState.uid === mon.uid) return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      card.classList.add('drop-target-hover');
-    });
-    card.addEventListener('dragleave', function () {
-      card.classList.remove('drop-target-hover');
-    });
-    card.addEventListener('drop', function (ev) {
-      card.classList.remove('drop-target-hover');
-      if (!dragStorageState || dragStorageState.uid === mon.uid) return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      const d = dragStorageState;
-      dragStorageState = null;
-      moveOrSwapDraggedPokemon(d.uid, d.fromParty, inParty ? 'party' : 'box', mon.uid);
+
+      function findDropTarget(cx, cy) {
+        const hit = document.elementFromPoint(cx, cy);
+        if (!hit) return null;
+        const targetCard = hit.closest ? hit.closest('.storage-card') : null;
+        if (targetCard && targetCard !== card && targetCard.dataset.monUid) {
+          return {
+            zone: targetCard.dataset.inParty === '1' ? 'party' : 'box',
+            targetUid: targetCard.dataset.monUid,
+            highlightEl: targetCard
+          };
+        }
+        const pGrid = $('party-grid');
+        const bGrid = $('box-grid');
+        const pPanel = pGrid && pGrid.closest ? pGrid.closest('section.panel') : pGrid;
+        const bPanel = bGrid && bGrid.closest ? bGrid.closest('section.panel') : bGrid;
+        if (pPanel && (hit === pPanel || pPanel.contains(hit))) {
+          return { zone: 'party', targetUid: null, highlightEl: pGrid };
+        }
+        if (bPanel && (hit === bPanel || bPanel.contains(hit))) {
+          return { zone: 'box', targetUid: null, highlightEl: bGrid };
+        }
+        return null;
+      }
+
+      function onMove(mv) {
+        if (mv.pointerId !== pid) return;
+        const dx = mv.clientX - startX;
+        const dy = mv.clientY - startY;
+        if (!startedDrag) {
+          if (Math.hypot(dx, dy) < 10) return;
+          startedDrag = true;
+          card.classList.add('is-dragging');
+          ghost = card.cloneNode(true);
+          ghost.classList.remove('is-dragging');
+          ghost.classList.add('storage-drag-ghost');
+          ghost.style.width = card.offsetWidth + 'px';
+          ghost.style.height = card.offsetHeight + 'px';
+          document.body.appendChild(ghost);
+        }
+        mv.preventDefault();
+        if (ghost) {
+          ghost.style.left = mv.clientX + 'px';
+          ghost.style.top = mv.clientY + 'px';
+        }
+        clearHighlights();
+        const tgt = findDropTarget(mv.clientX, mv.clientY);
+        if (tgt && tgt.highlightEl) {
+          tgt.highlightEl.classList.add(tgt.targetUid ? 'drop-target-hover' : 'drop-zone-active');
+        }
+      }
+
+      function onUp(upEv) {
+        if (upEv.pointerId !== pid) return;
+        global.removeEventListener('pointermove', onMove);
+        global.removeEventListener('pointerup', onUp);
+        global.removeEventListener('pointercancel', onUp);
+        card.classList.remove('is-dragging');
+        if (ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost);
+        clearHighlights();
+        if (startedDrag) {
+          const tgt = findDropTarget(upEv.clientX, upEv.clientY);
+          if (tgt) {
+            moveOrSwapDraggedPokemon(mon.uid, inParty, tgt.zone, tgt.targetUid);
+          }
+        } else {
+          openStorageMonModal(mon, inParty);
+        }
+      }
+
+      global.addEventListener('pointermove', onMove, { passive: false });
+      global.addEventListener('pointerup', onUp);
+      global.addEventListener('pointercancel', onUp);
     });
 
-    card.addEventListener('click', function () { openStorageMonModal(mon, inParty); });
     card.addEventListener('keydown', function (ev) {
       if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openStorageMonModal(mon, inParty); }
     });

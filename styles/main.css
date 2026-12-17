@@ -2916,13 +2916,13 @@ body.play-mode .setup-panel {
   100% { transform: scale(1.0); filter: none; opacity: 1; }
 }
 .enc-escape-teleport {
-  animation: encEscapeTeleport 0.68s ease-in forwards;
+  animation: encEscapeTeleport 0.78s ease-in forwards !important;
 }
 @keyframes encEscapeTeleport {
   0%   { transform: scale(1, 1); filter: brightness(1); opacity: 1; }
-  30%  { transform: scale(0.75, 1.45); filter: brightness(3.2) hue-rotate(145deg) drop-shadow(0 0 20px #67e8f9); opacity: 1; }
-  65%  { transform: scale(0.35, 2.0) translateY(-18px); filter: brightness(5) drop-shadow(0 0 28px #e0f2fe); opacity: 0.85; }
-  100% { transform: scale(0.05, 2.8) translateY(-60px); filter: brightness(8); opacity: 0; }
+  25%  { transform: scale(0.72, 1.55); filter: brightness(3.4) hue-rotate(145deg) drop-shadow(0 0 22px #38bdf8); opacity: 1; }
+  62%  { transform: scale(0.28, 2.25) translateY(-28px); filter: brightness(5.5) drop-shadow(0 0 32px #e0f2fe); opacity: 0.9; }
+  100% { transform: scale(0.04, 3.1) translateY(-88px); filter: brightness(8); opacity: 0; }
 }
 .enc-escape-fly {
   animation: encEscapeFly 0.68s ease-in forwards;
@@ -2942,7 +2942,7 @@ body.play-mode .setup-panel {
 }
 /* Crisp Wild Escape Stretch-Zip + Elemental Puff Burst (matches overworld grass/water/cloud FX!) */
 .enc-escape-stretch {
-  animation: encEscapeStretch 0.62s cubic-bezier(0.32, 0, 0.72, 0.25) forwards;
+  animation: encEscapeStretch 0.72s cubic-bezier(0.32, 0, 0.72, 0.25) forwards !important;
 }
 @keyframes encEscapeStretch {
   0%   { transform: translate(0, 0) scale(1, 1); opacity: 1; }
@@ -3896,4 +3896,72 @@ body:not(.dev-mode) [data-dev-only="1"] {
 @keyframes shadowPulse {
   0%, 100% { transform: scale(1); opacity: 0.78; }
   50% { transform: scale(1.16); opacity: 1; }
+}
+
+/* Partner Rare-Spotting Silhouette Dialogue Box */
+.partner-rare-popup {
+  position: absolute;
+  left: 50%;
+  bottom: calc(92px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 700;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(360px, calc(100vw - 24px));
+  padding: 8px 12px !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  border: 3px solid #1e3a8a !important;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+  pointer-events: auto;
+  animation: partnerRarePopIn 0.28s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+}
+.partner-rare-popup[hidden] {
+  display: none !important;
+}
+@keyframes partnerRarePopIn {
+  0%   { transform: translate(-50%, 16px) scale(0.9); opacity: 0; }
+  100% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+}
+.partner-rare-silhouette {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: brightness(0) drop-shadow(0 0 4px rgba(234, 179, 8, 0.7));
+  flex: 0 0 auto;
+  background: radial-gradient(circle, rgba(254, 240, 138, 0.45) 0%, rgba(254, 240, 138, 0) 72%);
+  border-radius: 50%;
+}
+.partner-rare-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.partner-rare-text {
+  font-size: 17px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.2;
+}
+.partner-rare-close {
+  flex: 0 0 auto;
+  padding: 2px 7px !important;
+  font-size: 14px !important;
+}
+
+/* Floating Pointer Drag Ghost for Storage Party <-> PC Box (Desktop + Mobile Touch!) */
+.storage-card {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.storage-drag-ghost {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  opacity: 0.92;
+  transform: translate(-50%, -50%) scale(1.06);
+  box-shadow: 0 12px 26px rgba(15, 23, 42, 0.45);
+  border: 2px solid #2563eb !important;
 }
