@@ -3894,11 +3894,15 @@
         : scMo.canLearn ? ('Sweet Scent (♥' + scMo.required + ')') : 'Sweet Scent (Partner)';
     }
 
+    const onWaterDigBlock = !!(env.onWater || env.biome === 'freshwater' || env.biome === 'saltwater');
     if ($('btn-field-dig')) {
       const digLeft = Math.max(0, 3 - (daily.digsUsed || 0));
-      $('btn-field-dig').textContent = digMo.unlocked
-        ? ('Dig (' + digLeft + '/3)')
-        : digMo.canLearn ? ('Dig (♥' + digMo.required + ')') : 'Dig (Partner)';
+      $('btn-field-dig').disabled = onWaterDigBlock;
+      $('btn-field-dig').textContent = onWaterDigBlock
+        ? 'Dig (On Land Only)'
+        : (digMo.unlocked
+          ? ('Dig (' + digLeft + '/3)')
+          : digMo.canLearn ? ('Dig (♥' + digMo.required + ')') : 'Dig (Partner)');
     }
 
     if ($('btn-field-flash')) {
@@ -4398,43 +4402,10 @@
       if (!moInfo) return true;
       return (dailyNow[moInfo.dailyField] || 0) >= 3;
     }
+    const isFullFriendship = (partner.friendship || 0) >= 255;
     if (!partnerPickupAnim && walker && state.started) {
-      // Clear stale target if removed, walked >52m away, or action went on cooldown
-      if (partnerAbilityTarget) {
-        const stillExists = worldAssets.indexOf(partnerAbilityTarget.asset) !== -1;
-        const dPlayer = stillExists ? WorldApi.haversineMeters(walker.lat, walker.lon, partnerAbilityTarget.asset.lat, partnerAbilityTarget.asset.lon) : 999;
-        const moCheck = Ecology.getPartnerMoStatus(partner, partnerAbilityTarget.moveKey);
-        const moInfoCur = ASSET_TO_MO[partnerAbilityTarget.asset.kind];
-        if (!stillExists || dPlayer > 52 || !moCheck.unlocked || isMoOnCooldown(moInfoCur)) {
-          partnerAbilityTarget = null;
-        }
-      }
-      if (!partnerAbilityTarget) {
-        let best = null;
-        let bestDist = 45;
-        for (let ai = 0; ai < worldAssets.length; ai++) {
-          const a = worldAssets[ai];
-          const moInfo = ASSET_TO_MO[a.kind];
-          if (!moInfo || isMoOnCooldown(moInfo)) continue; // Ignore objects whose ability is on cooldown!
-          const moSt = Ecology.getPartnerMoStatus(partner, moInfo.key);
-          if (!moSt.unlocked) continue;
-          const d = WorldApi.haversineMeters(walker.lat, walker.lon, a.lat, a.lon);
-          if (d < bestDist) {
-            bestDist = d;
-            best = { asset: a, moveKey: moInfo.key, moveLabel: moInfo.label };
-          }
-        }
-        if (best) partnerAbilityTarget = best;
-      }
-      if (partnerAbilityTarget) {
-        // Stand neatly BESIDE the object (~7.5m offset to the side/front, NOT overlapping inside the object itself!)
-        const cosA = Math.max(0.2, Math.cos((partnerAbilityTarget.asset.lat * Math.PI) / 180));
-        partnerTargetLat = partnerAbilityTarget.asset.lat - (5.2 / 111320);
-        partnerTargetLon = partnerAbilityTarget.asset.lon - (5.5 / (111320 * cosA));
-        partnerAutoGatherTarget = null;
-      } else if ((partner.friendship || 0) >= 140 && activeTab === 'play' && !isAnyUiOverlayOpen()) {
-        // 3b. High-Friendship Autonomous Partner Foraging (Friendship >= 140):
-        // Automatically dashes over to pick nearby Wild Berry Trees & open Ground Item Poké Balls without needing a prompt!
+      // 3a. FULL FRIENDSHIP (255 ♥) ALWAYS picks up nearby Wild Berry Trees & Ground Item Poké Balls automatically!
+      if (isFullFriendship && activeTab === 'play' && !isAnyUiOverlayOpen()) {
         if (partnerAutoGatherTarget) {
           const stillThere = worldAssets.indexOf(partnerAutoGatherTarget) !== -1;
           const dFromRed = stillThere ? WorldApi.haversineMeters(walker.lat, walker.lon, partnerAutoGatherTarget.lat, partnerAutoGatherTarget.lon) : 999;
@@ -4444,7 +4415,7 @@
         }
         if (!partnerAutoGatherTarget) {
           let bestG = null;
-          let bestGDist = 42;
+          let bestGDist = 45;
           for (let gi = 0; gi < worldAssets.length; gi++) {
             const ga = worldAssets[gi];
             if (!ga || ga.partnerSkipped) continue;
@@ -4457,69 +4428,116 @@
           }
           if (bestG) partnerAutoGatherTarget = bestG;
         }
-        if (partnerAutoGatherTarget) {
-          const ga = partnerAutoGatherTarget;
-          const cosG = Math.max(0.2, Math.cos((ga.lat * Math.PI) / 180));
-          partnerTargetLat = ga.lat - (4.5 / 111320);
-          partnerTargetLon = ga.lon - (4.5 / (111320 * cosG));
-          const dPartnerToObj = WorldApi.haversineMeters(partnerLat, partnerLon, ga.lat, ga.lon);
-          if (dPartnerToObj <= 8.5) {
-            partnerAutoGatherTarget = null;
-            const pSpG = Data.SPECIES_BY_ID[partner.speciesId];
-            const pNameG = partner.nickname || (pSpG ? pSpG.name : 'Your Partner');
-            if (ga.kind === 'berry_tree') {
-              const wildBerryId = ga.subType === 'pinap_berry' ? 'pinap_berry' : 'razz_berry';
-              const qty = 2 + Math.floor(Math.random() * 2);
-              state.bag[wildBerryId] = (state.bag[wildBerryId] || 0) + qty;
+      } else {
+        partnerAutoGatherTarget = null;
+      }
+
+      if (partnerAutoGatherTarget) {
+        partnerAbilityTarget = null;
+        const ga = partnerAutoGatherTarget;
+        const cosG = Math.max(0.2, Math.cos((ga.lat * Math.PI) / 180));
+        partnerTargetLat = ga.lat - (4.5 / 111320);
+        partnerTargetLon = ga.lon - (4.5 / (111320 * cosG));
+        const dPartnerToObj = WorldApi.haversineMeters(partnerLat, partnerLon, ga.lat, ga.lon);
+        if (dPartnerToObj <= 8.5) {
+          partnerAutoGatherTarget = null;
+          const pSpG = Data.SPECIES_BY_ID[partner.speciesId];
+          const pNameG = partner.nickname || (pSpG ? pSpG.name : 'Your Partner');
+          if (ga.kind === 'berry_tree') {
+            const wildBerryId = ga.subType === 'pinap_berry' ? 'pinap_berry' : 'razz_berry';
+            const qty = 2 + Math.floor(Math.random() * 2);
+            state.bag[wildBerryId] = (state.bag[wildBerryId] || 0) + qty;
+            removeWorldAsset(ga);
+            Storage.save(state);
+            renderProfileUI();
+            syncFieldMoveControls();
+            if (SoundFx && SoundFx.playSpawnChime) SoundFx.playSpawnChime({ volume: 0.65 });
+            partnerEmoteSymbol = '♥';
+            partnerEmoteUntil = now + 2200;
+            showToast(pNameG + ' ran ahead and picked ' + qty + '× ' + Data.ITEMS[wildBerryId].name + ' for you!', 'partner', wildBerryId);
+          } else if (ga.kind === 'item_ball') {
+            if (Math.random() < 0.12) {
+              ga.partnerSkipped = true;
+              partnerEmoteSymbol = '!';
+              partnerEmoteUntil = now + 2400;
+              showToast(pNameG + ' sniffed a Poké Ball on the ground and jumped back — it moved!', 'partner');
+            } else {
               removeWorldAsset(ga);
+              let gMsg = '';
+              let gIco = null;
+              if (Math.random() < 0.08 && (!Array.isArray(state.eggs) || state.eggs.length < 6)) {
+                const egg = Ecology.createRandomEgg(env);
+                if (!Array.isArray(state.eggs)) state.eggs = [];
+                state.eggs.push(egg);
+                gMsg = pNameG + ' opened a Poké Ball on the ground and brought you a ' + egg.rarityTier + ' Mystery Egg!';
+              } else {
+                const found = Ecology.rollGroundItemBall(env, worldAssetRates);
+                if (found.kind === 'coins') {
+                  state.pokedollars += found.coins;
+                  gMsg = pNameG + ' opened a Poké Ball on the ground and brought you ₽' + found.coins.toLocaleString() + '!';
+                } else {
+                  state.bag[found.item.id] = (state.bag[found.item.id] || 0) + found.qty;
+                  gMsg = pNameG + ' opened a Poké Ball on the ground and brought you ' + found.qty + '× ' + found.item.name + '!';
+                  gIco = found.item.id;
+                }
+              }
               Storage.save(state);
               renderProfileUI();
               syncFieldMoveControls();
+              if (activeTab === 'storage') renderStorage();
               if (SoundFx && SoundFx.playSpawnChime) SoundFx.playSpawnChime({ volume: 0.65 });
               partnerEmoteSymbol = '♥';
               partnerEmoteUntil = now + 2200;
-              showToast(pNameG + ' ran ahead and picked ' + qty + '× ' + Data.ITEMS[wildBerryId].name + ' for you!', 'partner', wildBerryId);
-            } else if (ga.kind === 'item_ball') {
-              if (Math.random() < 0.12) {
-                // Safe ambush warning: Partner jumps back without hijacking your screen!
-                ga.partnerSkipped = true;
-                partnerEmoteSymbol = '!';
-                partnerEmoteUntil = now + 2400;
-                showToast(pNameG + ' sniffed a Poké Ball on the ground and jumped back — it moved!', 'partner');
-              } else {
-                removeWorldAsset(ga);
-                let gMsg = '';
-                let gIco = null;
-                if (Math.random() < 0.08 && (!Array.isArray(state.eggs) || state.eggs.length < 6)) {
-                  const egg = Ecology.createRandomEgg(env);
-                  if (!Array.isArray(state.eggs)) state.eggs = [];
-                  state.eggs.push(egg);
-                  gMsg = pNameG + ' opened a Poké Ball on the ground and brought you a ' + egg.rarityTier + ' Mystery Egg!';
-                } else {
-                  const found = Ecology.rollGroundItemBall(env, worldAssetRates);
-                  if (found.kind === 'coins') {
-                    state.pokedollars += found.coins;
-                    gMsg = pNameG + ' opened a Poké Ball on the ground and brought you ₽' + found.coins.toLocaleString() + '!';
-                  } else {
-                    state.bag[found.item.id] = (state.bag[found.item.id] || 0) + found.qty;
-                    gMsg = pNameG + ' opened a Poké Ball on the ground and brought you ' + found.qty + '× ' + found.item.name + '!';
-                    gIco = found.item.id;
-                  }
-                }
-                Storage.save(state);
-                renderProfileUI();
-                syncFieldMoveControls();
-                if (activeTab === 'storage') renderStorage();
-                if (SoundFx && SoundFx.playSpawnChime) SoundFx.playSpawnChime({ volume: 0.65 });
-                partnerEmoteSymbol = '♥';
-                partnerEmoteUntil = now + 2200;
-                showToast(gMsg, 'partner', gIco);
-              }
+              showToast(gMsg, 'partner', gIco);
             }
           }
         }
       } else {
-        partnerAutoGatherTarget = null;
+        // 3b. Field Move Objects (Cut / Rock Smash / Headbutt / Dig):
+        // At Full Friendship (255 ♥), Partner OCCASIONALLY (~30%) performs the field move automatically on arrival!
+        if (partnerAbilityTarget) {
+          const stillExists = worldAssets.indexOf(partnerAbilityTarget.asset) !== -1;
+          const dPlayer = stillExists ? WorldApi.haversineMeters(walker.lat, walker.lon, partnerAbilityTarget.asset.lat, partnerAbilityTarget.asset.lon) : 999;
+          const moCheck = Ecology.getPartnerMoStatus(partner, partnerAbilityTarget.moveKey);
+          const moInfoCur = ASSET_TO_MO[partnerAbilityTarget.asset.kind];
+          if (!stillExists || dPlayer > 52 || !moCheck.unlocked || isMoOnCooldown(moInfoCur)) {
+            partnerAbilityTarget = null;
+          }
+        }
+        if (!partnerAbilityTarget) {
+          let best = null;
+          let bestDist = 45;
+          for (let ai = 0; ai < worldAssets.length; ai++) {
+            const a = worldAssets[ai];
+            if (a.kind === 'dig_patch' && (env.onWater || env.biome === 'freshwater' || env.biome === 'saltwater')) continue;
+            const moInfo = ASSET_TO_MO[a.kind];
+            if (!moInfo || isMoOnCooldown(moInfo)) continue;
+            const moSt = Ecology.getPartnerMoStatus(partner, moInfo.key);
+            if (!moSt.unlocked) continue;
+            const d = WorldApi.haversineMeters(walker.lat, walker.lon, a.lat, a.lon);
+            if (d < bestDist) {
+              bestDist = d;
+              best = { asset: a, moveKey: moInfo.key, moveLabel: moInfo.label };
+            }
+          }
+          if (best) partnerAbilityTarget = best;
+        }
+        if (partnerAbilityTarget) {
+          const moAsset = partnerAbilityTarget.asset;
+          const cosA = Math.max(0.2, Math.cos((moAsset.lat * Math.PI) / 180));
+          partnerTargetLat = moAsset.lat - (5.2 / 111320);
+          partnerTargetLon = moAsset.lon - (5.5 / (111320 * cosA));
+          if (isFullFriendship && !moAsset.partnerAutoMoRolled && activeTab === 'play' && !isAnyUiOverlayOpen()) {
+            const dPartnerToMo = WorldApi.haversineMeters(partnerLat, partnerLon, moAsset.lat, moAsset.lon);
+            if (dPartnerToMo <= 8.5) {
+              moAsset.partnerAutoMoRolled = true;
+              if (Math.random() < 0.30) {
+                partnerAbilityTarget = null;
+                interactWithWorldAsset(moAsset);
+              }
+            }
+          }
+        }
       }
     } else if (partnerPickupAnim) {
       partnerAbilityTarget = null;
@@ -10605,8 +10623,12 @@
     modal.hidden = false;
   }
 
-  // --- Partner-Only Friendship-Unlocked Dig Field Move (Bottom-right Dev button activates instantly!) ---
+  // --- Partner-Only Friendship-Unlocked Dig Field Move (Strictly Blocked on Water!) ---
   function handleFieldDig(devInstant) {
+    if (env.onWater || env.biome === 'freshwater' || env.biome === 'saltwater') {
+      setFieldLog('You cannot use Dig in the middle of the water — head back to dry land!');
+      return;
+    }
     const partner = getLeadPartner();
     if (!devInstant) {
       if (!state.started) {
