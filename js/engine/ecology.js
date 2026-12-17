@@ -152,11 +152,19 @@
 
   const WATER_BIOMES = { freshwater: true, saltwater: true, beach: true, wetland: true, glacier: true };
   const WATER_OSM_TAGS = { pond_river: true, waterfall: true, pier: true, fountain: true, swimming_pool: true, aquarium: true };
+  // Real open/natural water tags required for swimming_only fish (backyard pools & city fountains NEVER spawn flopping fish!)
+  const NATURAL_WATER_OSM_TAGS = { pond_river: true, waterfall: true, pier: true };
 
   function hasNearbyWater(biome, osmTags, nearWaterFlag) {
     if (nearWaterFlag) return true;
     if (WATER_BIOMES[biome]) return true;
     return (osmTags || []).some(function (t) { return !!WATER_OSM_TAGS[t]; });
+  }
+
+  function hasNaturalWaterForFish(biome, osmTags, nearWaterFlag) {
+    if (nearWaterFlag) return true;
+    if (WATER_BIOMES[biome]) return true;
+    return (osmTags || []).some(function (t) { return !!NATURAL_WATER_OSM_TAGS[t]; });
   }
 
   function isWaterRelatedSpecies(sp) {
@@ -177,8 +185,8 @@
     const isGrassOrBug = sp.types.indexOf('Grass') !== -1 || sp.types.indexOf('Bug') !== -1;
     const nativeToBiome = sp.biomes.indexOf(biome) !== -1;
 
-    // Land far away from water blocks swimming-only Pokémon (even during Rain / Cold Snaps!)
-    if (hasTrait(sp, 'swimming_only') && !hasNearbyWater(biome, osmTags, nearWaterFlag)) {
+    // Land far away from real natural water blocks swimming-only fish (even during Rain, near fountains or swimming pools!)
+    if (hasTrait(sp, 'swimming_only') && !hasNaturalWaterForFish(biome, osmTags, nearWaterFlag)) {
       return false;
     }
 
@@ -366,11 +374,12 @@
       if (inBiome) {
         reasons.push('Biome: ' + biome);
       } else if (shorelineWaterUnlock) {
-        // Being right next to a body of water naturally unlocks & strongly boosts Water-types!
-        weight *= 3.0;
-        reasons.push('Near Water (Shoreline) ×3.0');
+        // Being right next to a body of water naturally unlocks & boosts Water-types (amphibious/walking species favored over fish on land!)
+        const shoreMult = hasTrait(sp, 'swimming_only') ? 1.45 : 3.0;
+        weight *= shoreMult;
+        reasons.push('Near Water (Shoreline) ×' + shoreMult);
       } else if (rainAmphibiousUnlock) {
-        const rainWalkMult = heavyDownpour ? 1.35 : 0.95;
+        const rainWalkMult = heavyDownpour ? 2.1 : 1.55;
         weight *= rainWalkMult;
         reasons.push('Rain Amphibious Water ×' + rainWalkMult);
       } else if (osmHit || coldIceUnlock || hotFireUnlock || altitudeUnlock || incenseUnlock || chargingUnlock || birthdayUnlock || anniversaryUnlock || nestMatch) {
@@ -407,8 +416,19 @@
 
       const weatherBoost = hasBoostedType(sp, weatherId);
       if (weatherBoost) {
-        weight *= 1.85;
-        reasons.push('Weather Boost (' + WEATHER_BOOSTS[weatherId].label + ') ×1.85');
+        // During Rain on land, strongly favor amphibious/walking Water species (Psyduck, Poliwag, Krabby) over swimming-only fish!
+        if (weatherId === 'rain' && !onOpenWater && sp.types.indexOf('Water') !== -1) {
+          if (hasTrait(sp, 'swimming_only')) {
+            weight *= 0.45;
+            reasons.push('Rain on Land (Fish Stay Deep) ×0.45');
+          } else {
+            weight *= 2.35;
+            reasons.push('Rain Boost (Walking Water) ×2.35');
+          }
+        } else {
+          weight *= 1.85;
+          reasons.push('Weather Boost (' + WEATHER_BOOSTS[weatherId].label + ') ×1.85');
+        }
       }
 
       if (coldSnap && (sp.types.indexOf('Ice') !== -1 || sp.temp === 'cold')) {
@@ -457,8 +477,10 @@
       }
       // Player-Triggered Spawn-Attraction Baits (Floral Bait, Tidal Bait, Lunar Incense — surfaced on PokéNav!)
       const attr = env.activeAttraction;
-      if (attr && Date.now() < (attr.until || 0) && Array.isArray(attr.boostTypes)) {
-        const hitAttr = sp.types.some(function (t) { return attr.boostTypes.indexOf(t) !== -1; });
+      const attrUntil = attr ? (attr.expiresAt || attr.until || 0) : 0;
+      const attrTypes = attr ? (attr.types || attr.boostTypes || null) : null;
+      if (attr && Date.now() < attrUntil && Array.isArray(attrTypes)) {
+        const hitAttr = sp.types.some(function (t) { return attrTypes.indexOf(t) !== -1; });
         if (hitAttr) {
           weight *= 2.6;
           reasons.push('Your ' + attr.name + ' ×2.6');

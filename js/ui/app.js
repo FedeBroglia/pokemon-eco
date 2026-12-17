@@ -15,6 +15,7 @@
   const PmdSprites = PokeEco.PmdSprites;
   const SoundFx = PokeEco.SoundFx;
   const Ecology = PokeEco.Ecology;
+  const IdleModes = PokeEco.IdleModes;
 
   const DEBUG_CONFIG_KEY = 'pokeeco_debug_tuning_v4';
   const DEFAULT_DEBUG_CONFIG = {
@@ -769,6 +770,45 @@
         Storage.save(state);
         if (activeTab === 'storage') renderStorage();
         showToast('Received a ' + egg.rarityTier + ' Mystery Egg (' + egg.totalHours + 'h — walk 100m = -5 min)! Check Storage!', 'partner');
+      });
+    }
+    if ($('btn-dev-add-friendship')) {
+      $('btn-dev-add-friendship').addEventListener('click', function () {
+        const pMon = getLeadPartner();
+        if (!state.started || !pMon) { showToast('Create your Trainer Profile first!'); return; }
+        const spP = Data.SPECIES_BY_ID[pMon.speciesId];
+        const pName = pMon.nickname || (spP ? spP.name : 'Your Partner');
+        pMon.friendship = Math.min(255, (pMon.friendship || 70) + 50);
+        Storage.save(state);
+        if (activeTab === 'storage') renderStorage();
+        syncFieldMoveControls();
+        showToast(pName + ' Friendship boosted +50 ♥ (Now ♥' + pMon.friendship + '/255)!', 'partner');
+      });
+    }
+    if ($('btn-idle-finish')) {
+      $('btn-idle-finish').addEventListener('click', function () { finishIdleSession(false); });
+    }
+    if ($('btn-idle-dev-finish')) {
+      $('btn-idle-dev-finish').addEventListener('click', function () { finishIdleSession(true); });
+    }
+    if ($('btn-idle-cancel')) {
+      $('btn-idle-cancel').addEventListener('click', cancelIdleSession);
+    }
+    if ($('btn-close-idle-summary')) {
+      $('btn-close-idle-summary').addEventListener('click', function () {
+        if ($('idle-summary-modal')) $('idle-summary-modal').hidden = true;
+      });
+    }
+    if ($('btn-open-suggested-idle')) {
+      $('btn-open-suggested-idle').addEventListener('click', function () {
+        if ($('idle-suggest-banner')) $('idle-suggest-banner').hidden = true;
+        togglePokenavPopup('idle');
+      });
+    }
+    if ($('btn-dismiss-idle-suggest')) {
+      $('btn-dismiss-idle-suggest').addEventListener('click', function () {
+        if ($('idle-suggest-banner')) $('idle-suggest-banner').hidden = true;
+        idleSuggestDismissedUntil = Date.now() + 45 * 60000;
       });
     }
     if ($('btn-dev-forage')) {
@@ -1888,6 +1928,7 @@
     if (changed) Storage.save(state);
     syncPokenavUnreadBadge();
     syncForagePouchButton();
+    syncIdleLockOverlay();
     if ($('area-info-popup') && !$('area-info-popup').hidden && activePokenavTab === 'inbox') {
       renderPokenavInbox();
     }
@@ -1956,6 +1997,7 @@
     pop.hidden = !pop.hidden;
     if (!pop.hidden) {
       if (activePokenavTab === 'inbox') renderPokenavInbox();
+      else if (activePokenavTab === 'idle') renderPokenavIdleModes();
       else if (activePokenavTab === 'journal') renderPokenavJournal();
       else renderAreaInfoPopup();
     }
@@ -1969,11 +2011,368 @@
       });
     }
     if ($('pnav-panel-radar')) $('pnav-panel-radar').hidden = activePokenavTab !== 'radar';
+    if ($('pnav-panel-idle')) $('pnav-panel-idle').hidden = activePokenavTab !== 'idle';
     if ($('pnav-panel-inbox')) $('pnav-panel-inbox').hidden = activePokenavTab !== 'inbox';
     if ($('pnav-panel-journal')) $('pnav-panel-journal').hidden = activePokenavTab !== 'journal';
     if (activePokenavTab === 'radar') renderAreaInfoPopup();
+    else if (activePokenavTab === 'idle') renderPokenavIdleModes();
     else if (activePokenavTab === 'inbox') renderPokenavInbox();
     else if (activePokenavTab === 'journal') renderPokenavJournal();
+  }
+
+  // --- Phase 5: Unified Idle Modes UI, Strict Session Locking & Smart Context Suggestions ---
+  let idleLockTickerId = null;
+  let idleSuggestDismissedUntil = 0;
+  let lastIdleSuggestKey = '';
+  let activeIdleSummaryEncounters = [];
+
+  function renderPokenavIdleModes() {
+    const box = $('pokenav-idle-list');
+    if (!box || !IdleModes) return;
+    if (!state || !state.started) {
+      box.innerHTML = '<div class="help-text">Create your Trainer Profile first to start hands-free Idle Modes!</div>';
+      return;
+    }
+    const daily = ensureTodayDaily();
+    const modes = IdleModes.getModeList();
+    box.innerHTML = '';
+
+    modes.forEach(function (m) {
+      const card = document.createElement('div');
+      card.className = 'idle-mode-card';
+
+      let dailyLocked = false;
+      let limitBadge = m.costNote;
+      if (m.id === 'auto_catch') {
+        const used = daily.autoCatchUsed || 0;
+        dailyLocked = used >= 1;
+        limitBadge = (used >= 1 ? 'Used Today (1/1)' : 'Available Today (0/1)') + ' · Safari Ball 1.9× buff';
+      } else if (m.id === 'cafe_meal') {
+        const used = daily.cafeModesUsed || 0;
+        dailyLocked = used >= 2;
+        limitBadge = 'Today: ' + used + '/2 · Sole 6-Party Friendship Mode';
+      }
+
+      card.innerHTML =
+        '<div class="idle-mode-head">' +
+          '<strong>' + m.icon + ' ' + escapeHtml(m.name) + '</strong>' +
+        '</div>' +
+        '<div class="idle-mode-cost">' + escapeHtml(limitBadge) + '</div>' +
+        '<div class="idle-mode-desc">' + escapeHtml(m.desc) + '</div>';
+
+      // Per-mode configuration UI
+      const cfgWrap = document.createElement('div');
+      cfgWrap.className = 'idle-config-row';
+
+      let getConfig = function () { return {}; };
+      let targetMins = m.defaultTargetMinutes;
+
+      if (m.id === 'auto_catch') {
+        const capToggle = document.createElement('label');
+        capToggle.innerHTML = '<input type="checkbox" class="ac-use-caps" /> Set per-ball caps (default: Unlimited)';
+        cfgWrap.appendChild(capToggle);
+        const capsGrid = document.createElement('div');
+        capsGrid.className = 'idle-ball-caps';
+        capsGrid.hidden = true;
+        const capInputs = {};
+        IdleModes.AUTO_CATCH_ALLOWED_BALLS.forEach(function (bid) {
+          const it = Data.ITEMS[bid];
+          const owned = (state.bag && state.bag[bid]) || 0;
+          const row = document.createElement('div');
+          row.className = 'idle-ball-cap-row';
+          row.innerHTML = '<span>' + escapeHtml((it ? it.name : bid).replace(' Ball', '')) + ' (' + owned + ')</span>';
+          const inp = document.createElement('input');
+          inp.type = 'number';
+          inp.min = '0';
+          inp.max = String(owned);
+          inp.value = String(owned);
+          capInputs[bid] = inp;
+          row.appendChild(inp);
+          capsGrid.appendChild(row);
+        });
+        capToggle.querySelector('input').addEventListener('change', function (ev) {
+          capsGrid.hidden = !ev.target.checked;
+        });
+        card.appendChild(cfgWrap);
+        card.appendChild(capsGrid);
+        getConfig = function () {
+          const useCaps = capToggle.querySelector('input').checked;
+          if (!useCaps) return { ballCaps: null };
+          const ballCaps = {};
+          Object.keys(capInputs).forEach(function (bid) {
+            ballCaps[bid] = Math.max(0, parseInt(capInputs[bid].value, 10) || 0);
+          });
+          return { ballCaps: ballCaps };
+        };
+      } else if (m.id === 'gym_workout') {
+        const sel = document.createElement('select');
+        (state.party || []).forEach(function (mon) {
+          const sp = Data.SPECIES_BY_ID[mon.speciesId];
+          const opt = document.createElement('option');
+          opt.value = mon.uid;
+          opt.textContent = (mon.nickname || (sp ? sp.name : 'Pokémon')) + ' (Lv.' + mon.level + (mon.uid === state.partnerUid ? ' · Partner' : '') + ')';
+          sel.appendChild(opt);
+        });
+        cfgWrap.innerHTML = '<span>Train:</span>';
+        cfgWrap.appendChild(sel);
+        card.appendChild(cfgWrap);
+        getConfig = function () { return { trainUid: sel.value }; };
+      } else if (m.id === 'study_focus') {
+        const selD = document.createElement('select');
+        [25, 50, 90].forEach(function (mins) {
+          const opt = document.createElement('option');
+          opt.value = String(mins);
+          opt.textContent = mins + ' min Focus Block';
+          selD.appendChild(opt);
+        });
+        cfgWrap.innerHTML = '<span>Timer:</span>';
+        cfgWrap.appendChild(selD);
+        card.appendChild(cfgWrap);
+        getConfig = function () {
+          targetMins = Number(selD.value) || 25;
+          return { focusMinutes: targetMins };
+        };
+      } else if (m.id === 'cafe_meal') {
+        const hasRazz = (state.bag && state.bag.razz_berry) || 0;
+        const hasPinap = (state.bag && state.bag.pinap_berry) || 0;
+        const selB = document.createElement('select');
+        selB.innerHTML =
+          '<option value="">No Berry (Standard Meal +12 ♥ all)</option>' +
+          (hasRazz > 0 ? ('<option value="razz_berry">Spend 1× Razz Berry (+18 ♥ all · own ' + hasRazz + ')</option>') : '') +
+          (hasPinap > 0 ? ('<option value="pinap_berry">Spend 1× Pinap Berry (+18 ♥ all · own ' + hasPinap + ')</option>') : '');
+        cfgWrap.appendChild(selB);
+        card.appendChild(cfgWrap);
+        getConfig = function () { return { usedBerryId: selB.value || null }; };
+      }
+
+      const startBtn = document.createElement('button');
+      startBtn.type = 'button';
+      startBtn.className = dailyLocked ? '' : 'primary-btn';
+      startBtn.disabled = dailyLocked || !!state.activeIdleSession;
+      startBtn.textContent = dailyLocked ? 'Daily Limit Reached' : ('Start ' + m.name);
+      startBtn.addEventListener('click', function () {
+        const cfg = getConfig();
+        startIdleSession(m.id, cfg, targetMins);
+      });
+      card.appendChild(startBtn);
+      box.appendChild(card);
+    });
+  }
+
+  function startIdleSession(modeId, config, targetMinutesOverride) {
+    if (!state || !state.started || !IdleModes) return;
+    if (state.activeIdleSession) {
+      syncIdleLockOverlay();
+      return;
+    }
+    const meta = IdleModes.MODE_META[modeId];
+    if (!meta) return;
+    const daily = ensureTodayDaily();
+    if (modeId === 'auto_catch' && (daily.autoCatchUsed || 0) >= 1) {
+      showToast('Auto-Catch Field Bracelet has already been used today (1/1).');
+      return;
+    }
+    if (modeId === 'cafe_meal' && (daily.cafeModesUsed || 0) >= 2) {
+      showToast('Café & Meal Mode daily limit reached (2/2).');
+      return;
+    }
+    if (modeId === 'auto_catch') {
+      const anyAllowed = IdleModes.AUTO_CATCH_ALLOWED_BALLS.some(function (b) { return (state.bag[b] || 0) > 0; });
+      if (!anyAllowed) {
+        showToast('You need at least 1 general Poké Ball (Poké, Great, Ultra, Safari, Premier, Luxury, or Heal) for Auto-Catch!');
+        return;
+      }
+      daily.autoCatchUsed = (daily.autoCatchUsed || 0) + 1;
+    }
+    if (modeId === 'cafe_meal') {
+      if (config && config.usedBerryId && (state.bag[config.usedBerryId] || 0) > 0) {
+        state.bag[config.usedBerryId] -= 1;
+      } else if (config) {
+        config.usedBerryId = null;
+      }
+      daily.cafeModesUsed = (daily.cafeModesUsed || 0) + 1;
+    }
+
+    const startLat = walker ? walker.lat : (env.lat || 0);
+    const startLon = walker ? walker.lon : (env.lon || 0);
+    const targetMin = targetMinutesOverride || meta.defaultTargetMinutes;
+
+    state.activeIdleSession = {
+      modeId: modeId,
+      startedAt: Date.now(),
+      minDurationMinutes: meta.minDurationMinutes,
+      targetDurationMinutes: targetMin,
+      startCoords: { lat: startLat, lon: startLon },
+      startEnvSnapshot: {
+        biome: env.biome,
+        osmTags: (env.osmTags || []).slice(),
+        nearWater: !!env.nearWater,
+        areaName: env.areaName || ''
+      },
+      config: config || {}
+    };
+    Storage.save(state);
+    if ($('area-info-popup')) $('area-info-popup').hidden = true;
+    if ($('idle-suggest-banner')) $('idle-suggest-banner').hidden = true;
+    // Pause live GPS while locked so zero background battery/polling is used!
+    if (walker && walker.mode === 'gps') {
+      walker.stopLiveGps();
+      if ($('btn-live-gps')) $('btn-live-gps').textContent = 'Start GPS';
+    }
+    syncIdleLockOverlay();
+  }
+
+  function syncIdleLockOverlay() {
+    const overlay = $('idle-lock-overlay');
+    if (!overlay || !IdleModes) return;
+    if (idleLockTickerId) {
+      clearInterval(idleLockTickerId);
+      idleLockTickerId = null;
+    }
+    const sess = state && state.activeIdleSession;
+    if (!sess) {
+      overlay.hidden = true;
+      return;
+    }
+    const meta = IdleModes.MODE_META[sess.modeId] || IdleModes.MODE_META.trail_hike;
+    if ($('idle-lock-icon')) $('idle-lock-icon').textContent = meta.icon || '⌚';
+    if ($('idle-lock-title')) $('idle-lock-title').textContent = meta.name;
+
+    function updateTick() {
+      const sNow = state && state.activeIdleSession;
+      if (!sNow) { overlay.hidden = true; return; }
+      const elapsedSec = Math.max(0, Math.floor((Date.now() - (sNow.startedAt || Date.now())) / 1000));
+      const mm = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+      const ss = String(elapsedSec % 60).padStart(2, '0');
+      const minNeedSec = (sNow.minDurationMinutes || 15) * 60;
+      const remMin = Math.max(0, Math.ceil((minNeedSec - elapsedSec) / 60));
+      if ($('idle-lock-timer')) $('idle-lock-timer').textContent = mm + ':' + ss + ' elapsed';
+      if ($('idle-lock-msg')) {
+        $('idle-lock-msg').textContent = remMin > 0
+          ? ('You can completely close the app now. Come back in ' + remMin + ' min to claim your results!')
+          : 'Minimum time reached! Tap below whenever you are ready to claim your progress.';
+      }
+      if ($('idle-lock-meta')) {
+        $('idle-lock-meta').textContent = 'Target: ' + (sNow.targetDurationMinutes || 30) + ' min · Normal GPS & spawns paused (zero battery drain).';
+      }
+      if ($('btn-idle-finish')) {
+        $('btn-idle-finish').disabled = elapsedSec < minNeedSec;
+      }
+    }
+
+    overlay.hidden = false;
+    updateTick();
+    idleLockTickerId = setInterval(updateTick, 1000);
+  }
+
+  function finishIdleSession(devSimulateFull) {
+    if (!state || !state.activeIdleSession || !IdleModes) return;
+    const sess = Object.assign({}, state.activeIdleSession);
+    if (devSimulateFull) {
+      sess.simulatedMinOverride = sess.targetDurationMinutes || 30;
+    }
+    const endCoords = walker ? { lat: walker.lat, lon: walker.lon } : sess.startCoords;
+    const res = IdleModes.resolveSession(sess, endCoords, env, state);
+    state.activeIdleSession = null;
+    state.idleCompletedCount = (state.idleCompletedCount || 0) + 1;
+    Storage.save(state);
+    syncIdleLockOverlay();
+    renderProfileUI();
+    if (activeTab === 'storage') renderStorage();
+    if (res.spawnChefNpc) spawnTravelingChef(true);
+    openIdleSummaryModal(res);
+  }
+
+  function cancelIdleSession() {
+    if (!state || !state.activeIdleSession) return;
+    if (!confirm('Cancel this Idle Mode session without claiming rewards?')) return;
+    state.activeIdleSession = null;
+    Storage.save(state);
+    syncIdleLockOverlay();
+    showToast('Idle Mode session canceled.');
+  }
+
+  function openIdleSummaryModal(res) {
+    const modal = $('idle-summary-modal');
+    const title = $('idle-summary-title');
+    const body = $('idle-summary-body');
+    const encBox = $('idle-summary-encounters');
+    if (!modal || !body || !encBox) return;
+
+    if (title) title.textContent = (res.icon || '✨') + ' ' + res.modeName + ' Complete!';
+    const lines = [];
+    lines.push('<strong>Session Duration:</strong> ' + res.elapsedMin + ' min');
+    if (res.simulatedMeters > 0) {
+      lines.push('<strong>Walked Distance:</strong> ' + (res.simulatedMeters / 1000).toFixed(2) + ' km' + (res.eggMinutesReduced > 0 ? (' (Eggs -' + res.eggMinutesReduced + ' min!)') : ''));
+    }
+    if (res.caughtMons && res.caughtMons.length) {
+      lines.push('<strong>Auto-Caught (' + res.caughtMons.length + '):</strong> ' +
+        res.caughtMons.map(function (c) { return (c.shiny ? '★ ' : '') + c.name + ' Lv.' + c.level; }).join(', '));
+    }
+    if (res.coinsEarned > 0) lines.push('<strong>Earned:</strong> +₽' + res.coinsEarned.toLocaleString());
+    if (res.itemsEarned && res.itemsEarned.length) {
+      lines.push('<strong>Items Found:</strong> ' + res.itemsEarned.map(function (it) { return it.qty + '× ' + it.name; }).join(', '));
+    }
+    if (res.xpSummary && res.xpSummary.length) {
+      res.xpSummary.forEach(function (x) { lines.push(escapeHtml(x)); });
+    }
+    if (res.friendshipNote) lines.push('<strong>♥ ' + escapeHtml(res.friendshipNote) + '</strong>');
+    if (res.highlights && res.highlights.length) {
+      res.highlights.forEach(function (h) { lines.push('• ' + escapeHtml(h)); });
+    }
+    body.innerHTML = lines.join('<br/>');
+
+    activeIdleSummaryEncounters = (res.manualEncounters || []).slice();
+    encBox.innerHTML = '';
+    if (activeIdleSummaryEncounters.length) {
+      const hdr = document.createElement('div');
+      hdr.innerHTML = '<strong>Waiting Manual Encounters (Tap to Catch!):</strong>';
+      encBox.appendChild(hdr);
+      activeIdleSummaryEncounters.forEach(function (enc, idx) {
+        const sp = enc.species;
+        const row = document.createElement('div');
+        row.className = 'idle-manual-enc-row';
+        row.innerHTML =
+          '<div class="idle-manual-enc-left">' +
+            '<img src="' + Data.getFallbackSpriteUrl(sp.id, !!enc.shiny) + '" alt="" />' +
+            '<div><strong>' + (enc.shiny ? '★ ' : '') + escapeHtml(sp.name) + '</strong> Lv.' + enc.level + '<br/><span class="modifiers-cell">' + escapeHtml(enc.wildBehavior || 'Waiting for you!') + '</span></div>' +
+          '</div>';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'primary-btn';
+        btn.textContent = 'Encounter!';
+        btn.addEventListener('click', function () {
+          btn.disabled = true;
+          btn.textContent = 'Met';
+          modal.hidden = true;
+          startSpecialEncounter(enc, 'Met during ' + res.modeName + '!', null);
+        });
+        row.appendChild(btn);
+        encBox.appendChild(row);
+      });
+    }
+    modal.hidden = false;
+  }
+
+  function maybeSuggestContextualIdleMode() {
+    if (!IdleModes || !state || !state.started || state.activeIdleSession) return;
+    if (isAnyUiOverlayOpen() || activeTab !== 'play') return;
+    const now = Date.now();
+    if (now < idleSuggestDismissedUntil) return;
+    // Only suggest gently after standing still / strolling slowly for ~90s+ (never spam while walking fast!)
+    const stillMs = redLastMoveTs ? (now - redLastMoveTs) : 0;
+    if (stillMs < 90000) return;
+    const sug = IdleModes.detectSuggestedMode(env, state);
+    if (!sug) return;
+    const key = sug.modeId + '::' + (env.areaName || env.biome);
+    if (key === lastIdleSuggestKey) return;
+    lastIdleSuggestKey = key;
+    const banner = $('idle-suggest-banner');
+    const copy = $('idle-suggest-copy');
+    if (banner && copy) {
+      copy.innerHTML = '<strong>' + escapeHtml(sug.title) + '</strong><br/><span>' + escapeHtml(sug.body) + '</span>';
+      banner.hidden = false;
+    }
   }
 
   function renderPokenavInbox() {
@@ -2212,12 +2611,15 @@
   }
 
   function isAnyUiOverlayOpen() {
+    if (state && state.activeIdleSession) return true;
     if (activeTab !== 'play' || isCatchScreenActive()) return true;
     const uiIds = [
       'pokecenter-modal',
       'fossil-modal',
       'chef-modal',
       'caretaker-modal',
+      'idle-lock-overlay',
+      'idle-summary-modal',
       'area-info-popup',
       'music-config-modal',
       'debug-tuning-modal',
@@ -3187,11 +3589,12 @@
       pt = { lat: fLat, lon: fLon, distM: 82 };
     }
 
-    // Phase 3: Partner Rare-Spawn Reaction — keep rare discoveries within clearly visible range (24–50m) so they don't hide off-screen!
+    // Phase 3+: Partner Silhouette Speech Bubble for BOTH Rare Discoveries AND Unregistered (Uncaught) Nearby Pokémon!
+    const isUnregistered = !!(state.started && !(state.pokedex && state.pokedex[enc.speciesId] && state.pokedex[enc.speciesId].caught));
     const isRareDiscovery = !!(enc.shiny || (enc.size && enc.size.isUltraRare) ||
       (enc.species && enc.species.rarityTier === 'ultra_rare') ||
       (!opts && typeof enc.spawnPercent === 'number' && enc.spawnPercent < 1.2));
-    if (isRareDiscovery && !opts && !effectiveOverhead && !isBridgeSnorlax && pt && pt.distM > 50) {
+    if ((isRareDiscovery || isUnregistered) && !opts && !effectiveOverhead && !isBridgeSnorlax && pt && pt.distM > 50) {
       const visPt = randomPointAround(walker.lat, walker.lon, 24, 48, true);
       if (visPt) pt = visPt;
     }
@@ -3273,21 +3676,22 @@
     if (isNaturalRareFlyer && state.started && activeTab === 'play' && !isCatchScreenActive()) {
       if (SoundFx) SoundFx.playCry(enc.speciesId, { volume: 0.42, pitchSpread: 0.04 });
       showToast('Look up!! A wild ' + enc.species.name + ' is soaring high overhead — tap it quickly before it flies past!', 'partner');
-    } else if (isRareDiscovery && state.started && activeTab === 'play' && !isCatchScreenActive() && !(opts && opts.silentCry)) {
+    } else if ((isRareDiscovery || isUnregistered) && state.started && activeTab === 'play' && !isCatchScreenActive() && !(opts && opts.silentCry)) {
       const pMon = getLeadPartner();
       if (pMon) {
         const pSp = Data.SPECIES_BY_ID[pMon.speciesId];
         const pName = pMon.nickname || (pSp ? pSp.name : 'Your Partner');
         const cosPR = Math.max(0.2, Math.cos((walker.lat * Math.PI) / 180));
         partnerHeadingRad = Math.atan2((pt.lon - walker.lon) * cosPR, pt.lat - walker.lat);
-        // Show the silhouette of the spotted Pokémon inside a dialogue bubble RIGHT ON TOP OF your Partner (instead of ★)!
+        // Show the silhouette of the spotted Pokémon inside a dialogue bubble RIGHT ON TOP OF your Partner!
         activePartnerRareAlert = {
           spawnId: spawnObj.id,
           speciesId: enc.speciesId,
+          isRare: isRareDiscovery,
           bubbleUntil: Date.now() + 9500,
           expiresAt: Date.now() + 25000
         };
-        showToast(pName + ' just spotted something rare!', 'partner');
+        showToast(pName + (isRareDiscovery ? ' just spotted something rare!' : ' spotted an unregistered Pokémon nearby!'), 'partner');
       }
     }
 
@@ -4344,6 +4748,20 @@
       onClick: isAmbient ? null : function () { interactWithWorldAsset(asset); }
     });
     asset.marker = m;
+    // Immediately apply distance-fade opacity BEFORE first paint so newly spawned objects beyond visual range NEVER flicker!
+    const elInit = m && m.getElement ? m.getElement() : null;
+    if (elInit && walker) {
+      const fadeNow = getFadeDistancesNow();
+      const dInit = WorldApi.haversineMeters(walker.lat, walker.lon, asset.lat, asset.lon);
+      let initOp = 1.0;
+      if (dInit >= fadeNow.fadeEndM) initOp = 0;
+      else if (dInit > fadeNow.fadeStartM) {
+        initOp = Math.max(0, 1 - (dInit - fadeNow.fadeStartM) / Math.max(10, fadeNow.fadeEndM - fadeNow.fadeStartM));
+      }
+      elInit.style.opacity = initOp.toFixed(3);
+      elInit.style.visibility = initOp <= 0.01 ? 'hidden' : 'visible';
+      elInit.style.pointerEvents = initOp <= 0.04 ? 'none' : 'auto';
+    }
     worldAssets.push(asset);
   }
 
@@ -10694,6 +11112,7 @@
   });
   setInterval(function () {
     if (state && state.started && activeTab === 'storage') renderStorageEggs();
+    if (state && state.started && activeTab === 'play') maybeSuggestContextualIdleMode();
   }, 30000);
 
   global.addEventListener('DOMContentLoaded', init);

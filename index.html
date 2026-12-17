@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="styles/main.css?v=20261217h" />
+  <link rel="stylesheet" href="styles/main.css?v=20261217i" />
 </head>
 <body class="play-mode">
   <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
@@ -111,6 +111,43 @@
     <!-- Weather-Triggered Common Migration Alert Banner -->
     <div id="migration-banner" class="migration-banner" hidden></div>
 
+    <!-- Gentle In-App Smart Idle Mode Context Suggestion (Zero OS Push Notifications) -->
+    <div id="idle-suggest-banner" class="idle-suggest-banner fr-window" hidden>
+      <div id="idle-suggest-copy" class="idle-suggest-copy"></div>
+      <div class="idle-suggest-actions">
+        <button type="button" id="btn-open-suggested-idle" class="primary-btn">Open Idle Modes</button>
+        <button type="button" id="btn-dismiss-idle-suggest" title="Dismiss">✕</button>
+      </div>
+    </div>
+
+    <!-- Phase 5: Strict Full-Screen Active Idle Session Lock Overlay -->
+    <div id="idle-lock-overlay" class="idle-lock-overlay" hidden>
+      <div class="idle-lock-card fr-window">
+        <div id="idle-lock-icon" class="idle-lock-icon">⌚</div>
+        <h2 id="idle-lock-title">Idle Mode Active</h2>
+        <p id="idle-lock-msg" class="idle-lock-msg">You can completely close the app now.</p>
+        <div id="idle-lock-timer" class="idle-lock-timer">00:00 elapsed</div>
+        <div id="idle-lock-meta" class="idle-lock-meta"></div>
+        <div class="idle-lock-actions">
+          <button type="button" id="btn-idle-finish" class="primary-btn" disabled>End &amp; Claim Results</button>
+          <button type="button" id="btn-idle-dev-finish" data-dev-only="1">Dev: Simulate Full Session Now</button>
+          <button type="button" id="btn-idle-cancel">Cancel Session</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Phase 5: Idle Mode Summary & Manual Discovery Encounters Modal -->
+    <div id="idle-summary-modal" class="encounter-modal" hidden>
+      <div class="pokecenter-card idle-summary-card">
+        <div class="encounter-head">
+          <strong id="idle-summary-title">Idle Session Complete!</strong>
+          <button type="button" id="btn-close-idle-summary">✕</button>
+        </div>
+        <div id="idle-summary-body" class="pc-modal-body"></div>
+        <div id="idle-summary-encounters" class="idle-summary-encounters"></div>
+      </div>
+    </div>
+
     <!-- Traveling Nurse Joy Interaction Popup -->
     <div id="pokecenter-modal" class="encounter-modal" hidden>
       <div class="pokecenter-card">
@@ -187,6 +224,7 @@
       </div>
       <div class="pokenav-tabs" id="pokenav-tabs">
         <button type="button" class="pokenav-tab-btn active" data-pnav="radar">Area Radar</button>
+        <button type="button" class="pokenav-tab-btn" data-pnav="idle">Idle Modes</button>
         <button type="button" class="pokenav-tab-btn" data-pnav="inbox">Inbox <span id="pokenav-inbox-count" class="pokenav-badge" hidden>0</span></button>
         <button type="button" class="pokenav-tab-btn" data-pnav="journal">Field Journal</button>
       </div>
@@ -204,6 +242,11 @@
       <!-- PokéNav Tab 2: Pull-Only Inbox (Zero Push Notifications — Oak, Birthdays, NPCs) -->
       <div id="pnav-panel-inbox" class="pnav-panel" hidden>
         <div id="pokenav-inbox-list" class="pokenav-inbox-list"></div>
+      </div>
+
+      <!-- PokéNav Tab: Unified Idle Modes (Auto-Catch, Trail & Hike, Gym, Study, Café) -->
+      <div id="pnav-panel-idle" class="pnav-panel" hidden>
+        <div id="pokenav-idle-list" class="pokenav-idle-list"></div>
       </div>
 
       <!-- PokéNav Tab 3: Field Journal (Universal Distance, Moon Window & Future Missions) -->
@@ -327,6 +370,7 @@
           </select>
           <button type="button" id="btn-spawn-npc" class="primary-btn">Spawn NPC</button>
           <button type="button" id="btn-dev-give-egg">🥚 Give Test Egg</button>
+          <button type="button" id="btn-dev-add-friendship">♥ Partner +50 Friendship</button>
           <button type="button" id="btn-dev-forage">🎒 Trigger Party Forage</button>
           <button type="button" id="btn-dev-rare-flyer">🦅 Rare Overhead Flyer</button>
           <button type="button" id="btn-open-debug-menu">🛠️ Debug Tuning</button>
@@ -956,17 +1000,18 @@
   <script defer src="js/data/pmd_anims_bundle.js"></script>
   <script defer src="js/data/red_sprites_bundle.js"></script>
   <script defer src="js/data/firered_assets_bundle.js"></script>
-  <script defer src="js/data/gen1.js?v=20261217h"></script>
-  <script defer src="js/engine/storage.js?v=20261217h"></script>
-  <script defer src="js/engine/distanceService.js?v=20261217h"></script>
-  <script defer src="js/engine/worldApi.js?v=20261217h"></script>
-  <script defer src="js/engine/walker.js?v=20261217h"></script>
+  <script defer src="js/data/gen1.js?v=20261217i"></script>
+  <script defer src="js/engine/storage.js?v=20261217i"></script>
+  <script defer src="js/engine/distanceService.js?v=20261217i"></script>
+  <script defer src="js/engine/worldApi.js?v=20261217i"></script>
+  <script defer src="js/engine/walker.js?v=20261217i"></script>
   <script defer src="js/engine/gbaAssets.js"></script>
-  <script defer src="js/engine/weatherFx.js?v=20261217h"></script>
+  <script defer src="js/engine/weatherFx.js?v=20261217i"></script>
   <script defer src="js/engine/pmdSprites.js"></script>
-  <script defer src="js/engine/soundFx.js?v=20261217h"></script>
-  <script defer src="js/engine/ecology.js?v=20261217h"></script>
-  <script defer src="js/ui/app.js?v=20261217h"></script>
+  <script defer src="js/engine/soundFx.js?v=20261217i"></script>
+  <script defer src="js/engine/ecology.js?v=20261217i"></script>
+  <script defer src="js/engine/idleModes.js?v=20261217i"></script>
+  <script defer src="js/ui/app.js?v=20261217i"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

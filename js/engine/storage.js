@@ -154,7 +154,9 @@
         rockSmashesUsed: 0,
         headbuttsUsed: 0,
         sweetScentsUsed: 0,
-        flashesUsed: 0
+        flashesUsed: 0,
+        autoCatchUsed: 0,
+        cafeModesUsed: 0
       },
       lureUntil: 0,
       repelUntil: 0,
@@ -180,6 +182,8 @@
       foragingPackages: [],
       lastActiveAppTs: Date.now(),
       caretakerStay: null,
+      activeIdleSession: null,
+      idleCompletedCount: 0,
       stats: {
         encountersTotal: 0,
         totalCatches: 0,
@@ -247,7 +251,9 @@
           rockSmashesUsed: 0,
           headbuttsUsed: 0,
           sweetScentsUsed: 0,
-          flashesUsed: 0
+          flashesUsed: 0,
+          autoCatchUsed: 0,
+          cafeModesUsed: 0
         };
       }
       if (typeof merged.repelUntil !== 'number') merged.repelUntil = 0;
