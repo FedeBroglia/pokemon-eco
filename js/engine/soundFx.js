@@ -47,13 +47,19 @@
   let activeTrackId = 'route101';
   let activeCustomAudio = null;
   let activeCustomUrl = '';
-  let lastMusicContext = { biome: 'park', action: '', tags: [] };
+  let activePlaylistKey = '';
+  let activePlaylistTracks = [];
+  let activePlaylistIdx = 0;
+  let playlistRotateTimerId = null;
+  let activeCrossfadeTimerId = null;
+  let lastMusicContext = { biome: 'park', action: '' };
 
   let settings = {
     muted: false,
     sfxVol: 0.75,
     cryVol: 0.75,
-    musicVol: 0.35
+    musicVol: 0.35,
+    playlistRotateSec: 150
   };
 
   try {
@@ -65,6 +71,7 @@
         if (typeof parsed.sfxVol === 'number') settings.sfxVol = Math.max(0, Math.min(1, parsed.sfxVol));
         if (typeof parsed.cryVol === 'number') settings.cryVol = Math.max(0, Math.min(1, parsed.cryVol));
         if (typeof parsed.musicVol === 'number') settings.musicVol = Math.max(0, Math.min(1, parsed.musicVol));
+        if (typeof parsed.playlistRotateSec === 'number') settings.playlistRotateSec = Math.max(20, Math.min(600, Math.round(parsed.playlistRotateSec)));
       }
     }
   } catch (e) { /* ignore */ }
@@ -85,44 +92,52 @@
     { id: 'silent',       label: 'Silent (No Music)' }
   ];
 
-  // Organized customizable slots: Actions (highest priority), Tags/Conditions, and Biomes
+  // Clean Situation > Biome priority slots (zero weather-override music!).
+  // Every slot supports a built-in fallback OR a multi-track .ogg/.mp3 playlist (comma-separated)!
   const MUSIC_SLOTS = [
-    // Actions
-    { key: 'action:nurse_joy',     group: 'Actions & States', label: 'Nurse Joy Interaction' },
-    { key: 'action:fossil_maniac', group: 'Actions & States', label: 'Fossil Maniac Interaction' },
-    { key: 'action:encounter',     group: 'Actions & States', label: 'Wild Catch Encounter' },
-    { key: 'action:surfing',       group: 'Actions & States', label: 'Surfing (Over Water)' },
-    { key: 'action:biking',        group: 'Actions & States', label: 'Biking / Transit' },
-    // Tags & Conditions
-    { key: 'tag:bridge',           group: 'Special Tags & Conditions', label: 'On a Bridge' },
-    { key: 'tag:full_moon',        group: 'Special Tags & Conditions', label: 'Full Moon Night' },
-    { key: 'tag:rain',             group: 'Special Tags & Conditions', label: 'Rain / Storm' },
-    { key: 'tag:snow',             group: 'Special Tags & Conditions', label: 'Snow' },
-    { key: 'tag:night',            group: 'Special Tags & Conditions', label: 'Nighttime' },
-    // Biomes
-    { key: 'biome:park',           group: 'Biomes', label: 'Park' },
-    { key: 'biome:forest',         group: 'Biomes', label: 'Forest' },
-    { key: 'biome:rainforest',     group: 'Biomes', label: 'Rainforest' },
-    { key: 'biome:grassland',      group: 'Biomes', label: 'Grassland / Meadow' },
-    { key: 'biome:farmland',       group: 'Biomes', label: 'Farmland' },
-    { key: 'biome:urban',          group: 'Biomes', label: 'Urban / City' },
-    { key: 'biome:beach',          group: 'Biomes', label: 'Beach / Coast' },
-    { key: 'biome:saltwater',      group: 'Biomes', label: 'Saltwater / Ocean' },
-    { key: 'biome:freshwater',     group: 'Biomes', label: 'Freshwater / Lake' },
-    { key: 'biome:wetland',        group: 'Biomes', label: 'Wetland / Marsh' },
-    { key: 'biome:mountain',       group: 'Biomes', label: 'Mountain / Highland' },
-    { key: 'biome:alpine',         group: 'Biomes', label: 'Alpine Summit' },
-    { key: 'biome:desert',         group: 'Biomes', label: 'Desert' },
-    { key: 'biome:cave',           group: 'Biomes', label: 'Cave / Quarry' },
-    { key: 'biome:tundra',         group: 'Biomes', label: 'Tundra / Snowfield' }
+    // Situations & Actions (highest priority)
+    { key: 'action:oak_intro',     group: 'Situations & Actions', label: 'Professor Oak Intro (Future Song)', defaultTrack: 'silent' },
+    { key: 'action:encounter',     group: 'Situations & Actions', label: 'Wild Catch Encounter' },
+    { key: 'action:mart',          group: 'Situations & Actions', label: 'Online Poké Mart' },
+    { key: 'action:nurse_joy',     group: 'Situations & Actions', label: 'Nurse Joy Interaction' },
+    { key: 'action:fossil_maniac', group: 'Situations & Actions', label: 'Fossil Maniac Interaction' },
+    { key: 'action:surfing',       group: 'Situations & Actions', label: 'Surfing (Over Water)' },
+    { key: 'action:biking',        group: 'Situations & Actions', label: 'Biking / Transit' },
+    // Biomes (supports multiple tracks per town/biome rotating with smooth crossfades!)
+    { key: 'biome:urban',          group: 'Biomes & Locations', label: 'Urban / City / Town' },
+    { key: 'biome:park',           group: 'Biomes & Locations', label: 'Park' },
+    { key: 'biome:forest',         group: 'Biomes & Locations', label: 'Forest' },
+    { key: 'biome:rainforest',     group: 'Biomes & Locations', label: 'Rainforest' },
+    { key: 'biome:grassland',      group: 'Biomes & Locations', label: 'Grassland / Meadow' },
+    { key: 'biome:farmland',       group: 'Biomes & Locations', label: 'Farmland' },
+    { key: 'biome:beach',          group: 'Biomes & Locations', label: 'Beach / Coast' },
+    { key: 'biome:saltwater',      group: 'Biomes & Locations', label: 'Saltwater / Ocean' },
+    { key: 'biome:freshwater',     group: 'Biomes & Locations', label: 'Freshwater / Lake' },
+    { key: 'biome:wetland',        group: 'Biomes & Locations', label: 'Wetland / Marsh' },
+    { key: 'biome:mountain',       group: 'Biomes & Locations', label: 'Mountain / Highland' },
+    { key: 'biome:alpine',         group: 'Biomes & Locations', label: 'Alpine Summit' },
+    { key: 'biome:desert',         group: 'Biomes & Locations', label: 'Desert' },
+    { key: 'biome:cave',           group: 'Biomes & Locations', label: 'Cave / Quarry' },
+    { key: 'biome:tundra',         group: 'Biomes & Locations', label: 'Tundra / Snowfield' }
   ];
 
   function createDefaultMusicAssignments() {
     const map = {};
     MUSIC_SLOTS.forEach(function (s) {
-      map[s.key] = { track: 'route101', customUrl: '' };
+      map[s.key] = { track: s.defaultTrack || 'route101', customUrl: '' };
     });
     return map;
+  }
+
+  function parseTrackPlaylist(raw) {
+    if (!raw) return [];
+    if (Array.isArray(raw)) {
+      return raw.map(function (s) { return String(s || '').trim(); }).filter(Boolean);
+    }
+    return String(raw)
+      .split(/[\n,;]+/)
+      .map(function (s) { return s.trim(); })
+      .filter(Boolean);
   }
 
   let musicAssignments = createDefaultMusicAssignments();
@@ -359,66 +374,172 @@
     return ctx;
   }
 
-  function stopCustomAudio() {
+  function clearPlaylistRotationTimer() {
+    if (playlistRotateTimerId) {
+      clearTimeout(playlistRotateTimerId);
+      playlistRotateTimerId = null;
+    }
+  }
+
+  function fadeOutAndStopAudio(aud, fadeMs) {
+    if (!aud) return;
+    const ms = typeof fadeMs === 'number' ? fadeMs : 480;
+    const startVol = typeof aud.volume === 'number' ? aud.volume : 0;
+    if (ms <= 20 || startVol <= 0.005) {
+      try { aud.pause(); aud.currentTime = 0; } catch (e) { /* ignore */ }
+      return;
+    }
+    const startTs = Date.now();
+    const tid = setInterval(function () {
+      const frac = Math.min(1, (Date.now() - startTs) / ms);
+      try { aud.volume = Math.max(0, startVol * (1 - frac)); } catch (e) { /* ignore */ }
+      if (frac >= 1) {
+        clearInterval(tid);
+        try { aud.pause(); } catch (e) { /* ignore */ }
+      }
+    }, 25);
+  }
+
+  function stopCustomAudio(withFade) {
+    clearPlaylistRotationTimer();
+    if (activeCrossfadeTimerId) {
+      clearInterval(activeCrossfadeTimerId);
+      activeCrossfadeTimerId = null;
+    }
     if (activeCustomAudio) {
-      try { activeCustomAudio.pause(); } catch (e) { /* ignore */ }
+      const oldAud = activeCustomAudio;
       activeCustomAudio = null;
       activeCustomUrl = '';
+      if (withFade) fadeOutAndStopAudio(oldAud, 460);
+      else { try { oldAud.pause(); } catch (e) { /* ignore */ } }
+    }
+    activePlaylistKey = '';
+    activePlaylistTracks = [];
+    activePlaylistIdx = 0;
+  }
+
+  function startCustomTrackWithCrossfade(url, isMultiTrack, onAdvance) {
+    const prevAud = activeCustomAudio;
+    const targetVol = settings.muted ? 0 : Math.min(1, settings.musicVol * 0.75);
+    if (activeCrossfadeTimerId) {
+      clearInterval(activeCrossfadeTimerId);
+      activeCrossfadeTimerId = null;
+    }
+    clearPlaylistRotationTimer();
+
+    try {
+      const aud = new Audio(url);
+      aud.loop = !isMultiTrack;
+      aud.volume = 0;
+      activeCustomAudio = aud;
+      activeCustomUrl = url;
+
+      if (isMultiTrack && typeof onAdvance === 'function') {
+        aud.addEventListener('ended', function () {
+          if (activeCustomAudio === aud) onAdvance();
+        });
+        const rotMs = Math.max(20000, (settings.playlistRotateSec || 150) * 1000);
+        playlistRotateTimerId = setTimeout(function () {
+          if (activeCustomAudio === aud) onAdvance();
+        }, rotMs);
+      }
+
+      const canPlayNow = !settings.muted && settings.musicVol > 0.01 && !(typeof document !== 'undefined' && document.hidden);
+      if (canPlayNow) {
+        aud.play().catch(function () { /* wait for user gesture */ });
+      }
+
+      // Smooth 500ms dual-channel crossfade between outgoing track and incoming track!
+      const fadeMs = 500;
+      const startTs = Date.now();
+      const prevStartVol = prevAud ? (prevAud.volume || 0) : 0;
+      activeCrossfadeTimerId = setInterval(function () {
+        const frac = Math.min(1, (Date.now() - startTs) / fadeMs);
+        const liveTarget = settings.muted ? 0 : Math.min(1, settings.musicVol * 0.75);
+        try {
+          if (activeCustomAudio === aud) aud.volume = Math.max(0, Math.min(1, liveTarget * frac));
+          if (prevAud) prevAud.volume = Math.max(0, prevStartVol * (1 - frac));
+        } catch (e) { /* ignore */ }
+        if (frac >= 1) {
+          clearInterval(activeCrossfadeTimerId);
+          activeCrossfadeTimerId = null;
+          if (prevAud && prevAud !== aud) {
+            try { prevAud.pause(); } catch (e) { /* ignore */ }
+          }
+        }
+      }, 25);
+    } catch (e) {
+      if (prevAud) fadeOutAndStopAudio(prevAud, 300);
     }
   }
 
   function resolveDesiredMusic(context) {
     const c = context || lastMusicContext || {};
-    // Priority 1: Active Action (Nurse Joy > Fossil Maniac > Encounter > Surfing > Biking)
+    // Priority 1: Active Situation / Action (Oak Intro > Encounter > Mart > Nurse Joy > Fossil Maniac > Surfing > Biking)
     if (c.action) {
       const aKey = 'action:' + c.action;
-      if (musicAssignments[aKey]) return musicAssignments[aKey];
-    }
-    // Priority 2: Special Tags / Conditions
-    const tags = Array.isArray(c.tags) ? c.tags : [];
-    for (let i = 0; i < tags.length; i++) {
-      const tKey = 'tag:' + tags[i];
-      if (musicAssignments[tKey]) {
-        const entry = musicAssignments[tKey];
-        if (entry.customUrl || entry.track !== 'route101') return entry;
+      if (musicAssignments[aKey]) {
+        return { slotKey: aKey, entry: musicAssignments[aKey] };
       }
     }
-    // Priority 3: Biome
+    // Priority 2: Location / Biome (clean, zero weather-override music!)
     const bKey = 'biome:' + (c.biome === 'city' ? 'urban' : (c.biome || 'park'));
-    if (musicAssignments[bKey]) return musicAssignments[bKey];
-    return { track: 'route101', customUrl: '' };
+    if (musicAssignments[bKey]) {
+      return { slotKey: bKey, entry: musicAssignments[bKey] };
+    }
+    return { slotKey: 'biome:park', entry: { track: 'route101', customUrl: '' } };
+  }
+
+  function advanceActivePlaylist() {
+    if (!activePlaylistTracks || activePlaylistTracks.length <= 1) return;
+    activePlaylistIdx = (activePlaylistIdx + 1) % activePlaylistTracks.length;
+    const nextUrl = activePlaylistTracks[activePlaylistIdx];
+    startCustomTrackWithCrossfade(nextUrl, true, advanceActivePlaylist);
   }
 
   function applyResolvedMusicFromContext() {
-    const desired = resolveDesiredMusic(lastMusicContext);
-    if (desired.customUrl) {
+    const resolved = resolveDesiredMusic(lastMusicContext);
+    const desired = resolved.entry || { track: 'route101', customUrl: '' };
+    const playlist = parseTrackPlaylist(desired.customUrl);
+
+    if (playlist.length > 0) {
+      // Fade out built-in synth smoothly before/during custom .ogg/.mp3 crossfade
+      if (musicGainNode && ctx) {
+        try { musicGainNode.gain.setTargetAtTime(0, ctx.currentTime, 0.14); } catch (e) { /* ignore */ }
+      }
       stopMusicLoop();
-      if (activeCustomUrl !== desired.customUrl || !activeCustomAudio) {
-        stopCustomAudio();
-        try {
-          const aud = new Audio(desired.customUrl);
-          aud.loop = true;
-          aud.volume = settings.muted ? 0 : Math.min(1, settings.musicVol * 0.75);
-          activeCustomAudio = aud;
-          activeCustomUrl = desired.customUrl;
-          if (!settings.muted && settings.musicVol > 0.01 && !(typeof document !== 'undefined' && document.hidden)) {
-            aud.play().catch(function () { /* wait for gesture */ });
-          }
-        } catch (e) { /* ignore */ }
-      } else if (activeCustomAudio) {
+      const plKey = resolved.slotKey + '::' + playlist.join('|');
+      if (plKey !== activePlaylistKey || !activeCustomAudio) {
+        activePlaylistKey = plKey;
+        activePlaylistTracks = playlist.slice();
+        activePlaylistIdx = 0;
+        startCustomTrackWithCrossfade(activePlaylistTracks[0], activePlaylistTracks.length > 1, advanceActivePlaylist);
+      } else if (activeCustomAudio && !activeCrossfadeTimerId) {
         activeCustomAudio.volume = settings.muted ? 0 : Math.min(1, settings.musicVol * 0.75);
       }
       activeTrackId = 'custom';
       return;
     }
 
-    stopCustomAudio();
+    // No custom .ogg/.mp3 assigned -> crossfade cleanly out of any custom track into built-in synth or silence!
+    stopCustomAudio(true);
     const nextTrack = desired.track || 'route101';
     if (nextTrack !== activeTrackId) {
       activeTrackId = nextTrack;
       musicStepIdx = 0;
+      if (musicGainNode && ctx) {
+        try {
+          musicGainNode.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
+        } catch (e) { /* ignore */ }
+      }
       stopMusicLoop();
       if (activeTrackId !== 'silent' && !settings.muted && settings.musicVol > 0.01 && ctx && ctx.state === 'running') {
+        if (musicGainNode && ctx) {
+          try {
+            musicGainNode.gain.setValueAtTime(0.001, ctx.currentTime);
+            musicGainNode.gain.setTargetAtTime(settings.musicVol * 0.24, ctx.currentTime + 0.02, 0.18);
+          } catch (e) { /* ignore */ }
+        }
         startMusicLoop();
       }
     }
@@ -982,9 +1103,17 @@
     });
   }
 
+  function setPlaylistRotateSec(sec) {
+    settings.playlistRotateSec = Math.max(20, Math.min(600, Math.round(Number(sec) || 150)));
+    saveSettings();
+    return settings.playlistRotateSec;
+  }
+
   PokeEco.SoundFx = {
     MUSIC_TRACK_OPTIONS: MUSIC_TRACK_OPTIONS,
     MUSIC_SLOTS: MUSIC_SLOTS,
+    parseTrackPlaylist: parseTrackPlaylist,
+    setPlaylistRotateSec: setPlaylistRotateSec,
     unlock: unlock,
     getSettings: getSettings,
     isMuted: isMuted,

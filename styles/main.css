@@ -4235,3 +4235,399 @@ body:not(.dev-mode) [data-dev-only="1"] {
 .loc-sign-sub:empty {
   display: none;
 }
+
+/* ==========================================================================
+ * Phase 6.1: Full-Screen Interactive Professor Oak Intro (Subtle 2.5D Camera Parallax)
+ * ========================================================================== */
+.oak-intro-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 4200;
+  background: #1e293b;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  overflow: hidden;
+}
+.oak-intro-overlay[hidden] {
+  display: none !important;
+}
+.oak-25d-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  perspective: 900px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 14px 12px max(16px, env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+.oak-sky-layer {
+  position: absolute;
+  inset: -8%;
+  background: linear-gradient(180deg, #3b82f6 0%, #60a5fa 34%, #bae6fd 62%, #e0f2fe 74%, #bbf7d0 100%);
+  animation: oakCameraDrift 18s ease-in-out infinite alternate;
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 1;
+}
+.oak-25d-stage.step-1 .oak-sky-layer { transform: translate3d(-1.5%, -0.8%, 0) scale(1.03); }
+.oak-25d-stage.step-2 .oak-sky-layer { transform: translate3d(1.2%, -1.4%, 0) scale(1.04); }
+.oak-25d-stage.step-3 .oak-sky-layer { transform: translate3d(-1.0%, 0.6%, 0) scale(1.05); }
+.oak-25d-stage.step-4 .oak-sky-layer { transform: translate3d(0, -1.8%, 0) scale(1.06); }
+
+.oak-clouds-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background-image:
+    radial-gradient(ellipse 140px 32px at 18% 18%, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(ellipse 180px 38px at 78% 14%, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(ellipse 110px 26px at 52% 28%, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 70%);
+  animation: oakCloudsFloat 26s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+.oak-horizon-hills {
+  position: absolute;
+  left: -8%;
+  right: -8%;
+  bottom: 34%;
+  height: 110px;
+  z-index: 3;
+  background:
+    radial-gradient(ellipse 55% 90px at 22% 100%, #4ade80 0%, #22c55e 65%, transparent 66%),
+    radial-gradient(ellipse 60% 105px at 76% 100%, #86efac 0%, #16a34a 68%, transparent 69%);
+  opacity: 0.72;
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.oak-25d-stage.step-1 .oak-horizon-hills { transform: translateX(-14px); }
+.oak-25d-stage.step-2 .oak-horizon-hills { transform: translateX(12px); }
+.oak-25d-stage.step-3 .oak-horizon-hills { transform: translateX(-8px) scale(1.03); }
+.oak-25d-stage.step-4 .oak-horizon-hills { transform: translateX(0) scale(1.05); }
+
+.oak-ground-plane {
+  position: absolute;
+  left: -18%;
+  right: -18%;
+  bottom: -10%;
+  height: 48%;
+  z-index: 4;
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.08) 0 2px, transparent 2px 44px),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.08) 0 2px, transparent 2px 32px),
+    linear-gradient(180deg, #86efac 0%, #4ade80 42%, #15803d 100%);
+  transform: rotateX(58deg);
+  transform-origin: center top;
+  border-top: 3px solid rgba(255, 255, 255, 0.55);
+  pointer-events: none;
+}
+
+@keyframes oakCameraDrift {
+  0%   { transform: translate3d(-0.8%, 0, 0) scale(1.02); }
+  100% { transform: translate3d(0.8%, -0.8%, 0) scale(1.04); }
+}
+@keyframes oakCloudsFloat {
+  0%   { transform: translateX(-16px); }
+  100% { transform: translateX(18px); }
+}
+
+.oak-stage-actors {
+  position: relative;
+  z-index: 10;
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 185px;
+  transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.oak-25d-stage.step-1 .oak-stage-actors { transform: translateY(-4px) scale(1.03); }
+.oak-25d-stage.step-2 .oak-stage-actors { transform: translateY(-10px) scale(0.86); }
+.oak-25d-stage.step-3 .oak-stage-actors { transform: translateY(-8px) scale(0.88); }
+.oak-25d-stage.step-4 .oak-stage-actors { transform: translateY(-4px) scale(1.04); }
+
+.oak-spotlight-platform {
+  position: absolute;
+  bottom: 16%;
+  width: min(310px, 78vw);
+  height: 54px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(254, 249, 195, 0.92) 0%, rgba(191, 219, 254, 0.72) 60%, rgba(15, 23, 42, 0.25) 100%);
+  border: 3px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.32);
+  transform: rotateX(48deg);
+  z-index: 1;
+}
+.oak-actor-row {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 18px;
+  padding-bottom: 16px;
+}
+.oak-portrait-img {
+  width: 128px;
+  height: 192px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 6px 10px rgba(15, 23, 42, 0.35));
+  animation: oakPopIn 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.oak-showcase-img {
+  width: 112px;
+  height: 112px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 6px 10px rgba(15, 23, 42, 0.34));
+  animation: oakShowcaseBounce 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes oakPopIn {
+  0%   { opacity: 0; transform: translateY(14px) scale(0.92); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes oakShowcaseBounce {
+  0%   { opacity: 0; transform: translateY(20px) scale(0.35); }
+  65%  { opacity: 1; transform: translateY(-10px) scale(1.12); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.oak-interactive-card {
+  position: relative;
+  z-index: 20;
+  width: min(460px, 95vw);
+  background: rgba(255, 253, 245, 0.97) !important;
+  border: 3px solid #1e293b !important;
+  border-radius: 10px;
+  padding: 12px 14px !important;
+  margin-bottom: 10px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.38);
+  max-height: 56vh;
+  overflow-y: auto;
+}
+.oak-card-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #1e293b;
+  text-align: center;
+  margin-bottom: 8px;
+}
+.oak-gender-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.oak-gender-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+  border: 2px solid #cbd5e1;
+  border-radius: 8px;
+  background: #f8fafc;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+.oak-gender-card img {
+  width: 64px;
+  height: 96px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.oak-gender-card span {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+}
+.oak-gender-card.is-selected {
+  border-color: #2563eb;
+  background: #dbeafe;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25);
+  transform: translateY(-2px);
+}
+.oak-fields-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.oak-fields-grid label,
+.oak-bday-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #1e293b;
+}
+.oak-bday-row {
+  display: flex;
+  gap: 6px;
+}
+.oak-bday-row select {
+  flex: 1;
+  min-width: 0;
+}
+.oak-form-hint {
+  font-size: 13px;
+  color: #b45309;
+  text-align: center;
+  margin-bottom: 8px;
+  min-height: 18px;
+}
+.oak-form-hint.is-ready {
+  color: #15803d;
+}
+.oak-card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.oak-secondary-btn {
+  font-size: 13px;
+  padding: 5px 10px;
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #94a3b8;
+  border-radius: 6px;
+}
+
+.oak-pokeball-table {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  padding: 10px 6px;
+  background: linear-gradient(180deg, #e2e8f0 0%, #cbd5e1 100%);
+  border: 2px solid #64748b;
+  border-radius: 8px;
+  margin-bottom: 10px;
+}
+.oak-ball-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px;
+  background: rgba(255, 255, 255, 0.82);
+  border: 2px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+.oak-ball-slot:hover {
+  transform: translateY(-4px);
+}
+.oak-ball-slot.is-selected {
+  border-color: #dc2626;
+  background: #fef2f2;
+  transform: translateY(-5px) scale(1.05);
+}
+.oak-ball-slot img {
+  width: 44px;
+  height: 44px;
+  image-rendering: pixelated;
+}
+.oak-ball-slot span {
+  font-size: 12px;
+  font-weight: 700;
+  color: #334155;
+}
+.oak-starter-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: #f8fafc;
+  border: 2px solid #2563eb;
+  border-radius: 8px;
+}
+.oak-starter-sprite {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.oak-starter-info {
+  flex: 1;
+  min-width: 0;
+}
+.oak-starter-info strong {
+  display: block;
+  font-size: 18px;
+  color: #0f172a;
+}
+.oak-starter-info div {
+  font-size: 13px;
+  color: #475569;
+}
+
+.oak-dialogue-box {
+  position: relative;
+  z-index: 25;
+  width: min(560px, 96vw);
+  background: rgba(255, 254, 248, 0.98) !important;
+  border: 3px solid #1e293b !important;
+  border-radius: 10px;
+  padding: 14px 16px 12px !important;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.42);
+}
+.oak-speaker-tag {
+  display: inline-block;
+  margin-bottom: 5px;
+  padding: 1px 8px;
+  border-radius: 4px;
+  background: #1d4ed8;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+.oak-dialogue-text {
+  font-size: 17px;
+  line-height: 1.32;
+  color: #0f172a;
+  min-height: 46px;
+}
+.oak-dialogue-actions {
+  margin-top: 8px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .oak-portrait-img { width: 96px; height: 144px; }
+  .oak-showcase-img { width: 88px; height: 88px; }
+  .oak-fields-grid { grid-template-columns: 1fr; }
+  .oak-dialogue-text { font-size: 16px; }
+}
+
+.mission-card {
+  padding: 8px 10px;
+  border: 2px solid #cbd5e1;
+  border-radius: 8px;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.mission-card.is-ready {
+  border-color: #16a34a;
+  background: #f0fdf4;
+}
+.mission-step-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #334155;
+}

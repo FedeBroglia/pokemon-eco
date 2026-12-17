@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="styles/main.css?v=20261217p" />
+  <link rel="stylesheet" href="styles/main.css?v=20261217q" />
 </head>
 <body class="play-mode">
   <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
@@ -58,6 +58,7 @@
       <span id="trainer-summary"></span>
       <div class="trainer-actions">
         <button type="button" id="btn-rename-trainer">Change Username</button>
+        <button type="button" id="btn-toggle-gender">Switch Red/Leaf</button>
         <button type="button" id="btn-set-birthday">Set Birthday</button>
         <button type="button" id="btn-export-save">Export Save (.json)</button>
         <button type="button" id="btn-import-save">Import Save</button>
@@ -70,32 +71,79 @@
     <div id="status-line" class="status-line">Ready.</div>
   </header>
 
-  <!-- FIRST-RUN SETUP: USERNAME + BIRTHDAY + STARTER CHOICE -->
-  <section id="setup-panel" class="panel setup-panel" hidden>
-    <h2>Create Local Save Profile &amp; Choose Starter</h2>
-    <p class="help-text">
-      Saves locally in your browser (with 1-click JSON export/import backup). Pick a trainer username, optional birthday (for the Birthday Easter egg), and one classic Gen 1 starter.
-    </p>
-    <div class="setup-row">
-      <label>
-        Trainer Username
-        <input type="text" id="setup-username" maxlength="24" placeholder="Enter your username..." />
-      </label>
-      <label>
-        Birthday (Optional MM-DD)
-        <input type="text" id="setup-birthday" maxlength="5" placeholder="e.g. 07-14" style="width:110px;" />
-      </label>
-      <label>
-        Classic Gen 1 Starter
-        <select id="setup-starter">
-          <option value="1">#001 Bulbasaur (Grass / Poison · 0.7 m avg)</option>
-          <option value="4">#004 Charmander (Fire · 0.6 m avg)</option>
-          <option value="7">#007 Squirtle (Water · 0.5 m avg)</option>
-          <option value="25">#025 Pikachu (Electric · 0.4 m avg)</option>
-        </select>
-      </label>
-      <button type="button" id="btn-start-profile">Create Save &amp; Start</button>
-      <button type="button" id="btn-setup-import">Or Import Existing Save (.json)</button>
+  <!-- FULL-SCREEN INTERACTIVE PROFESSOR OAK INTRO (MANDATORY FIRST-RUN STORY + 2.5D PARALLAX STAGE) -->
+  <section id="setup-panel" class="oak-intro-overlay" hidden>
+    <div id="oak-25d-stage" class="oak-25d-stage step-0">
+      <div class="oak-sky-layer"></div>
+      <div class="oak-clouds-layer"></div>
+      <div class="oak-horizon-hills"></div>
+      <div class="oak-ground-plane"></div>
+
+      <div class="oak-stage-actors">
+        <div class="oak-spotlight-platform"></div>
+        <div class="oak-actor-row">
+          <img id="oak-portrait-img" class="oak-portrait-img" alt="Professor Oak" />
+          <img id="oak-showcase-img" class="oak-showcase-img" alt="Showcase Pokémon" hidden />
+          <img id="oak-player-preview-img" class="oak-portrait-img" alt="Trainer" hidden />
+        </div>
+      </div>
+
+      <!-- Step 2: Mandatory Trainer Identity Form (Gender + Name + Birthday) -->
+      <div id="oak-identity-card" class="oak-interactive-card fr-window" hidden>
+        <div class="oak-card-title">Tell Professor Oak About Yourself (All Required)</div>
+        <div class="oak-gender-grid">
+          <button type="button" class="oak-gender-card" data-gender="boy" id="oak-pick-boy">
+            <img id="oak-boy-img" alt="Boy (Red)" />
+            <span>Boy (Red)</span>
+          </button>
+          <button type="button" class="oak-gender-card" data-gender="girl" id="oak-pick-girl">
+            <img id="oak-girl-img" alt="Girl (Leaf)" />
+            <span>Girl (Leaf)</span>
+          </button>
+        </div>
+        <div class="oak-fields-grid">
+          <label>
+            Trainer Name *
+            <input type="text" id="setup-username" maxlength="24" placeholder="Your name..." autocomplete="off" />
+          </label>
+          <div class="oak-bday-wrap">
+            <span>Birthday *</span>
+            <div class="oak-bday-row">
+              <select id="oak-bday-month" aria-label="Birth Month"></select>
+              <select id="oak-bday-day" aria-label="Birth Day"></select>
+            </div>
+          </div>
+        </div>
+        <div id="oak-identity-hint" class="oak-form-hint">Choose your gender, enter your name, and pick your birthday to continue.</div>
+        <div class="oak-card-footer">
+          <button type="button" id="btn-setup-import" class="oak-secondary-btn">Or Import Save (.json)</button>
+          <button type="button" id="btn-oak-identity-next" class="primary-btn" disabled>Continue ▶</button>
+        </div>
+      </div>
+
+      <!-- Step 3: 4 Interactive Poké Balls on Oak's Table -->
+      <div id="oak-starter-card" class="oak-interactive-card fr-window" hidden>
+        <div class="oak-card-title">Choose One of the Four Poké Balls</div>
+        <div id="oak-pokeball-table" class="oak-pokeball-table"></div>
+        <div id="oak-starter-preview" class="oak-starter-preview" hidden>
+          <img id="oak-starter-sprite" class="oak-starter-sprite" alt="" />
+          <div class="oak-starter-info">
+            <strong id="oak-starter-name"></strong>
+            <div id="oak-starter-meta"></div>
+          </div>
+          <button type="button" id="btn-oak-confirm-starter" class="primary-btn">Choose!</button>
+        </div>
+      </div>
+
+      <!-- Classic FireRed Bottom Dialogue Box -->
+      <div class="oak-dialogue-box fr-window">
+        <div class="oak-speaker-tag" id="oak-speaker-tag">PROF. OAK</div>
+        <div id="oak-dialogue-text" class="oak-dialogue-text">Hello there! Welcome to the world of Pokémon!</div>
+        <div class="oak-dialogue-actions">
+          <button type="button" id="btn-oak-replay-close" class="oak-secondary-btn" hidden>Exit Preview</button>
+          <button type="button" id="btn-oak-next" class="primary-btn">Next ▶</button>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -234,8 +282,9 @@
       <div class="pokenav-tabs" id="pokenav-tabs">
         <button type="button" class="pokenav-tab-btn active" data-pnav="radar">Area Radar</button>
         <button type="button" class="pokenav-tab-btn" data-pnav="idle">Idle Modes</button>
+        <button type="button" class="pokenav-tab-btn" data-pnav="missions">Missions</button>
         <button type="button" class="pokenav-tab-btn" data-pnav="inbox">Inbox <span id="pokenav-inbox-count" class="pokenav-badge" hidden>0</span></button>
-        <button type="button" class="pokenav-tab-btn" data-pnav="journal">Field Journal</button>
+        <button type="button" class="pokenav-tab-btn" data-pnav="journal">Journal</button>
       </div>
 
       <!-- PokéNav Tab 1: Area Radar (Common + 3 Rares on TOP, Ecology Info on BOTTOM!) -->
@@ -256,6 +305,11 @@
       <!-- PokéNav Tab: Unified Idle Modes (Auto-Catch, Trail & Hike, Gym, Study, Café) -->
       <div id="pnav-panel-idle" class="pnav-panel" hidden>
         <div id="pokenav-idle-list" class="pokenav-idle-list"></div>
+      </div>
+
+      <!-- PokéNav Tab: Missions Infrastructure (Ready for Professor Oak & NPC Mission Chains) -->
+      <div id="pnav-panel-missions" class="pnav-panel" hidden>
+        <div id="pokenav-missions-list" class="pokenav-inbox-list"></div>
       </div>
 
       <!-- PokéNav Tab 3: Field Journal (Universal Distance, Moon Window & Future Missions) -->
@@ -382,6 +436,7 @@
           <button type="button" id="btn-dev-give-egg">🥚 Give Test Egg</button>
           <button type="button" id="btn-dev-add-friendship">♥ Partner +50 Friendship</button>
           <button type="button" id="btn-dev-forage">🎒 Trigger Party Forage</button>
+          <button type="button" id="btn-dev-oak-intro">🎓 Replay Oak Intro</button>
           <button type="button" id="btn-open-debug-menu">🛠️ Debug Tuning</button>
           <label class="play-menu-check">
             <input type="checkbox" id="ctrl-auto-spawn-map" checked />
@@ -960,8 +1015,12 @@
         <button type="button" id="btn-close-music-config">✕</button>
       </div>
       <p class="help-text" style="margin:6px 0 10px;">
-        Assign custom music tracks (or paste a direct <code>.mp3/.ogg</code> URL) for any Action, Tag, or Biome. All slots start on <strong>Route 101</strong> by default and auto-save locally!
+        Drop local <code>.ogg/.mp3</code> files into <code>assets/audio/</code> and assign <strong>one or multiple tracks</strong> per Situation or Biome (comma-separated, e.g. <code>assets/audio/town1.ogg, assets/audio/town2.ogg</code>). Multi-track locations smoothly crossfade from one track to the next!
       </p>
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; padding:6px 8px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; font-size:13px;">
+        <span><strong>Multi-Track Crossfade Rotation (sec):</strong></span>
+        <input type="number" id="ctrl-music-rotate-sec" min="20" max="600" step="10" value="150" style="width:76px;" />
+      </div>
       <div id="music-config-list" class="music-config-list"></div>
       <div class="toolbar" style="margin-top:10px; margin-bottom:0; justify-content:space-between;">
         <button type="button" id="btn-reset-music-config">Reset All to Route 101</button>
@@ -1025,20 +1084,21 @@
   <script defer src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script defer src="js/data/pokeapi_bundle.js"></script>
   <script defer src="js/data/pmd_anims_bundle.js"></script>
-  <script defer src="js/data/red_sprites_bundle.js?v=20261217n"></script>
+  <script defer src="js/data/red_sprites_bundle.js?v=20261217q"></script>
   <script defer src="js/data/firered_assets_bundle.js"></script>
-  <script defer src="js/data/gen1.js?v=20261217n"></script>
-  <script defer src="js/engine/storage.js?v=20261217p"></script>
-  <script defer src="js/engine/distanceService.js?v=20261217n"></script>
-  <script defer src="js/engine/worldApi.js?v=20261217p"></script>
-  <script defer src="js/engine/walker.js?v=20261217n"></script>
-  <script defer src="js/engine/gbaAssets.js?v=20261217n"></script>
-  <script defer src="js/engine/weatherFx.js?v=20261217n"></script>
+  <script defer src="js/data/gen1.js?v=20261217q"></script>
+  <script defer src="js/engine/storage.js?v=20261217q"></script>
+  <script defer src="js/engine/missions.js?v=20261217q"></script>
+  <script defer src="js/engine/distanceService.js?v=20261217q"></script>
+  <script defer src="js/engine/worldApi.js?v=20261217q"></script>
+  <script defer src="js/engine/walker.js?v=20261217q"></script>
+  <script defer src="js/engine/gbaAssets.js?v=20261217q"></script>
+  <script defer src="js/engine/weatherFx.js?v=20261217q"></script>
   <script defer src="js/engine/pmdSprites.js"></script>
-  <script defer src="js/engine/soundFx.js?v=20261217n"></script>
-  <script defer src="js/engine/ecology.js?v=20261217n"></script>
-  <script defer src="js/engine/idleModes.js?v=20261217n"></script>
-  <script defer src="js/ui/app.js?v=20261217p"></script>
+  <script defer src="js/engine/soundFx.js?v=20261217q"></script>
+  <script defer src="js/engine/ecology.js?v=20261217q"></script>
+  <script defer src="js/engine/idleModes.js?v=20261217q"></script>
+  <script defer src="js/ui/app.js?v=20261217q"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

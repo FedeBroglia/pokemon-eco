@@ -983,11 +983,14 @@
     return redSheetImgs[mode];
   }
 
-  function drawOfficialRedSprite(canvas, dir, stepIdx, mode, nowMs) {
+  function drawOfficialRedSprite(canvas, dir, stepIdx, mode, nowMs, gender) {
     if (!canvas) return false;
     const useMode = mode || 'normal';
-    const sheetKey = useMode === 'surf_fish' ? 'fish' : useMode;
-    const rec = getOfficialRedSheet(sheetKey) || getOfficialRedSheet('normal');
+    const isGirl = gender === 'girl';
+    const baseKey = useMode === 'surf_fish' ? 'fish' : useMode;
+    const sheetKey = isGirl ? ('green_' + baseKey) : baseKey;
+    const fallbackKey = isGirl ? 'green_normal' : 'normal';
+    const rec = getOfficialRedSheet(sheetKey) || getOfficialRedSheet(baseKey) || getOfficialRedSheet(fallbackKey) || getOfficialRedSheet('normal');
     if (!rec || !rec.ready) return false;
 
     const ctx = canvas.getContext('2d');

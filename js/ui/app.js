@@ -16,6 +16,7 @@
   const SoundFx = PokeEco.SoundFx;
   const Ecology = PokeEco.Ecology;
   const IdleModes = PokeEco.IdleModes;
+  const Missions = PokeEco.Missions;
 
   const DEBUG_CONFIG_KEY = 'pokeeco_debug_tuning_v4';
   const DEFAULT_DEBUG_CONFIG = {
@@ -695,11 +696,43 @@
       });
     });
 
-    // Setup & Profile
-    $('btn-start-profile').addEventListener('click', handleCreateProfile);
-    $('setup-username').addEventListener('keydown', function (ev) {
-      if (ev.key === 'Enter') { ev.preventDefault(); handleCreateProfile(); }
-    });
+    // Setup, Professor Oak Interactive Intro & Profile
+    if ($('btn-oak-next')) $('btn-oak-next').addEventListener('click', advanceOakIntroStep);
+    if ($('btn-oak-identity-next')) $('btn-oak-identity-next').addEventListener('click', advanceOakIntroStep);
+    if ($('btn-oak-confirm-starter')) $('btn-oak-confirm-starter').addEventListener('click', confirmOakStarterChoice);
+    if ($('btn-oak-replay-close')) {
+      $('btn-oak-replay-close').addEventListener('click', function () {
+        closeOakIntroOverlay();
+      });
+    }
+    if ($('oak-pick-boy')) $('oak-pick-boy').addEventListener('click', function () { selectOakGender('boy'); });
+    if ($('oak-pick-girl')) $('oak-pick-girl').addEventListener('click', function () { selectOakGender('girl'); });
+    if ($('setup-username')) {
+      $('setup-username').addEventListener('input', syncOakIdentityValidation);
+      $('setup-username').addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          if ($('btn-oak-identity-next') && !$('btn-oak-identity-next').disabled) advanceOakIntroStep();
+        }
+      });
+    }
+    if ($('oak-bday-month')) $('oak-bday-month').addEventListener('change', syncOakIdentityValidation);
+    if ($('oak-bday-day')) $('oak-bday-day').addEventListener('change', syncOakIdentityValidation);
+    if ($('btn-dev-oak-intro')) {
+      $('btn-dev-oak-intro').addEventListener('click', function () {
+        if ($('play-menu-drawer')) $('play-menu-drawer').hidden = true;
+        startOakIntro(true);
+      });
+    }
+    if ($('btn-toggle-gender')) {
+      $('btn-toggle-gender').addEventListener('click', function () {
+        state.gender = state.gender === 'girl' ? 'boy' : 'girl';
+        Storage.save(state);
+        renderProfileUI();
+        updateRedSpriteDom(Date.now());
+        showToast('Switched Trainer sprite to ' + (state.gender === 'girl' ? 'Girl (Leaf)' : 'Boy (Red)') + '!');
+      });
+    }
     $('btn-setup-import').addEventListener('click', function () { $('file-import-save').click(); });
     $('btn-rename-trainer').addEventListener('click', handleRenameTrainer);
     $('btn-set-birthday').addEventListener('click', handleSetBirthday);
@@ -1353,25 +1386,302 @@
     if (tab === 'play' && map) {
       setTimeout(function () { map.resize(); applyCameraPerspective(false); }, 60);
     }
+    syncActiveMusicContext();
     global.scrollTo(0, 0);
   }
 
+  // --- Phase 6.1: Full-Screen Interactive Professor Oak Intro (2.5D Camera Stage + Official FireRed Sprites) ---
+  const OAK_STARTER_IDS = [1, 4, 7, 25];
+  const OAK_SHOWCASE_POOL = [25, 35, 37, 39, 52, 54, 58, 60, 63, 77, 104, 133, 147, 16, 43, 12];
+  let oakIntroState = {
+    open: false,
+    replayMode: false,
+    step: 0,
+    showcaseId: 133,
+    gender: '',
+    name: '',
+    birthday: '',
+    inspectedStarterId: null,
+    chosenStarterId: null
+  };
+
+  function populateOakBirthdaySelects() {
+    const mSel = $('oak-bday-month');
+    const dSel = $('oak-bday-day');
+    if (mSel && mSel.options.length === 0) {
+      const months = ['Month...', '01 - Jan', '02 - Feb', '03 - Mar', '04 - Apr', '05 - May', '06 - Jun', '07 - Jul', '08 - Aug', '09 - Sep', '10 - Oct', '11 - Nov', '12 - Dec'];
+      months.forEach(function (lbl, idx) {
+        const o = document.createElement('option');
+        o.value = idx === 0 ? '' : String(idx).padStart(2, '0');
+        o.textContent = lbl;
+        mSel.appendChild(o);
+      });
+    }
+    if (dSel && dSel.options.length === 0) {
+      const o0 = document.createElement('option');
+      o0.value = '';
+      o0.textContent = 'Day...';
+      dSel.appendChild(o0);
+      for (let d = 1; d <= 31; d++) {
+        const o = document.createElement('option');
+        o.value = String(d).padStart(2, '0');
+        o.textContent = String(d).padStart(2, '0');
+        dSel.appendChild(o);
+      }
+    }
+  }
+
+  function selectOakGender(g) {
+    oakIntroState.gender = g === 'girl' ? 'girl' : 'boy';
+    if ($('oak-pick-boy')) $('oak-pick-boy').classList.toggle('is-selected', oakIntroState.gender === 'boy');
+    if ($('oak-pick-girl')) $('oak-pick-girl').classList.toggle('is-selected', oakIntroState.gender === 'girl');
+    syncOakIdentityValidation();
+  }
+
+  function syncOakIdentityValidation() {
+    const nameVal = (($('setup-username') && $('setup-username').value) || '').trim();
+    const mVal = ($('oak-bday-month') && $('oak-bday-month').value) || '';
+    const dVal = ($('oak-bday-day') && $('oak-bday-day').value) || '';
+    const okGender = oakIntroState.gender === 'boy' || oakIntroState.gender === 'girl';
+    const okName = nameVal.length > 0;
+    const okBday = mVal.length === 2 && dVal.length === 2;
+    const allOk = okGender && okName && okBday;
+
+    if ($('btn-oak-identity-next')) $('btn-oak-identity-next').disabled = !allOk;
+    const hint = $('oak-identity-hint');
+    if (hint) {
+      if (allOk) {
+        hint.textContent = 'All set, ' + nameVal + '! Tap Continue to choose your starter Pokémon.';
+        hint.classList.add('is-ready');
+      } else {
+        const missing = [];
+        if (!okGender) missing.push('Gender');
+        if (!okName) missing.push('Name');
+        if (!okBday) missing.push('Birthday');
+        hint.textContent = 'Required before starting: ' + missing.join(', ') + '.';
+        hint.classList.remove('is-ready');
+      }
+    }
+  }
+
+  function buildOakPokeballTable() {
+    const table = $('oak-pokeball-table');
+    if (!table) return;
+    table.innerHTML = '';
+    const ballUrl = (GbaAssets && GbaAssets.getItemIconUrl) ? GbaAssets.getItemIconUrl('poke_ball') : '';
+    OAK_STARTER_IDS.forEach(function (spId, idx) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'oak-ball-slot' + (oakIntroState.inspectedStarterId === spId ? ' is-selected' : '');
+      btn.setAttribute('data-starter-id', String(spId));
+      btn.innerHTML = (ballUrl ? ('<img src="' + ballUrl + '" alt="Poké Ball" />') : '<span style="font-size:28px;">🔴</span>') +
+        '<span>Ball #' + (idx + 1) + '</span>';
+      btn.addEventListener('click', function () {
+        inspectOakPokeball(spId);
+      });
+      table.appendChild(btn);
+    });
+  }
+
+  function inspectOakPokeball(spId) {
+    const sp = Data.SPECIES_BY_ID[spId];
+    if (!sp) return;
+    oakIntroState.inspectedStarterId = spId;
+    document.querySelectorAll('#oak-pokeball-table .oak-ball-slot').forEach(function (el) {
+      el.classList.toggle('is-selected', Number(el.getAttribute('data-starter-id')) === spId);
+    });
+    const prev = $('oak-starter-preview');
+    const spr = $('oak-starter-sprite');
+    const nm = $('oak-starter-name');
+    const mt = $('oak-starter-meta');
+    const btn = $('btn-oak-confirm-starter');
+    if (prev && spr && nm && mt && btn) {
+      spr.src = Data.getAnimatedSpriteUrl ? Data.getAnimatedSpriteUrl(sp.id, false) : Data.getFallbackSpriteUrl(sp.id, false);
+      spr.onerror = function () { spr.src = Data.getFallbackSpriteUrl(sp.id, false); };
+      nm.textContent = '#' + String(sp.id).padStart(3, '0') + ' ' + sp.name;
+      mt.textContent = sp.types.join(' / ') + ' · Avg ' + (sp.heightDm / 10).toFixed(1) + ' m';
+      btn.textContent = 'Choose ' + sp.name + '!';
+      prev.hidden = false;
+    }
+    if (SoundFx) SoundFx.playCry(sp.id, { volume: 0.42, pitchSpread: 0.04 });
+    if ($('oak-dialogue-text')) {
+      $('oak-dialogue-text').textContent = 'Ah! You\'re looking at ' + sp.name + ', the ' + sp.types.join('/') + '-type Pokémon! Would you like to start your journey with ' + sp.name + '?';
+    }
+  }
+
+  function confirmOakStarterChoice() {
+    if (!oakIntroState.inspectedStarterId) return;
+    oakIntroState.chosenStarterId = oakIntroState.inspectedStarterId;
+    oakIntroState.step = 4;
+    renderOakIntroStep();
+  }
+
+  function startOakIntro(isReplayPreview) {
+    const panel = $('setup-panel');
+    if (!panel) return;
+    populateOakBirthdaySelects();
+    const bundle = PokeEco.RedSpritesBundle || {};
+    if ($('oak-portrait-img') && bundle.oak_portrait) $('oak-portrait-img').src = bundle.oak_portrait.dataUrl;
+    if ($('oak-boy-img') && bundle.red_portrait) $('oak-boy-img').src = bundle.red_portrait.dataUrl;
+    if ($('oak-girl-img') && bundle.leaf_portrait) $('oak-girl-img').src = bundle.leaf_portrait.dataUrl;
+
+    const showcaseId = OAK_SHOWCASE_POOL[Math.floor(Math.random() * OAK_SHOWCASE_POOL.length)];
+    oakIntroState = {
+      open: true,
+      replayMode: !!isReplayPreview,
+      step: 0,
+      showcaseId: showcaseId,
+      gender: isReplayPreview ? (state.gender || 'boy') : '',
+      name: isReplayPreview ? (state.trainerName || '') : '',
+      birthday: isReplayPreview ? (state.birthday || '') : '',
+      inspectedStarterId: null,
+      chosenStarterId: null
+    };
+    if ($('setup-username')) $('setup-username').value = oakIntroState.name;
+    if ($('oak-bday-month') && $('oak-bday-day')) {
+      const bParts = (oakIntroState.birthday || '').split('-');
+      $('oak-bday-month').value = bParts.length === 2 ? bParts[0] : '';
+      $('oak-bday-day').value = bParts.length === 2 ? bParts[1] : '';
+    }
+    if ($('oak-pick-boy')) $('oak-pick-boy').classList.toggle('is-selected', oakIntroState.gender === 'boy');
+    if ($('oak-pick-girl')) $('oak-pick-girl').classList.toggle('is-selected', oakIntroState.gender === 'girl');
+    if ($('btn-oak-replay-close')) $('btn-oak-replay-close').hidden = !isReplayPreview;
+    if ($('oak-starter-preview')) $('oak-starter-preview').hidden = true;
+
+    panel.hidden = false;
+    renderOakIntroStep();
+    syncActiveMusicContext();
+  }
+
+  function closeOakIntroOverlay() {
+    oakIntroState.open = false;
+    if ($('setup-panel')) $('setup-panel').hidden = true;
+    syncActiveMusicContext();
+  }
+
+  function renderOakIntroStep() {
+    const st = oakIntroState.step;
+    const stage = $('oak-25d-stage');
+    if (stage) stage.className = 'oak-25d-stage step-' + st;
+
+    const oakImg = $('oak-portrait-img');
+    const showImg = $('oak-showcase-img');
+    const playerImg = $('oak-player-preview-img');
+    const idCard = $('oak-identity-card');
+    const starterCard = $('oak-starter-card');
+    const dlg = $('oak-dialogue-text');
+    const nextBtn = $('btn-oak-next');
+    const bundle = PokeEco.RedSpritesBundle || {};
+
+    if (oakImg) oakImg.hidden = false;
+    if (showImg) showImg.hidden = true;
+    if (playerImg) playerImg.hidden = true;
+    if (idCard) idCard.hidden = true;
+    if (starterCard) starterCard.hidden = true;
+    if (nextBtn) {
+      nextBtn.hidden = false;
+      nextBtn.textContent = 'Next ▶';
+    }
+
+    if (st === 0) {
+      if (dlg) dlg.textContent = 'Hello there! Welcome to the world of Pokémon! My name is Oak! People affectionately refer to me as the Pokémon Professor.';
+    } else if (st === 1) {
+      const spS = Data.SPECIES_BY_ID[oakIntroState.showcaseId] || Data.SPECIES_BY_ID[25];
+      if (showImg && spS) {
+        showImg.src = Data.getAnimatedSpriteUrl ? Data.getAnimatedSpriteUrl(spS.id, false) : Data.getFallbackSpriteUrl(spS.id, false);
+        showImg.onerror = function () { showImg.src = Data.getFallbackSpriteUrl(spS.id, false); };
+        showImg.hidden = false;
+        if (SoundFx) SoundFx.playCry(spS.id, { volume: 0.44, pitchSpread: 0.04 });
+      }
+      if (dlg) {
+        dlg.textContent = 'This world is inhabited far and wide by creatures called Pokémon! Here — this is a ' + (spS ? spS.name : 'Pokémon') + '! For some people, Pokémon are pets. Others use them for battles. Myself… I study Pokémon out in the real world as a profession!';
+      }
+    } else if (st === 2) {
+      if (idCard) idCard.hidden = false;
+      if (nextBtn) nextBtn.hidden = true;
+      if (dlg) dlg.textContent = 'First, tell me a little about yourself! Are you a boy or a girl? What is your name, and when is your birthday?';
+      syncOakIdentityValidation();
+    } else if (st === 3) {
+      if (starterCard) starterCard.hidden = false;
+      if (nextBtn) nextBtn.hidden = true;
+      buildOakPokeballTable();
+      if (dlg) dlg.textContent = 'Before your journey starts, ' + oakIntroState.name + ', you must choose a partner Pokémon! Tap one of the four Poké Balls on the table to see who is inside.';
+    } else if (st === 4) {
+      const spC = Data.SPECIES_BY_ID[oakIntroState.chosenStarterId || 1];
+      if (playerImg) {
+        const pEntry = oakIntroState.gender === 'girl' ? bundle.leaf_portrait : bundle.red_portrait;
+        if (pEntry) {
+          playerImg.src = pEntry.dataUrl;
+          playerImg.hidden = false;
+        }
+      }
+      if (showImg && spC) {
+        showImg.src = Data.getAnimatedSpriteUrl ? Data.getAnimatedSpriteUrl(spC.id, false) : Data.getFallbackSpriteUrl(spC.id, false);
+        showImg.hidden = false;
+      }
+      if (nextBtn) nextBtn.textContent = oakIntroState.replayMode ? 'Return to World ▶' : 'Begin Journey! ▶';
+      if (dlg) {
+        dlg.textContent = 'Wonderful choice, ' + oakIntroState.name + '! ' + (spC ? spC.name : 'Your partner') + ' already looks excited to travel with you! Take this Pokédex and PokéNav — from now on, I\'ll communicate with you through your PokéNav as you explore the world trying to discover every Pokémon! Let\'s go!';
+      }
+    }
+  }
+
+  function advanceOakIntroStep() {
+    if (oakIntroState.step === 0) {
+      oakIntroState.step = 1;
+      renderOakIntroStep();
+    } else if (oakIntroState.step === 1) {
+      oakIntroState.step = 2;
+      renderOakIntroStep();
+    } else if (oakIntroState.step === 2) {
+      const nameVal = (($('setup-username') && $('setup-username').value) || '').trim();
+      const mVal = ($('oak-bday-month') && $('oak-bday-month').value) || '';
+      const dVal = ($('oak-bday-day') && $('oak-bday-day').value) || '';
+      if (!nameVal || (oakIntroState.gender !== 'boy' && oakIntroState.gender !== 'girl') || mVal.length !== 2 || dVal.length !== 2) {
+        syncOakIdentityValidation();
+        return;
+      }
+      oakIntroState.name = nameVal.slice(0, 24);
+      oakIntroState.birthday = mVal + '-' + dVal;
+      oakIntroState.step = 3;
+      renderOakIntroStep();
+    } else if (oakIntroState.step === 4) {
+      if (oakIntroState.replayMode && state && state.started) {
+        state.gender = oakIntroState.gender || state.gender || 'boy';
+        Storage.save(state);
+        closeOakIntroOverlay();
+        renderProfileUI();
+        updateRedSpriteDom(Date.now());
+        showToast('Professor Oak Intro preview complete! Trainer sprite: ' + (state.gender === 'girl' ? 'Girl (Leaf)' : 'Boy (Red)') + '.');
+        return;
+      }
+      handleCreateProfile({
+        name: oakIntroState.name,
+        gender: oakIntroState.gender,
+        birthday: oakIntroState.birthday,
+        starterId: oakIntroState.chosenStarterId || 1
+      });
+    }
+  }
+
   // --- Profile, Starter, Birthday & Save Backup ---
-  function handleCreateProfile() {
-    const name = ($('setup-username').value || '').trim();
-    if (!name) {
-      setStatus('Please enter a Trainer Username first.');
-      $('setup-username').focus();
+  function handleCreateProfile(oakDraft) {
+    const d = oakDraft || {};
+    const name = String(d.name || ($('setup-username') && $('setup-username').value) || '').trim();
+    const gender = d.gender === 'girl' ? 'girl' : 'boy';
+    const bday = String(d.birthday || '').trim();
+    const starterId = Number(d.starterId) || 1;
+    if (!name || !/^\d{2}-\d{2}$/.test(bday)) {
+      syncOakIdentityValidation();
       return;
     }
-    const bday = ($('setup-birthday').value || '').trim();
-    const starterId = Number($('setup-starter').value) || 1;
     const starter = Ecology.createStarterPokemon(starterId, env);
 
     state = Storage.createDefaultSave();
     state.started = true;
     state.trainerName = name;
-    state.birthday = /^\d{2}-\d{2}$/.test(bday) ? bday : '';
+    state.gender = gender;
+    state.birthday = bday;
     state.startedDate = Storage.getTodayKey();
     state.startedAtIso = new Date().toISOString();
     state.createdAt = state.startedDate;
@@ -1383,6 +1693,7 @@
       heightMeters: starter.heightMeters
     });
     Storage.save(state);
+    closeOakIntroOverlay();
 
     const jStats = Storage.getJourneyStats(state, new Date());
     env.birthdayActive = WorldApi.isPlayerBirthday(state.birthday, new Date());
@@ -1392,6 +1703,7 @@
     renderProfileUI();
     renderStorage();
     recomputeAndRender();
+    updateRedSpriteDom(Date.now());
 
     const sp = Data.SPECIES_BY_ID[starter.speciesId];
     // Deliver a warm pull-only Professor Oak welcome message into the PokéNav Inbox!
@@ -1511,7 +1823,12 @@
 
   function renderProfileUI() {
     const hasProfile = !!(state.started && state.trainerName);
-    $('setup-panel').hidden = hasProfile;
+    if (!hasProfile) {
+      if (!oakIntroState.open) startOakIntro(false);
+    } else if (!oakIntroState.replayMode) {
+      $('setup-panel').hidden = true;
+      oakIntroState.open = false;
+    }
     $('trainer-bar').hidden = !hasProfile;
 
     const totalStored = state.party.length + state.box.length;
@@ -1531,7 +1848,7 @@
       const j = Storage.getJourneyStats(state, new Date());
       $('trainer-summary').innerHTML =
         '<strong>Trainer:</strong> ' + escapeHtml(state.trainerName) +
-        (state.birthday ? ' (Birthday ' + escapeHtml(state.birthday) + ')' : '') +
+        ' (' + (state.gender === 'girl' ? 'Leaf' : 'Red') + (state.birthday ? ' · Bday ' + escapeHtml(state.birthday) : '') + ')' +
         ' · <strong>Started:</strong> ' + escapeHtml(j.startedDate) + ' (' + escapeHtml(j.milestone) + ')' +
         ' · <strong>Party:</strong> ' + state.party.length + '/6' +
         ' · <strong>Box:</strong> ' + state.box.length +
@@ -1719,33 +2036,29 @@
     }
   }
 
-  // --- Area, Tag & Action Music Customizer + Live Music Context Resolver ---
+  // --- Clean Situation > Biome Multi-Track Crossfading BGM Context Resolver ---
   function syncActiveMusicContext() {
     if (!SoundFx || !SoundFx.setMusicContext) return;
     let action = '';
-    if ($('pokecenter-modal') && !$('pokecenter-modal').hidden) {
+    if ($('setup-panel') && !$('setup-panel').hidden) {
+      action = 'oak_intro'; // Reserved silent slot until user provides an Oak Intro .ogg track!
+    } else if (activeEncounter && $('encounter-box') && !$('encounter-box').hidden) {
+      action = 'encounter';
+    } else if (activeTab === 'mart') {
+      action = 'mart';
+    } else if ($('pokecenter-modal') && !$('pokecenter-modal').hidden) {
       action = 'nurse_joy';
     } else if ($('fossil-modal') && !$('fossil-modal').hidden) {
       action = 'fossil_maniac';
-    } else if (activeEncounter && $('encounter-box') && !$('encounter-box').hidden) {
-      action = 'encounter';
     } else {
       const mode = getRedSpriteMode();
-      if (mode === 'surf') action = 'surfing';
+      if (mode === 'surf' || mode === 'surf_fish') action = 'surfing';
       else if (mode === 'bike') action = 'biking';
     }
 
-    const tags = [];
-    if (env.onBridge) tags.push('bridge');
-    if (env.moon === 'full' && env.time === 'night') tags.push('full_moon');
-    if (env.weather === 'rain' || env.thunderstorm) tags.push('rain');
-    if (env.weather === 'snow') tags.push('snow');
-    if (env.time === 'night') tags.push('night');
-
     SoundFx.setMusicContext({
       action: action,
-      biome: env.biome || 'park',
-      tags: tags
+      biome: env.biome || 'park'
     });
   }
 
@@ -1756,6 +2069,14 @@
     const assigns = SoundFx.getMusicAssignments();
     const opts = SoundFx.MUSIC_TRACK_OPTIONS || [];
     const slots = SoundFx.MUSIC_SLOTS || [];
+    const curSettings = SoundFx.getSettings ? SoundFx.getSettings() : {};
+    const rotInp = $('ctrl-music-rotate-sec');
+    if (rotInp) {
+      rotInp.value = String(curSettings.playlistRotateSec || 150);
+      rotInp.onchange = function () {
+        if (SoundFx.setPlaylistRotateSec) SoundFx.setPlaylistRotateSec(rotInp.value);
+      };
+    }
     list.innerHTML = '';
 
     let lastGroup = '';
@@ -1767,13 +2088,14 @@
         h.textContent = slot.group;
         list.appendChild(h);
       }
-      const cur = assigns[slot.key] || { track: 'route101', customUrl: '' };
+      const cur = assigns[slot.key] || { track: slot.defaultTrack || 'route101', customUrl: '' };
+      const tracks = SoundFx.parseTrackPlaylist ? SoundFx.parseTrackPlaylist(cur.customUrl) : [];
       const row = document.createElement('div');
       row.className = 'music-slot-row';
 
       const lbl = document.createElement('div');
       lbl.className = 'music-slot-label';
-      lbl.textContent = slot.label;
+      lbl.innerHTML = escapeHtml(slot.label) + (tracks.length > 1 ? (' <span style="font-size:11px; color:#2563eb;">(' + tracks.length + ' tracks · crossfade)</span>') : '');
 
       const sel = document.createElement('select');
       sel.className = 'music-slot-select';
@@ -1788,7 +2110,7 @@
       const urlIn = document.createElement('input');
       urlIn.type = 'text';
       urlIn.className = 'music-slot-url';
-      urlIn.placeholder = 'Optional .mp3 / .ogg URL...';
+      urlIn.placeholder = 'assets/audio/song1.ogg, assets/audio/song2.ogg';
       urlIn.value = cur.customUrl || '';
 
       sel.addEventListener('change', function () {
@@ -1797,6 +2119,8 @@
       });
       urlIn.addEventListener('change', function () {
         SoundFx.setMusicAssignment(slot.key, sel.value, urlIn.value);
+        const newTracks = SoundFx.parseTrackPlaylist ? SoundFx.parseTrackPlaylist(urlIn.value) : [];
+        lbl.innerHTML = escapeHtml(slot.label) + (newTracks.length > 1 ? (' <span style="font-size:11px; color:#2563eb;">(' + newTracks.length + ' tracks · crossfade)</span>') : '');
         syncActiveMusicContext();
       });
 
@@ -1948,18 +2272,28 @@
     });
     state.pendingEvents = stillPending;
 
-    // Birthday Presents from Professor Oak & your Partner Pokémon (delivered silently to PokéNav Inbox!)
+    // Birthday Presents from BOTH Professor Oak AND your Partner Pokémon (delivered silently to PokéNav Inbox!)
     const curYear = new Date().getFullYear();
     if (env.birthdayActive && state.lastBirthdayGiftYear !== curYear) {
       state.lastBirthdayGiftYear = curYear;
       const partner = getLeadPartner();
       const pName = partner ? (partner.nickname || (Data.SPECIES_BY_ID[partner.speciesId] && Data.SPECIES_BY_ID[partner.speciesId].name) || 'Your Partner') : 'Your Partner';
       state.pokenavInbox.unshift({
-        id: 'birthday_' + curYear,
-        sender: 'Professor Oak & ' + pName,
+        id: 'birthday_oak_' + curYear,
+        sender: 'Professor Oak',
         title: 'Happy Birthday, ' + (state.trainerName || 'Trainer') + '!',
-        body: 'Professor Oak and ' + pName + ' wrapped a Birthday Present for you! Claim 5× Poké Ball, 2× Razz Berry, and ₽500 below.',
-        reward: { poke_ball: 5, razz_berry: 2, pokedollars: 500 },
+        body: 'Congratulations on another wonderful year of Pokémon research! I sent over a little birthday supply pack: 5× Ultra Ball, 1× Poffin, and ₽1,000.',
+        reward: { ultra_ball: 5, poffin: 1, pokedollars: 1000 },
+        claimed: false,
+        date: Storage.getTodayKey(),
+        read: false
+      });
+      state.pokenavInbox.unshift({
+        id: 'birthday_partner_' + curYear,
+        sender: pName,
+        title: pName + ' wrapped a Birthday Present for you!',
+        body: pName + ' danced excitedly and nudged a hand-picked bundle into your hands: 3× Razz Berry and 1× Poffin!',
+        reward: { razz_berry: 3, poffin: 1 },
         claimed: false,
         date: Storage.getTodayKey(),
         read: false
@@ -2078,9 +2412,62 @@
     if (!pop.hidden) {
       if (activePokenavTab === 'inbox') renderPokenavInbox();
       else if (activePokenavTab === 'idle') renderPokenavIdleModes();
+      else if (activePokenavTab === 'missions') renderPokenavMissions();
       else if (activePokenavTab === 'journal') renderPokenavJournal();
       else renderAreaInfoPopup();
     }
+  }
+
+  function renderPokenavMissions() {
+    const list = $('pokenav-missions-list');
+    if (!list) return;
+    if (!Missions || !state || !state.started) {
+      list.innerHTML = '<div class="help-text">Start your journey with Professor Oak to unlock PokéNav Missions!</div>';
+      return;
+    }
+    const ov = Missions.getOverview(state);
+    list.innerHTML = '';
+    if (!ov.active.length && !ov.available.length) {
+      list.innerHTML =
+        '<div class="pokenav-journal-card">' +
+          '<strong>PokéNav Research Missions</strong><br/>' +
+          '<span class="modifiers-cell">No active missions yet! Professor Oak and traveling researchers will send ecological tasks and mission chains right here in an upcoming update.</span><br/>' +
+          '<span class="modifiers-cell" style="margin-top:4px; display:inline-block;">Completed Missions: <strong>' + ov.completedCount + '</strong></span>' +
+        '</div>';
+      return;
+    }
+    ov.active.forEach(function (entry) {
+      const def = entry.def;
+      const inst = entry.inst;
+      const card = document.createElement('div');
+      card.className = 'mission-card' + (entry.readyToClaim ? ' is-ready' : '');
+      const stepsHtml = (def.steps || []).map(function (st) {
+        const cur = (inst.progress && inst.progress[st.id]) || 0;
+        const tgt = st.target || 1;
+        return '<div class="mission-step-row"><span>' + escapeHtml(st.label) + '</span><strong>' + cur + '/' + tgt + '</strong></div>';
+      }).join('');
+      card.innerHTML =
+        '<div><strong>' + escapeHtml(def.title) + '</strong> <span class="modifiers-cell">· ' + escapeHtml(def.giver || 'Professor Oak') + '</span></div>' +
+        '<div class="modifiers-cell">' + escapeHtml(def.summary || '') + '</div>' +
+        stepsHtml;
+      if (entry.readyToClaim) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'primary-btn';
+        btn.textContent = 'Claim Mission Reward!';
+        btn.addEventListener('click', function () {
+          const claimed = Missions.claimMissionReward(state, def.id);
+          if (claimed) {
+            Storage.save(state);
+            renderProfileUI();
+            renderPokenavMissions();
+            showToast('Mission Complete: ' + claimed.title + '!', 'partner');
+          }
+        });
+        card.appendChild(btn);
+      }
+      list.appendChild(card);
+    });
   }
 
   function switchPokenavTab(tab) {
@@ -2092,10 +2479,12 @@
     }
     if ($('pnav-panel-radar')) $('pnav-panel-radar').hidden = activePokenavTab !== 'radar';
     if ($('pnav-panel-idle')) $('pnav-panel-idle').hidden = activePokenavTab !== 'idle';
+    if ($('pnav-panel-missions')) $('pnav-panel-missions').hidden = activePokenavTab !== 'missions';
     if ($('pnav-panel-inbox')) $('pnav-panel-inbox').hidden = activePokenavTab !== 'inbox';
     if ($('pnav-panel-journal')) $('pnav-panel-journal').hidden = activePokenavTab !== 'journal';
     if (activePokenavTab === 'radar') renderAreaInfoPopup();
     else if (activePokenavTab === 'idle') renderPokenavIdleModes();
+    else if (activePokenavTab === 'missions') renderPokenavMissions();
     else if (activePokenavTab === 'inbox') renderPokenavInbox();
     else if (activePokenavTab === 'journal') renderPokenavJournal();
   }
@@ -4245,7 +4634,7 @@
     if (!el) return;
     const canvas = el.querySelector('.red-player-canvas');
     if (canvas) {
-      GbaAssets.drawOfficialRedSprite(canvas, redDir, redStepToggle, getRedSpriteMode(), nowMs || Date.now());
+      GbaAssets.drawOfficialRedSprite(canvas, redDir, redStepToggle, getRedSpriteMode(), nowMs || Date.now(), (state && state.gender) || 'boy');
     }
   }
 
@@ -8083,6 +8472,9 @@
         }
       }
       recomputeAndRender();
+      if (Missions && state.started) {
+        Missions.recordEvent(state, 'biome', { biome: env.biome });
+      }
       lastOsmForSign = o;
       lastRevPlaceForSign = revPlace;
       if (WorldApi.resolveLocationSign) {
@@ -10101,6 +10493,14 @@
     state.stats.totalCatches += 1;
     if (finalShiny) state.stats.shinyCatches += 1;
     if (finalSize.isUltraRare) state.stats.ultraRareSizeCatches += 1;
+    if (Missions && state.started) {
+      Missions.recordEvent(state, 'catch', {
+        speciesId: finalSp.id,
+        types: finalSp.types || [],
+        biome: env.biome,
+        shiny: !!finalShiny
+      });
+    }
 
     const xpRes = Ecology.awardSharedCatchXp(state.party, enc, activeBerry, {
       partnerUid: state.partnerUid,

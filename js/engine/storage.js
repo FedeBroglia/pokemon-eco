@@ -92,6 +92,7 @@
       version: 1,
       started: false,
       trainerName: '',
+      gender: 'boy',
       birthday: '',
       startedDate: today,
       startedAtIso: new Date().toISOString(),
@@ -198,6 +199,11 @@
       caretakerStay: null,
       activeIdleSession: null,
       idleCompletedCount: 0,
+      missions: {
+        active: [],
+        completed: [],
+        available: []
+      },
       stats: {
         encountersTotal: 0,
         totalCatches: 0,
@@ -298,6 +304,14 @@
       if (!merged.activeAttraction || typeof merged.activeAttraction !== 'object') merged.activeAttraction = null;
       if (!Array.isArray(merged.foragingPackages)) merged.foragingPackages = [];
       if (typeof merged.lastActiveAppTs !== 'number') merged.lastActiveAppTs = Date.now();
+      if (merged.gender !== 'boy' && merged.gender !== 'girl') merged.gender = 'boy';
+      if (!merged.missions || typeof merged.missions !== 'object') {
+        merged.missions = { active: [], completed: [], available: [] };
+      } else {
+        if (!Array.isArray(merged.missions.active)) merged.missions.active = [];
+        if (!Array.isArray(merged.missions.completed)) merged.missions.completed = [];
+        if (!Array.isArray(merged.missions.available)) merged.missions.available = [];
+      }
       if (!merged.caretakerStay || typeof merged.caretakerStay !== 'object') merged.caretakerStay = null;
       if (!merged.activeIdleSession || typeof merged.activeIdleSession !== 'object' || !merged.activeIdleSession.modeId) {
         merged.activeIdleSession = null;
