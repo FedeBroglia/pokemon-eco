@@ -103,7 +103,7 @@
       partnerUid: null,
       pokedex: {},
       bag: {
-        poke_ball: 5,
+        poke_ball: 15,
         great_ball: 0,
         ultra_ball: 0,
         premier_ball: 0,
@@ -185,6 +185,7 @@
       },
       eggs: [],
       pokenavInbox: [],
+      notificationHistory: [],
       pendingEvents: [],
       persistedSpawns: [],
       postEncounterCooldownUntil: 0,
@@ -291,6 +292,7 @@
       }
       if (!Array.isArray(merged.eggs)) merged.eggs = [];
       if (!Array.isArray(merged.pokenavInbox)) merged.pokenavInbox = [];
+      if (!Array.isArray(merged.notificationHistory)) merged.notificationHistory = [];
       if (!Array.isArray(merged.pendingEvents)) merged.pendingEvents = [];
       if (!Array.isArray(merged.persistedSpawns)) merged.persistedSpawns = [];
       if (typeof merged.postEncounterCooldownUntil !== 'number') merged.postEncounterCooldownUntil = 0;
@@ -469,12 +471,12 @@
     return load();
   }
 
-  const ASSET_RATES_KEY = 'pokemon_eco_world_asset_rates_v2';
+  const ASSET_RATES_KEY = 'pokemon_eco_world_asset_rates_v3';
 
   const DEFAULT_WORLD_ASSET_RATES = {
-    tileChancePct: 24,     // % of 100m tiles with ≥1 static land object (rarer & cleaner!)
-    tileDoublePct: 3,      // % of 100m tiles with 2 static land objects
-    item_ball: 1.2,
+    tileChancePct: 32,     // % of 100m tiles with ≥1 static land object
+    tileDoublePct: 5,      // % of 100m tiles with 2 static land objects
+    item_ball: 3.4,        // Ground Poké Balls noticeably more rewarding to spot!
     headbutt_tree: 2.0,
     cut_bush: 1.5,
     smash_rock: 2.2,

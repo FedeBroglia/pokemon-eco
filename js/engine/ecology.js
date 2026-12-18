@@ -1456,13 +1456,14 @@
       note = '1.0× (Full Heal)';
     }
 
-    const baseRatio = Math.max(0.06, Math.min(0.88, sp.catchRate / 260));
-    const levelPenalty = Math.max(0.68, 1 - encounter.level * 0.006);
+    // Slightly tighter base catch curve so Great, Ultra, and specialized Poké Balls + Berries genuinely matter!
+    const baseRatio = Math.max(0.045, Math.min(0.74, (sp.catchRate / 260) * 0.78));
+    const levelPenalty = Math.max(0.60, 1 - encounter.level * 0.0075);
     const berryMult = berry && berry.mult ? berry.mult : 1.0;
     const combo = getCatchComboBonus(c.catchCombo, sp.id);
     const pityBonus = Math.max(0, Math.min(0.50, ((c.pityPct || 0) / 100)));
     const rawChance = (baseRatio * mult * berryMult * combo.catchMult * levelPenalty) + pityBonus;
-    const chance = Math.max(0.05, Math.min(0.95, rawChance));
+    const chance = Math.max(0.04, Math.min(0.95, rawChance));
 
     return { chance: chance, mult: mult, note: note, pityPct: c.pityPct || 0, comboMult: combo.catchMult };
   }
@@ -1892,46 +1893,49 @@
   }
 
   function rollGroundItemBall(env, customRates) {
-    // Much more common to find Pokédollars (Coins ~68%) than full items (~32%)!
-    if (Math.random() < 0.68) {
-      const bigStash = Math.random() < 0.14;
+    // Ground Poké Ball Economy:
+    // 1. Most common (~50%): Regular Poké Balls (1–3×)
+    // 2. Second most common (~30%): Pokédollars (Coins)
+    // 3. Uncommon (~14%): Berries, Fishing Lure, Repel, Honey Lure, or 1× Great Ball
+    // 4. Rare (~6%): Specialty / Non-regular Poké Balls (1×) or rare Evolution Stone
+    const tierRoll = Math.random();
+    if (tierRoll < 0.50) {
+      const qty = Math.random() < 0.55 ? 2 : (Math.random() < 0.75 ? 1 : 3);
+      return { kind: 'item', item: PokeEco.Data.ITEMS.poke_ball, qty: qty };
+    }
+    if (tierRoll < 0.80) {
+      const bigStash = Math.random() < 0.12;
       const coins = bigStash
-        ? (350 + Math.floor(Math.random() * 21) * 10)  // ₽350–₽550 lucky coin stash!
-        : (80 + Math.floor(Math.random() * 19) * 10);  // ₽80–₽260 everyday coin pickup
+        ? (280 + Math.floor(Math.random() * 17) * 10)  // ₽280–₽440 lucky coin stash
+        : (60 + Math.floor(Math.random() * 15) * 10);  // ₽60–₽200 everyday coin pickup
       return { kind: 'coins', coins: coins };
     }
+    if (tierRoll < 0.94) {
+      const sub = Math.random();
+      if (sub < 0.34) {
+        const berryId = Math.random() < 0.6 ? 'razz_berry' : 'pinap_berry';
+        return { kind: 'item', item: PokeEco.Data.ITEMS[berryId], qty: 1 + Math.floor(Math.random() * 2) };
+      }
+      if (sub < 0.62) {
+        return { kind: 'item', item: PokeEco.Data.ITEMS.great_ball, qty: 1 };
+      }
+      if (sub < 0.80) return { kind: 'item', item: PokeEco.Data.ITEMS.fishing_lure, qty: 1 };
+      if (sub < 0.92) return { kind: 'item', item: PokeEco.Data.ITEMS.repel, qty: 1 };
+      return { kind: 'item', item: PokeEco.Data.ITEMS.honey_lure, qty: 1 };
+    }
 
-    const r = customRates || {};
-    const wStone = typeof r.lootStone === 'number' ? r.lootStone : 8;
-    const wBerry = typeof r.lootBerry === 'number' ? r.lootBerry : 26;
-    const wLure  = typeof r.lootLure  === 'number' ? r.lootLure  : 11;
-    const wBall  = typeof r.lootBall  === 'number' ? r.lootBall  : 55;
-    const total = Math.max(1, wStone + wBerry + wLure + wBall);
-    const roll = Math.random() * total;
-
-    if (roll < wStone) {
+    // Rare 6% tier: Hard-to-find specialty Poké Balls (1×) or Evolution Stone!
+    if (Math.random() < 0.25) {
       const rarePool = ['fire_stone', 'water_stone', 'thunder_stone', 'leaf_stone', 'moon_stone', 'linking_cord'];
       const id = rarePool[Math.floor(Math.random() * rarePool.length)];
       return { kind: 'item', item: PokeEco.Data.ITEMS[id], qty: 1 };
     }
-    if (roll < wStone + wBerry) {
-      const berryId = Math.random() < 0.6 ? 'razz_berry' : 'pinap_berry';
-      return { kind: 'item', item: PokeEco.Data.ITEMS[berryId], qty: 2 + Math.floor(Math.random() * 2) };
-    }
-    if (roll < wStone + wBerry + wLure) {
-      const r2 = Math.random();
-      if (r2 < 0.45) return { kind: 'item', item: PokeEco.Data.ITEMS.fishing_lure, qty: 2 };
-      if (r2 < 0.75) return { kind: 'item', item: PokeEco.Data.ITEMS.repel, qty: 1 };
-      return { kind: 'item', item: PokeEco.Data.ITEMS.honey_lure, qty: 1 };
-    }
-    const ballPool = [
-      'poke_ball', 'poke_ball', 'great_ball', 'great_ball', 'ultra_ball',
-      'quick_ball', 'dusk_ball', 'dive_ball', 'net_ball', 'nest_ball',
-      'timer_ball', 'repeat_ball', 'luxury_ball', 'premier_ball'
+    const specialBallPool = [
+      'ultra_ball', 'ultra_ball', 'quick_ball', 'dusk_ball', 'dive_ball',
+      'net_ball', 'nest_ball', 'timer_ball', 'repeat_ball', 'luxury_ball', 'premier_ball'
     ];
-    const bid = ballPool[Math.floor(Math.random() * ballPool.length)];
-    const qty = bid === 'ultra_ball' ? 1 : (bid === 'poke_ball' ? 3 : 2);
-    return { kind: 'item', item: PokeEco.Data.ITEMS[bid], qty: qty };
+    const bid = specialBallPool[Math.floor(Math.random() * specialBallPool.length)];
+    return { kind: 'item', item: PokeEco.Data.ITEMS[bid], qty: 1 };
   }
 
   // Deterministic 150m-cell Itemfinder Hidden Item generator (same spot in real-world coords!)

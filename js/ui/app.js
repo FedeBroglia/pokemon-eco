@@ -101,6 +101,11 @@
   let stillnessAccumSec = 0;
   let lastStillnessSpawnAt = 0;
   let activeMartCat = 'all';
+  let activeBagCat = 'all';
+  let foragePopupDismissedCount = 0;
+  let dexReturnToPlayOnClose = false;
+  let dexDiscoveryTimerId = null;
+  let quickBuyBallId = 'poke_ball';
   let activeFossilNpc = null;
   let evoAnimTimers = [];
   let customZoomTarget = null;
@@ -472,6 +477,21 @@
   // Smoothly Stacked, Gently Fading FireRed Notifications (muted while catching so spawn toasts never distract!)
   function showToast(msg, variant, itemIconId, opts) {
     if (!msg) return;
+    // Record every notification into PokéNav Notification History (max 40 newest)
+    if (state) {
+      if (!Array.isArray(state.notificationHistory)) state.notificationHistory = [];
+      state.notificationHistory.unshift({
+        ts: Date.now(),
+        msg: String(msg),
+        variant: variant || ''
+      });
+      if (state.notificationHistory.length > 40) state.notificationHistory.length = 40;
+      if (state.started) Storage.save(state);
+      if ($('area-info-popup') && !$('area-info-popup').hidden && activePokenavTab === 'inbox') {
+        renderNotificationHistory();
+      }
+    }
+
     if (isCatchScreenActive() && !(opts && opts.allowInEncounter)) return;
     const stack = $('toast-stack');
     if (!stack) return;
@@ -496,15 +516,20 @@
     const el = document.createElement('div');
     el.className = 'toast-msg' + (variant ? ' toast-' + variant : '');
     const icoUrl = itemIconId && GbaAssets && GbaAssets.getItemIconUrl ? GbaAssets.getItemIconUrl(itemIconId) : '';
-    if (icoUrl) {
-      el.innerHTML = '<img class="toast-item-ico" src="' + icoUrl + '" alt="" /><span>' + escapeHtml(msg) + '</span>';
-    } else {
-      el.textContent = msg;
-    }
+    const iconHtml = icoUrl ? '<img class="toast-item-ico" src="' + icoUrl + '" alt="" />' : '';
+    el.innerHTML = iconHtml + '<span class="toast-body-text">' + escapeHtml(msg) + '</span>' +
+      '<button type="button" class="toast-close-btn" aria-label="Dismiss" title="Dismiss">✕</button>';
     el.title = 'Click to dismiss';
+    const closeBtn = el.querySelector('.toast-close-btn');
+    if (closeBtn) {
+      closeBtn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        fadeRemoveToast(el);
+      });
+    }
     el.addEventListener('click', function () { fadeRemoveToast(el); });
     stack.appendChild(el);
-    setTimeout(function () { fadeRemoveToast(el); }, 2600);
+    setTimeout(function () { fadeRemoveToast(el); }, 8500);
   }
 
   function updatePlayHudBadge() {
@@ -906,6 +931,64 @@
     if ($('btn-forage-pouch')) {
       $('btn-forage-pouch').addEventListener('click', collectAllForagingPackages);
     }
+    if ($('btn-forage-popup-collect')) {
+      $('btn-forage-popup-collect').addEventListener('click', collectAllForagingPackages);
+    }
+    if ($('btn-forage-popup-dismiss')) {
+      $('btn-forage-popup-dismiss').addEventListener('click', function () {
+        foragePopupDismissedCount = (state && Array.isArray(state.foragingPackages)) ? state.foragingPackages.length : 0;
+        if ($('forage-popup-banner')) $('forage-popup-banner').hidden = true;
+      });
+    }
+    if ($('btn-global-back-to-play')) {
+      $('btn-global-back-to-play').addEventListener('click', function () {
+        if (dexDiscoveryTimerId) { clearTimeout(dexDiscoveryTimerId); dexDiscoveryTimerId = null; }
+        dexReturnToPlayOnClose = false;
+        if ($('dex-detail-modal')) $('dex-detail-modal').hidden = true;
+        if ($('storage-mon-modal')) $('storage-mon-modal').hidden = true;
+        switchTab('play');
+      });
+    }
+    if ($('btn-clear-notif-history')) {
+      $('btn-clear-notif-history').addEventListener('click', function () {
+        if (!state) return;
+        state.notificationHistory = [];
+        Storage.save(state);
+        renderNotificationHistory();
+      });
+    }
+    if ($('btn-qb-close')) {
+      $('btn-qb-close').addEventListener('click', function () {
+        if ($('quick-buy-ball-modal')) $('quick-buy-ball-modal').hidden = true;
+      });
+    }
+    if ($('btn-qb-cancel')) {
+      $('btn-qb-cancel').addEventListener('click', function () {
+        if ($('quick-buy-ball-modal')) $('quick-buy-ball-modal').hidden = true;
+      });
+    }
+    if ($('btn-qb-minus')) {
+      $('btn-qb-minus').addEventListener('click', function () {
+        const inp = $('qb-qty-input');
+        if (!inp) return;
+        inp.value = String(Math.max(1, (parseInt(inp.value, 10) || 1) - 1));
+        syncQuickBuyBallUi();
+      });
+    }
+    if ($('btn-qb-plus')) {
+      $('btn-qb-plus').addEventListener('click', function () {
+        const inp = $('qb-qty-input');
+        if (!inp) return;
+        inp.value = String(Math.min(99, (parseInt(inp.value, 10) || 1) + 1));
+        syncQuickBuyBallUi();
+      });
+    }
+    if ($('qb-qty-input')) {
+      $('qb-qty-input').addEventListener('input', syncQuickBuyBallUi);
+    }
+    if ($('btn-qb-confirm')) {
+      $('btn-qb-confirm').addEventListener('click', confirmQuickBuyBall);
+    }
     if ($('btn-close-chef')) {
       $('btn-close-chef').addEventListener('click', function () { if ($('chef-modal')) $('chef-modal').hidden = true; });
     }
@@ -1072,6 +1155,17 @@
         renderMart();
       });
     }
+    if ($('storage-bag-cats')) {
+      $('storage-bag-cats').addEventListener('click', function (ev) {
+        const btn = ev.target.closest('button[data-bag-cat]');
+        if (!btn) return;
+        activeBagCat = btn.getAttribute('data-bag-cat') || 'all';
+        Array.prototype.forEach.call($('storage-bag-cats').querySelectorAll('button[data-bag-cat]'), function (b) {
+          b.classList.toggle('primary-btn', b === btn);
+        });
+        renderStorage();
+      });
+    }
     if ($('btn-close-pokecenter')) {
       $('btn-close-pokecenter').addEventListener('click', function () {
         if ($('pokecenter-modal')) $('pokecenter-modal').hidden = true;
@@ -1081,7 +1175,12 @@
     if ($('btn-pc-supplies')) $('btn-pc-supplies').addEventListener('click', handlePokeCenterSupplies);
     if ($('btn-close-dex-detail')) {
       $('btn-close-dex-detail').addEventListener('click', function () {
+        if (dexDiscoveryTimerId) { clearTimeout(dexDiscoveryTimerId); dexDiscoveryTimerId = null; }
         if ($('dex-detail-modal')) $('dex-detail-modal').hidden = true;
+        if (dexReturnToPlayOnClose) {
+          dexReturnToPlayOnClose = false;
+          switchTab('play');
+        }
       });
     }
     if ($('btn-close-st-modal')) {
@@ -1386,6 +1485,7 @@
     if (tab === 'play' && map) {
       setTimeout(function () { map.resize(); applyCameraPerspective(false); }, 60);
     }
+    syncForagePouchButton();
     syncActiveMusicContext();
     global.scrollTo(0, 0);
   }
@@ -1713,7 +1813,7 @@
         id: 'oak_welcome',
         sender: 'Professor Oak',
         title: 'Welcome to Pokémon Eco!',
-        body: 'Great to meet you, ' + name + '! Take good care of ' + sp.name + '. Open your PokéNav anytime to check nearby Pokémon, the 3-day Moon Window, and messages waiting here — we never bother you with push notifications!',
+        body: 'Great to meet you, ' + name + '! Take good care of ' + sp.name + '. Open your PokéNav anytime to check nearby Pokémon, the 3-day Moon Window, and messages I send you along your journey!',
         date: Storage.getTodayKey(),
         read: false
       });
@@ -2350,11 +2450,24 @@
 
   function syncForagePouchButton() {
     const btn = $('btn-forage-pouch');
-    if (!btn) return;
+    const pop = $('forage-popup-banner');
+    const copy = $('forage-popup-copy');
     const pkgs = (state && Array.isArray(state.foragingPackages)) ? state.foragingPackages : [];
-    btn.hidden = !(state && state.started && pkgs.length > 0);
-    if (!btn.hidden) {
-      btn.textContent = '🎒 Party Finds (' + pkgs.length + ')';
+    // Keep legacy top-left floating button hidden in favor of the clean dismissible popup banner
+    if (btn) btn.hidden = true;
+    if (!pkgs.length) {
+      foragePopupDismissedCount = 0;
+      if (pop) pop.hidden = true;
+      return;
+    }
+    if (!pop) return;
+    if (state && state.started && pkgs.length > foragePopupDismissedCount && activeTab === 'play' && !isCatchScreenActive()) {
+      if (copy) {
+        copy.innerHTML = '<strong>🎒 Party Finds Ready!</strong><br/>Your Party picked up <strong>' + pkgs.length + ' package' + (pkgs.length > 1 ? 's' : '') + '</strong> of items while you were away.';
+      }
+      pop.hidden = false;
+    } else {
+      pop.hidden = true;
     }
   }
 
@@ -2892,12 +3005,30 @@
     }
   }
 
+  function renderNotificationHistory() {
+    const box = $('pokenav-notif-history');
+    if (!box) return;
+    const hist = (state && Array.isArray(state.notificationHistory)) ? state.notificationHistory : [];
+    if (!hist.length) {
+      box.innerHTML = '<div class="help-text" style="margin:4px 0;">No recent notifications recorded yet.</div>';
+      return;
+    }
+    box.innerHTML = hist.map(function (h) {
+      const tStr = h.ts ? new Date(h.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      return '<div class="notif-hist-item">' +
+        '<span class="notif-hist-time">' + escapeHtml(tStr) + '</span>' +
+        '<span>' + escapeHtml(h.msg || '') + '</span>' +
+      '</div>';
+    }).join('');
+  }
+
   function renderPokenavInbox() {
+    renderNotificationHistory();
     const list = $('pokenav-inbox-list');
     if (!list) return;
     const inbox = (state && Array.isArray(state.pokenavInbox)) ? state.pokenavInbox : [];
     if (!inbox.length) {
-      list.innerHTML = '<div class="help-text">No messages yet. Updates from Professor Oak, Birthday presents, and traveling NPCs wait quietly right here (zero push notifications).</div>';
+      list.innerHTML = '<div class="help-text">No messages yet. Updates from Professor Oak, Birthday presents, and traveling NPCs wait quietly right here.</div>';
       syncPokenavUnreadBadge();
       return;
     }
@@ -3143,6 +3274,7 @@
       'debug-tuning-modal',
       'evo-modal',
       'fishing-minigame',
+      'quick-buy-ball-modal',
       'setup-panel',
       'audio-mixer-popover'
     ];
@@ -5042,7 +5174,7 @@
               partnerEmoteUntil = now + 2200;
               showToast(pNameG + ' ran ahead and picked ' + qty + '× ' + Data.ITEMS[wildBerryId].name + ' for you!', 'partner', wildBerryId);
             } else if (ga.kind === 'item_ball') {
-              if (Math.random() < 0.12) {
+              if (Math.random() < 0.04) {
                 ga.partnerSkipped = true;
                 partnerEmoteSymbol = '!';
                 partnerEmoteUntil = now + 2400;
@@ -6196,8 +6328,8 @@
 
     if (asset.kind === 'item_ball') {
       removeWorldAsset(asset);
-      // 12% Ambush Camouflage: the Overworld Poké Ball was actually a Voltorb (or rare Electrode)!
-      if (Math.random() < 0.12) {
+      // 4% rare Ambush Camouflage: the Overworld Poké Ball was actually a Voltorb (or rare Electrode)!
+      if (Math.random() < 0.04) {
         const ambushId = Math.random() < 0.18 ? 101 : 100;
         const enc = Ecology.createSpecialEncounter(ambushId, env, 'Disguised as an Overworld Poké Ball!');
         if (enc) {
@@ -7989,15 +8121,19 @@
       sp.peakSpeedKmh = pos.speedKmh;
     }
 
+    const isTeleportGlide = pos.source === 'teleport-glide';
+    const isTeleportArrive = pos.source === 'teleport-arrive';
+    const isAnyTeleport = pos.source === 'teleport' || isTeleportGlide || isTeleportArrive;
+
     // Accumulate walked distance & steps into local save
     const actualMovedM = pos.rawMovedM || pos.movedM || 0;
     if (actualMovedM > 0) {
-      // Uses rawMovedM so Bike, Transit, Turbo & Surfing ALWAYS leave a smooth fading trail!
+      // Uses rawMovedM so Bike, Transit, Turbo, Surfing & Short Teleport Glides leave a smooth fading trail!
       const redModeNow = getRedSpriteMode();
       const isSurfTrail = redModeNow === 'surf' || redModeNow === 'surf_fish';
       const isFastTrail = !isSurfTrail && (redModeNow === 'bike' ||
         (walker && (walker.joySpeedMs >= 5.0 || walker.speedMs >= 3.8 || walker.pace === 'cycling' || walker.pace === 'transit')));
-      if (pos.source !== 'teleport') {
+      if (pos.source !== 'teleport' && !isTeleportArrive) {
         const lastTp = fadingTrailPts.length ? fadingTrailPts[fadingTrailPts.length - 1] : null;
         const stepSpacingM = isSurfTrail ? 2.4 : (isFastTrail ? 2.5 : 3.2);
         if (!lastTp || WorldApi.haversineMeters(lastTp.lat, lastTp.lon, pos.lat, pos.lon) >= stepSpacingM) {
@@ -8015,7 +8151,7 @@
       }
     }
     if (pos.movedM > 0 && state.started) {
-      // Universal Distance Service handles total/daily distance, Egg countdown acceleration (-1m per 100m), & Partner-only Friendship!
+      // Universal Distance Service handles total/daily distance, Egg countdown acceleration (-5m per 100m), & Partner-only Friendship!
       if (pos.speedBand === 'walking' || pos.speedBand === 'running') {
         const distSrc = pos.source === 'joystick' ? 'joystick' : 'live_gps';
         if (DistanceService && typeof DistanceService.recordDistanceWalked === 'function') {
@@ -8038,7 +8174,7 @@
     }
 
     // Recalculate tight ~350m MapLibre maxBounds cleanly whenever player moves >100m or teleports
-    updateMapBoundsAround(pos.lat, pos.lon, pos.source === 'teleport' || pos.source === 'gps-initial');
+    updateMapBoundsAround(pos.lat, pos.lon, pos.source === 'teleport' || isTeleportArrive || pos.source === 'gps-initial');
 
     // Track 100m Fog of War ("Uncharted Grass") tiles
     let isNewTile = false;
@@ -8052,13 +8188,17 @@
     }
     drawExploredGridCell(pos.lat, pos.lon);
     updateMapVisuals(pos.lat, pos.lon, pos.source === 'teleport' || pos.source === 'gps-initial', pos.screenDx, pos.screenDy);
+    if (isTeleportArrive) {
+      redStepToggle = 0;
+      updateRedSpriteDom(Date.now());
+    }
 
     // Persist last known player location so reloading the page restores your exact spot & nearby spawns!
     if (state.started && typeof pos.lat === 'number' && typeof pos.lon === 'number') {
       const prevSavedDist = (typeof state.lastLat === 'number' && typeof state.lastLon === 'number')
         ? WorldApi.haversineMeters(state.lastLat, state.lastLon, pos.lat, pos.lon)
         : 9999;
-      if (prevSavedDist >= 8 || pos.source === 'gps-initial' || pos.source === 'teleport') {
+      if (prevSavedDist >= 8 || pos.source === 'gps-initial' || pos.source === 'teleport' || isTeleportArrive) {
         state.lastLat = pos.lat;
         state.lastLon = pos.lon;
         Storage.save(state);
@@ -8074,7 +8214,7 @@
         restorePersistedSpawns();
       }
       cleanupExpiredMapSpawns();
-      if (pos.source !== 'teleport') checkMapSpawnCollisions(pos.lat, pos.lon);
+      if (!isAnyTeleport) checkMapSpawnCollisions(pos.lat, pos.lon);
     }
 
     if (pos.source === 'gps-initial') {
@@ -8090,7 +8230,7 @@
       $('ctrl-movement').value = mappedMove;
       needsRecompute = true;
     }
-    if (isNewTile && !env.uncharted && pos.source !== 'teleport') {
+    if (isNewTile && !env.uncharted && !isAnyTeleport) {
       env.uncharted = true;
       $('ctrl-uncharted').checked = true;
       needsRecompute = true;
@@ -8099,24 +8239,24 @@
 
     // Entered a different 100m tile -> clear Uncharted boost if already explored, materialize static assets & roll 1-3 wild Pokémon!
     const crossedIntoNewTile = cell.id !== lastTileId;
-    if (crossedIntoNewTile) {
+    if (crossedIntoNewTile && !isTeleportGlide) {
       lastTileId = cell.id;
       if (!isNewTile && env.uncharted) {
         env.uncharted = false;
         $('ctrl-uncharted').checked = false;
         needsRecompute = true;
       }
-      if (pos.source !== 'teleport' && pos.source !== 'gps-initial' && pos.source !== 'gps-refine') {
+      if (!isAnyTeleport && pos.source !== 'gps-initial' && pos.source !== 'gps-refine') {
         populateWorldAssetsAround(pos.lat, pos.lon, false);
         populateTileWildPokemon(pos.lat, pos.lon);
       }
     }
 
-    // Auto-fetch OSM + Weather ONLY when actively moving into a genuinely new 100m cell (never while still!)
-    if ($('ctrl-auto-fetch-walk').checked && cell.id !== lastFetchedCellId && pos.source !== 'teleport' && walker.pace !== 'still') {
+    // Auto-fetch OSM + Weather ONLY when actively moving into a genuinely new 100m cell (or arriving from short glide!)
+    if (!isTeleportGlide && $('ctrl-auto-fetch-walk').checked && cell.id !== lastFetchedCellId && pos.source !== 'teleport' && (walker.pace !== 'still' || isTeleportArrive)) {
       lastFetchedCellId = cell.id;
-      loadRealDataForCoords(pos.lat, pos.lon, pos.source === 'gps' ? 'Live Adaptive GPS' : 'Virtual Joystick', null);
-    } else if (needsRecompute) {
+      loadRealDataForCoords(pos.lat, pos.lon, pos.source === 'gps' ? 'Live Adaptive GPS' : (isTeleportArrive ? 'Map Move' : 'Virtual Joystick'), null);
+    } else if (needsRecompute && !isTeleportGlide) {
       recomputeAndRender();
     }
   }
@@ -8920,7 +9060,7 @@
             : (ENABLE_POGO_FLICK_THROW
               ? ('Spin & flick up · ' + pct + '% (' + diffLabel + ')')
               : ('Tap Poké Ball to throw · ' + pct + '% (' + diffLabel + ')')))
-          : 'Out of Balls! Visit Mart';
+          : 'Out of Balls! Tap Poké Ball to buy more';
       }
     }
   }
@@ -9540,6 +9680,74 @@
     global.requestAnimationFrame(stepBerryArc);
   }
 
+  function syncQuickBuyBallUi() {
+    const inp = $('qb-qty-input');
+    const confirmBtn = $('btn-qb-confirm');
+    const balEl = $('qb-balance-note');
+    const it = Data.ITEMS[quickBuyBallId] || Data.ITEMS.poke_ball;
+    const price = (it && it.price) ? it.price : 200;
+    const rawQty = inp ? parseInt(inp.value, 10) : 5;
+    const qty = Math.max(1, Math.min(99, isNaN(rawQty) ? 1 : rawQty));
+    const total = price * qty;
+    const bal = (state && typeof state.pokedollars === 'number') ? state.pokedollars : 0;
+    const premierBonus = (quickBuyBallId === 'poke_ball' && qty >= 10) ? (' (+' + Math.floor(qty / 10) + ' Premier)') : '';
+    if (confirmBtn) {
+      confirmBtn.textContent = 'Buy ×' + qty + ' (₽' + total.toLocaleString() + ')' + premierBonus;
+      confirmBtn.disabled = bal < total;
+    }
+    if (balEl) {
+      balEl.textContent = 'Your Balance: ₽' + bal.toLocaleString() + ' · ' + it.name + ' (₽' + price.toLocaleString() + ' each)' +
+        (bal < total ? ' — Not enough ₽!' : '');
+    }
+  }
+
+  function openQuickBuyBallModal(ballId) {
+    const modal = $('quick-buy-ball-modal');
+    if (!modal) return;
+    const candidate = Data.ITEMS[ballId];
+    quickBuyBallId = (candidate && candidate.category === 'ball' && candidate.price && ballId !== 'master_ball')
+      ? ballId
+      : 'poke_ball';
+    const it = Data.ITEMS[quickBuyBallId] || Data.ITEMS.poke_ball;
+    if ($('qb-prompt-text')) {
+      $('qb-prompt-text').textContent = 'You\'re out of ' + it.name + 's — do you want to purchase more?';
+    }
+    if ($('qb-qty-input')) $('qb-qty-input').value = '5';
+    syncQuickBuyBallUi();
+    modal.hidden = false;
+  }
+
+  function confirmQuickBuyBall() {
+    const inp = $('qb-qty-input');
+    const it = Data.ITEMS[quickBuyBallId] || Data.ITEMS.poke_ball;
+    const price = (it && it.price) ? it.price : 200;
+    const qty = Math.max(1, Math.min(99, parseInt(inp && inp.value, 10) || 1));
+    const total = price * qty;
+    if (!state || !state.started || state.pokedollars < total) {
+      syncQuickBuyBallUi();
+      return;
+    }
+    state.pokedollars -= total;
+    state.bag[quickBuyBallId] = (state.bag[quickBuyBallId] || 0) + qty;
+    const bonusPremier = quickBuyBallId === 'poke_ball' ? Math.floor(qty / 10) : 0;
+    if (bonusPremier > 0) {
+      state.bag.premier_ball = (state.bag.premier_ball || 0) + bonusPremier;
+    }
+    selectedBallId = quickBuyBallId;
+    Storage.save(state);
+    if ($('quick-buy-ball-modal')) $('quick-buy-ball-modal').hidden = true;
+    renderProfileUI();
+    updatePlayHudBadge();
+    renderEncounterControls();
+    updatePogoBallCircle();
+    showToast(
+      'Purchased ' + qty + '× ' + it.name + (bonusPremier ? (' +' + bonusPremier + ' Premier Ball') : '') + ' for ₽' + total.toLocaleString() + '!',
+      null,
+      quickBuyBallId,
+      { allowInEncounter: true }
+    );
+  }
+
   function launchAutoAimedThrow() {
     if (!activeEncounter || !state.started || pogoThrowing || encounterLocked) return;
     if (selectedThrowBerryId && !activeBerry && (state.bag[selectedThrowBerryId] || 0) > 0) {
@@ -9548,7 +9756,7 @@
     }
     const bid = ensureValidSelectedBall();
     if ((state.bag[bid] || 0) <= 0) {
-      showToast('Out of Poké Balls! Buy more in Online Mart.', null, null, { allowInEncounter: true });
+      openQuickBuyBallModal(bid);
       return;
     }
     if (bid === 'master_ball') {
@@ -10571,6 +10779,7 @@
     setStatus(msg.replace(/\n/g, ' '));
     markEncounterFinished();
 
+    const newlyRegisteredSpeciesId = isNew ? finalSp.id : null;
     if (catchCloseTimerId) clearTimeout(catchCloseTimerId);
     catchCloseTimerId = setTimeout(function () {
       catchCloseTimerId = null;
@@ -10581,6 +10790,10 @@
       encounterLocked = false;
       syncActiveMusicContext();
       showToast(msg.split('\n')[0], 'encounter');
+      if (newlyRegisteredSpeciesId) {
+        switchTab('pokedex');
+        openPokedexDetail(newlyRegisteredSpeciesId, { isNewDiscovery: true, returnToPlay: true });
+      }
     }, 1500);
   }
 
@@ -10784,12 +10997,15 @@
       return bagItemTile(id, Data.ITEMS[id].name.replace(' Ball', ''), state.bag[id] || 0);
     }).join('');
 
-    const fieldCards = [
+    const berryCards = [
       bagItemTile('razz_berry', 'Razz Berry', state.bag.razz_berry || 0),
       bagItemTile('pinap_berry', 'Pinap Berry', state.bag.pinap_berry || 0),
       bagItemTile('poffin', 'Poffin', state.bag.poffin || 0),
       bagItemTile('silver_berry', 'Silver Berry', state.bag.silver_berry || 0),
-      bagItemTile('golden_berry', 'Golden Berry', state.bag.golden_berry || 0),
+      bagItemTile('golden_berry', 'Golden Berry', state.bag.golden_berry || 0)
+    ].join('');
+
+    const gearFieldCards = [
       bagItemTile('fishing_lure', 'Fishing Lure', state.bag.fishing_lure || 0),
       bagItemTile('repel', 'Repel', state.bag.repel || 0),
       bagItemTile('honey_lure', 'Honey Lure', state.bag.honey_lure || 0),
@@ -10830,13 +11046,15 @@
       bagItemTile('old_amber', 'Old Amber', state.bag.old_amber || 0)
     ].join('');
 
+    const showBagCat = function (cat) { return activeBagCat === 'all' || activeBagCat === cat; };
     $('bag-summary').innerHTML =
-      '<div class="bag-section"><div class="bag-section-title">Poké Balls (21 types)</div><div class="bag-tiles-row">' + ballCards + '</div></div>' +
-      '<div class="bag-section"><div class="bag-section-title">Berries, Chef Treats &amp; Field Gear</div><div class="bag-tiles-row">' + fieldCards + '</div></div>' +
-      '<div class="bag-section"><div class="bag-section-title">Spawn-Attraction Baits (20m · Shown on PokéNav!)</div><div class="bag-tiles-row">' + baitCards + '</div></div>' +
-      '<div class="bag-section"><div class="bag-section-title">Held Items (Equip via Pokémon Summary)</div><div class="bag-tiles-row">' + heldCards + '</div></div>' +
-      '<div class="bag-section"><div class="bag-section-title">Evolution Stones &amp; Items</div><div class="bag-tiles-row">' + evoCards + '</div></div>' +
-      '<div class="bag-section"><div class="bag-section-title">Ancient Fossils (Bring to Fossil Maniac)</div><div class="bag-tiles-row">' + fossilCards + '</div></div>' +
+      (showBagCat('ball') ? '<div class="bag-section"><div class="bag-section-title">Poké Balls (21 types)</div><div class="bag-tiles-row">' + ballCards + '</div></div>' : '') +
+      (showBagCat('berry') ? '<div class="bag-section"><div class="bag-section-title">Berries &amp; Chef Treats</div><div class="bag-tiles-row">' + berryCards + '</div></div>' : '') +
+      (showBagCat('field') ? '<div class="bag-section"><div class="bag-section-title">Field Gear &amp; Rods</div><div class="bag-tiles-row">' + gearFieldCards + '</div></div>' : '') +
+      (showBagCat('field') ? '<div class="bag-section"><div class="bag-section-title">Spawn-Attraction Baits (20m · Shown on PokéNav!)</div><div class="bag-tiles-row">' + baitCards + '</div></div>' : '') +
+      (showBagCat('gear') ? '<div class="bag-section"><div class="bag-section-title">Held Items (Equip via Pokémon Summary)</div><div class="bag-tiles-row">' + heldCards + '</div></div>' : '') +
+      (showBagCat('gear') ? '<div class="bag-section"><div class="bag-section-title">Evolution Stones &amp; Items</div><div class="bag-tiles-row">' + evoCards + '</div></div>' : '') +
+      (showBagCat('fossil') ? '<div class="bag-section"><div class="bag-section-title">Ancient Fossils (Bring to Fossil Maniac)</div><div class="bag-tiles-row">' + fossilCards + '</div></div>' : '') +
       '<div class="bag-stats-bar">Journey Started: <strong>' + escapeHtml(Storage.getJourneyStats(state).startedDate) + '</strong> (' + escapeHtml(Storage.getJourneyStats(state).milestone) + ') · ' +
       'Encounters ' + (state.stats.encountersTotal || 0) +
       ' · Catches ' + (state.stats.totalCatches || 0) +
@@ -11451,21 +11669,31 @@
   }
 
   // --- TAB 4 (NAV): PokéNav-Style Visual 151 Pokédex Grid + Detail Modal ---
-  function openPokedexDetail(speciesId) {
+  function openPokedexDetail(speciesId, opts) {
     const sp = Data.SPECIES_BY_ID[speciesId];
     if (!sp) return;
+    const isNewDiscovery = !!(opts && opts.isNewDiscovery);
+    dexReturnToPlayOnClose = !!(opts && opts.returnToPlay);
+    if (dexDiscoveryTimerId) { clearTimeout(dexDiscoveryTimerId); dexDiscoveryTimerId = null; }
+
     const d = state.pokedex[sp.id] || { seen: false, caught: false, count: 0 };
     const modal = $('dex-detail-modal');
     const title = $('dex-detail-title');
+    const banner = $('dex-discovery-banner');
     const spr = $('dex-detail-sprite');
     const meta = $('dex-detail-meta');
     const body = $('dex-detail-body');
     if (!modal || !title || !spr || !meta || !body) return;
 
     const numStr = '#' + String(sp.id).padStart(3, '0');
-    title.textContent = numStr + ' ' + (d.seen ? sp.name : '???') + (d.shinyCaught ? ' ★' : '');
+    title.textContent = numStr + ' ' + (isNewDiscovery ? '???' : (d.seen ? sp.name : '???')) + (d.shinyCaught ? ' ★' : '');
 
-    spr.className = 'dex-detail-sprite' + (d.caught ? '' : ' silhouette');
+    if (banner) {
+      banner.hidden = !isNewDiscovery;
+      if (isNewDiscovery) banner.textContent = '★ NEW POKÉDEX DATA REGISTERED!';
+    }
+
+    spr.className = 'dex-detail-sprite' + (isNewDiscovery ? ' is-discovering' : (d.caught ? '' : ' silhouette'));
     spr.onerror = function () {
       this.onerror = null;
       this.src = Data.getFallbackSpriteUrl(sp.id, !!d.shinyCaught);
@@ -11495,7 +11723,21 @@
         '<div><strong>Evolution:</strong> ' + escapeHtml(Ecology.describeSpeciesEvolutions(sp)) + '</div>' + dexStamps
       : '<p class="modifiers-cell" style="margin:0;">Catch this Pokémon in the wild to reveal its full Pokédex research entry, habitats, and height records.</p>';
 
+    meta.className = 'dex-detail-meta' + (isNewDiscovery ? ' dex-reveal-hidden' : '');
+    body.className = 'dex-detail-body' + (isNewDiscovery ? ' dex-reveal-hidden' : '');
     modal.hidden = false;
+
+    if (isNewDiscovery) {
+      dexDiscoveryTimerId = setTimeout(function () {
+        dexDiscoveryTimerId = null;
+        title.textContent = numStr + ' ' + sp.name + (d.shinyCaught ? ' ★' : '');
+        if (banner) banner.textContent = '★ ' + sp.name.toUpperCase() + ' ADDED TO POKÉDEX!';
+        spr.className = 'dex-detail-sprite is-discovered';
+        meta.className = 'dex-detail-meta dex-reveal-shown';
+        body.className = 'dex-detail-body dex-reveal-shown';
+        if (SoundFx && SoundFx.playCry) SoundFx.playCry(sp.id, { volume: 0.48 });
+      }, 620);
+    }
   }
 
   function renderPokedex() {
@@ -11562,7 +11804,8 @@
         const it = Data.ITEMS[id];
         if (!it || !it.price) return;
         if (activeMartCat === 'ball' && it.category !== 'ball') return;
-        if (activeMartCat === 'berry' && !(it.category === 'berry' || it.category === 'lure' || it.category === 'field')) return;
+        if (activeMartCat === 'berry' && it.category !== 'berry') return;
+        if (activeMartCat === 'field' && !(it.category === 'lure' || it.category === 'field')) return;
         if (activeMartCat === 'stone' && !(it.category === 'stone' || it.category === 'trade' || it.category === 'rod')) return;
 
         const owned = state.bag[id] || 0;

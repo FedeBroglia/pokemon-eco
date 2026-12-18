@@ -4352,16 +4352,25 @@ body:not(.dev-mode) [data-dev-only="1"] {
 .oak-25d-stage.step-3 .oak-stage-actors { transform: translateY(-8px) scale(0.88); }
 .oak-25d-stage.step-4 .oak-stage-actors { transform: translateY(-4px) scale(1.04); }
 
+.oak-platform-anchor {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 18px;
+}
 .oak-spotlight-platform {
   position: absolute;
-  bottom: 16%;
+  bottom: 0;
+  left: 50%;
   width: min(310px, 78vw);
   height: 54px;
   border-radius: 50%;
   background: radial-gradient(ellipse at center, rgba(254, 249, 195, 0.92) 0%, rgba(191, 219, 254, 0.72) 60%, rgba(15, 23, 42, 0.25) 100%);
   border: 3px solid rgba(255, 255, 255, 0.85);
   box-shadow: 0 10px 26px rgba(15, 23, 42, 0.32);
-  transform: rotateX(48deg);
+  transform: translateX(-50%) rotateX(52deg);
   z-index: 1;
 }
 .oak-actor-row {
@@ -4371,7 +4380,7 @@ body:not(.dev-mode) [data-dev-only="1"] {
   align-items: flex-end;
   justify-content: center;
   gap: 18px;
-  padding-bottom: 16px;
+  margin-bottom: 4px;
 }
 .oak-portrait-img {
   width: 128px;
@@ -4630,4 +4639,158 @@ body:not(.dev-mode) [data-dev-only="1"] {
   justify-content: space-between;
   font-size: 13px;
   color: #334155;
+}
+
+/* Global Top-Right X Button on ALL Non-Game Tabs (Returns Straight to Play Screen!) */
+.global-back-x-btn {
+  position: fixed;
+  top: 62px;
+  right: 12px;
+  z-index: 3500;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.42);
+  cursor: pointer;
+  padding: 0;
+}
+.global-back-x-btn:hover {
+  background: #b91c1c;
+  transform: scale(1.06);
+}
+body.play-mode .global-back-x-btn {
+  display: none !important;
+}
+
+/* Dismissible Toast Close Button */
+.toast-body-text {
+  flex: 1;
+  min-width: 0;
+}
+.toast-close-btn {
+  margin-left: 8px;
+  padding: 0 5px;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  border: 1px solid rgba(15, 23, 42, 0.25);
+  background: rgba(15, 23, 42, 0.08);
+  color: #334155;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.toast-close-btn:hover {
+  background: rgba(220, 38, 38, 0.16);
+  color: #b91c1c;
+}
+
+/* PokéNav Notification History Log */
+.notif-history-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 2px solid #cbd5e1;
+  font-size: 14px;
+  color: #1e293b;
+}
+.pokenav-notif-history {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+.notif-hist-item {
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 13px;
+  color: #1e293b;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  line-height: 1.25;
+}
+.notif-hist-time {
+  font-size: 11px;
+  color: #64748b;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Pokédex New Species Silhouette-to-Full-Color Discovery Animation */
+.dex-discovery-banner {
+  margin: 6px 0 8px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #1d4ed8 0%, #2563eb 60%, #0ea5e9 100%);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  letter-spacing: 0.04em;
+  animation: dexBannerPulse 0.9s ease-out;
+}
+@keyframes dexBannerPulse {
+  0%   { opacity: 0; transform: scale(0.92); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.dex-detail-sprite.is-discovering {
+  filter: brightness(0) drop-shadow(0 0 8px rgba(59, 130, 246, 0.55));
+  transform: scale(0.92);
+  transition: filter 1.15s cubic-bezier(0.22, 1, 0.36, 1), transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dex-detail-sprite.is-discovered {
+  filter: brightness(1) drop-shadow(0 0 12px rgba(250, 204, 21, 0.72));
+  transform: scale(1.06);
+  transition: filter 1.15s cubic-bezier(0.22, 1, 0.36, 1), transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dex-reveal-hidden {
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.65s ease, transform 0.65s ease;
+}
+.dex-reveal-shown {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.65s ease, transform 0.65s ease;
+}
+
+/* Quick-Buy Poké Balls Stepper inside Catch Screen */
+.qb-stepper-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+.qb-stepper-btn {
+  width: 38px;
+  height: 38px;
+  font-size: 20px;
+  font-weight: 700;
+  border-radius: 8px;
+  padding: 0;
+}
+.qb-qty-input {
+  width: 78px;
+  height: 38px;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 700;
 }

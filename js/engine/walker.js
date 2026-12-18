@@ -32,6 +32,10 @@
     this.gpsTargetLat = null;
     this.gpsTargetLon = null;
     this.gpsGlideSpeedMs = 1.6;
+    this.teleportTargetLat = null;
+    this.teleportTargetLon = null;
+    this.teleportGlideSpeedMs = 12.0;
+    this.teleportGlidePace = 'running';
     this.droppedFixes = 0;
     this.acceptedFixes = 0;
     this.pausedByVisibility = false;
@@ -169,6 +173,74 @@
             source: 'joystick'
           });
         }
+      } else if (!document.hidden && self.teleportTargetLat !== null && self.teleportTargetLon !== null) {
+        // Smooth short-distance teleport glide: player runs or bikes quickly from A -> B instead of popping!
+        const remM = PokeEco.WorldApi.haversineMeters(self.lat, self.lon, self.teleportTargetLat, self.teleportTargetLon);
+        if (remM > 0.6) {
+          const glideSpd = self.teleportGlideSpeedMs || 12.0;
+          const stepM = Math.min(remM, glideSpd * dtSec);
+          const frac = stepM / remM;
+          const dLat = (self.teleportTargetLat - self.lat) * frac;
+          const dLon = (self.teleportTargetLon - self.lon) * frac;
+          self.lat += dLat;
+          self.lon += dLon;
+          self.anchorLat = self.lat;
+          self.anchorLon = self.lon;
+          self.speedMs = glideSpd;
+          self.pace = self.teleportGlidePace || (glideSpd >= 6.0 ? 'cycling' : 'running');
+
+          const bearingDeg = (self.cb && typeof self.cb.getCameraBearing === 'function')
+            ? (Number(self.cb.getCameraBearing()) || 0)
+            : 0;
+          const rad = (bearingDeg * Math.PI) / 180;
+          const cosL = Math.max(0.2, Math.cos((self.lat * Math.PI) / 180));
+          const wNorth = dLat * 111320;
+          const wEast = dLon * 111320 * cosL;
+          const wLen = Math.hypot(wEast, wNorth) || 1;
+          const nE = wEast / wLen;
+          const nN = wNorth / wLen;
+          const sDx = nE * Math.cos(rad) - nN * Math.sin(rad);
+          const sDy = nE * Math.sin(rad) + nN * Math.cos(rad);
+
+          if (self.cb.onPositionUpdate) {
+            self.cb.onPositionUpdate({
+              lat: self.lat,
+              lon: self.lon,
+              movedM: 0,
+              rawMovedM: stepM,
+              screenDx: sDx,
+              screenDy: sDy,
+              speedMs: +glideSpd.toFixed(2),
+              speedKmh: +(glideSpd * 3.6).toFixed(1),
+              speedBand: self.pace,
+              accepted: true,
+              source: 'teleport-glide'
+            });
+          }
+        } else {
+          self.lat = self.teleportTargetLat;
+          self.lon = self.teleportTargetLon;
+          self.anchorLat = self.lat;
+          self.anchorLon = self.lon;
+          self.teleportTargetLat = null;
+          self.teleportTargetLon = null;
+          self.speedMs = 0;
+          self.pace = 'still';
+          self.samples = [];
+          if (self.cb.onPositionUpdate) {
+            self.cb.onPositionUpdate({
+              lat: self.lat,
+              lon: self.lon,
+              movedM: 0,
+              rawMovedM: 0,
+              speedMs: 0,
+              speedKmh: 0,
+              speedBand: 'still',
+              accepted: true,
+              source: 'teleport-arrive'
+            });
+          }
+        }
       } else if (!document.hidden && self.gpsActive && self.gpsTargetLat !== null && self.gpsTargetLon !== null) {
         // Silky smooth real-world GPS interpolation: Red walks/runs/bikes smoothly from A to B instead of teleporting!
         const remM = PokeEco.WorldApi.haversineMeters(self.lat, self.lon, self.gpsTargetLat, self.gpsTargetLon);
@@ -260,18 +332,41 @@
     else this.pace = 'walking';
   };
 
-  WalkerEngine.prototype.teleportTo = function (lat, lon, resetTrail) {
+  WalkerEngine.prototype.teleportTo = function (lat, lon, resetTrail, forceInstant) {
     // Auto-disable Live GPS on any manual search / teleport so real GPS never snaps you back!
     if (this.gpsActive) this.stopLiveGps(true);
+    this.gpsTargetLat = null;
+    this.gpsTargetLon = null;
+    this.samples = [];
+    this.stillSeconds = 0;
+
+    const hasPrev = typeof this.lat === 'number' && typeof this.lon === 'number' && !isNaN(this.lat) && !isNaN(this.lon);
+    const distM = hasPrev ? PokeEco.WorldApi.haversineMeters(this.lat, this.lon, lat, lon) : 99999;
+
+    // Short-distance teleport (> 4m and <= 260m): smoothly run or bike quickly from A -> B!
+    if (!forceInstant && distM > 4 && distM <= 260) {
+      this.teleportTargetLat = lat;
+      this.teleportTargetLon = lon;
+      // Pick brisk running pace (short hop <= 55m) or biking pace (longer hop 55–260m), completing in ~0.55s–1.35s!
+      const isBikeHop = distM > 55;
+      const targetDurSec = Math.max(0.55, Math.min(1.35, distM / (isBikeHop ? 48 : 22)));
+      this.teleportGlideSpeedMs = Math.max(isBikeHop ? 16 : 9, distM / targetDurSec);
+      this.teleportGlidePace = isBikeHop ? 'cycling' : 'running';
+      this.speedMs = this.teleportGlideSpeedMs;
+      this.pace = this.teleportGlidePace;
+      if (resetTrail) this.trail = [[this.lat, this.lon]];
+      this._emitTelemetry((isBikeHop ? 'Biking' : 'Running') + ' smoothly to ' + lat.toFixed(5) + ', ' + lon.toFixed(5) + ' (' + Math.round(distM) + 'm)...');
+      return;
+    }
+
+    this.teleportTargetLat = null;
+    this.teleportTargetLon = null;
     this.lat = lat;
     this.lon = lon;
     this.anchorLat = lat;
     this.anchorLon = lon;
-    this.gpsTargetLat = null;
-    this.gpsTargetLon = null;
-    this.samples = [];
     this.speedMs = 0;
-    this.stillSeconds = 0;
+    this.pace = 'still';
     if (resetTrail) this.trail = [[lat, lon]];
     else this.trail.push([lat, lon]);
     if (this.trail.length > 250) this.trail.shift();
