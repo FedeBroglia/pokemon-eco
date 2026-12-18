@@ -102,6 +102,10 @@
   let lastStillnessSpawnAt = 0;
   let activeMartCat = 'all';
   let activeBagCat = 'all';
+  let boxViewMode = 'grouped'; // 'grouped' | 'all'
+  let boxExpandedSpeciesId = null;
+  let boxTransferMode = false;
+  let boxSelectedUids = {};
   let tabBackStack = [];
   let dexReturnToPlayOnClose = false;
   let dexDiscoveryTimerId = null;
@@ -1239,6 +1243,44 @@
           b.classList.toggle('primary-btn', b === btn);
         });
         renderStorage();
+      });
+    }
+    if ($('btn-box-view-grouped')) {
+      $('btn-box-view-grouped').addEventListener('click', function () {
+        boxViewMode = 'grouped';
+        boxExpandedSpeciesId = null;
+        renderStorage();
+      });
+    }
+    if ($('btn-box-view-all')) {
+      $('btn-box-view-all').addEventListener('click', function () {
+        boxViewMode = 'all';
+        boxExpandedSpeciesId = null;
+        renderStorage();
+      });
+    }
+    if ($('btn-box-transfer-mode')) {
+      $('btn-box-transfer-mode').addEventListener('click', function () {
+        boxTransferMode = !boxTransferMode;
+        boxSelectedUids = {};
+        if (boxTransferMode && boxViewMode === 'grouped' && !boxExpandedSpeciesId) {
+          boxViewMode = 'all';
+        }
+        renderStorage();
+      });
+    }
+    if ($('btn-box-transfer-cancel')) {
+      $('btn-box-transfer-cancel').addEventListener('click', function () {
+        boxTransferMode = false;
+        boxSelectedUids = {};
+        renderStorage();
+      });
+    }
+    if ($('btn-box-transfer-confirm')) {
+      $('btn-box-transfer-confirm').addEventListener('click', function () {
+        const uids = Object.keys(boxSelectedUids).filter(function (u) { return !!boxSelectedUids[u]; });
+        if (!uids.length) return;
+        transferPokemonToOak(uids);
       });
     }
     if ($('btn-close-pokecenter')) {
@@ -4077,6 +4119,7 @@
     const wrapClasses = ['wild-sprite-pin'];
     if (enc.shiny) wrapClasses.push('shiny');
     if (enc.size && enc.size.isUltraRare) wrapClasses.push('ultra-size');
+    if (spawnObj.isOverheadFlock) wrapClasses.push('is-overhead-flyer');
     const isFreshArrival = (Date.now() - (spawnObj.createdAt || 0) < 950);
     if (isFreshArrival) wrapClasses.push('wild-spawning-in');
 
@@ -4123,12 +4166,9 @@
         '</div>';
       }
     }
-    const ballIcoUrl = GbaAssets && GbaAssets.getItemIconUrl ? GbaAssets.getItemIconUrl('poke_ball') : '';
-    const carriedBallHtml = (spawnObj.carryingBall && ballIcoUrl)
-      ? '<img class="wild-carried-ball" src="' + ballIcoUrl + '" alt="" />'
-      : '';
-    const guardedBallHtml = (enc.guardedLoot && ballIcoUrl)
-      ? '<img class="wild-guarded-ball" src="' + ballIcoUrl + '" alt="" />'
+    const owBallUrl = GbaAssets && GbaAssets.getWorldAssetUrl ? GbaAssets.getWorldAssetUrl('item_ball') : '';
+    const carriedBallHtml = (spawnObj.carryingBall && owBallUrl)
+      ? '<img class="wild-carried-ball" src="' + owBallUrl + '" alt="" />'
       : '';
     const sizeStyle = ' style="--size-scale:' + (spawnObj.sizeScale || 1.0) + ';"';
     return '<div class="' + wrapClasses.join(' ') + '"' + sizeStyle + '>' +
@@ -4136,7 +4176,6 @@
       '<span class="wild-zzz"' + zzzHidden + '>zZz</span>' +
       '<span class="wild-alert" hidden>!</span>' +
       particleHtml +
-      guardedBallHtml +
       '<canvas class="wild-sprite-canvas" width="160" height="200"></canvas>' +
       carriedBallHtml +
       '<div class="sprite-hitbox"></div>' +
@@ -4162,6 +4201,7 @@
     if (idx === -1) return;
     const item = mapSpawns.splice(idx, 1)[0];
     if (item.marker) item.marker.remove();
+    if (item.guardedBallMarker) item.guardedBallMarker.remove();
     updateMapSpawnCounter();
     savePersistedSpawns();
   }
@@ -4169,6 +4209,7 @@
   function clearAllMapSpawns() {
     mapSpawns.forEach(function (s) {
       if (s.marker) s.marker.remove();
+      if (s.guardedBallMarker) s.guardedBallMarker.remove();
     });
     mapSpawns = [];
     updateMapSpawnCounter();
@@ -4466,6 +4507,23 @@
         onClick: function () { triggerMapSpawnEncounter(spawnObj, 'clicked on map'); }
       });
       spawnObj.marker = marker;
+      // Stationary guarded Poké Ball marker sitting STILL on the ground near where the guarding Pokémon spawned!
+      if (enc.guardedLoot && GbaAssets && GbaAssets.getWorldAssetUrl) {
+        const cosG = Math.max(0.2, Math.cos((pt.lat * Math.PI) / 180));
+        const gLat = pt.lat + (1.6 / 111320);
+        const gLon = pt.lon + (2.0 / (111320 * cosG));
+        const gUrl = GbaAssets.getWorldAssetUrl('item_ball');
+        spawnObj.guardedBallMarker = createGlMarker(
+          gLat,
+          gLon,
+          '<div class="guarded-ground-ball-pin" title="Guarded by ' + escapeHtml(enc.species.name) + '!"><img src="' + gUrl + '" alt="" /></div>',
+          {
+            zIndex: 40,
+            flat: false,
+            onClick: function () { triggerMapSpawnEncounter(spawnObj, 'approached guarded item'); }
+          }
+        );
+      }
       // Clean up temporary spawn-in bounce & leaf burst DOM after animation finishes
       setTimeout(function () {
         const elM = marker.getElement();
@@ -10369,8 +10427,8 @@
 
     const guardedBallEl = $('enc-guarded-ball');
     if (guardedBallEl) {
-      if (enc.guardedLoot && GbaAssets && GbaAssets.getItemIconUrl) {
-        guardedBallEl.src = GbaAssets.getItemIconUrl('poke_ball');
+      if (enc.guardedLoot && GbaAssets && GbaAssets.getWorldAssetUrl) {
+        guardedBallEl.src = GbaAssets.getWorldAssetUrl('item_ball');
         guardedBallEl.hidden = false;
       } else {
         guardedBallEl.hidden = true;
@@ -11114,10 +11172,122 @@
     });
   }
 
-  // --- Mainline-Style Visual Grid Pokémon Storage (Drag & Drop + Friendly Visual Item Bag) ---
+  const LEGENDARY_MYTHICAL_IDS = [144, 145, 146, 150, 151];
+
+  function getSpecialTransferWarnings(mon) {
+    const warns = [];
+    if (!mon) return warns;
+    if (mon.shiny) warns.push('SHINY ★');
+    if (mon.isUltraRareSize) warns.push(mon.sizeCode || 'HUGE/TINY ★');
+    if (LEGENDARY_MYTHICAL_IDS.indexOf(mon.speciesId) !== -1) {
+      warns.push(mon.speciesId === 151 ? 'MYTHICAL' : 'LEGENDARY');
+    }
+    return warns;
+  }
+
+  function syncBoxTransferBar() {
+    const bar = $('box-transfer-bar');
+    const cnt = $('box-transfer-count');
+    const btnOk = $('btn-box-transfer-confirm');
+    const btnMode = $('btn-box-transfer-mode');
+    if (btnMode) btnMode.classList.toggle('primary-btn', boxTransferMode);
+    if (!bar) return;
+    bar.hidden = !boxTransferMode;
+    const selCount = Object.keys(boxSelectedUids).filter(function (u) { return !!boxSelectedUids[u]; }).length;
+    if (cnt) cnt.textContent = selCount + ' selected (Starters & ★ Starred are protected)';
+    if (btnOk) {
+      btnOk.disabled = selCount === 0;
+      btnOk.textContent = selCount > 0 ? ('Send ' + selCount + ' to Prof. Oak\'s Lab') : 'Send to Prof. Oak\'s Lab';
+    }
+  }
+
+  function transferPokemonToOak(uids) {
+    if (!state || !Array.isArray(uids) || !uids.length) return false;
+    const targets = [];
+    const blockedReasons = [];
+    uids.forEach(function (uid) {
+      const m = state.box.find(function (x) { return x && x.uid === uid; });
+      if (!m) return;
+      if (m.isStarter) { blockedReasons.push('Starter Pokémon can never be transferred!'); return; }
+      if (m.favorite) { blockedReasons.push('Starred Pokémon must be un-starred first!'); return; }
+      targets.push(m);
+    });
+    if (!targets.length) {
+      if (blockedReasons.length) showToast(blockedReasons[0]);
+      return false;
+    }
+
+    const specialNames = [];
+    targets.forEach(function (m) {
+      const w = getSpecialTransferWarnings(m);
+      if (w.length) {
+        const sp = Data.SPECIES_BY_ID[m.speciesId];
+        specialNames.push((m.nickname || (sp ? sp.name : '#' + m.speciesId)) + ' [' + w.join(', ') + ']');
+      }
+    });
+
+    if (specialNames.length) {
+      const okSpecial = confirm(
+        'WARNING — Special Pokémon Selected!\n\n' +
+        specialNames.join('\n') +
+        '\n\nAre you 100% sure you want to send ' + (targets.length === 1 ? 'this special Pokémon' : ('these ' + targets.length + ' Pokémon (including the special ones above)')) +
+        ' to Professor Oak\'s Lab? This cannot be undone.'
+      );
+      if (!okSpecial) return false;
+    } else {
+      const firstSp = Data.SPECIES_BY_ID[targets[0].speciesId];
+      const lbl = targets.length === 1
+        ? (targets[0].nickname || (firstSp ? firstSp.name : 'this Pokémon'))
+        : (targets.length + ' Pokémon');
+      if (!confirm('Send ' + lbl + ' to Professor Oak\'s Lab for research rewards?')) return false;
+    }
+
+    let totalCoins = 0;
+    const uidSet = {};
+    targets.forEach(function (m) {
+      uidSet[m.uid] = true;
+      totalCoins += 50 + (m.level || 5) * 3;
+      // Return any equipped held item safely to Bag before transferring!
+      if (m.heldItem) {
+        state.bag[m.heldItem] = (state.bag[m.heldItem] || 0) + 1;
+      }
+    });
+
+    state.box = state.box.filter(function (m) { return !uidSet[m.uid]; });
+    const count = targets.length;
+    const bonusBalls = Math.floor(count / 3) + (count >= 5 ? 2 : 0);
+    const bonusBerries = Math.floor((count + 1) / 3);
+    const bulkCoins = count >= 5 ? 150 : 0;
+    totalCoins += bulkCoins;
+
+    state.pokedollars = (state.pokedollars || 0) + totalCoins;
+    if (bonusBalls > 0) state.bag.poke_ball = (state.bag.poke_ball || 0) + bonusBalls;
+    if (bonusBerries > 0) state.bag.razz_berry = (state.bag.razz_berry || 0) + bonusBerries;
+
+    boxSelectedUids = {};
+    if (boxExpandedSpeciesId && !state.box.some(function (m) { return m.speciesId === boxExpandedSpeciesId; })) {
+      boxExpandedSpeciesId = null;
+    }
+    Storage.save(state);
+    renderProfileUI();
+    renderStorage();
+    if (SoundFx && SoundFx.playSpawnChime) SoundFx.playSpawnChime({ volume: 0.7 });
+
+    const rewardParts = ['+₽' + totalCoins.toLocaleString()];
+    if (bonusBalls > 0) rewardParts.push('+' + bonusBalls + '× Poké Ball');
+    if (bonusBerries > 0) rewardParts.push('+' + bonusBerries + '× Razz Berry');
+    showToast('Prof. Oak\'s Lab received ' + count + ' Pokémon! Research Stipend: ' + rewardParts.join(' · ') + (bulkCoins ? ' (Bulk Bonus!)' : ''), 'partner', 'poke_ball');
+    return true;
+  }
+
+  // --- Mainline-Style Visual Grid Pokémon Storage (Grouped by Species + Drag & Drop + Prof. Oak Transfer) ---
   function renderStorage() {
     $('storage-party-count').textContent = String(state.party.length);
     $('storage-box-count').textContent = String(state.box.length);
+
+    if ($('btn-box-view-grouped')) $('btn-box-view-grouped').classList.toggle('primary-btn', boxViewMode === 'grouped');
+    if ($('btn-box-view-all')) $('btn-box-view-all').classList.toggle('primary-btn', boxViewMode === 'all');
+    syncBoxTransferBar();
 
     const pGrid = $('party-grid');
     if (pGrid) {
@@ -11130,14 +11300,74 @@
       }
     }
 
+    const groupBar = $('box-group-bar');
     const bGrid = $('box-grid');
     if (bGrid) {
       wireStorageDropZone(bGrid, 'box');
       if (!state.box.length) {
+        if (groupBar) groupBar.hidden = true;
         bGrid.innerHTML = '<div class="help-text">PC Box is empty. Drag a Party Pokémon here or catch more Pokémon!</div>';
-      } else {
+      } else if (boxViewMode === 'grouped' && !boxExpandedSpeciesId) {
+        if (groupBar) groupBar.hidden = true;
         bGrid.innerHTML = '';
-        state.box.forEach(function (mon) { bGrid.appendChild(buildStorageCard(mon, false)); });
+        const groups = {};
+        const order = [];
+        state.box.forEach(function (mon) {
+          if (!groups[mon.speciesId]) {
+            groups[mon.speciesId] = [];
+            order.push(mon.speciesId);
+          }
+          groups[mon.speciesId].push(mon);
+        });
+        order.sort(function (a, b) { return a - b; });
+        order.forEach(function (spId) {
+          const list = groups[spId];
+          if (list.length === 1) {
+            bGrid.appendChild(buildStorageCard(list[0], false));
+            return;
+          }
+          const sp = Data.SPECIES_BY_ID[spId];
+          const topMon = list.slice().sort(function (a, b) {
+            return (b.shiny ? 1000 : 0) + (b.favorite ? 500 : 0) + (b.level || 0) - ((a.shiny ? 1000 : 0) + (a.favorite ? 500 : 0) + (a.level || 0));
+          })[0];
+          const hasShiny = list.some(function (m) { return !!m.shiny; });
+          const hasFav = list.some(function (m) { return !!m.favorite; });
+          const maxLv = list.reduce(function (mx, m) { return Math.max(mx, m.level || 1); }, 1);
+          const gCard = document.createElement('button');
+          gCard.type = 'button';
+          gCard.className = 'storage-card is-group-card';
+          const sprUrl = Data.getFallbackSpriteUrl(sp.id, hasShiny);
+          gCard.innerHTML =
+            '<span class="storage-card-lv">Max Lv.' + maxLv + '</span>' +
+            '<span class="storage-group-count">×' + list.length + '</span>' +
+            '<img class="storage-card-spr" src="' + sprUrl + '" alt="" draggable="false" loading="lazy" />' +
+            '<span class="storage-card-name">' + escapeHtml(sp.name) + '</span>' +
+            '<span class="storage-card-sub">' + (hasShiny ? '★ ' : '') + (hasFav ? '⭐ ' : '') + 'Tap to open</span>';
+          gCard.addEventListener('click', function () {
+            boxExpandedSpeciesId = spId;
+            renderStorage();
+          });
+          bGrid.appendChild(gCard);
+        });
+      } else {
+        const listToShow = boxExpandedSpeciesId
+          ? state.box.filter(function (m) { return m.speciesId === boxExpandedSpeciesId; })
+          : state.box;
+        if (groupBar) {
+          if (boxExpandedSpeciesId) {
+            const spG = Data.SPECIES_BY_ID[boxExpandedSpeciesId];
+            groupBar.hidden = false;
+            groupBar.innerHTML =
+              '<span><strong>#' + String(boxExpandedSpeciesId).padStart(3, '0') + ' ' + escapeHtml(spG ? spG.name : '') + '</strong> (' + listToShow.length + ' stored)</span>' +
+              '<button type="button" id="btn-box-back-groups">◀ All Species Groups</button>';
+            const backG = $('btn-box-back-groups');
+            if (backG) backG.addEventListener('click', function () { boxExpandedSpeciesId = null; renderStorage(); });
+          } else {
+            groupBar.hidden = true;
+          }
+        }
+        bGrid.innerHTML = '';
+        listToShow.forEach(function (mon) { bGrid.appendChild(buildStorageCard(mon, false)); });
       }
     }
 
@@ -11375,17 +11605,41 @@
     card.dataset.monUid = mon.uid;
     card.dataset.inParty = inParty ? '1' : '0';
     card.draggable = false;
-    card.className = 'storage-card' + (isPartner ? ' is-partner' : '') + (hasEvoReady ? ' evo-ready' : '');
+    const isLockedXfer = !inParty && boxTransferMode && (!!mon.isStarter || !!mon.favorite);
+    const isSelXfer = !inParty && boxTransferMode && !!boxSelectedUids[mon.uid];
+    card.className = 'storage-card' +
+      (isPartner ? ' is-partner' : '') +
+      (mon.isStarter ? ' is-starter-card' : '') +
+      (hasEvoReady ? ' evo-ready' : '') +
+      (isSelXfer ? ' is-selected-xfer' : '') +
+      (isLockedXfer ? ' is-locked-xfer' : '');
     const sprUrl = Data.getFallbackSpriteUrl(sp.id, !!mon.shiny);
-    const badges = (isPartner ? '♥' : '') + (mon.shiny ? '★' : '') + (hasEvoReady ? '⬆' : '');
+    const badges = (mon.favorite ? '⭐' : '') + (isPartner ? '♥' : '') + (mon.shiny ? '★' : '') + (hasEvoReady ? '⬆' : '');
     const nameStr = mon.nickname || sp.name;
 
     card.innerHTML =
       '<span class="storage-card-lv">Lv.' + mon.level + '</span>' +
       (badges ? '<span class="storage-card-badges">' + badges + '</span>' : '') +
       '<img class="storage-card-spr" src="' + sprUrl + '" alt="" draggable="false" loading="lazy" />' +
-      '<span class="storage-card-name">' + escapeHtml(nameStr) + '</span>' +
+      '<span class="storage-card-name">' + escapeHtml(nameStr) + (mon.isStarter ? '<span class="storage-starter-pill">STARTER</span>' : '') + '</span>' +
       '<span class="storage-card-sub">' + (inParty ? ('♥' + (mon.friendship || 70) + ' · ') : '') + escapeHtml(mon.sizeCode || 'M') + '</span>';
+
+    if (!inParty && boxTransferMode) {
+      card.addEventListener('click', function () {
+        if (mon.isStarter) {
+          showToast('Your Starter Pokémon can never be transferred!');
+          return;
+        }
+        if (mon.favorite) {
+          showToast('Un-star ' + (mon.nickname || sp.name) + ' first to transfer it.');
+          return;
+        }
+        if (boxSelectedUids[mon.uid]) delete boxSelectedUids[mon.uid];
+        else boxSelectedUids[mon.uid] = true;
+        renderStorage();
+      });
+      return card;
+    }
 
     // Universal Pointer-Event Drag-and-Drop (works identically on Windows mouse AND Android touchscreens!)
     card.addEventListener('pointerdown', function (ev) {
@@ -11500,11 +11754,15 @@
     const ballLabel = Data.ITEMS[ballId].name;
 
     const monGender = (mon.gender && mon.gender !== 'Genderless') ? (' ' + mon.gender) : '';
-    title.textContent =
-      (isPartner ? '[Partner ♥] ' : '') +
-      (mon.shiny ? '★ ' : '') +
-      (mon.nickname ? (mon.nickname + ' (' + sp.name + ')') : sp.name) +
-      monGender;
+    title.innerHTML =
+      escapeHtml(
+        (isPartner ? '[Partner ♥] ' : '') +
+        (mon.favorite ? '⭐ ' : '') +
+        (mon.shiny ? '★ ' : '') +
+        (mon.nickname ? (mon.nickname + ' (' + sp.name + ')') : sp.name) +
+        monGender
+      ) +
+      (mon.isStarter ? ' <span class="storage-starter-pill">★ STARTER</span>' : '');
 
     spr.onerror = function () {
       this.onerror = null;
@@ -11751,18 +12009,37 @@
     });
     actions.appendChild(btnNote);
 
+    const btnFav = document.createElement('button');
+    btnFav.type = 'button';
+    btnFav.textContent = mon.favorite ? '⭐ Starred (Un-star)' : '☆ Star / Protect';
+    btnFav.addEventListener('click', function () {
+      mon.favorite = !mon.favorite;
+      Storage.save(state);
+      renderStorage();
+      openStorageMonModal(mon, inParty);
+    });
+    actions.appendChild(btnFav);
+
     if (!inParty) {
-      const btnRel = document.createElement('button');
-      btnRel.type = 'button';
-      btnRel.textContent = 'Release';
-      btnRel.addEventListener('click', function () {
-        if (!confirm('Release ' + (mon.nickname || sp.name) + ' back into the wild?')) return;
-        Storage.releasePokemon(state, mon.uid, false);
-        renderProfileUI();
-        renderStorage();
-        modal.hidden = true;
-      });
-      actions.appendChild(btnRel);
+      const btnXfer = document.createElement('button');
+      btnXfer.type = 'button';
+      if (mon.isStarter) {
+        btnXfer.textContent = '★ Starter (Protected)';
+        btnXfer.disabled = true;
+        btnXfer.title = 'Your Starter Pokémon can never be transferred!';
+      } else if (mon.favorite) {
+        btnXfer.textContent = '⭐ Un-star to Transfer';
+        btnXfer.disabled = true;
+        btnXfer.title = 'Un-star this Pokémon first to send it to Prof. Oak\'s Lab.';
+      } else {
+        btnXfer.textContent = '🧪 Send to Prof. Oak';
+        btnXfer.addEventListener('click', function () {
+          if (transferPokemonToOak([mon.uid])) {
+            modal.hidden = true;
+          }
+        });
+      }
+      actions.appendChild(btnXfer);
     }
 
     modal.hidden = false;

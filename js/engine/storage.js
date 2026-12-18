@@ -348,6 +348,18 @@
       if (!Array.isArray(merged.foundHiddenCells)) merged.foundHiddenCells = [];
       if (!Array.isArray(merged.clearedTileAssets)) merged.clearedTileAssets = [];
       if (!merged.pokedex || typeof merged.pokedex !== 'object') merged.pokedex = {};
+
+      // Auto-migrate existing saves so the Starter Pokémon is always tagged isStarter + starred by default!
+      const allMons = merged.party.concat(merged.box);
+      if (allMons.length > 0 && !allMons.some(function (m) { return m && m.isStarter; })) {
+        const starterGuess = allMons.find(function (m) {
+          return m && (m.caughtArea === 'Starter Choice' || m.caughtArea === 'Starter Lab' || m.note === 'Starter Pokémon');
+        }) || merged.party[0] || allMons[0];
+        if (starterGuess) {
+          starterGuess.isStarter = true;
+          if (typeof starterGuess.favorite !== 'boolean') starterGuess.favorite = true;
+        }
+      }
       return merged;
     } catch (e) {
       console.warn('Save load failed, resetting to default:', e);
@@ -438,11 +450,13 @@
       if (state.party.length <= 1) return false;
       const idx = state.party.findIndex(function (m) { return m.uid === uid; });
       if (idx === -1) return false;
+      if (state.party[idx].isStarter || state.party[idx].favorite) return false;
       state.party.splice(idx, 1);
       if (state.partnerUid === uid && state.party.length) state.partnerUid = state.party[0].uid;
     } else {
       const idx = state.box.findIndex(function (m) { return m.uid === uid; });
       if (idx === -1) return false;
+      if (state.box[idx].isStarter || state.box[idx].favorite) return false;
       state.box.splice(idx, 1);
     }
     save(state);

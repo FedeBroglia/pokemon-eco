@@ -457,7 +457,7 @@
     lunar_incense: { id: 'lunar_incense', name: 'Lunar Incense', category: 'lure',  price: 550,  boostTypes: ['Ghost','Psychic','Fairy'], desc: 'Attracts Ghost, Psychic & Fairy Pokémon (×2.6 for 20 min) — shown live on PokéNav!' },
     everstone:     { id: 'everstone',     name: 'Everstone',     category: 'held',  price: 0,    desc: 'Held / Partner Gift: lets your Partner do a "True-to-Self" stat evolution while keeping its unevolved look!' },
     lucky_egg:     { id: 'lucky_egg',     name: 'Lucky Egg',     category: 'held',  price: 3200, desc: 'Held Item: boosts earned XP by ×1.5 for the holder.' },
-    soothe_bell:   { id: 'soothe_bell',   name: 'Soothe Bell',   category: 'held',  price: 1800, desc: 'Held Item: boosts Partner walking & care Friendship gains by ×1.5.' },
+    soothe_bell:   { id: 'soothe_bell',   name: 'Soothe Bell',   category: 'held',  price: 0, missionOnly: true, desc: 'Rare Mission Reward (Future): boosts Partner walking & care Friendship gains.' },
     amulet_coin:   { id: 'amulet_coin',   name: 'Amulet Coin',   category: 'held',  price: 2800, desc: 'Held Item: doubles Pokédollar payouts from catches when held by your Partner.' },
     smoke_ball:    { id: 'smoke_ball',    name: 'Smoke Ball',    category: 'held',  price: 900,  desc: 'Held Item: guarantees clean escapes from wild ambushes.' },
     focus_band:    { id: 'focus_band',    name: 'Focus Band',    category: 'held',  price: 2200, desc: 'Held Item: chance to endure a knockout hit with 1 HP (combat ready).' },

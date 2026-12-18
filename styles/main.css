@@ -4750,13 +4750,18 @@ body.has-universal-back .header-top {
   font-size: 17px;
 }
 
-/* Overhead Flying Pokémon Carrying a Poké Ball & Wild Pokémon Guarding a Poké Ball */
+/* Overhead Flying Pokémon Carrying a Poké Ball & Stationary Guarded Poké Ball */
+.wild-sprite-pin.is-overhead-flyer .sprite-hitbox {
+  bottom: 48px;
+  width: 98px;
+  height: 108px;
+}
 .wild-carried-ball {
   position: absolute;
   left: 50%;
-  bottom: 24%;
-  width: 18px;
-  height: 18px;
+  bottom: 70px;
+  width: 17px;
+  height: 17px;
   transform: translateX(-50%);
   image-rendering: pixelated;
   pointer-events: none;
@@ -4765,38 +4770,106 @@ body.has-universal-back .header-top {
   animation: carriedBallSwing 1.4s ease-in-out infinite alternate;
 }
 @keyframes carriedBallSwing {
-  0%   { transform: translateX(-50%) rotate(-12deg) translateY(0px); }
-  100% { transform: translateX(-50%) rotate(12deg) translateY(2px); }
+  0%   { transform: translateX(-50%) rotate(-10deg) translateY(0px); }
+  100% { transform: translateX(-50%) rotate(10deg) translateY(2px); }
 }
-.wild-guarded-ball {
-  position: absolute;
-  left: calc(50% + 14px);
-  bottom: 10%;
-  width: 16px;
-  height: 16px;
+.guarded-ground-ball-pin {
+  cursor: pointer;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 2px 2px rgba(15, 23, 42, 0.45));
+}
+.guarded-ground-ball-pin img {
+  width: 20px;
+  height: 20px;
   image-rendering: pixelated;
-  pointer-events: none;
-  z-index: 2;
-  filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.5));
+  display: block;
 }
 .enc-guarded-ball {
   position: absolute;
-  left: calc(50% + 52px);
-  bottom: 16px;
-  width: 38px;
-  height: 38px;
+  left: calc(50% + 56px);
+  top: calc(56% + 4px);
+  width: 34px;
+  height: 34px;
   image-rendering: pixelated;
   pointer-events: none;
-  z-index: 1;
+  z-index: 6;
   filter: drop-shadow(0 4px 6px rgba(15, 23, 42, 0.45));
-  animation: guardedBallBob 2.2s ease-in-out infinite alternate;
 }
 .enc-guarded-ball[hidden] {
   display: none !important;
 }
-@keyframes guardedBallBob {
-  0%   { transform: translateY(0px) rotate(-4deg); }
-  100% { transform: translateY(-3px) rotate(4deg); }
+
+/* Hybrid Storage Grouping, Starter Tag, Favorite Star & Prof. Oak Transfer Bar */
+.box-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.box-group-bar,
+.box-transfer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: #eff6ff;
+  border: 2px solid #93c5fd;
+  font-size: 14px;
+}
+.box-group-bar[hidden],
+.box-transfer-bar[hidden] {
+  display: none !important;
+}
+.box-transfer-bar {
+  background: #fefce8;
+  border-color: #eab308;
+}
+.storage-starter-pill {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  vertical-align: middle;
+}
+.storage-card.is-starter-card {
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.25);
+}
+.storage-card.is-group-card {
+  border-style: dashed;
+  border-color: #2563eb;
+  background: linear-gradient(180deg, #eff6ff 0%, #ffffff 100%);
+}
+.storage-group-count {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #1d4ed8;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+}
+.storage-card.is-selected-xfer {
+  border-color: #dc2626 !important;
+  background: #fef2f2 !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.35);
+}
+.storage-card.is-locked-xfer {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 /* Dismissible Toast Close Button */

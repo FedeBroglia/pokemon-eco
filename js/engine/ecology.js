@@ -1379,6 +1379,8 @@
       caughtWeather: env ? env.weatherLabel : 'Partly Cloudy',
       caughtTempC: env ? env.tempC : 20,
       caughtMoon: env ? env.moonName : 'Waxing Gibbous',
+      isStarter: true,
+      favorite: true,
       note: 'Starter Pokémon'
     };
   }
