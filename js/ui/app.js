@@ -162,6 +162,10 @@
     }
     btn.hidden = !show;
     document.body.classList.toggle('has-universal-back', show);
+    const pnavOpen = $('area-info-popup') && !$('area-info-popup').hidden;
+    if ($('btn-fab-pokenav')) {
+      $('btn-fab-pokenav').hidden = !!pnavOpen;
+    }
   }
 
   function handleUniversalBack() {
@@ -3616,11 +3620,17 @@
         else if (s.moveState === 'hopping') animPrefs = ['Hop', 'Idle', 'Walk'];
         else if (s.moveState === 'moving' || s.moveState === 'fleeing' || s.moveState === 'departing' || s.moveState === 'chasing' || s.moveState === 'curious') animPrefs = ['Walk', 'Idle'];
 
+        const CRAB_SIDEWAYS_IDS = [98, 99]; // Krabby & Kingler (extensible to all future crab-like species!)
+        const isCrabWalking = CRAB_SIDEWAYS_IDS.indexOf(s.encounter.speciesId) !== -1 &&
+          (s.moveState === 'moving' || s.moveState === 'fleeing' || s.moveState === 'departing' || s.moveState === 'chasing' || s.moveState === 'curious');
+        let sprScreenHead = worldHeadingToScreenHeading(s.lat, s.lon, s.headingRad);
+        if (isCrabWalking) sprScreenHead += Math.PI / 2;
+
         PmdSprites.drawSpriteFrame(canvas, {
           speciesId: s.encounter.speciesId,
           animPrefs: animPrefs,
           shiny: !!s.encounter.shiny,
-          headingRad: worldHeadingToScreenHeading(s.lat, s.lon, s.headingRad),
+          headingRad: sprScreenHead,
           elapsedMs: now - (s.animStartedAt || s.createdAt),
           sizeScale: s.sizeScale || 1.0,
           elevationMode: s.isOverheadFlock ? 'high_flying' : (s.moveState === 'sleeping' ? 'grounded' : (s.elevationMode || 'grounded'))
@@ -4254,6 +4264,7 @@
       const fullyFadedOut = walker && dist >= fadeEndM && (!s.isMigration || (now - s.createdAt) > 3500);
       if (hardExpired || fullyFadedOut) {
         if (s.marker) s.marker.remove();
+        if (s.guardedBallMarker) s.guardedBallMarker.remove();
       } else {
         keep.push(s);
       }
@@ -4549,7 +4560,14 @@
           {
             zIndex: 40,
             flat: false,
-            onClick: function () { triggerMapSpawnEncounter(spawnObj, 'approached guarded item'); }
+            onClick: function () {
+              // Guard against stale markers: if the guarding Pokémon already despawned, remove this Poké Ball cleanly!
+              if (mapSpawns.indexOf(spawnObj) === -1) {
+                if (spawnObj.guardedBallMarker) spawnObj.guardedBallMarker.remove();
+                return;
+              }
+              triggerMapSpawnEncounter(spawnObj, 'approached guarded item');
+            }
           }
         );
       }
@@ -10607,6 +10625,7 @@
         // Place the chosen Berry into the center throw slot so the player taps it to toss it straight to the Pokémon!
         selectedThrowBerryId = id;
         if ($('enc-berries-drawer')) $('enc-berries-drawer').hidden = true;
+        if ($('enc-balls-drawer')) $('enc-balls-drawer').hidden = true;
         updatePogoBallCircle();
         if ($('enc-log')) {
           $('enc-log').textContent = 'Selected ' + Data.ITEMS[id].name + ' — tap it in the center slot to toss it to ' + activeEncounter.species.name + '!';
@@ -10626,14 +10645,13 @@
         : ('🍓 Berries (' + totalBerries + ')');
     }
     const curBid = ensureValidSelectedBall();
-    const curBallQty = state.bag[curBid] || 0;
     if ($('btn-toggle-enc-balls')) {
-      $('btn-toggle-enc-balls').innerHTML = itemIconImg(curBid, 22) + ' Balls (' + curBallQty + ')';
+      $('btn-toggle-enc-balls').textContent = 'BAG';
     }
     // Only display Poké Ball types the player actually owns (qty > 0 — hide unavailable balls cleanly!)
     const ownedBallIds = Data.POKE_BALL_IDS.filter(function (id) { return (state.bag[id] || 0) > 0; });
     if (ownedBallIds.length === 0) {
-      $('enc-balls').innerHTML = '<span class="help-text">No Poké Balls left in your bag — visit the Online Mart!</span>';
+      $('enc-balls').innerHTML = '<span class="help-text">No Poké Balls left in your bag — tap the center Poké Ball to quick-buy!</span>';
     } else {
       $('enc-balls').innerHTML = ownedBallIds.map(function (id) {
         const it = Data.ITEMS[id];
@@ -10646,6 +10664,27 @@
           itemIconImg(id) + '<strong>' + escapeHtml(it.name) + '</strong> (' + qty + ') — <strong>' + pct + '%</strong><br/>' +
           '<span class="modifiers-cell">' + escapeHtml(info.note) + '</span></button>';
       }).join('');
+    }
+
+    // Show the rest of your Bag items (Medicine, Field Gear, Stones, Held Items, Fossils) greyed out at the end!
+    const otherBox = $('enc-bag-other');
+    if (otherBox) {
+      const skipIds = {};
+      Data.POKE_BALL_IDS.forEach(function (id) { skipIds[id] = true; });
+      berryIds.forEach(function (id) { skipIds[id] = true; });
+      const otherIds = Object.keys(state.bag || {}).filter(function (id) {
+        return !skipIds[id] && (state.bag[id] || 0) > 0 && Data.ITEMS[id];
+      });
+      if (!otherIds.length) {
+        otherBox.innerHTML = '<span class="help-text">No other items in your Bag.</span>';
+      } else {
+        otherBox.innerHTML = otherIds.map(function (id) {
+          const it = Data.ITEMS[id];
+          const qty = state.bag[id] || 0;
+          return '<button type="button" class="ball-btn enc-disabled-item" disabled>' +
+            itemIconImg(id) + '<strong>' + escapeHtml(it.name) + '</strong> (×' + qty + ')</button>';
+        }).join('');
+      }
     }
 
     $('enc-balls').querySelectorAll('button').forEach(function (btn) {
@@ -10665,9 +10704,6 @@
         $('enc-balls').querySelectorAll('button').forEach(function (b) {
           b.classList.toggle('selected-ball', b.getAttribute('data-ball') === selectedBallId);
         });
-        if ($('btn-toggle-enc-balls')) {
-          $('btn-toggle-enc-balls').innerHTML = itemIconImg(picked, 22) + ' Balls (' + (state.bag[picked] || 0) + ')';
-        }
         updatePogoBallCircle();
       });
     });
@@ -12824,7 +12860,7 @@
     npc.marker = marker;
     const mEl = marker && marker.getElement ? marker.getElement() : null;
     const sEl = mEl ? mEl.querySelector('.trainer-npc-sprite') : null;
-    if (sEl) renderBugCatcherFrame(sEl, dir, 0);
+    if (sEl) renderBugCatcherFrame(sEl, headingRadToDir4(worldHeadingToScreenHeading(npc.lat, npc.lon, faceRad)), 0);
     trainerNpcs.push(npc);
     if (isManual) {
       showToast('Bug Catcher ' + tName + ' appeared nearby! Walk in front of him or tap him to test Line-of-Sight!', 'partner');
@@ -12864,7 +12900,7 @@
           npc.stepAccum = 0;
           npc.stepPhase = npc.stepPhase === 1 ? 2 : 1;
         }
-        if (sprEl) renderBugCatcherFrame(sprEl, headingRadToDir4(npc.facingRad), npc.stepPhase);
+        if (sprEl) renderBugCatcherFrame(sprEl, headingRadToDir4(worldHeadingToScreenHeading(npc.lat, npc.lon, npc.facingRad)), npc.stepPhase);
         if (npc.marker) npc.marker.setLngLat([npc.lon, npc.lat]);
         if (dist >= fade.fadeEndM || (now - (npc.retreatStartedAt || now)) > 16000) {
           removeTrainerNpc(npc.id);
@@ -12890,16 +12926,19 @@
             npc.stepAccum = 0;
             npc.stepPhase = npc.stepPhase === 1 ? 2 : 1;
           }
-          if (sprEl) renderBugCatcherFrame(sprEl, headingRadToDir4(toPlayerRad), npc.stepPhase);
+          if (sprEl) renderBugCatcherFrame(sprEl, headingRadToDir4(worldHeadingToScreenHeading(npc.lat, npc.lon, toPlayerRad)), npc.stepPhase);
           if (npc.marker) npc.marker.setLngLat([npc.lon, npc.lat]);
         } else {
           npc.state = 'idle';
-          if (sprEl) renderBugCatcherFrame(sprEl, headingRadToDir4(toPlayerRad), 0);
+          if (sprEl) renderBugCatcherFrame(sprEl, headingRadToDir4(worldHeadingToScreenHeading(npc.lat, npc.lon, toPlayerRad)), 0);
           if (alertEl) alertEl.hidden = true;
           openTrainerChallengeModal(npc);
         }
         continue;
       }
+
+      // Keep idle Bug Catcher's facing sprite aligned cleanly with any camera rotation!
+      if (sprEl) renderBugCatcherFrame(sprEl, headingRadToDir4(worldHeadingToScreenHeading(npc.lat, npc.lon, npc.facingRad)), 0);
 
       // Line-of-Sight Detection (Forward Cone <= 26m, ±38° of NPC's facing direction)
       if (npc.state === 'idle' && !npc.declined && !npc.defeated && isGameStarted() && dist >= 4.0 && dist <= 26) {
@@ -12921,6 +12960,50 @@
     if ($('battle-menu-moves')) $('battle-menu-moves').hidden = which !== 'moves';
     if ($('battle-menu-bag')) $('battle-menu-bag').hidden = which !== 'bag';
     if ($('battle-menu-pkmn')) $('battle-menu-pkmn').hidden = which !== 'pkmn';
+    if ($('battle-summary-panel')) $('battle-summary-panel').hidden = which !== 'summary';
+  }
+
+  function syncAutoBattleButton() {
+    const btn = $('btn-battle-auto');
+    if (!btn) return;
+    const isOn = !!(activeBattle && activeBattle.autoMode);
+    btn.textContent = isOn ? '⚡ Auto-Battle: ON' : '⚡ Auto-Battle: OFF';
+    btn.classList.toggle('is-auto-on', isOn);
+  }
+
+  function maybeScheduleAutoBattleTurn() {
+    if (!activeBattle || !activeBattle.autoMode || activeBattle.ended || activeBattle.busy) return;
+    if (activeBattle.forcedSwitch) {
+      const nextIdx = Combat.getFirstHealthyPartyIndex(state.party);
+      if (nextIdx !== -1) {
+        setTimeout(function () {
+          if (activeBattle && activeBattle.autoMode && activeBattle.forcedSwitch && !activeBattle.busy) {
+            runBattleSwitchPokemon(nextIdx);
+          }
+        }, 420);
+      }
+      return;
+    }
+    setTimeout(function () {
+      if (activeBattle && activeBattle.autoMode && !activeBattle.ended && !activeBattle.busy && !activeBattle.forcedSwitch) {
+        const bestSlot = Combat.chooseAiMove(activeBattle.playerUnit, activeBattle.foeUnit);
+        runBattlePlayerMove(bestSlot);
+      }
+    }, 480);
+  }
+
+  function showBattleSummaryScreen(title, lines, onContinue) {
+    if (!activeBattle) return;
+    activeBattle.autoMode = false;
+    activeBattle.onSummaryContinue = onContinue || null;
+    syncAutoBattleButton();
+    if ($('battle-summary-title')) $('battle-summary-title').textContent = title;
+    if ($('battle-summary-body')) {
+      $('battle-summary-body').innerHTML = lines.map(function (ln) {
+        return '<div>' + escapeHtml(ln) + '</div>';
+      }).join('');
+    }
+    showBattleSubmenu('summary');
   }
 
   function setBattleLog(text) {
@@ -13110,16 +13193,21 @@
       playerUnit: Combat.createBattleUnit(state.party[healthyIdx], true),
       foeUnit: Combat.createBattleUnit(foeTeam[foeIdx], false),
       busy: false,
+      autoMode: false,
       forcedSwitch: false,
       runWarned: false,
-      ended: false
+      ended: false,
+      xpLines: [],
+      onSummaryContinue: null
     };
 
     const arena = $('battle-arena');
     if (arena) {
       const bBiome = (cfg.wildEncounter && cfg.wildEncounter.lockedBiome) || env.biome || 'park';
-      arena.className = 'battle-arena biome-' + bBiome;
+      const bTime = (cfg.wildEncounter && cfg.wildEncounter.lockedTime) || env.time || 'day';
+      arena.className = 'battle-arena biome-' + bBiome + ' stage-' + bTime;
     }
+    syncAutoBattleButton();
     updateBattleHudDom();
     showBattleSubmenu('main');
     setBattleLog(
@@ -13139,8 +13227,22 @@
       return;
     }
     stopPogoRingLoop();
-    if ($('encounter-box')) $('encounter-box').hidden = true;
-    openBattleSession({ mode: 'wild', wildEncounter: activeEncounter });
+    const leadMon = state.party[healthyIdx];
+    const pObs = $('enc-partner-observer');
+    const pBack = $('enc-partner-back');
+    const stage = $('enc-stage');
+    // Slide first healthy Party Pokémon into bottom-left & glide wild Pokémon slightly right before switching to 2x2 menu!
+    if (leadMon && pObs && pBack) {
+      pBack.onerror = function () { this.onerror = null; this.src = Data.getFallbackSpriteUrl(leadMon.speciesId, !!leadMon.shiny); };
+      pBack.src = Data.getGen5AnimatedUrl(leadMon.speciesId, !!leadMon.shiny, true);
+      pObs.hidden = false;
+    }
+    if (stage) stage.classList.add('is-entering-battle');
+    setTimeout(function () {
+      if (stage) stage.classList.remove('is-entering-battle');
+      if ($('encounter-box')) $('encounter-box').hidden = true;
+      if (activeEncounter) openBattleSession({ mode: 'wild', wildEncounter: activeEncounter });
+    }, 360);
   }
 
   function returnFromWildBattleToCatch() {
@@ -13193,6 +13295,7 @@
 
     if (f.mon.hp <= 0) {
       const xpLine = awardCombatVictoryXp(f.mon, b.mode === 'trainer');
+      if (xpLine) b.xpLines.push(xpLine);
       updateBattleHudDom();
       Storage.save(state);
 
@@ -13205,9 +13308,10 @@
           updateBattleHudDom();
           b.busy = false;
           showBattleSubmenu('main');
+          maybeScheduleAutoBattleTurn();
           return;
         }
-        // Trainer Defeated! Rewards: Pokédollars + Poké Balls, and Bug Catcher retreats out of frame!
+        // Trainer Defeated! Show Loot & XP Summary Screen, then Bug Catcher walks out of frame!
         b.ended = true;
         const avgLv = Math.max(5, Math.round(b.foeTeam.reduce(function (a, m) { return a + m.level; }, 0) / b.foeTeam.length));
         const prizeCoins = 120 + avgLv * 18;
@@ -13215,11 +13319,14 @@
         state.pokedollars = (state.pokedollars || 0) + prizeCoins;
         state.bag.poke_ball = (state.bag.poke_ball || 0) + prizeBalls;
         Storage.save(state);
-        setBattleLog('You defeated Bug Catcher ' + b.trainerName + '! ' + xpLine + ' Won ₽' + prizeCoins + ' and ' + prizeBalls + '× Poké Ball!');
+        setBattleLog('You defeated Bug Catcher ' + b.trainerName + '!');
         if (SoundFx && SoundFx.playCatchSuccess) SoundFx.playCatchSuccess();
 
         const npcRef = b.trainerNpc;
-        setTimeout(function () {
+        const sumLines = b.xpLines.slice();
+        sumLines.push('Prize Money: +₽' + prizeCoins.toLocaleString());
+        sumLines.push('Loot Earned: +' + prizeBalls + '× Poké Ball');
+        showBattleSummaryScreen('Victory vs. Bug Catcher ' + b.trainerName + '!', sumLines, function () {
           closeBattleCleanly();
           if (npcRef && walker) {
             const cosR = Math.max(0.2, Math.cos((walker.lat * Math.PI) / 180));
@@ -13228,23 +13335,33 @@
             npcRef.retreatStartedAt = Date.now();
             npcRef.facingRad = Math.atan2((npcRef.lon - walker.lon) * cosR, npcRef.lat - walker.lat);
           }
-          showToast('Defeated Bug Catcher ' + (npcRef ? npcRef.name : '') + '! Earned ₽' + prizeCoins + ' & ' + prizeBalls + '× Poké Ball!', 'partner', 'poke_ball');
-        }, 1700);
+        });
         return;
       }
 
-      // Wild Pokémon defeated!
+      // Wild Pokémon defeated! Award XP AND drop any guarded Poké Ball loot it was protecting!
       b.ended = true;
-      setBattleLog('Wild ' + f.name + ' fainted! ' + xpLine);
+      const sumLinesW = b.xpLines.slice();
+      if (b.wildEncounter && b.wildEncounter.guardedLoot) {
+        const gl = b.wildEncounter.guardedLoot;
+        if (gl.kind === 'coins') {
+          state.pokedollars = (state.pokedollars || 0) + gl.coins;
+          sumLinesW.push('Guarded Loot Dropped: +₽' + gl.coins.toLocaleString() + '!');
+        } else if (gl.item && gl.item.id) {
+          state.bag[gl.item.id] = (state.bag[gl.item.id] || 0) + (gl.qty || 1);
+          sumLinesW.push('Guarded Loot Dropped: +' + (gl.qty || 1) + '× ' + gl.item.name + '!');
+        }
+        Storage.save(state);
+      }
+      setBattleLog('Wild ' + f.name + ' fainted!');
       const mapIdToRemove = b.wildEncounter && b.wildEncounter.mapSpawnId;
-      setTimeout(function () {
+      showBattleSummaryScreen('Wild ' + f.name + ' Defeated!', sumLinesW, function () {
         if (mapIdToRemove) removeMapSpawn(mapIdToRemove);
         activeEncounter = null;
         activeBerry = null;
         closeBattleCleanly();
         markEncounterFinished();
-        showToast('Wild ' + f.name + ' was defeated! ' + xpLine, 'encounter');
-      }, 1500);
+      });
       return;
     }
 
@@ -13256,12 +13373,16 @@
         setBattleLog(p.name + ' fainted! Choose your next Pokémon!');
         renderBattlePkmnMenu();
         showBattleSubmenu('pkmn');
+        maybeScheduleAutoBattleTurn();
         return;
       }
-      // Entire party fainted — gentle recovery back to 25% HP so player is never soft-locked!
+      // Entire party fainted — show summary & recover to 25% HP!
       b.ended = true;
       setBattleLog('All your Pokémon fainted! You hurried back to safety to rest your team.');
-      setTimeout(function () {
+      showBattleSummaryScreen('Your Team Needs Rest', [
+        'All your Pokémon fainted during battle.',
+        'Your team rested back to 25% HP. Use Potions, visit Nurse Joy, or rest 8+ hours for a full heal!'
+      ], function () {
         (state.party || []).forEach(function (m) {
           Combat.ensureCombatState(m);
           m.hp = Math.max(1, Math.round(m.maxHp * 0.25));
@@ -13273,8 +13394,7 @@
           markEncounterFinished();
         }
         closeBattleCleanly();
-        showToast('Your team rested back to 25% HP. Heal fully with Potions, Nurse Joy, or 8h+ rest!', 'partner');
-      }, 1700);
+      });
       return;
     }
 
@@ -13283,6 +13403,7 @@
     if (extraLogs && extraLogs.length) {
       setBattleLog(extraLogs.join(' '));
     }
+    maybeScheduleAutoBattleTurn();
   }
 
   function runBattlePlayerMove(moveSlot) {
@@ -13366,6 +13487,7 @@
 
     if (wasForced) {
       b.busy = false;
+      maybeScheduleAutoBattleTurn();
       return;
     }
     setTimeout(function () {
@@ -13453,9 +13575,23 @@
     }
     if ($('btn-battle-auto')) {
       $('btn-battle-auto').addEventListener('click', function () {
-        if (!activeBattle || activeBattle.busy || activeBattle.ended || activeBattle.forcedSwitch) return;
-        const bestSlot = Combat.chooseAiMove(activeBattle.playerUnit, activeBattle.foeUnit);
-        runBattlePlayerMove(bestSlot);
+        if (!activeBattle || activeBattle.ended) return;
+        activeBattle.autoMode = !activeBattle.autoMode;
+        syncAutoBattleButton();
+        if (activeBattle.autoMode && !activeBattle.busy) {
+          maybeScheduleAutoBattleTurn();
+        }
+      });
+    }
+    if ($('btn-battle-summary-ok')) {
+      $('btn-battle-summary-ok').addEventListener('click', function () {
+        if (activeBattle && typeof activeBattle.onSummaryContinue === 'function') {
+          const fn = activeBattle.onSummaryContinue;
+          activeBattle.onSummaryContinue = null;
+          fn();
+        } else {
+          closeBattleCleanly();
+        }
       });
     }
     document.querySelectorAll('[data-bat-back="1"]').forEach(function (btn) {

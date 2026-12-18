@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="styles/main.css?v=20261218e" />
+  <link rel="stylesheet" href="styles/main.css?v=20261218f" />
 </head>
 <body class="play-mode">
   <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
@@ -962,10 +962,7 @@
       <div id="enc-stage" class="enc-stage pogo-stage enc-stage-full biome-park">
         <!-- Floating Top Action Bar -->
         <div class="enc-top-bar">
-          <div style="display:flex; gap:6px; align-items:center;">
-            <button type="button" id="btn-toggle-enc-details" class="enc-top-pill" title="Inspect Wild Pokémon Details &amp; Modifiers">ℹ</button>
-            <button type="button" id="btn-enc-switch-battle" class="enc-top-pill enc-battle-pill" title="Send out your Pokémon to battle &amp; weaken this wild Pokémon!">⚔️ Battle</button>
-          </div>
+          <button type="button" id="btn-toggle-enc-details" class="enc-top-pill" title="Inspect Wild Pokémon Details &amp; Modifiers">ℹ</button>
           <div class="enc-wild-hud pogo-hud">
             <div class="enc-hud-top">
               <strong id="enc-hud-name">Wild Pokémon</strong>
@@ -1012,37 +1009,42 @@
           <div id="enc-log" class="enc-log"></div>
         </div>
 
-        <!-- Bottom Action Row: Berries Drawer Toggle (Left) · Throwable Poké Ball (Center) · Poké Balls Drawer Toggle (Right) -->
+        <!-- Bottom Action Row: BATTLE (Bottom-Left) · Throwable Poké Ball (Center) · BAG (Bottom-Right) -->
         <div class="enc-bottom-bar">
-          <button type="button" id="btn-toggle-enc-berries" class="enc-drawer-fab">🍓 Berries</button>
+          <button type="button" id="btn-enc-switch-battle" class="enc-drawer-fab enc-battle-corner-btn">BATTLE</button>
 
           <div class="pogo-throw-zone">
-            <div id="enc-throw-ball" class="pogo-ball-circle" title="Spin in circles for Curveball, then flick upward to throw!">
+            <div id="enc-throw-ball" class="pogo-ball-circle" title="Tap to throw Poké Ball!">
               <img id="enc-throw-ball-img" class="pogo-ball-img" alt="Poké Ball" />
               <span id="enc-throw-ball-label">Poké Ball</span>
             </div>
-            <div id="enc-throw-hint" class="pogo-throw-hint">Spin &amp; flick up to throw!</div>
+            <div id="enc-throw-hint" class="pogo-throw-hint">Tap Poké Ball to throw!</div>
           </div>
 
-          <button type="button" id="btn-toggle-enc-balls" class="enc-drawer-fab">⚾ Balls</button>
+          <button type="button" id="btn-toggle-enc-balls" class="enc-drawer-fab enc-bag-corner-btn">BAG</button>
+          <button type="button" id="btn-toggle-enc-berries" hidden></button>
         </div>
 
-        <!-- Slide-Up Berry Selector Drawer -->
+        <!-- Slide-Up Berry Selector Drawer (Legacy hidden fallback) -->
         <div id="enc-berries-drawer" class="enc-slide-drawer" hidden>
           <div class="enc-drawer-head">
             <strong>Choose a Berry</strong>
             <button type="button" id="btn-close-enc-berries">✕</button>
           </div>
-          <div class="enc-row" id="enc-berries"></div>
         </div>
 
-        <!-- Slide-Up Poké Ball Selector Drawer -->
+        <!-- Unified Capture Screen BAG Drawer (Poké Balls + Berries usable; other items shown greyed out below) -->
         <div id="enc-balls-drawer" class="enc-slide-drawer" hidden>
           <div class="enc-drawer-head">
-            <strong>Choose a Poké Ball</strong>
+            <strong>BAG</strong>
             <button type="button" id="btn-close-enc-balls">✕</button>
           </div>
+          <div class="enc-bag-section-lbl">Berries</div>
+          <div class="enc-row" id="enc-berries"></div>
+          <div class="enc-bag-section-lbl">Poké Balls</div>
           <div class="ball-grid" id="enc-balls"></div>
+          <div class="enc-bag-section-lbl">Other Bag Items (Not usable while catching)</div>
+          <div class="ball-grid enc-bag-disabled-grid" id="enc-bag-other"></div>
         </div>
 
         <!-- Slide-Down / Modal Wild Details Drawer -->
@@ -1159,7 +1161,7 @@
       <div id="battle-arena" class="battle-arena biome-park">
         <div class="battle-top-strip">
           <span id="battle-header-badge" class="battle-header-badge">Wild Battle</span>
-          <button type="button" id="btn-battle-auto" class="enc-top-pill" style="padding:5px 11px !important; font-size:14px !important;" title="Let your Pokémon pick the best move this turn">⚡ Auto Turn</button>
+          <button type="button" id="btn-battle-auto" class="enc-top-pill" style="padding:5px 11px !important; font-size:14px !important;" title="Toggle full AI Auto-Battle for this entire combat">⚡ Auto-Battle: OFF</button>
         </div>
 
         <div class="battle-row battle-row-enemy">
@@ -1219,6 +1221,13 @@
           <div id="battle-pkmn-list" class="battle-sub-list"></div>
           <button type="button" id="btn-bat-pkmn-back" class="battle-back-btn" data-bat-back="1">◀ Back</button>
         </div>
+
+        <!-- Post-Battle Victory / Results Summary Panel (XP, Level-Ups, Coins, Poké Balls & Guarded Loot!) -->
+        <div id="battle-summary-panel" class="battle-summary-panel" hidden>
+          <div id="battle-summary-title" class="battle-summary-title">Battle Complete!</div>
+          <div id="battle-summary-body" class="battle-summary-body"></div>
+          <button type="button" id="btn-battle-summary-ok" class="primary-btn" style="width:100%; padding:10px 14px; font-size:17px;">Continue</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1242,23 +1251,23 @@
   <script defer src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script defer src="js/data/pokeapi_bundle.js"></script>
   <script defer src="js/data/pmd_anims_bundle.js"></script>
-  <script defer src="js/data/red_sprites_bundle.js?v=20261218e"></script>
+  <script defer src="js/data/red_sprites_bundle.js?v=20261218f"></script>
   <script defer src="js/data/firered_assets_bundle.js"></script>
-  <script defer src="js/data/gen1.js?v=20261218e"></script>
-  <script defer src="js/data/combatData.js?v=20261218e"></script>
-  <script defer src="js/engine/storage.js?v=20261218e"></script>
-  <script defer src="js/engine/combat.js?v=20261218e"></script>
-  <script defer src="js/engine/missions.js?v=20261218e"></script>
-  <script defer src="js/engine/distanceService.js?v=20261218e"></script>
-  <script defer src="js/engine/worldApi.js?v=20261218e"></script>
-  <script defer src="js/engine/walker.js?v=20261218e"></script>
-  <script defer src="js/engine/gbaAssets.js?v=20261218e"></script>
-  <script defer src="js/engine/weatherFx.js?v=20261218e"></script>
+  <script defer src="js/data/gen1.js?v=20261218f"></script>
+  <script defer src="js/data/combatData.js?v=20261218f"></script>
+  <script defer src="js/engine/storage.js?v=20261218f"></script>
+  <script defer src="js/engine/combat.js?v=20261218f"></script>
+  <script defer src="js/engine/missions.js?v=20261218f"></script>
+  <script defer src="js/engine/distanceService.js?v=20261218f"></script>
+  <script defer src="js/engine/worldApi.js?v=20261218f"></script>
+  <script defer src="js/engine/walker.js?v=20261218f"></script>
+  <script defer src="js/engine/gbaAssets.js?v=20261218f"></script>
+  <script defer src="js/engine/weatherFx.js?v=20261218f"></script>
   <script defer src="js/engine/pmdSprites.js"></script>
-  <script defer src="js/engine/soundFx.js?v=20261218e"></script>
-  <script defer src="js/engine/ecology.js?v=20261218e"></script>
-  <script defer src="js/engine/idleModes.js?v=20261218e"></script>
-  <script defer src="js/ui/app.js?v=20261218e"></script>
+  <script defer src="js/engine/soundFx.js?v=20261218f"></script>
+  <script defer src="js/engine/ecology.js?v=20261218f"></script>
+  <script defer src="js/engine/idleModes.js?v=20261218f"></script>
+  <script defer src="js/ui/app.js?v=20261218f"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

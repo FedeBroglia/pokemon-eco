@@ -5210,6 +5210,93 @@ body.dev-mode .pokenav-nearby-pill {
   font-size: 14px !important;
 }
 
+/* Capture Screen Unified Bottom Corners (BATTLE left, BAG right) & Smooth Slide-In Into Battle! */
+.enc-battle-corner-btn {
+  background: rgba(220, 38, 38, 0.92) !important;
+  border-color: #ffffff !important;
+  color: #ffffff !important;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  min-width: 88px;
+}
+.enc-bag-corner-btn {
+  background: rgba(217, 119, 6, 0.92) !important;
+  border-color: #ffffff !important;
+  color: #ffffff !important;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  min-width: 88px;
+}
+.enc-bag-section-lbl {
+  font-size: 13px;
+  font-weight: 800;
+  color: #334155;
+  margin: 8px 0 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.enc-bag-disabled-grid .enc-disabled-item {
+  opacity: 0.42;
+  filter: grayscale(0.85);
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
+/* Smooth transition on Capture Stage when clicking BATTLE: Partner slides in bottom-left, wild glides right! */
+#enc-wild-center {
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#enc-stage.is-entering-battle #enc-wild-center {
+  transform: translate(calc(-50% + 62px), -58%) scale(0.92) !important;
+}
+#enc-stage.is-entering-battle .enc-bottom-bar {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+#enc-stage.is-entering-battle #enc-partner-observer {
+  animation: partnerSlideInLeft 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes partnerSlideInLeft {
+  from { transform: translateX(-110px); opacity: 0; }
+  to   { transform: translateX(0); opacity: 1; }
+}
+
+/* Auto-Battle Active Highlight & Post-Battle Loot/XP Summary Panel */
+#btn-battle-auto.is-auto-on {
+  background: #16a34a !important;
+  border-color: #fef08a !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 12px rgba(22, 163, 74, 0.65);
+}
+.battle-summary-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #eff6ff;
+  border: 2px solid #2563eb;
+  border-radius: 10px;
+}
+.battle-summary-panel[hidden] {
+  display: none !important;
+}
+.battle-summary-title {
+  font-size: 18px;
+  font-weight: 800;
+  color: #1e3a8a;
+}
+.battle-summary-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 15px;
+  color: #0f172a;
+}
+.pokenav-nearby-pill[hidden] {
+  display: none !important;
+}
+
 /* Dismissible Toast Close Button */
 .toast-body-text {
   flex: 1;
