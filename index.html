@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="styles/main.css?v=20261218f" />
+  <link rel="stylesheet" href="styles/main.css?v=20261218g" />
 </head>
 <body class="play-mode">
   <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
@@ -955,22 +955,32 @@
     </section>
   </main>
 
-  <!-- FULL-SCREEN POKÉMON GO-STYLE GEN 5 ANIMATED CATCHING SCREEN -->
+  <!-- UNIFIED FULL-SCREEN CAPTURE & BATTLE STAGE (Seamless Capture <-> Combat Mode!) -->
   <div id="encounter-box" class="encounter-modal enc-fullscreen-modal" hidden>
     <div class="encounter-card enc-fullscreen-card">
-      <!-- Full-Viewport Interactive Catch Stage -->
       <div id="enc-stage" class="enc-stage pogo-stage enc-stage-full biome-park">
         <!-- Floating Top Action Bar -->
         <div class="enc-top-bar">
-          <button type="button" id="btn-toggle-enc-details" class="enc-top-pill" title="Inspect Wild Pokémon Details &amp; Modifiers">ℹ</button>
+          <button type="button" id="btn-toggle-enc-details" class="enc-top-pill enc-capture-only" title="Inspect Wild Pokémon Details &amp; Modifiers">ℹ</button>
+          <div id="battle-top-controls" class="battle-top-controls" hidden>
+            <span id="battle-header-badge" class="battle-header-badge">Wild Battle</span>
+            <button type="button" id="btn-battle-auto" class="enc-top-pill bat-mini-pill" title="Toggle full AI Auto-Battle">⚡ Auto: OFF</button>
+            <button type="button" id="btn-battle-ai-heal" class="enc-top-pill bat-mini-pill" title="Allow Auto-Battle AI to use healing items from your Bag">💊 AI Heal: OFF</button>
+          </div>
           <div class="enc-wild-hud pogo-hud">
             <div class="enc-hud-top">
               <strong id="enc-hud-name">Wild Pokémon</strong>
+              <span id="bat-foe-status" class="status-badge" hidden></span>
               <span id="enc-hud-level" class="mono">Lv.5</span>
             </div>
             <div id="enc-hud-meta" class="enc-hud-meta"></div>
+            <!-- Wild / Opponent HP Bar (smoothly revealed inside the same HUD pill in Battle Mode!) -->
+            <div id="bat-foe-hp-wrap" class="bat-foe-hp-wrap" hidden>
+              <div class="battle-hp-track"><div id="bat-foe-hp-bar" class="battle-hp-fill"></div></div>
+              <div id="bat-foe-meta" class="battle-hp-nums" style="color:#e2e8f0;"></div>
+            </div>
           </div>
-          <button type="button" id="btn-enc-flee" class="enc-top-pill enc-flee-corner" title="Escape Battle">🏃 Run</button>
+          <button type="button" id="btn-enc-flee" class="enc-top-pill enc-flee-corner enc-capture-only" title="Escape">🏃 Run</button>
           <span id="enc-title" hidden>Wild Encounter</span>
         </div>
 
@@ -998,19 +1008,30 @@
         <div id="enc-throw-grade" class="pogo-throw-grade" hidden>GREAT!</div>
         <div id="enc-curve-badge" class="pogo-curve-badge" hidden>CURVEBALL ★ ×1.7</div>
 
-        <!-- Active Partner Pokémon Observing in Bottom-Left Corner -->
+        <!-- Active Player / Partner Pokémon (Slides gracefully into bottom-left when entering Battle Mode!) -->
         <div id="enc-partner-observer" class="pogo-partner-observer" hidden>
-          <img id="enc-partner-back" class="pogo-partner-back" alt="Your Partner" />
+          <img id="enc-partner-back" class="pogo-partner-back" alt="Your Pokémon" />
         </div>
 
-        <!-- Compact Floating Status Pill -->
-        <div class="enc-floating-dialogue">
+        <!-- Compact FireRed Player HP Box (Fades in beside your Pokémon during Battle Mode!) -->
+        <div id="bat-ply-hud" class="battle-hud-box bat-ply-floating fr-window" hidden>
+          <div class="battle-hud-head">
+            <strong id="bat-ply-name">Bulbasaur</strong>
+            <span id="bat-ply-status" class="status-badge" hidden></span>
+            <span id="bat-ply-lv" class="mono">Lv.5</span>
+          </div>
+          <div class="battle-hp-track"><div id="bat-ply-hp-bar" class="battle-hp-fill"></div></div>
+          <div id="bat-ply-hp-text" class="battle-hp-nums">20 / 20 HP</div>
+        </div>
+
+        <!-- Compact Floating Status Pill (Capture Mode) -->
+        <div class="enc-floating-dialogue enc-capture-only">
           <div id="enc-announcement" class="enc-announcement"></div>
           <div id="enc-log" class="enc-log"></div>
         </div>
 
-        <!-- Bottom Action Row: BATTLE (Bottom-Left) · Throwable Poké Ball (Center) · BAG (Bottom-Right) -->
-        <div class="enc-bottom-bar">
+        <!-- Capture Bottom Action Row: BATTLE (Bottom-Left) · Throwable Poké Ball (Center) · BAG (Bottom-Right) -->
+        <div class="enc-bottom-bar enc-capture-only">
           <button type="button" id="btn-enc-switch-battle" class="enc-drawer-fab enc-battle-corner-btn">BATTLE</button>
 
           <div class="pogo-throw-zone">
@@ -1023,6 +1044,40 @@
 
           <button type="button" id="btn-toggle-enc-balls" class="enc-drawer-fab enc-bag-corner-btn">BAG</button>
           <button type="button" id="btn-toggle-enc-berries" hidden></button>
+        </div>
+
+        <!-- Sliding Mainline 2x2 FireRed Battle Command Deck (Slides UP on Battle, Slides DOWN on Exit!) -->
+        <div id="enc-battle-deck" class="battle-command-deck enc-battle-deck fr-window" aria-hidden="true">
+          <div id="battle-log" class="battle-log-box">What will your Pokémon do?</div>
+
+          <div id="battle-menu-main" class="battle-grid-2x2">
+            <button type="button" id="btn-bat-fight" class="battle-cmd-btn cmd-fight">FIGHT</button>
+            <button type="button" id="btn-bat-bag" class="battle-cmd-btn cmd-bag">BAG</button>
+            <button type="button" id="btn-bat-pkmn" class="battle-cmd-btn cmd-pkmn">PKMN</button>
+            <button type="button" id="btn-bat-run" class="battle-cmd-btn cmd-run">RUN</button>
+          </div>
+
+          <div id="battle-menu-moves" class="battle-submenu" hidden>
+            <div id="battle-moves-grid" class="battle-grid-2x2"></div>
+            <button type="button" class="battle-back-btn" data-bat-back="1">◀ Back</button>
+          </div>
+
+          <div id="battle-menu-bag" class="battle-submenu" hidden>
+            <div id="battle-bag-list" class="battle-sub-list"></div>
+            <button type="button" class="battle-back-btn" data-bat-back="1">◀ Back</button>
+          </div>
+
+          <div id="battle-menu-pkmn" class="battle-submenu" hidden>
+            <div id="battle-pkmn-list" class="battle-sub-list"></div>
+            <button type="button" id="btn-bat-pkmn-back" class="battle-back-btn" data-bat-back="1">◀ Back</button>
+          </div>
+
+          <!-- Post-Battle Victory / Results Summary Panel (XP, Level-Ups, Coins, Poké Balls & Guarded Loot!) -->
+          <div id="battle-summary-panel" class="battle-summary-panel" hidden>
+            <div id="battle-summary-title" class="battle-summary-title">Battle Complete!</div>
+            <div id="battle-summary-body" class="battle-summary-body"></div>
+            <button type="button" id="btn-battle-summary-ok" class="primary-btn" style="width:100%; padding:10px 14px; font-size:17px;">Continue</button>
+          </div>
         </div>
 
         <!-- Slide-Up Berry Selector Drawer (Legacy hidden fallback) -->
@@ -1155,83 +1210,6 @@
     </div>
   </div>
 
-  <!-- MAINLINE 2x2 TURN-BASED BATTLE MODAL (Wild Combat Mode + Trainer Battles!) -->
-  <div id="battle-modal" class="encounter-modal enc-fullscreen-modal" style="z-index: 3650;" hidden>
-    <div class="battle-screen-wrap">
-      <div id="battle-arena" class="battle-arena biome-park">
-        <div class="battle-top-strip">
-          <span id="battle-header-badge" class="battle-header-badge">Wild Battle</span>
-          <button type="button" id="btn-battle-auto" class="enc-top-pill" style="padding:5px 11px !important; font-size:14px !important;" title="Toggle full AI Auto-Battle for this entire combat">⚡ Auto-Battle: OFF</button>
-        </div>
-
-        <div class="battle-row battle-row-enemy">
-          <div class="battle-hud-box fr-window">
-            <div class="battle-hud-head">
-              <strong id="bat-foe-name">Caterpie</strong>
-              <span id="bat-foe-status" class="status-badge" hidden></span>
-              <span id="bat-foe-lv" class="mono">Lv.5</span>
-            </div>
-            <div class="battle-hp-track"><div id="bat-foe-hp-bar" class="battle-hp-fill"></div></div>
-            <div id="bat-foe-meta" class="battle-hp-nums"></div>
-          </div>
-          <div class="battle-spr-slot battle-spr-foe">
-            <div class="battle-ground-oval"></div>
-            <img id="bat-foe-img" class="battle-mon-spr" alt="Opponent Pokémon" />
-          </div>
-        </div>
-
-        <div class="battle-row battle-row-player">
-          <div class="battle-spr-slot battle-spr-player">
-            <div class="battle-ground-oval"></div>
-            <img id="bat-ply-img" class="battle-mon-spr battle-mon-back" alt="Your Pokémon" />
-          </div>
-          <div class="battle-hud-box fr-window">
-            <div class="battle-hud-head">
-              <strong id="bat-ply-name">Bulbasaur</strong>
-              <span id="bat-ply-status" class="status-badge" hidden></span>
-              <span id="bat-ply-lv" class="mono">Lv.5</span>
-            </div>
-            <div class="battle-hp-track"><div id="bat-ply-hp-bar" class="battle-hp-fill"></div></div>
-            <div id="bat-ply-hp-text" class="battle-hp-nums">20 / 20 HP</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="battle-command-deck fr-window">
-        <div id="battle-log" class="battle-log-box">What will your Pokémon do?</div>
-
-        <div id="battle-menu-main" class="battle-grid-2x2">
-          <button type="button" id="btn-bat-fight" class="battle-cmd-btn cmd-fight">FIGHT</button>
-          <button type="button" id="btn-bat-bag" class="battle-cmd-btn cmd-bag">BAG</button>
-          <button type="button" id="btn-bat-pkmn" class="battle-cmd-btn cmd-pkmn">PKMN</button>
-          <button type="button" id="btn-bat-run" class="battle-cmd-btn cmd-run">RUN</button>
-        </div>
-
-        <div id="battle-menu-moves" class="battle-submenu" hidden>
-          <div id="battle-moves-grid" class="battle-grid-2x2"></div>
-          <button type="button" class="battle-back-btn" data-bat-back="1">◀ Back</button>
-        </div>
-
-        <div id="battle-menu-bag" class="battle-submenu" hidden>
-          <div id="battle-bag-list" class="battle-sub-list"></div>
-          <button type="button" class="battle-back-btn" data-bat-back="1">◀ Back</button>
-        </div>
-
-        <div id="battle-menu-pkmn" class="battle-submenu" hidden>
-          <div id="battle-pkmn-list" class="battle-sub-list"></div>
-          <button type="button" id="btn-bat-pkmn-back" class="battle-back-btn" data-bat-back="1">◀ Back</button>
-        </div>
-
-        <!-- Post-Battle Victory / Results Summary Panel (XP, Level-Ups, Coins, Poké Balls & Guarded Loot!) -->
-        <div id="battle-summary-panel" class="battle-summary-panel" hidden>
-          <div id="battle-summary-title" class="battle-summary-title">Battle Complete!</div>
-          <div id="battle-summary-body" class="battle-summary-body"></div>
-          <button type="button" id="btn-battle-summary-ok" class="primary-btn" style="width:100%; padding:10px 14px; font-size:17px;">Continue</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- CLASSIC GBA EVOLUTION ANIMATION OVERLAY -->
   <div id="evo-modal" class="encounter-modal evo-modal" hidden>
     <div class="evo-stage-card">
@@ -1251,23 +1229,23 @@
   <script defer src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script defer src="js/data/pokeapi_bundle.js"></script>
   <script defer src="js/data/pmd_anims_bundle.js"></script>
-  <script defer src="js/data/red_sprites_bundle.js?v=20261218f"></script>
+  <script defer src="js/data/red_sprites_bundle.js?v=20261218g"></script>
   <script defer src="js/data/firered_assets_bundle.js"></script>
-  <script defer src="js/data/gen1.js?v=20261218f"></script>
-  <script defer src="js/data/combatData.js?v=20261218f"></script>
-  <script defer src="js/engine/storage.js?v=20261218f"></script>
-  <script defer src="js/engine/combat.js?v=20261218f"></script>
-  <script defer src="js/engine/missions.js?v=20261218f"></script>
-  <script defer src="js/engine/distanceService.js?v=20261218f"></script>
-  <script defer src="js/engine/worldApi.js?v=20261218f"></script>
-  <script defer src="js/engine/walker.js?v=20261218f"></script>
-  <script defer src="js/engine/gbaAssets.js?v=20261218f"></script>
-  <script defer src="js/engine/weatherFx.js?v=20261218f"></script>
+  <script defer src="js/data/gen1.js?v=20261218g"></script>
+  <script defer src="js/data/combatData.js?v=20261218g"></script>
+  <script defer src="js/engine/storage.js?v=20261218g"></script>
+  <script defer src="js/engine/combat.js?v=20261218g"></script>
+  <script defer src="js/engine/missions.js?v=20261218g"></script>
+  <script defer src="js/engine/distanceService.js?v=20261218g"></script>
+  <script defer src="js/engine/worldApi.js?v=20261218g"></script>
+  <script defer src="js/engine/walker.js?v=20261218g"></script>
+  <script defer src="js/engine/gbaAssets.js?v=20261218g"></script>
+  <script defer src="js/engine/weatherFx.js?v=20261218g"></script>
   <script defer src="js/engine/pmdSprites.js"></script>
-  <script defer src="js/engine/soundFx.js?v=20261218f"></script>
-  <script defer src="js/engine/ecology.js?v=20261218f"></script>
-  <script defer src="js/engine/idleModes.js?v=20261218f"></script>
-  <script defer src="js/ui/app.js?v=20261218f"></script>
+  <script defer src="js/engine/soundFx.js?v=20261218g"></script>
+  <script defer src="js/engine/ecology.js?v=20261218g"></script>
+  <script defer src="js/engine/idleModes.js?v=20261218g"></script>
+  <script defer src="js/ui/app.js?v=20261218g"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

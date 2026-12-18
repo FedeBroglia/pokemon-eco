@@ -352,11 +352,6 @@
           Storage.recordDex(state, sp.id, { caught: true, shiny: mon.shiny, heightMeters: mon.heightMeters, fieldStamps: fieldStamps });
           state.stats.totalCatches = (state.stats.totalCatches || 0) + 1;
           if (mon.shiny) state.stats.shinyCatches = (state.stats.shinyCatches || 0) + 1;
-          const coins = 50 + enc.level * 4;
-          state.pokedollars = (state.pokedollars || 0) + coins;
-          result.coinsEarned += coins;
-          const xpRes = Ecology.awardSharedCatchXp(state.party, enc, null, { partnerUid: state.partnerUid, catchCombo: state.catchCombo });
-          totalXp += (xpRes.gained || 0);
           result.caughtMons.push({ speciesId: sp.id, name: sp.name, level: mon.level, shiny: mon.shiny, ballId: bid });
         } else {
           result.escapedCount += 1;
@@ -418,7 +413,8 @@
       const targetUid = session.config && session.config.trainUid;
       const trainee = (state.party || []).find(function (m) { return m.uid === targetUid; }) || partner;
       const minsCapped = Math.min(90, Math.max(15, elapsedMin));
-      const xpGain = Math.round(minsCapped * 14);
+      // Training Mode is the ONLY Idle Mode that awards XP (scaled steadily!)
+      const xpGain = Math.round(minsCapped * 8);
       if (trainee) {
         const spT = Data.SPECIES_BY_ID[trainee.speciesId];
         const tName = trainee.nickname || (spT ? spT.name : 'Your Pokémon');
@@ -440,9 +436,6 @@
           result.friendshipNote = tName + ' gained +' + fGain + ' ♥ Partner Friendship from training together!';
         }
       }
-      const coinBonus = 150 + minsCapped * 4;
-      state.pokedollars = (state.pokedollars || 0) + coinBonus;
-      result.coinsEarned = coinBonus;
       const dropPool = minsCapped >= 45 ? ['great_ball', 'focus_band', 'poke_ball'] : ['poke_ball', 'razz_berry'];
       const dropId = dropPool[Math.floor(Math.random() * dropPool.length)];
       const dropQty = dropId === 'focus_band' ? 1 : 2;
@@ -462,9 +455,6 @@
         partner.friendship = Math.min(255, (partner.friendship || 70) + fGain);
         result.friendshipNote = pName + ' sat quietly by your side (+' + fGain + ' ♥ Partner Friendship).';
       }
-      const coinBonus = 120 + minsCapped * 3;
-      state.pokedollars = (state.pokedollars || 0) + coinBonus;
-      result.coinsEarned = coinBonus;
       const researchBalls = minsCapped >= 50 ? 3 : 2;
       state.bag.poke_ball = (state.bag.poke_ball || 0) + researchBalls;
       result.itemsEarned.push({ id: 'poke_ball', name: 'Poké Ball', qty: researchBalls });
@@ -479,27 +469,16 @@
       return result;
     }
 
-    // 5. CAFÉ & MEAL MODE (SOLE mode granting Friendship to ALL 6 Party Pokémon + Traveling Chef + Food Visitor!)
+    // 5. CAFÉ & MEAL MODE (SOLE mode granting Friendship to ALL 6 Party Pokémon + Traveling Chef + Food Visitor! No XP/cash!)
     if (modeId === 'cafe_meal') {
       const usedBerry = !!(session.config && session.config.usedBerryId);
       const baseFriend = usedBerry ? 5 : 3;
       const party = state.party || [];
-      let leveled = [];
-      const sharedXp = usedBerry ? 160 : 110;
       party.forEach(function (mon) {
         const fMult = mon.heldItem === 'soothe_bell' ? 1.3 : 1.0;
         mon.friendship = Math.min(255, (mon.friendship || 70) + Math.round(baseFriend * fMult));
-        const xMult = mon.heldItem === 'lucky_egg' ? 1.5 : 1.0;
-        mon.xp = (mon.xp || 0) + Math.round(sharedXp * xMult);
-        while (mon.level < 100 && mon.xp >= Ecology.xpForNextLevel(mon.level)) {
-          mon.xp -= Ecology.xpForNextLevel(mon.level);
-          mon.level += 1;
-          const spM = Data.SPECIES_BY_ID[mon.speciesId];
-          leveled.push((mon.nickname || (spM ? spM.name : 'Pokémon')) + ' → Lv.' + mon.level);
-        }
       });
       result.friendshipNote = 'All ' + party.length + ' Party Pokémon shared a warm meal (+' + baseFriend + ' ♥ Friendship to EVERY Party member!)';
-      result.xpSummary.push('Shared Meal XP: +' + sharedXp + ' XP to all ' + party.length + ' Party Pokémon' + (leveled.length ? (' (' + leveled.join(', ') + ')') : '') + '.');
       result.spawnChefNpc = true;
       result.highlights.push('A Traveling Chef noticed your meal and set up nearby on the map!');
       const foodVisId = CAFE_VISITORS[Math.floor(Math.random() * CAFE_VISITORS.length)];

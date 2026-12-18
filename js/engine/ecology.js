@@ -1107,7 +1107,7 @@
       items: [
         { kind: 'item', id: 'poke_ball', qty: 2 },
         { kind: 'item', id: 'great_ball', qty: 1 },
-        { kind: 'coins', qty: 220 }
+        { kind: 'item', id: 'potion', qty: 1 }
       ]
     },
     spa: {
@@ -1136,7 +1136,7 @@
         { kind: 'item', id: 'poke_ball', qty: 2 },
         { kind: 'item', id: 'razz_berry', qty: 2 },
         { kind: 'treasure', id: 'pretty_feather', qty: 1 },
-        { kind: 'coins', qty: 160 }
+        { kind: 'item', id: 'pinap_berry', qty: 1 }
       ]
     }
   };
@@ -1501,12 +1501,22 @@
     const o = opts || {};
     const partnerUid = o.partnerUid || (party[0] && party[0].uid) || null;
     const berry = berryId ? PokeEco.Data.ITEMS[berryId] : null;
-    const sizeBonus = encounter.size.isUltraRare ? 1.35
-      : (encounter.size.code === 'XXS' || encounter.size.code === 'XXL') ? 1.15 : 1.0;
-    const boostBonus = encounter.weatherBoost ? 1.15 : 1.0;
+    // Scaled-down Pokémon GO-style Catch XP Bonuses (rewards skilled catches without rushing level-ups!)
+    const bonusList = [];
+    let rawXp = 14 + Math.min(18, Math.round((encounter.level || 5) * 0.45));
+    if (o.isNew) { rawXp += 28; bonusList.push('New Species +28'); }
+    if (o.firstThrow) { rawXp += 6; bonusList.push('First Throw +6'); }
+    const gStr = String(o.throwGrade || '');
+    if (gStr.indexOf('EXCELLENT') !== -1) { rawXp += 16; bonusList.push('Excellent +16'); }
+    else if (gStr.indexOf('GREAT') !== -1) { rawXp += 10; bonusList.push('Great +10'); }
+    else if (gStr.indexOf('NICE') !== -1) { rawXp += 5; bonusList.push('Nice +5'); }
+    if (encounter.size && encounter.size.isUltraRare) { rawXp += 10; bonusList.push(encounter.size.code + ' +10'); }
+    if (encounter.weatherBoost) { rawXp += 5; bonusList.push('Weather +5'); }
+
     const combo = getCatchComboBonus(o.catchCombo, encounter.speciesId);
-    const xpMult = (berry && berry.xpMult ? berry.xpMult : 1.0) * sizeBonus * boostBonus * combo.xpMult;
-    const baseGained = Math.max(12, Math.round((encounter.species.baseXp * (0.34 + encounter.level * 0.038)) * xpMult));
+    const berryMult = berry && berry.xpMult ? Math.min(1.5, berry.xpMult) : 1.0;
+    const comboSoft = combo.xpMult > 1 ? (1 + (combo.xpMult - 1) * 0.45) : 1.0;
+    const baseGained = Math.max(8, Math.round(rawXp * berryMult * comboSoft));
 
     const events = [];
     party.forEach(function (mon) {
@@ -1520,8 +1530,8 @@
       }
       if (mon.level >= 100) return;
 
-      // Partner earns 80% catch XP; bench party members earn gentle 22% passive XP Share (+ Lucky Egg ×1.5 if held!)
-      let monXp = Math.max(4, Math.round(baseGained * (isPartner ? 0.80 : 0.22)));
+      // Partner earns 75% catch XP; bench party members earn gentle 18% passive XP Share (+ Lucky Egg ×1.5 if held!)
+      let monXp = Math.max(3, Math.round(baseGained * (isPartner ? 0.75 : 0.18)));
       if (mon.heldItem === 'lucky_egg') monXp = Math.round(monXp * 1.5);
       mon.xp = (mon.xp || 0) + monXp;
 
@@ -1557,7 +1567,7 @@
       }
     });
 
-    return { gained: baseGained, events: events };
+    return { gained: baseGained, events: events, bonusList: bonusList };
   }
 
   // --- Partner-Only Friendship-Unlocked Field Abilities (MOs) ---
@@ -1625,16 +1635,16 @@
     };
   }
 
-  // Balanced Field Move Loot Tables: mostly modest Pokédollars ONLY (~56%), sometimes an Item/Treasure ONLY (~22%), sometimes a wild Encounter (~22%)!
+  // Balanced Field Move Loot Tables: rarely give modest cash (~10-12%), mostly items/treasures or wild encounters! (Zero XP!)
   function rollDigOutcome(env, tableResult) {
     const biome = (env && env.biome) || 'park';
     const roll = Math.random();
 
-    if (roll < 0.56) {
-      const coins = 45 + Math.floor(Math.random() * 10) * 10; // ₽45–₽135 only (not OP!)
+    if (roll < 0.12) {
+      const coins = 20 + Math.floor(Math.random() * 5) * 10; // ₽20–₽60 rare coin find
       return { type: 'coins', coins: coins, text: 'Dug up ₽' + coins + ' buried in the soil!' };
     }
-    if (roll < 0.78) {
+    if (roll < 0.60) {
       if (Math.random() < 0.55) {
         const matching = PokeEco.Data.TREASURES.filter(function (t) {
           if (biome === 'freshwater' || biome === 'saltwater') return t.biomes.indexOf('water') !== -1 || t.biomes.indexOf('beach') !== -1;
@@ -1686,11 +1696,11 @@
 
   function rollHeadbuttOutcome(env) {
     const roll = Math.random();
-    if (roll < 0.44) {
-      const coins = 30 + Math.floor(Math.random() * 8) * 10;
+    if (roll < 0.10) {
+      const coins = 15 + Math.floor(Math.random() * 4) * 10;
       return { type: 'coins', coins: coins, text: 'Shook the tree and found ₽' + coins + '!' };
     }
-    if (roll < 0.66) {
+    if (roll < 0.48) {
       const berryId = Math.random() < 0.65 ? 'razz_berry' : 'pinap_berry';
       return { type: 'item', item: PokeEco.Data.ITEMS[berryId], qty: 1, text: 'Shook the tree — found 1× ' + PokeEco.Data.ITEMS[berryId].name + '!' };
     }
@@ -1704,11 +1714,11 @@
 
   function rollCutOutcome(env) {
     const roll = Math.random();
-    if (roll < 0.54) {
-      const coins = 35 + Math.floor(Math.random() * 8) * 10;
+    if (roll < 0.10) {
+      const coins = 15 + Math.floor(Math.random() * 4) * 10;
       return { type: 'coins', coins: coins, text: 'Cleared the thorny bush and found ₽' + coins + '!' };
     }
-    if (roll < 0.74) {
+    if (roll < 0.50) {
       const rareLeaf = Math.random() < 0.10;
       const itemId = rareLeaf ? 'leaf_stone' : (Math.random() < 0.6 ? 'razz_berry' : 'pinap_berry');
       return {
@@ -1729,11 +1739,11 @@
 
   function rollRockSmashOutcome(env) {
     const roll = Math.random();
-    if (roll < 0.48) {
-      const coins = 40 + Math.floor(Math.random() * 9) * 10;
+    if (roll < 0.12) {
+      const coins = 20 + Math.floor(Math.random() * 5) * 10;
       return { type: 'coins', coins: coins, text: 'Shattered the boulder and found ₽' + coins + '!' };
     }
-    if (roll < 0.63) {
+    if (roll < 0.30) {
       // Unearth a genuine ancient Fossil (Helix Fossil, Dome Fossil, or Old Amber)!
       const fossils = ['helix_fossil', 'dome_fossil', 'old_amber'];
       const fId = fossils[Math.floor(Math.random() * fossils.length)];
@@ -1878,8 +1888,8 @@
     }
     // Fishing can occasionally reel up a lost item/treasure (~16%) or a tiny handful of coins (~10%) instead of a Pokémon!
     const fRoll = Math.random();
-    if (fRoll < 0.10) {
-      const coins = 15 + Math.floor(Math.random() * 7) * 5; // ₽15–₽45 tiny catch
+    if (fRoll < 0.06) {
+      const coins = 10 + Math.floor(Math.random() * 5) * 5; // ₽10–₽30 rare coin catch
       return { type: 'coins', coins: coins, text: 'Reeled up ₽' + coins + ' from the bottom!' };
     }
     if (fRoll < 0.26) {

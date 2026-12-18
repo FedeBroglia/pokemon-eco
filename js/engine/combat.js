@@ -456,12 +456,27 @@
     return best;
   }
 
+  function chooseAiHealingItem(mon, bag) {
+    if (!mon || !bag || mon.hp <= 0) return null;
+    if (mon.status && (bag.full_heal || 0) > 0) return 'full_heal';
+    const hpFrac = mon.maxHp > 0 ? (mon.hp / mon.maxHp) : 1;
+    if (hpFrac > 0.35) return null;
+    const missing = mon.maxHp - mon.hp;
+    if (missing >= 85 && (bag.hyper_potion || 0) > 0) return 'hyper_potion';
+    if (missing >= 38 && (bag.super_potion || 0) > 0) return 'super_potion';
+    if ((bag.potion || 0) > 0) return 'potion';
+    if ((bag.super_potion || 0) > 0) return 'super_potion';
+    if ((bag.hyper_potion || 0) > 0) return 'hyper_potion';
+    return null;
+  }
+
   function calculateVictoryXp(defeatedMon, isTrainerBattle) {
     const sp = PokeEco.Data.SPECIES_BY_ID[defeatedMon.speciesId];
     const baseExp = (sp && sp.baseExp) ? sp.baseExp : (sp && sp.stage === 3 ? 210 : sp && sp.stage === 2 ? 135 : 64);
     const lv = defeatedMon.level || 5;
-    const mult = isTrainerBattle ? 1.5 : 1.0;
-    return Math.max(18, Math.round((baseExp * lv * mult) / 7));
+    const mult = isTrainerBattle ? 1.45 : 1.0;
+    // Deliberate mainline-style leveling pace (just slightly brisker than classic Gen 3)
+    return Math.max(12, Math.round((baseExp * lv * mult) / 9.5));
   }
 
   function getFirstHealthyPartyIndex(party) {
@@ -489,6 +504,7 @@
     executeSingleAction: executeSingleAction,
     applyEndOfTurnStatus: applyEndOfTurnStatus,
     chooseAiMove: chooseAiMove,
+    chooseAiHealingItem: chooseAiHealingItem,
     calculateVictoryXp: calculateVictoryXp,
     getFirstHealthyPartyIndex: getFirstHealthyPartyIndex
   };

@@ -5242,28 +5242,131 @@ body.dev-mode .pokenav-nearby-pill {
   cursor: not-allowed;
 }
 
-/* Smooth transition on Capture Stage when clicking BATTLE: Partner slides in bottom-left, wild glides right! */
+/* ==========================================================================
+ * UNIFIED CAPTURE <-> BATTLE STAGE ANIMATIONS (Zero Modal Jump!)
+ * ========================================================================== */
 #enc-wild-center {
-  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
 }
-#enc-stage.is-entering-battle #enc-wild-center {
-  transform: translate(calc(-50% + 62px), -58%) scale(0.92) !important;
+/* Shrink slightly & glide gently to the top-right (never top-left!) so room opens for your Pokémon & 2x2 deck */
+#enc-stage.in-battle-mode #enc-wild-center {
+  transform: translate(56px, -68px) scale(0.84) !important;
 }
-#enc-stage.is-entering-battle .enc-bottom-bar {
+#enc-stage.in-battle-mode #enc-target-outer,
+#enc-stage.in-battle-mode #enc-throw-grade,
+#enc-stage.in-battle-mode #enc-curve-badge {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+#enc-stage.in-battle-mode .enc-capture-only {
   opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.2s ease;
+  transform: translateY(24px);
+  pointer-events: none !important;
+  transition: opacity 0.28s ease, transform 0.32s ease;
 }
-#enc-stage.is-entering-battle #enc-partner-observer {
-  animation: partnerSlideInLeft 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+#enc-stage.in-battle-mode .enc-top-bar {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
 }
-@keyframes partnerSlideInLeft {
-  from { transform: translateX(-110px); opacity: 0; }
+#enc-stage.in-battle-mode .enc-top-bar .enc-capture-only {
+  display: none !important;
+}
+#enc-stage.in-battle-mode .enc-wild-hud.pogo-hud {
+  align-self: flex-start;
+  width: min(260px, 68vw);
+  text-align: left;
+}
+#enc-stage:not(.in-battle-mode) .enc-capture-only {
+  transition: opacity 0.32s ease, transform 0.36s ease;
+}
+
+/* Your Pokémon slides smoothly & deliberately into bottom-left (0.72s!) above the battle deck */
+#enc-partner-observer {
+  transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s ease, bottom 0.55s cubic-bezier(0.22, 1, 0.36, 1), left 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#enc-partner-observer.is-sliding-out {
+  transform: translateX(-160px) !important;
+  opacity: 0 !important;
+  transition: transform 0.42s cubic-bezier(0.4, 0, 1, 1), opacity 0.35s ease !important;
+}
+#enc-stage.in-battle-mode #enc-partner-observer {
+  left: 12px !important;
+  bottom: calc(218px + env(safe-area-inset-bottom)) !important;
+  width: 148px;
+  height: 132px;
+  opacity: 1;
+  z-index: 12;
+  animation: partnerSlideInSlow 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+#enc-stage.in-battle-mode #enc-partner-back {
+  width: 128px;
+  height: 128px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+@keyframes partnerSlideInSlow {
+  from { transform: translateX(-145px); opacity: 0; }
   to   { transform: translateX(0); opacity: 1; }
 }
 
-/* Auto-Battle Active Highlight & Post-Battle Loot/XP Summary Panel */
-#btn-battle-auto.is-auto-on {
+/* Player Floating HP Plate beside your Pokémon in Battle Mode */
+.bat-ply-floating {
+  position: absolute;
+  right: 12px;
+  bottom: calc(226px + env(safe-area-inset-bottom));
+  z-index: 14;
+  width: min(215px, 50vw);
+  transition: opacity 0.4s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.bat-ply-floating[hidden] {
+  display: none !important;
+}
+
+/* Battle Top Controls (Badge + Auto-Battle + AI Heal toggle) */
+.battle-top-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.battle-top-controls[hidden] {
+  display: none !important;
+}
+.bat-mini-pill {
+  padding: 5px 10px !important;
+  font-size: 13px !important;
+}
+.bat-foe-hp-wrap {
+  margin-top: 4px;
+}
+.bat-foe-hp-wrap[hidden] {
+  display: none !important;
+}
+
+/* Sliding Mainline 2x2 FireRed Battle Deck: slides UP when entering battle, slides BACK DOWN when exiting! */
+.enc-battle-deck {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 28;
+  transform: translateY(105%);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.48);
+}
+#enc-stage.in-battle-mode .enc-battle-deck {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Auto-Battle & AI Heal Active Highlights + Post-Battle Summary Panel */
+#btn-battle-auto.is-auto-on,
+#btn-battle-ai-heal.is-heal-on {
   background: #16a34a !important;
   border-color: #fef08a !important;
   color: #ffffff !important;
