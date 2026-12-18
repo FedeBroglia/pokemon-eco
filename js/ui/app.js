@@ -102,11 +102,98 @@
   let lastStillnessSpawnAt = 0;
   let activeMartCat = 'all';
   let activeBagCat = 'all';
-  let foragePopupDismissedCount = 0;
+  let tabBackStack = [];
   let dexReturnToPlayOnClose = false;
   let dexDiscoveryTimerId = null;
   let quickBuyBallId = 'poke_ball';
   let activeFossilNpc = null;
+
+  const UNIVERSAL_BACK_MODAL_IDS = [
+    'quick-buy-ball-modal',
+    'dex-detail-modal',
+    'storage-mon-modal',
+    'debug-tuning-modal',
+    'sign-prefs-modal',
+    'music-config-modal',
+    'idle-summary-modal',
+    'pokecenter-modal',
+    'fossil-modal',
+    'chef-modal',
+    'caretaker-modal',
+    'play-tools-drawer',
+    'area-info-popup'
+  ];
+
+  function getTopOpenBackModalId() {
+    for (let i = 0; i < UNIVERSAL_BACK_MODAL_IDS.length; i++) {
+      const id = UNIVERSAL_BACK_MODAL_IDS[i];
+      const el = $(id);
+      if (el && !el.hidden) return id;
+    }
+    return null;
+  }
+
+  function syncUniversalBackButton() {
+    const btn = $('btn-global-back-to-play');
+    if (!btn) return;
+    const oakOpen = $('oak-intro-overlay') && !$('oak-intro-overlay').hidden;
+    const forageOpen = $('forage-popup-banner') && !$('forage-popup-banner').hidden;
+    const qbOpen = $('quick-buy-ball-modal') && !$('quick-buy-ball-modal').hidden;
+    const encOpen = $('encounter-box') && !$('encounter-box').hidden;
+    const topModal = getTopOpenBackModalId();
+
+    let show = false;
+    if (oakOpen || forageOpen) {
+      show = false;
+    } else if (qbOpen) {
+      show = true;
+    } else if (encOpen) {
+      show = false;
+    } else if (topModal || activeTab !== 'play') {
+      show = true;
+    }
+    btn.hidden = !show;
+    document.body.classList.toggle('has-universal-back', show);
+  }
+
+  function handleUniversalBack() {
+    const topModal = getTopOpenBackModalId();
+    if (topModal) {
+      if (topModal === 'dex-detail-modal') {
+        if (dexDiscoveryTimerId) { clearTimeout(dexDiscoveryTimerId); dexDiscoveryTimerId = null; }
+        if ($('dex-detail-modal')) $('dex-detail-modal').hidden = true;
+        if (dexReturnToPlayOnClose) {
+          dexReturnToPlayOnClose = false;
+          switchTab('play', { fromBack: true });
+        }
+      } else {
+        const el = $(topModal);
+        if (el) el.hidden = true;
+        if (topModal === 'play-tools-drawer' && $('btn-toggle-tools')) {
+          $('btn-toggle-tools').textContent = '☰ Menu';
+        }
+        if (topModal === 'music-config-modal') syncActiveMusicContext();
+      }
+      syncUniversalBackButton();
+      return;
+    }
+    if (activeTab !== 'play') {
+      const prevTab = tabBackStack.length ? tabBackStack.pop() : 'play';
+      switchTab(prevTab || 'play', { fromBack: true });
+    }
+  }
+
+  function initUniversalBackObserver() {
+    const watchIds = UNIVERSAL_BACK_MODAL_IDS.concat(['encounter-box', 'oak-intro-overlay', 'forage-popup-banner']);
+    if (typeof MutationObserver === 'function') {
+      const obs = new MutationObserver(function () { syncUniversalBackButton(); });
+      watchIds.forEach(function (id) {
+        const el = $(id);
+        if (el) obs.observe(el, { attributes: true, attributeFilter: ['hidden'] });
+      });
+    }
+    syncUniversalBackButton();
+  }
   let evoAnimTimers = [];
   let customZoomTarget = null;
   if (Ecology && Ecology.setDebugOdds) {
@@ -574,6 +661,7 @@
     renderEditorList();
     loadSpeciesIntoEditor(selectedEditorId);
     initWalkerAndMap();
+    initUniversalBackObserver();
     applyDevModeUi();
     processPendingEventsOnOpen();
     document.addEventListener('visibilitychange', function () {
@@ -924,7 +1012,6 @@
           state.foragingPackages.push(pkg);
           Storage.save(state);
           syncForagePouchButton();
-          showToast('Your Party returned with a Nature Foraging Package! Tap 🎒 Party Finds to collect.', 'partner');
         }
       });
     }
@@ -934,20 +1021,8 @@
     if ($('btn-forage-popup-collect')) {
       $('btn-forage-popup-collect').addEventListener('click', collectAllForagingPackages);
     }
-    if ($('btn-forage-popup-dismiss')) {
-      $('btn-forage-popup-dismiss').addEventListener('click', function () {
-        foragePopupDismissedCount = (state && Array.isArray(state.foragingPackages)) ? state.foragingPackages.length : 0;
-        if ($('forage-popup-banner')) $('forage-popup-banner').hidden = true;
-      });
-    }
     if ($('btn-global-back-to-play')) {
-      $('btn-global-back-to-play').addEventListener('click', function () {
-        if (dexDiscoveryTimerId) { clearTimeout(dexDiscoveryTimerId); dexDiscoveryTimerId = null; }
-        dexReturnToPlayOnClose = false;
-        if ($('dex-detail-modal')) $('dex-detail-modal').hidden = true;
-        if ($('storage-mon-modal')) $('storage-mon-modal').hidden = true;
-        switchTab('play');
-      });
+      $('btn-global-back-to-play').addEventListener('click', handleUniversalBack);
     }
     if ($('btn-clear-notif-history')) {
       $('btn-clear-notif-history').addEventListener('click', function () {
@@ -1271,7 +1346,7 @@
       const d = $('play-tools-drawer');
       if (!d) return;
       d.hidden = !d.hidden;
-      $('btn-toggle-tools').textContent = d.hidden ? '☰ Menu' : '✕ Menu';
+      $('btn-toggle-tools').textContent = '☰ Menu';
     });
     if ($('btn-close-tools-drawer')) {
       $('btn-close-tools-drawer').addEventListener('click', function () {
@@ -1461,8 +1536,16 @@
     $('file-import-species').addEventListener('change', handleImportSpeciesConfig);
   }
 
-  function switchTab(tab) {
+  function switchTab(tab, opts) {
     if (!tab || !document.getElementById('tab-' + tab)) return;
+    if (!(opts && opts.fromBack) && activeTab && activeTab !== tab) {
+      if (tab === 'play') {
+        tabBackStack = [];
+      } else if (tabBackStack[tabBackStack.length - 1] !== activeTab) {
+        tabBackStack.push(activeTab);
+        if (tabBackStack.length > 10) tabBackStack.shift();
+      }
+    }
     activeTab = tab;
     document.body.classList.toggle('play-mode', tab === 'play');
     document.querySelectorAll('#view-tabs .tab-btn[data-tab]').forEach(function (b) {
@@ -1486,6 +1569,7 @@
       setTimeout(function () { map.resize(); applyCameraPerspective(false); }, 60);
     }
     syncForagePouchButton();
+    syncUniversalBackButton();
     syncActiveMusicContext();
     global.scrollTo(0, 0);
   }
@@ -1813,7 +1897,7 @@
         id: 'oak_welcome',
         sender: 'Professor Oak',
         title: 'Welcome to Pokémon Eco!',
-        body: 'Great to meet you, ' + name + '! Take good care of ' + sp.name + '. Open your PokéNav anytime to check nearby Pokémon, the 3-day Moon Window, and messages I send you along your journey!',
+        body: 'Hello ' + name + ', Professor Oak here! Take good care of ' + sp.name + '. This is your PokéNav — check nearby Pokémon and read messages I send you right here anytime along your journey!',
         date: Storage.getTodayKey(),
         read: false
       });
@@ -2453,22 +2537,40 @@
     const pop = $('forage-popup-banner');
     const copy = $('forage-popup-copy');
     const pkgs = (state && Array.isArray(state.foragingPackages)) ? state.foragingPackages : [];
-    // Keep legacy top-left floating button hidden in favor of the clean dismissible popup banner
+    // Keep legacy top-left floating button hidden; centered modal must be collected to dismiss
     if (btn) btn.hidden = true;
-    if (!pkgs.length) {
-      foragePopupDismissedCount = 0;
-      if (pop) pop.hidden = true;
+    if (!pop) return;
+    if (!pkgs.length || !state || !state.started || activeTab !== 'play' || isCatchScreenActive()) {
+      pop.hidden = true;
+      syncUniversalBackButton();
       return;
     }
-    if (!pop) return;
-    if (state && state.started && pkgs.length > foragePopupDismissedCount && activeTab === 'play' && !isCatchScreenActive()) {
-      if (copy) {
-        copy.innerHTML = '<strong>🎒 Party Finds Ready!</strong><br/>Your Party picked up <strong>' + pkgs.length + ' package' + (pkgs.length > 1 ? 's' : '') + '</strong> of items while you were away.';
-      }
-      pop.hidden = false;
-    } else {
-      pop.hidden = true;
+    if (copy) {
+      const lines = [];
+      pkgs.forEach(function (pkg) {
+        if (!pkg || !Array.isArray(pkg.finds)) return;
+        pkg.finds.forEach(function (f) {
+          const who = f.finderName || f.monName || 'Partner';
+          const nat = f.finderNature || f.nature || 'Hardy';
+          const qty = f.qty || 1;
+          if (f.kind === 'coins') {
+            lines.push('<div><strong>' + escapeHtml(who) + '</strong> (' + escapeHtml(nat) + '): +₽' + qty.toLocaleString() + '</div>');
+          } else if (f.kind === 'treasure' && f.id) {
+            const tName = (Data.TREASURES_BY_ID && Data.TREASURES_BY_ID[f.id] && Data.TREASURES_BY_ID[f.id].name) || f.label || f.id;
+            lines.push('<div><strong>' + escapeHtml(who) + '</strong> (' + escapeHtml(nat) + '): ' + qty + '× ' + escapeHtml(tName) + '</div>');
+          } else if (f.id) {
+            const iName = (Data.ITEMS && Data.ITEMS[f.id] && Data.ITEMS[f.id].name) || f.label || f.id;
+            lines.push('<div><strong>' + escapeHtml(who) + '</strong> (' + escapeHtml(nat) + '): ' + qty + '× ' + escapeHtml(iName) + '</div>');
+          }
+        });
+      });
+      copy.innerHTML =
+        '<strong>🎒 Party Finds Ready!</strong><br/>' +
+        'Your Party found <strong>' + pkgs.length + ' package' + (pkgs.length > 1 ? 's' : '') + '</strong> while you were away!' +
+        (lines.length ? ('<div class="forage-finds-list">' + lines.join('') + '</div>') : '');
     }
+    pop.hidden = false;
+    syncUniversalBackButton();
   }
 
   function collectAllForagingPackages() {
@@ -2478,27 +2580,16 @@
       syncForagePouchButton();
       return;
     }
-    const summaryBits = [];
-    let firstIcon = null;
     pkgs.forEach(function (pkg) {
       if (!pkg || !Array.isArray(pkg.finds)) return;
       pkg.finds.forEach(function (f) {
-        const who = f.finderName || f.monName || 'Partner';
-        const nat = f.finderNature || f.nature || 'Hardy';
         const qty = f.qty || 1;
         if (f.kind === 'coins') {
           state.pokedollars = (state.pokedollars || 0) + (f.qty || 100);
-          summaryBits.push(who + ' (' + nat + '): +₽' + qty);
         } else if (f.kind === 'treasure' && f.id) {
           state.treasures[f.id] = (state.treasures[f.id] || 0) + qty;
-          if (!firstIcon) firstIcon = f.id;
-          const tName = (Data.TREASURES_BY_ID && Data.TREASURES_BY_ID[f.id] && Data.TREASURES_BY_ID[f.id].name) || f.label || f.id;
-          summaryBits.push(who + ' (' + nat + '): ' + qty + '× ' + tName);
         } else if (f.id) {
           state.bag[f.id] = (state.bag[f.id] || 0) + qty;
-          if (!firstIcon) firstIcon = f.id;
-          const iName = (Data.ITEMS && Data.ITEMS[f.id] && Data.ITEMS[f.id].name) || f.label || f.id;
-          summaryBits.push(who + ' (' + nat + '): ' + qty + '× ' + iName);
         }
       });
     });
@@ -2509,8 +2600,6 @@
     if (activeTab === 'storage') renderStorage();
     if (activeTab === 'mart') renderMart();
     if (SoundFx && SoundFx.playSpawnChime) SoundFx.playSpawnChime({ volume: 0.7 });
-    const preview = summaryBits.slice(0, 4).join(' · ') + (summaryBits.length > 4 ? (' (+' + (summaryBits.length - 4) + ' more)') : '');
-    showToast('Party Foraging collected! ' + preview, 'partner', firstIcon || 'poke_ball');
   }
 
   function togglePokenavPopup(forceTab) {
@@ -3275,6 +3364,7 @@
       'evo-modal',
       'fishing-minigame',
       'quick-buy-ball-modal',
+      'forage-popup-banner',
       'setup-panel',
       'audio-mixer-popover'
     ];
@@ -6328,9 +6418,9 @@
 
     if (asset.kind === 'item_ball') {
       removeWorldAsset(asset);
-      // 4% rare Ambush Camouflage: the Overworld Poké Ball was actually a Voltorb (or rare Electrode)!
+      // 4% rare Ambush Camouflage: Voltorb (96%) or very rare Electrode (4%)!
       if (Math.random() < 0.04) {
-        const ambushId = Math.random() < 0.18 ? 101 : 100;
+        const ambushId = Math.random() < 0.04 ? 101 : 100;
         const enc = Ecology.createSpecialEncounter(ambushId, env, 'Disguised as an Overworld Poké Ball!');
         if (enc) {
           startSpecialEncounter(enc, 'Whoa! That Poké Ball moved — it was a camouflaged ' + enc.species.name + '!', null);
@@ -7095,12 +7185,7 @@
         ? ((leadSp ? leadSp.name : 'Wild') + ' Stampede Running Through the Area!')
         : mig.title;
     activeMigration = { title: displayTitle, expiresAt: Date.now() + 55000 };
-    const banner = $('migration-banner');
-    if (banner) {
-      banner.textContent = '★ ' + displayTitle + ' Click them as they pass!';
-      banner.hidden = false;
-      positionToastStack();
-    }
+    if ($('migration-banner')) $('migration-banner').hidden = true;
     const travelHeading = Math.random() * Math.PI * 2;
     const startAngle = travelHeading + Math.PI;
     // Offset migration path laterally by 24–34m so herds & flocks pass SCENICALLY beside Red instead of running straight into you!
@@ -7138,12 +7223,10 @@
       });
     }
     if (SoundFx && activeTab === 'play' && !isCatchScreenActive()) SoundFx.playHerdSpawnChimes(migCryIds.length, 0.90);
-    showToast(displayTitle + (hasEvoLeader ? ' (Led by an evolved Pokémon!)' : ''), 'encounter');
+    showToast('★ ' + displayTitle + (hasEvoLeader ? ' (Led by an evolved Pokémon!)' : '') + ' Click them as they pass!', 'migration');
     setTimeout(function () {
-      if (activeMigration && Date.now() >= activeMigration.expiresAt && $('migration-banner')) {
-        $('migration-banner').hidden = true;
+      if (activeMigration && Date.now() >= activeMigration.expiresAt) {
         activeMigration = null;
-        positionToastStack();
       }
     }, 56000);
   }
@@ -7802,9 +7885,27 @@
             map.setZoom(nextZ);
             if (walker && camConfig.locked) map.setCenter([walker.lon, walker.lat]);
           } else {
-            // 1-finger horizontal drag: silky Pokémon GO orbit rotation (drag right -> rotate right!)
-            const nextBearing = map.getBearing() + dx * 0.42;
-            map.setBearing(nextBearing);
+            // True 360° turntable orbit around the player's actual screen position:
+            // Dragging left->right BELOW the player rotates one way; dragging left->right ABOVE the player rotates the opposite way!
+            const rect = mapCanvasWrap.getBoundingClientRect();
+            let pivX = rect.left + rect.width / 2;
+            let pivY = rect.top + rect.height * 0.62;
+            if (walker && typeof map.project === 'function') {
+              const proj = map.project([walker.lon, walker.lat]);
+              if (proj && isFinite(proj.x) && isFinite(proj.y)) {
+                pivX = rect.left + proj.x;
+                pivY = rect.top + proj.y;
+              }
+            }
+            const a1 = Math.atan2(lastY - pivY, lastX - pivX);
+            const a2 = Math.atan2(ev.clientY - pivY, ev.clientX - pivX);
+            let dAngle = a2 - a1;
+            if (dAngle > Math.PI) dAngle -= Math.PI * 2;
+            if (dAngle < -Math.PI) dAngle += Math.PI * 2;
+            const radiusPx = Math.hypot(((lastX + ev.clientX) * 0.5) - pivX, ((lastY + ev.clientY) * 0.5) - pivY);
+            const nearDamp = radiusPx < 42 ? (radiusPx / 42) : 1.0;
+            const dDeg = Math.max(-18, Math.min(18, (-dAngle) * (180 / Math.PI) * 1.08 * nearDamp));
+            map.setBearing(map.getBearing() + dDeg);
             if (walker && camConfig.locked) map.setCenter([walker.lon, walker.lat]);
           }
         }

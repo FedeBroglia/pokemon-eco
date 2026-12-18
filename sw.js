@@ -1,7 +1,7 @@
 /* Pokémon Eco — Lightweight Network-First PWA Service Worker
  * Enables true full-screen Android Chrome "Install app" while always
  * fetching fresh updates immediately when online. */
-const CACHE_NAME = 'pokemon-eco-pwa-v21';
+const CACHE_NAME = 'pokemon-eco-pwa-v22';
 
 self.addEventListener('install', function (event) {
   self.skipWaiting();

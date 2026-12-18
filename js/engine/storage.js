@@ -471,12 +471,12 @@
     return load();
   }
 
-  const ASSET_RATES_KEY = 'pokemon_eco_world_asset_rates_v3';
+  const ASSET_RATES_KEY = 'pokemon_eco_world_asset_rates_v4';
 
   const DEFAULT_WORLD_ASSET_RATES = {
-    tileChancePct: 32,     // % of 100m tiles with ≥1 static land object
-    tileDoublePct: 5,      // % of 100m tiles with 2 static land objects
-    item_ball: 3.4,        // Ground Poké Balls noticeably more rewarding to spot!
+    tileChancePct: 42,     // % of 100m tiles with ≥1 static land object
+    tileDoublePct: 12,     // % of 100m tiles with 2 static land objects
+    item_ball: 6.5,        // Ground Poké Balls noticeably more common to spot!
     headbutt_tree: 2.0,
     cut_bush: 1.5,
     smash_rock: 2.2,
