@@ -17,6 +17,8 @@
   const Ecology = PokeEco.Ecology;
   const IdleModes = PokeEco.IdleModes;
   const Missions = PokeEco.Missions;
+  const CombatData = PokeEco.CombatData;
+  const Combat = PokeEco.Combat;
 
   const DEBUG_CONFIG_KEY = 'pokeeco_debug_tuning_v4';
   const DEFAULT_DEBUG_CONFIG = {
@@ -114,6 +116,7 @@
 
   const UNIVERSAL_BACK_MODAL_IDS = [
     'quick-buy-ball-modal',
+    'trainer-challenge-modal',
     'dex-detail-modal',
     'storage-mon-modal',
     'debug-tuning-modal',
@@ -143,11 +146,12 @@
     const oakOpen = $('oak-intro-overlay') && !$('oak-intro-overlay').hidden;
     const forageOpen = $('forage-popup-banner') && !$('forage-popup-banner').hidden;
     const qbOpen = $('quick-buy-ball-modal') && !$('quick-buy-ball-modal').hidden;
+    const batOpen = $('battle-modal') && !$('battle-modal').hidden;
     const encOpen = $('encounter-box') && !$('encounter-box').hidden;
     const topModal = getTopOpenBackModalId();
 
     let show = false;
-    if (oakOpen || forageOpen) {
+    if (oakOpen || forageOpen || batOpen) {
       show = false;
     } else if (qbOpen) {
       show = true;
@@ -173,6 +177,11 @@
       } else {
         const el = $(topModal);
         if (el) el.hidden = true;
+        if (topModal === 'trainer-challenge-modal' && pendingChallengeNpc) {
+          pendingChallengeNpc.declined = true;
+          pendingChallengeNpc.state = 'idle';
+          pendingChallengeNpc = null;
+        }
         if (topModal === 'play-tools-drawer' && $('btn-toggle-tools')) {
           $('btn-toggle-tools').textContent = '☰ Menu';
         }
@@ -188,7 +197,7 @@
   }
 
   function initUniversalBackObserver() {
-    const watchIds = UNIVERSAL_BACK_MODAL_IDS.concat(['encounter-box', 'oak-intro-overlay', 'forage-popup-banner']);
+    const watchIds = UNIVERSAL_BACK_MODAL_IDS.concat(['encounter-box', 'battle-modal', 'oak-intro-overlay', 'forage-popup-banner']);
     if (typeof MutationObserver === 'function') {
       const obs = new MutationObserver(function () { syncUniversalBackButton(); });
       watchIds.forEach(function (id) {
@@ -951,13 +960,15 @@
     }
     if ($('btn-spawn-npc')) {
       $('btn-spawn-npc').addEventListener('click', function () {
-        const kind = ($('ctrl-spawn-npc') && $('ctrl-spawn-npc').value) || 'nurse_joy';
-        if (kind === 'fossil_maniac') spawnTravelingFossilManiac(true);
+        const kind = ($('ctrl-spawn-npc') && $('ctrl-spawn-npc').value) || 'bug_catcher';
+        if (kind === 'bug_catcher') spawnBugCatcherNpc(true);
+        else if (kind === 'fossil_maniac') spawnTravelingFossilManiac(true);
         else if (kind === 'chef') spawnTravelingChef(true);
         else if (kind === 'caretaker') spawnTravelingCaretaker(true);
         else spawnTravelingNurseJoy(true);
       });
     }
+    bindBattleAndTrainerEvents();
     if ($('btn-dev-give-egg')) {
       $('btn-dev-give-egg').addEventListener('click', function () {
         if (!state.started) { showToast('Create your Trainer Profile first!'); return; }
@@ -2485,6 +2496,11 @@
     }
     const now = Date.now();
     let changed = false;
+    // Natural HP Healing Over Time (8+ hours offline heals ALL Pokémon to 100% HP & cures status!)
+    if (Combat && Combat.applyPassiveHpRegen) {
+      const regen = Combat.applyPassiveHpRegen(state, now);
+      if (regen.healedAny) changed = true;
+    }
     if (!Array.isArray(state.pendingEvents)) state.pendingEvents = [];
     if (!Array.isArray(state.pokenavInbox)) state.pokenavInbox = [];
 
@@ -3398,13 +3414,15 @@
   }
 
   function isCatchScreenActive() {
-    return !!(activeEncounter || encounterLocked || ($('encounter-box') && !$('encounter-box').hidden));
+    return !!(activeEncounter || encounterLocked || activeBattle || ($('encounter-box') && !$('encounter-box').hidden) || ($('battle-modal') && !$('battle-modal').hidden));
   }
 
   function isAnyUiOverlayOpen() {
     if (state && state.activeIdleSession) return true;
     if (activeTab !== 'play' || isCatchScreenActive()) return true;
     const uiIds = [
+      'trainer-challenge-modal',
+      'battle-modal',
       'pokecenter-modal',
       'fossil-modal',
       'chef-modal',
@@ -3717,7 +3735,9 @@
       const now = Date.now();
       const dtSec = Math.min(0.12, Math.max(0.015, (now - lastTickTs) / 1000));
       lastTickTs = now;
-      if (document.hidden || !mapSpawns.length || isAnyUiOverlayOpen()) return;
+      if (document.hidden || isAnyUiOverlayOpen()) return;
+      tickTrainerNpcs(dtSec, now);
+      if (!mapSpawns.length) return;
       let anyMoved = false;
 
       const fadeInfo = getFadeDistancesNow();
@@ -6989,6 +7009,7 @@
     daily.headbuttsUsed = 0;
     daily.digsUsed = 0;
     daily.sweetScentsUsed = 0;
+    if (Combat && Combat.healPartyFull) Combat.healPartyFull(state.party);
     Storage.save(state);
     renderProfileUI();
     syncFieldMoveControls();
@@ -6997,7 +7018,7 @@
     activePokeCenter = null;
     if ($('pokecenter-modal')) $('pokecenter-modal').hidden = true;
     removeNurseNpc(npcId);
-    showToast('Ding-ding-ding-da-ding! Nurse Joy recharged your team\'s field skills and continued on her journey!', 'partner');
+    showToast('Ding-ding-ding-da-ding! Nurse Joy healed your Party to full HP and recharged field skills!', 'partner');
   }
 
   function handlePokeCenterSupplies() {
@@ -8836,8 +8857,15 @@
         spawnGraceUntil = Date.now() + 3200; // Brief grace delay after teleporting so Pokémon don't ambush immediately!
       }
       populateWorldAssetsAround(lat, lon, isFarTeleportFetch);
-      // Rare Traveling NPCs (Nurse Joy, Fossil Maniac, Traveling Chef & Traveling Caretaker) strictly on dry land!
+      // Traveling NPCs & Walking-Path Bug Catcher Challengers strictly on dry land!
       if (!env.onWater) {
+        const nearWalkPath = (env.osmTags || []).some(function (t) {
+          return t === 'trail' || t === 'park' || t === 'forest' || t === 'garden' || t === 'bench';
+        }) || env.biome === 'park' || env.biome === 'forest' || env.biome === 'grassland';
+        const trainerChance = nearWalkPath ? 0.16 : 0.05;
+        if (Math.random() < trainerChance && trainerNpcs.length < 1) {
+          spawnBugCatcherNpc(false);
+        }
         const npcRoll = Math.random();
         if (npcRoll < 0.015) {
           spawnTravelingNurseJoy(false);
@@ -11499,10 +11527,18 @@
       bagItemTile('old_amber', 'Old Amber', state.bag.old_amber || 0)
     ].join('');
 
+    const medCards = [
+      bagItemTile('potion', 'Potion', state.bag.potion || 0),
+      bagItemTile('super_potion', 'Super Potion', state.bag.super_potion || 0),
+      bagItemTile('hyper_potion', 'Hyper Potion', state.bag.hyper_potion || 0),
+      bagItemTile('full_heal', 'Full Heal', state.bag.full_heal || 0)
+    ].join('');
+
     const showBagCat = function (cat) { return activeBagCat === 'all' || activeBagCat === cat; };
     $('bag-summary').innerHTML =
       (showBagCat('ball') ? '<div class="bag-section"><div class="bag-section-title">Poké Balls (21 types)</div><div class="bag-tiles-row">' + ballCards + '</div></div>' : '') +
       (showBagCat('berry') ? '<div class="bag-section"><div class="bag-section-title">Berries &amp; Chef Treats</div><div class="bag-tiles-row">' + berryCards + '</div></div>' : '') +
+      (showBagCat('medicine') ? '<div class="bag-section"><div class="bag-section-title">Medicine &amp; Healing (Use in Battle or Storage Summary)</div><div class="bag-tiles-row">' + medCards + '</div></div>' : '') +
       (showBagCat('field') ? '<div class="bag-section"><div class="bag-section-title">Field Gear &amp; Rods</div><div class="bag-tiles-row">' + gearFieldCards + '</div></div>' : '') +
       (showBagCat('field') ? '<div class="bag-section"><div class="bag-section-title">Spawn-Attraction Baits (20m · Shown on PokéNav!)</div><div class="bag-tiles-row">' + baitCards + '</div></div>' : '') +
       (showBagCat('gear') ? '<div class="bag-section"><div class="bag-section-title">Held Items (Equip via Pokémon Summary)</div><div class="bag-tiles-row">' + heldCards + '</div></div>' : '') +
@@ -11838,13 +11874,19 @@
     };
     spr.src = Data.getGen5AnimatedUrl(sp.id, !!mon.shiny, false);
 
+    if (Combat && Combat.ensureCombatState) Combat.ensureCombatState(mon);
     const effStatSp = Ecology.getEffectiveStatsSpecies(mon);
     const heldItemMeta = (mon.heldItem && Data.ITEMS[mon.heldItem]) ? Data.ITEMS[mon.heldItem] : null;
+    const hpText = (typeof mon.hp === 'number' && mon.maxHp) ? (mon.hp + ' / ' + mon.maxHp + ' HP' + (mon.status ? (' [' + mon.status + ']') : '')) : 'Full HP';
+    const moveNames = Array.isArray(mon.moves) && CombatData
+      ? mon.moves.map(function (m) { return (CombatData.MOVES[m.id] && CombatData.MOVES[m.id].name) || m.id; }).join(', ')
+      : '';
     meta.innerHTML =
       '<div><strong>#' + String(sp.id).padStart(3, '0') + ' · Lv.' + mon.level + '</strong> · ' + escapeHtml(sp.types.join(' / ')) +
         (mon.everstoneEvolved ? ' <span class="everstone-badge">True-to-Self ★ (' + escapeHtml(effStatSp ? effStatSp.name : '') + ' stats)</span>' : '') + '</div>' +
-      '<div><strong>XP:</strong> ' + (mon.xp || 0) + ' / ' + nextXp + ' · <strong>Friendship:</strong> ♥' + (mon.friendship || 70) + '</div>' +
+      '<div><strong>HP:</strong> ' + escapeHtml(hpText) + ' · <strong>XP:</strong> ' + (mon.xp || 0) + ' / ' + nextXp + ' · <strong>Friendship:</strong> ♥' + (mon.friendship || 70) + '</div>' +
       '<div><strong>Nature:</strong> ' + escapeHtml(mon.nature || 'Hardy') + ' (' + escapeHtml(mon.natureEffect || 'Neutral') + ') · <strong>Ability:</strong> ' + escapeHtml(mon.ability || '—') + '</div>' +
+      (moveNames ? '<div><strong>Moves:</strong> ' + escapeHtml(moveNames) + '</div>' : '') +
       '<div><strong>Held Item:</strong> ' + (heldItemMeta ? (itemIconImg(mon.heldItem, 20) + ' <strong>' + escapeHtml(heldItemMeta.name) + '</strong>') : '<span class="modifiers-cell">None</span>') + '</div>';
 
     const evoHtml = evoOpts.length
@@ -12088,6 +12130,31 @@
     });
     actions.appendChild(btnFav);
 
+    // Quick Medicine Healing right from Storage Summary whenever HP < maxHp or status is present!
+    if (Combat && ((typeof mon.hp === 'number' && mon.hp < mon.maxHp) || mon.status)) {
+      ['potion', 'super_potion', 'hyper_potion', 'full_heal'].forEach(function (medId) {
+        const qty = (state.bag && state.bag[medId]) || 0;
+        const it = Data.ITEMS[medId];
+        if (!it || qty <= 0) return;
+        if (it.healHp && mon.hp >= mon.maxHp) return;
+        if (it.cureStatus && !mon.status) return;
+        const bMed = document.createElement('button');
+        bMed.type = 'button';
+        bMed.className = 'primary-btn';
+        bMed.textContent = 'Use ' + it.name + ' (×' + qty + ')';
+        bMed.addEventListener('click', function () {
+          state.bag[medId] -= 1;
+          if (it.healHp) mon.hp = Math.min(mon.maxHp, (mon.hp || 0) + it.healHp);
+          if (it.cureStatus) mon.status = null;
+          Storage.save(state);
+          renderStorage();
+          openStorageMonModal(mon, inParty);
+          showToast('Used ' + it.name + ' on ' + (mon.nickname || sp.name) + '!', 'partner');
+        });
+        actions.appendChild(bMed);
+      });
+    }
+
     if (!inParty) {
       const btnXfer = document.createElement('button');
       btnXfer.type = 'button';
@@ -12215,7 +12282,7 @@
       '<div><strong>Status:</strong> ' + escapeHtml(statusText) + '</div>' +
       '<div><strong>Types:</strong> ' + (d.caught ? escapeHtml(sp.types.join(' / ')) : '???') + '</div>' +
       '<div><strong>Size Record:</strong> ' + escapeHtml(sizeRec) + '</div>' +
-      '<div><strong>Habitats:</strong> ' + (d.caught ? escapeHtml(sp.biomes.join(', ')) : '???') + '</div>';
+      '<div><strong>Habitats:</strong> ' + (d.caught ? escapeHtml(Ecology.describeSpeciesHabitats ? Ecology.describeSpeciesHabitats(sp) : sp.biomes.join(', ')) : '???') + '</div>';
 
     const dexStamps = (Array.isArray(d.fieldStamps) && d.fieldStamps.length)
       ? ('<div style="margin-top:8px;"><strong>Ecological Field Research Stamps:</strong> ' +
@@ -12296,7 +12363,9 @@
   function renderMart() {
     $('mart-balance').textContent = '₽' + state.pokedollars.toLocaleString();
     const martOrder = Data.POKE_BALL_IDS.filter(function (id) { return id !== 'master_ball'; }).concat([
-      'razz_berry', 'pinap_berry', 'fishing_lure', 'repel', 'honey_lure',
+      'razz_berry', 'pinap_berry',
+      'potion', 'super_potion', 'hyper_potion', 'full_heal',
+      'fishing_lure', 'repel', 'honey_lure',
       'good_rod', 'super_rod',
       'fire_stone', 'water_stone', 'thunder_stone', 'leaf_stone', 'moon_stone', 'linking_cord'
     ]);
@@ -12309,13 +12378,14 @@
         if (!it || !it.price) return;
         if (activeMartCat === 'ball' && it.category !== 'ball') return;
         if (activeMartCat === 'berry' && it.category !== 'berry') return;
+        if (activeMartCat === 'medicine' && it.category !== 'medicine') return;
         if (activeMartCat === 'field' && !(it.category === 'lure' || it.category === 'field')) return;
         if (activeMartCat === 'stone' && !(it.category === 'stone' || it.category === 'trade' || it.category === 'rod')) return;
 
         const owned = state.bag[id] || 0;
         const canBuy1 = state.started && state.pokedollars >= it.price;
         const canBuy10 = state.started && state.pokedollars >= it.price * 10;
-        const isBallOrBerry = it.category === 'ball' || it.category === 'berry' || it.category === 'field';
+        const isBallOrBerry = it.category === 'ball' || it.category === 'berry' || it.category === 'field' || it.category === 'medicine';
 
         const card = document.createElement('div');
         card.className = 'mart-card';
@@ -12653,6 +12723,748 @@
     if (state && state.started && activeTab === 'storage') renderStorageEggs();
     if (state && state.started && activeTab === 'play') maybeSuggestContextualIdleMode();
   }, 30000);
+
+  // ==========================================================================
+  // PHASE 7.1 — MAINLINE 2x2 TURN-BASED COMBAT + BUG CATCHER LINE-OF-SIGHT NPC
+  // ==========================================================================
+  let activeBattle = null;
+  let trainerNpcs = [];
+  let pendingChallengeNpc = null;
+
+  function renderBugCatcherFrame(el, dir, stepIdx) {
+    if (!el || !CombatData) return;
+    el.style.backgroundImage = 'url("' + CombatData.BUG_CATCHER_SHEET_URL + '")';
+    // FireRed 10-frame 16x32 sheet: 0=down, 1=up, 2=left, 3/4=down-walk, 5/6=up-walk, 7/8=left-walk
+    let frame = 0;
+    let flip = false;
+    if (dir === 'up') frame = stepIdx === 0 ? 1 : (stepIdx === 1 ? 5 : 6);
+    else if (dir === 'left') frame = stepIdx === 0 ? 2 : (stepIdx === 1 ? 7 : 8);
+    else if (dir === 'right') { frame = stepIdx === 0 ? 2 : (stepIdx === 1 ? 7 : 8); flip = true; }
+    else frame = stepIdx === 0 ? 0 : (stepIdx === 1 ? 3 : 4);
+    const frameW = el.classList.contains('trainer-challenge-sprite') ? 48 : 24;
+    el.style.backgroundPosition = (-frame * frameW) + 'px 0px';
+    el.style.transform = flip ? 'scaleX(-1)' : 'none';
+  }
+
+  function headingRadToDir4(rad) {
+    const deg = ((rad * 180 / Math.PI) % 360 + 360) % 360;
+    if (deg >= 315 || deg < 45) return 'up';
+    if (deg >= 45 && deg < 135) return 'right';
+    if (deg >= 135 && deg < 225) return 'down';
+    return 'left';
+  }
+
+  function removeTrainerNpc(npcId) {
+    const idx = trainerNpcs.findIndex(function (n) { return n && n.id === npcId; });
+    if (idx === -1) return;
+    const npc = trainerNpcs.splice(idx, 1)[0];
+    if (npc && npc.marker) npc.marker.remove();
+  }
+
+  function openTrainerChallengeModal(npc) {
+    if (!npc || !state.started || isAnyUiOverlayOpen()) return;
+    pendingChallengeNpc = npc;
+    const modal = $('trainer-challenge-modal');
+    if (!modal) return;
+    const titleEl = $('trainer-challenge-title');
+    const sprEl = $('trainer-challenge-sprite');
+    const quoteEl = $('trainer-challenge-quote');
+    const metaEl = $('trainer-challenge-meta');
+    if (titleEl) titleEl.textContent = 'Bug Catcher ' + npc.name;
+    if (sprEl) renderBugCatcherFrame(sprEl, 'down', 0);
+    if (quoteEl) quoteEl.textContent = '"Bug Catcher ' + npc.name + ': Hey! Our eyes met, I want to fight!"';
+    if (metaEl) metaEl.textContent = 'Carrying ' + npc.team.length + ' Bug-type Pokémon · Tap Battle or ✕ to pass.';
+    modal.hidden = false;
+  }
+
+  function spawnBugCatcherNpc(isManual) {
+    if (!walker || !map || !Combat || !CombatData) return null;
+    if (!isManual && (env.onWater || trainerNpcs.length >= 1)) return null;
+    // Clear existing Bug Catchers on manual Dev spawn so testing is always clean
+    if (isManual) {
+      trainerNpcs.slice().forEach(function (n) { removeTrainerNpc(n.id); });
+    }
+    const pt = randomPointAround(walker.lat, walker.lon, isManual ? 18 : 26, isManual ? 28 : 52, true);
+    if (!pt) return null;
+    const cosL = Math.max(0.2, Math.cos((walker.lat * Math.PI) / 180));
+    // Face directly toward the walking path / player!
+    const faceRad = Math.atan2((walker.lon - pt.lon) * cosL, walker.lat - pt.lat);
+    const dir = headingRadToDir4(faceRad);
+    const tName = Combat.pickRandomTrainerName('male');
+    const npc = {
+      id: 'tr_bc_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+      kind: 'bug_catcher',
+      name: tName,
+      lat: pt.lat,
+      lon: pt.lon,
+      facingRad: faceRad,
+      dir: dir,
+      state: 'idle',
+      declined: false,
+      defeated: false,
+      stepPhase: 0,
+      stepAccum: 0,
+      team: Combat.createBugCatcherTeam(state.party || []),
+      createdAt: Date.now(),
+      marker: null
+    };
+    const html =
+      '<div class="trainer-npc-pin" title="Bug Catcher ' + escapeHtml(tName) + '">' +
+        '<span class="trainer-npc-alert" hidden>!</span>' +
+        '<div class="trainer-npc-sprite"></div>' +
+      '</div>';
+    const marker = createGlMarker(npc.lat, npc.lon, html, {
+      zIndex: 95,
+      flat: false,
+      onClick: function () {
+        if (npc.defeated || npc.state === 'retreating') return;
+        openTrainerChallengeModal(npc);
+      }
+    });
+    npc.marker = marker;
+    const mEl = marker && marker.getElement ? marker.getElement() : null;
+    const sEl = mEl ? mEl.querySelector('.trainer-npc-sprite') : null;
+    if (sEl) renderBugCatcherFrame(sEl, dir, 0);
+    trainerNpcs.push(npc);
+    if (isManual) {
+      showToast('Bug Catcher ' + tName + ' appeared nearby! Walk in front of him or tap him to test Line-of-Sight!', 'partner');
+    }
+    return npc;
+  }
+
+  function tickTrainerNpcs(dtSec, now) {
+    if (!trainerNpcs.length || !walker) return;
+    const fade = getFadeDistancesNow();
+    const cosL = Math.max(0.2, Math.cos((walker.lat * Math.PI) / 180));
+
+    for (let i = trainerNpcs.length - 1; i >= 0; i--) {
+      const npc = trainerNpcs[i];
+      if (!npc) continue;
+      const dist = WorldApi.haversineMeters(walker.lat, walker.lon, npc.lat, npc.lon);
+      const mEl = npc.marker && npc.marker.getElement ? npc.marker.getElement() : null;
+      const sprEl = mEl ? mEl.querySelector('.trainer-npc-sprite') : null;
+      const alertEl = mEl ? mEl.querySelector('.trainer-npc-alert') : null;
+
+      // Distance fade matching world assets & Pokémon
+      if (mEl) {
+        let op = 1.0;
+        if (dist >= fade.fadeEndM) op = 0;
+        else if (dist > fade.fadeStartM) op = Math.max(0, 1 - (dist - fade.fadeStartM) / Math.max(10, fade.fadeEndM - fade.fadeStartM));
+        mEl.style.opacity = op.toFixed(3);
+      }
+
+      if (npc.state === 'retreating') {
+        if (alertEl) alertEl.hidden = true;
+        const retreatSpd = 5.4;
+        const stepM = retreatSpd * dtSec;
+        npc.lat += (Math.cos(npc.facingRad) * stepM) / 111320;
+        npc.lon += (Math.sin(npc.facingRad) * stepM) / (111320 * cosL);
+        npc.stepAccum += dtSec;
+        if (npc.stepAccum >= 0.16) {
+          npc.stepAccum = 0;
+          npc.stepPhase = npc.stepPhase === 1 ? 2 : 1;
+        }
+        if (sprEl) renderBugCatcherFrame(sprEl, headingRadToDir4(npc.facingRad), npc.stepPhase);
+        if (npc.marker) npc.marker.setLngLat([npc.lon, npc.lat]);
+        if (dist >= fade.fadeEndM || (now - (npc.retreatStartedAt || now)) > 16000) {
+          removeTrainerNpc(npc.id);
+        }
+        continue;
+      }
+
+      if (dist >= fade.fadeEndM + 30 && (now - npc.createdAt) > 12000) {
+        removeTrainerNpc(npc.id);
+        continue;
+      }
+
+      if (npc.state === 'approaching') {
+        if (alertEl) alertEl.hidden = false;
+        const toPlayerRad = Math.atan2((walker.lon - npc.lon) * cosL, walker.lat - npc.lat);
+        npc.facingRad = toPlayerRad;
+        if (dist > 5.5) {
+          const stepM = 4.2 * dtSec;
+          npc.lat += (Math.cos(toPlayerRad) * stepM) / 111320;
+          npc.lon += (Math.sin(toPlayerRad) * stepM) / (111320 * cosL);
+          npc.stepAccum += dtSec;
+          if (npc.stepAccum >= 0.17) {
+            npc.stepAccum = 0;
+            npc.stepPhase = npc.stepPhase === 1 ? 2 : 1;
+          }
+          if (sprEl) renderBugCatcherFrame(sprEl, headingRadToDir4(toPlayerRad), npc.stepPhase);
+          if (npc.marker) npc.marker.setLngLat([npc.lon, npc.lat]);
+        } else {
+          npc.state = 'idle';
+          if (sprEl) renderBugCatcherFrame(sprEl, headingRadToDir4(toPlayerRad), 0);
+          if (alertEl) alertEl.hidden = true;
+          openTrainerChallengeModal(npc);
+        }
+        continue;
+      }
+
+      // Line-of-Sight Detection (Forward Cone <= 26m, ±38° of NPC's facing direction)
+      if (npc.state === 'idle' && !npc.declined && !npc.defeated && isGameStarted() && dist >= 4.0 && dist <= 26) {
+        const angleToPlayer = Math.atan2((walker.lon - npc.lon) * cosL, walker.lat - npc.lat);
+        let diff = angleToPlayer - npc.facingRad;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        if (Math.abs(diff) <= 0.68) {
+          npc.state = 'approaching';
+          if (alertEl) alertEl.hidden = false;
+          if (SoundFx && SoundFx.playSpawnChime) SoundFx.playSpawnChime({ volume: 0.72 });
+        }
+      }
+    }
+  }
+
+  function showBattleSubmenu(which) {
+    if ($('battle-menu-main')) $('battle-menu-main').hidden = which !== 'main';
+    if ($('battle-menu-moves')) $('battle-menu-moves').hidden = which !== 'moves';
+    if ($('battle-menu-bag')) $('battle-menu-bag').hidden = which !== 'bag';
+    if ($('battle-menu-pkmn')) $('battle-menu-pkmn').hidden = which !== 'pkmn';
+  }
+
+  function setBattleLog(text) {
+    if ($('battle-log')) $('battle-log').textContent = text;
+  }
+
+  function updateBattleHudDom() {
+    if (!activeBattle) return;
+    const p = activeBattle.playerUnit;
+    const f = activeBattle.foeUnit;
+
+    if ($('battle-header-badge')) {
+      if (activeBattle.mode === 'trainer') {
+        const aliveFoes = activeBattle.foeTeam.filter(function (m) { return m.hp > 0; }).length;
+        $('battle-header-badge').textContent = 'Bug Catcher ' + activeBattle.trainerName + ' (' + aliveFoes + '/' + activeBattle.foeTeam.length + ' left)';
+      } else {
+        $('battle-header-badge').textContent = 'Wild Battle (BAG to Throw Ball)';
+      }
+    }
+
+    function paintHpBar(barEl, hp, maxHp) {
+      if (!barEl) return;
+      const pct = maxHp > 0 ? Math.max(0, Math.min(100, (hp / maxHp) * 100)) : 0;
+      barEl.style.width = pct.toFixed(1) + '%';
+      barEl.classList.toggle('is-mid', pct <= 50 && pct > 20);
+      barEl.classList.toggle('is-low', pct <= 20);
+    }
+
+    function paintStatus(el, st) {
+      if (!el) return;
+      if (st) {
+        el.textContent = st;
+        el.className = 'status-badge st-' + st;
+        el.hidden = false;
+      } else {
+        el.hidden = true;
+      }
+    }
+
+    if (f) {
+      if ($('bat-foe-name')) $('bat-foe-name').textContent = f.name;
+      if ($('bat-foe-lv')) $('bat-foe-lv').textContent = 'Lv.' + f.level;
+      paintHpBar($('bat-foe-hp-bar'), f.mon.hp, f.mon.maxHp);
+      paintStatus($('bat-foe-status'), f.mon.status);
+      if ($('bat-foe-meta')) {
+        const pctF = f.mon.maxHp > 0 ? Math.round((f.mon.hp / f.mon.maxHp) * 100) : 0;
+        $('bat-foe-meta').textContent = f.mon.hp + ' / ' + f.mon.maxHp + ' HP (' + pctF + '%)';
+      }
+      const fImg = $('bat-foe-img');
+      if (fImg) {
+        const fKey = f.mon.speciesId + '_' + (f.mon.shiny ? '1' : '0');
+        if (fImg.dataset.sprKey !== fKey) {
+          fImg.dataset.sprKey = fKey;
+          fImg.onerror = function () { this.onerror = null; this.src = Data.getFallbackSpriteUrl(f.mon.speciesId, !!f.mon.shiny); };
+          fImg.src = Data.getGen5AnimatedUrl(f.mon.speciesId, !!f.mon.shiny, false);
+        }
+      }
+    }
+
+    if (p) {
+      if ($('bat-ply-name')) $('bat-ply-name').textContent = p.name;
+      if ($('bat-ply-lv')) $('bat-ply-lv').textContent = 'Lv.' + p.level;
+      paintHpBar($('bat-ply-hp-bar'), p.mon.hp, p.mon.maxHp);
+      paintStatus($('bat-ply-status'), p.mon.status);
+      if ($('bat-ply-hp-text')) $('bat-ply-hp-text').textContent = p.mon.hp + ' / ' + p.mon.maxHp + ' HP';
+      const pImg = $('bat-ply-img');
+      if (pImg) {
+        const pKey = p.mon.speciesId + '_' + (p.mon.shiny ? '1' : '0');
+        if (pImg.dataset.sprKey !== pKey) {
+          pImg.dataset.sprKey = pKey;
+          pImg.onerror = function () { this.onerror = null; this.src = Data.getFallbackSpriteUrl(p.mon.speciesId, !!p.mon.shiny); };
+          pImg.src = Data.getGen5AnimatedUrl(p.mon.speciesId, !!p.mon.shiny, true);
+        }
+      }
+    }
+  }
+
+  function renderBattleMovesMenu() {
+    const grid = $('battle-moves-grid');
+    if (!grid || !activeBattle || !activeBattle.playerUnit) return;
+    grid.innerHTML = '';
+    const moves = activeBattle.playerUnit.mon.moves || [];
+    moves.forEach(function (slot) {
+      const mv = CombatData.MOVES[slot.id] || CombatData.MOVES.tackle;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'battle-move-btn';
+      btn.disabled = activeBattle.busy || slot.pp <= 0;
+      btn.innerHTML =
+        '<strong>' + escapeHtml(mv.name) + '</strong>' +
+        '<div class="battle-move-meta"><span>' + escapeHtml(mv.type) + (mv.power ? (' · Pwr ' + mv.power) : ' · Status') + '</span><span>PP ' + slot.pp + '/' + slot.maxPp + '</span></div>';
+      btn.addEventListener('click', function () {
+        if (activeBattle && !activeBattle.busy) runBattlePlayerMove(slot);
+      });
+      grid.appendChild(btn);
+    });
+  }
+
+  function renderBattleBagMenu() {
+    const list = $('battle-bag-list');
+    if (!list || !activeBattle) return;
+    list.innerHTML = '';
+
+    // In Wild Battles: Return to Catch Screen to throw Poké Balls with weakened HP / status catch boost!
+    if (activeBattle.mode === 'wild' && activeBattle.wildEncounter) {
+      const cb = Combat.computeWildCatchBonus(activeBattle.wildEncounter);
+      const btnCatch = document.createElement('button');
+      btnCatch.type = 'button';
+      btnCatch.className = 'battle-sub-row';
+      btnCatch.style.borderColor = '#dc2626';
+      btnCatch.style.background = '#fef2f2';
+      btnCatch.innerHTML =
+        '<span><strong>🔴 Throw Poké Ball (Catch Screen)</strong>' +
+        (cb.mult > 1 ? (' <span style="color:#15803d;">(×' + cb.mult + ' Catch Boost!)</span>') : '') + '</span>' +
+        '<span>▶</span>';
+      btnCatch.addEventListener('click', returnFromWildBattleToCatch);
+      list.appendChild(btnCatch);
+    }
+
+    ['potion', 'super_potion', 'hyper_potion', 'full_heal'].forEach(function (medId) {
+      const qty = (state.bag && state.bag[medId]) || 0;
+      const it = Data.ITEMS[medId];
+      if (!it || qty <= 0) return;
+      const pMon = activeBattle.playerUnit.mon;
+      const usable = (it.healHp && pMon.hp < pMon.maxHp) || (it.cureStatus && !!pMon.status);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'battle-sub-row';
+      btn.disabled = activeBattle.busy || !usable;
+      btn.innerHTML = '<span><strong>' + escapeHtml(it.name) + '</strong> (' + escapeHtml(it.healHp ? ('+' + it.healHp + ' HP') : 'Cure Status') + ')</span><span>×' + qty + '</span>';
+      btn.addEventListener('click', function () {
+        if (activeBattle && !activeBattle.busy) runBattleUseMedicine(medId);
+      });
+      list.appendChild(btn);
+    });
+
+    if (!list.children.length) {
+      list.innerHTML = '<div class="help-text">No usable Medicine in your Bag! Buy Potions in Online Mart.</div>';
+    }
+  }
+
+  function renderBattlePkmnMenu() {
+    const list = $('battle-pkmn-list');
+    if (!list || !activeBattle) return;
+    list.innerHTML = '';
+    if ($('btn-bat-pkmn-back')) $('btn-bat-pkmn-back').hidden = !!activeBattle.forcedSwitch;
+
+    (state.party || []).forEach(function (mon, idx) {
+      Combat.ensureCombatState(mon);
+      const sp = Data.SPECIES_BY_ID[mon.speciesId];
+      const isCurrent = idx === activeBattle.playerIdx;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'battle-sub-row';
+      btn.disabled = activeBattle.busy || isCurrent || mon.hp <= 0;
+      btn.innerHTML =
+        '<span><strong>' + escapeHtml(mon.nickname || (sp ? sp.name : 'Pokémon')) + '</strong> Lv.' + mon.level +
+        (mon.status ? (' [' + mon.status + ']') : '') + (isCurrent ? ' (Active)' : '') + '</span>' +
+        '<span>' + mon.hp + '/' + mon.maxHp + ' HP</span>';
+      btn.addEventListener('click', function () {
+        if (activeBattle && !activeBattle.busy) runBattleSwitchPokemon(idx);
+      });
+      list.appendChild(btn);
+    });
+  }
+
+  function openBattleSession(cfg) {
+    if (!Combat || !CombatData || !state || !state.started) return;
+    const healthyIdx = Combat.getFirstHealthyPartyIndex(state.party);
+    if (healthyIdx === -1) {
+      showToast('All your Pokémon have fainted! Heal them with Potions, Nurse Joy, or rest.', 'partner');
+      return;
+    }
+    const isTrainer = cfg.mode === 'trainer';
+    const foeTeam = isTrainer ? cfg.trainerNpc.team : [Combat.createWildBattleMon(cfg.wildEncounter)];
+    const foeIdx = foeTeam.findIndex(function (m) { return m.hp > 0; });
+    if (foeIdx === -1) return;
+
+    activeBattle = {
+      mode: cfg.mode,
+      wildEncounter: cfg.wildEncounter || null,
+      trainerNpc: cfg.trainerNpc || null,
+      trainerName: isTrainer ? cfg.trainerNpc.name : '',
+      foeTeam: foeTeam,
+      foeIdx: foeIdx,
+      playerIdx: healthyIdx,
+      playerUnit: Combat.createBattleUnit(state.party[healthyIdx], true),
+      foeUnit: Combat.createBattleUnit(foeTeam[foeIdx], false),
+      busy: false,
+      forcedSwitch: false,
+      runWarned: false,
+      ended: false
+    };
+
+    const arena = $('battle-arena');
+    if (arena) {
+      const bBiome = (cfg.wildEncounter && cfg.wildEncounter.lockedBiome) || env.biome || 'park';
+      arena.className = 'battle-arena biome-' + bBiome;
+    }
+    updateBattleHudDom();
+    showBattleSubmenu('main');
+    setBattleLog(
+      isTrainer
+        ? ('Bug Catcher ' + activeBattle.trainerName + ' sent out ' + activeBattle.foeUnit.name + '! Go, ' + activeBattle.playerUnit.name + '!')
+        : ('Go, ' + activeBattle.playerUnit.name + '! Wild ' + activeBattle.foeUnit.name + ' stands ready!')
+    );
+    if ($('battle-modal')) $('battle-modal').hidden = false;
+    syncUniversalBackButton();
+  }
+
+  function startWildBattleFromCatch() {
+    if (!activeEncounter || !Combat) return;
+    const healthyIdx = Combat.getFirstHealthyPartyIndex(state.party);
+    if (healthyIdx === -1) {
+      showToast('All your Pokémon have fainted! Heal with Potions or Nurse Joy first.', null, null, { allowInEncounter: true });
+      return;
+    }
+    stopPogoRingLoop();
+    if ($('encounter-box')) $('encounter-box').hidden = true;
+    openBattleSession({ mode: 'wild', wildEncounter: activeEncounter });
+  }
+
+  function returnFromWildBattleToCatch() {
+    if (!activeBattle || activeBattle.mode !== 'wild' || !activeBattle.wildEncounter) return;
+    const enc = activeBattle.wildEncounter;
+    activeBattle = null;
+    if ($('battle-modal')) $('battle-modal').hidden = true;
+    Storage.save(state);
+    const cb = Combat.computeWildCatchBonus(enc);
+    const note = cb.notes.length
+      ? ('Returned to Catch Screen! Active battle bonuses: ' + cb.notes.join(' · ') + '!')
+      : 'Choose a Berry or throw a Poké Ball!';
+    renderActiveEncounter(Ecology.buildEncounterArrivalText(enc), note);
+    syncUniversalBackButton();
+  }
+
+  function closeBattleCleanly() {
+    activeBattle = null;
+    if ($('battle-modal')) $('battle-modal').hidden = true;
+    Storage.save(state);
+    renderProfileUI();
+    if (activeTab === 'storage') renderStorage();
+    syncUniversalBackButton();
+    syncActiveMusicContext();
+  }
+
+  function awardCombatVictoryXp(defeatedMon, isTrainer) {
+    if (!activeBattle || !activeBattle.playerUnit) return '';
+    const mon = activeBattle.playerUnit.mon;
+    const sp = Data.SPECIES_BY_ID[mon.speciesId];
+    const xp = Combat.calculateVictoryXp(defeatedMon, isTrainer);
+    mon.xp = (mon.xp || 0) + xp;
+    let lvUps = 0;
+    while (mon.level < 100 && mon.xp >= Ecology.xpForNextLevel(mon.level)) {
+      mon.xp -= Ecology.xpForNextLevel(mon.level);
+      mon.level += 1;
+      lvUps++;
+    }
+    Combat.ensureCombatState(mon);
+    activeBattle.playerUnit.level = mon.level;
+    activeBattle.playerUnit.stats = Combat.calcStats(mon);
+    return (mon.nickname || (sp ? sp.name : 'Pokémon')) + ' gained +' + xp + ' XP' + (lvUps > 0 ? (' and grew to Lv.' + mon.level + '!') : '!');
+  }
+
+  function checkBattleOutcomeAfterTurn(extraLogs) {
+    if (!activeBattle || activeBattle.ended) return;
+    const b = activeBattle;
+    const p = b.playerUnit;
+    const f = b.foeUnit;
+
+    if (f.mon.hp <= 0) {
+      const xpLine = awardCombatVictoryXp(f.mon, b.mode === 'trainer');
+      updateBattleHudDom();
+      Storage.save(state);
+
+      if (b.mode === 'trainer') {
+        const nextFoeIdx = b.foeTeam.findIndex(function (m) { return m.hp > 0; });
+        if (nextFoeIdx !== -1) {
+          b.foeIdx = nextFoeIdx;
+          b.foeUnit = Combat.createBattleUnit(b.foeTeam[nextFoeIdx], false);
+          setBattleLog(f.name + ' fainted! ' + xpLine + ' Bug Catcher ' + b.trainerName + ' sent out ' + b.foeUnit.name + '!');
+          updateBattleHudDom();
+          b.busy = false;
+          showBattleSubmenu('main');
+          return;
+        }
+        // Trainer Defeated! Rewards: Pokédollars + Poké Balls, and Bug Catcher retreats out of frame!
+        b.ended = true;
+        const avgLv = Math.max(5, Math.round(b.foeTeam.reduce(function (a, m) { return a + m.level; }, 0) / b.foeTeam.length));
+        const prizeCoins = 120 + avgLv * 18;
+        const prizeBalls = avgLv >= 16 ? 4 : (avgLv >= 10 ? 3 : 2);
+        state.pokedollars = (state.pokedollars || 0) + prizeCoins;
+        state.bag.poke_ball = (state.bag.poke_ball || 0) + prizeBalls;
+        Storage.save(state);
+        setBattleLog('You defeated Bug Catcher ' + b.trainerName + '! ' + xpLine + ' Won ₽' + prizeCoins + ' and ' + prizeBalls + '× Poké Ball!');
+        if (SoundFx && SoundFx.playCatchSuccess) SoundFx.playCatchSuccess();
+
+        const npcRef = b.trainerNpc;
+        setTimeout(function () {
+          closeBattleCleanly();
+          if (npcRef && walker) {
+            const cosR = Math.max(0.2, Math.cos((walker.lat * Math.PI) / 180));
+            npcRef.defeated = true;
+            npcRef.state = 'retreating';
+            npcRef.retreatStartedAt = Date.now();
+            npcRef.facingRad = Math.atan2((npcRef.lon - walker.lon) * cosR, npcRef.lat - walker.lat);
+          }
+          showToast('Defeated Bug Catcher ' + (npcRef ? npcRef.name : '') + '! Earned ₽' + prizeCoins + ' & ' + prizeBalls + '× Poké Ball!', 'partner', 'poke_ball');
+        }, 1700);
+        return;
+      }
+
+      // Wild Pokémon defeated!
+      b.ended = true;
+      setBattleLog('Wild ' + f.name + ' fainted! ' + xpLine);
+      const mapIdToRemove = b.wildEncounter && b.wildEncounter.mapSpawnId;
+      setTimeout(function () {
+        if (mapIdToRemove) removeMapSpawn(mapIdToRemove);
+        activeEncounter = null;
+        activeBerry = null;
+        closeBattleCleanly();
+        markEncounterFinished();
+        showToast('Wild ' + f.name + ' was defeated! ' + xpLine, 'encounter');
+      }, 1500);
+      return;
+    }
+
+    if (p.mon.hp <= 0) {
+      const nextHealthy = Combat.getFirstHealthyPartyIndex(state.party);
+      if (nextHealthy !== -1) {
+        b.forcedSwitch = true;
+        b.busy = false;
+        setBattleLog(p.name + ' fainted! Choose your next Pokémon!');
+        renderBattlePkmnMenu();
+        showBattleSubmenu('pkmn');
+        return;
+      }
+      // Entire party fainted — gentle recovery back to 25% HP so player is never soft-locked!
+      b.ended = true;
+      setBattleLog('All your Pokémon fainted! You hurried back to safety to rest your team.');
+      setTimeout(function () {
+        (state.party || []).forEach(function (m) {
+          Combat.ensureCombatState(m);
+          m.hp = Math.max(1, Math.round(m.maxHp * 0.25));
+          m.status = null;
+        });
+        if (b.mode === 'wild') {
+          activeEncounter = null;
+          activeBerry = null;
+          markEncounterFinished();
+        }
+        closeBattleCleanly();
+        showToast('Your team rested back to 25% HP. Heal fully with Potions, Nurse Joy, or 8h+ rest!', 'partner');
+      }, 1700);
+      return;
+    }
+
+    b.busy = false;
+    showBattleSubmenu('main');
+    if (extraLogs && extraLogs.length) {
+      setBattleLog(extraLogs.join(' '));
+    }
+  }
+
+  function runBattlePlayerMove(moveSlot) {
+    if (!activeBattle || activeBattle.busy || activeBattle.ended) return;
+    const b = activeBattle;
+    b.busy = true;
+    showBattleSubmenu('main');
+
+    const p = b.playerUnit;
+    const f = b.foeUnit;
+    const foeMove = Combat.chooseAiMove(f, p);
+    const pMv = CombatData.MOVES[moveSlot.id] || CombatData.MOVES.tackle;
+    const fMv = CombatData.MOVES[foeMove.id] || CombatData.MOVES.tackle;
+    const pPri = pMv.priority || 0;
+    const fPri = fMv.priority || 0;
+    const playerFirst = pPri !== fPri ? (pPri > fPri) : (Combat.getEffectiveSpeed(p) >= Combat.getEffectiveSpeed(f));
+
+    const first = playerFirst ? { a: p, d: f, m: moveSlot } : { a: f, d: p, m: foeMove };
+    const second = playerFirst ? { a: f, d: p, m: foeMove } : { a: p, d: f, m: moveSlot };
+
+    const logs1 = Combat.executeSingleAction(first.a, first.d, first.m);
+    setBattleLog(logs1.join(' '));
+    updateBattleHudDom();
+
+    setTimeout(function () {
+      if (!activeBattle || activeBattle.ended) return;
+      if (p.mon.hp <= 0 || f.mon.hp <= 0) {
+        checkBattleOutcomeAfterTurn();
+        return;
+      }
+      const logs2 = Combat.executeSingleAction(second.a, second.d, second.m);
+      const eot = Combat.applyEndOfTurnStatus(p).concat(Combat.applyEndOfTurnStatus(f));
+      const all2 = logs2.concat(eot);
+      setBattleLog(all2.join(' '));
+      updateBattleHudDom();
+      Storage.save(state);
+      setTimeout(function () {
+        checkBattleOutcomeAfterTurn();
+      }, 420);
+    }, 580);
+  }
+
+  function runBattleUseMedicine(medId) {
+    if (!activeBattle || activeBattle.busy || activeBattle.ended) return;
+    const it = Data.ITEMS[medId];
+    if (!it || (state.bag[medId] || 0) <= 0) return;
+    const b = activeBattle;
+    b.busy = true;
+    state.bag[medId] -= 1;
+    const p = b.playerUnit;
+    const f = b.foeUnit;
+    if (it.healHp) p.mon.hp = Math.min(p.mon.maxHp, p.mon.hp + it.healHp);
+    if (it.cureStatus) p.mon.status = null;
+    updateBattleHudDom();
+    showBattleSubmenu('main');
+    setBattleLog('Used ' + it.name + ' on ' + p.name + '!');
+    Storage.save(state);
+
+    setTimeout(function () {
+      if (!activeBattle || activeBattle.ended) return;
+      const foeMove = Combat.chooseAiMove(f, p);
+      const logs = Combat.executeSingleAction(f, p, foeMove).concat(Combat.applyEndOfTurnStatus(p), Combat.applyEndOfTurnStatus(f));
+      setBattleLog(logs.join(' '));
+      updateBattleHudDom();
+      Storage.save(state);
+      setTimeout(function () { checkBattleOutcomeAfterTurn(); }, 420);
+    }, 580);
+  }
+
+  function runBattleSwitchPokemon(newIdx) {
+    if (!activeBattle || activeBattle.busy || activeBattle.ended) return;
+    const b = activeBattle;
+    const wasForced = b.forcedSwitch;
+    b.forcedSwitch = false;
+    b.busy = true;
+    b.playerIdx = newIdx;
+    b.playerUnit = Combat.createBattleUnit(state.party[newIdx], true);
+    updateBattleHudDom();
+    showBattleSubmenu('main');
+    setBattleLog('Go, ' + b.playerUnit.name + '!');
+
+    if (wasForced) {
+      b.busy = false;
+      return;
+    }
+    setTimeout(function () {
+      if (!activeBattle || activeBattle.ended) return;
+      const p = b.playerUnit;
+      const f = b.foeUnit;
+      const foeMove = Combat.chooseAiMove(f, p);
+      const logs = Combat.executeSingleAction(f, p, foeMove).concat(Combat.applyEndOfTurnStatus(p), Combat.applyEndOfTurnStatus(f));
+      setBattleLog(logs.join(' '));
+      updateBattleHudDom();
+      Storage.save(state);
+      setTimeout(function () { checkBattleOutcomeAfterTurn(); }, 420);
+    }, 580);
+  }
+
+  function bindBattleAndTrainerEvents() {
+    if ($('btn-enc-switch-battle')) {
+      $('btn-enc-switch-battle').addEventListener('click', startWildBattleFromCatch);
+    }
+    if ($('btn-trainer-accept')) {
+      $('btn-trainer-accept').addEventListener('click', function () {
+        const npc = pendingChallengeNpc;
+        pendingChallengeNpc = null;
+        if ($('trainer-challenge-modal')) $('trainer-challenge-modal').hidden = true;
+        if (npc) openBattleSession({ mode: 'trainer', trainerNpc: npc });
+      });
+    }
+    if ($('btn-bat-fight')) {
+      $('btn-bat-fight').addEventListener('click', function () {
+        if (!activeBattle || activeBattle.busy) return;
+        renderBattleMovesMenu();
+        showBattleSubmenu('moves');
+      });
+    }
+    if ($('btn-bat-bag')) {
+      $('btn-bat-bag').addEventListener('click', function () {
+        if (!activeBattle || activeBattle.busy) return;
+        renderBattleBagMenu();
+        showBattleSubmenu('bag');
+      });
+    }
+    if ($('btn-bat-pkmn')) {
+      $('btn-bat-pkmn').addEventListener('click', function () {
+        if (!activeBattle || activeBattle.busy) return;
+        renderBattlePkmnMenu();
+        showBattleSubmenu('pkmn');
+      });
+    }
+    if ($('btn-bat-run')) {
+      $('btn-bat-run').addEventListener('click', function () {
+        if (!activeBattle || activeBattle.busy) return;
+        if (activeBattle.mode === 'trainer') {
+          if (!activeBattle.runWarned) {
+            activeBattle.runWarned = true;
+            setBattleLog('No! There\'s no running from a Trainer battle! (Tap RUN again if you wish to forfeit.)');
+            return;
+          }
+          if (activeBattle.trainerNpc) activeBattle.trainerNpc.declined = true;
+          closeBattleCleanly();
+          showToast('Stepped away from the Trainer battle.');
+          return;
+        }
+        // Wild battle escape -> wild Pokémon bolts away on map!
+        const wEnc = activeBattle.wildEncounter;
+        const wName = wEnc ? wEnc.species.name : 'Pokémon';
+        if (wEnc && wEnc.mapSpawnId) {
+          const fledS = mapSpawns.find(function (s) { return s && s.id === wEnc.mapSpawnId; });
+          if (fledS && walker) {
+            const nowF = Date.now();
+            const cosF = Math.max(0.2, Math.cos((walker.lat * Math.PI) / 180));
+            fledS.headingRad = Math.atan2((fledS.lon - walker.lon) * cosF, fledS.lat - walker.lat);
+            fledS.moveState = 'fleeing';
+            fledS.animStartedAt = nowF;
+            fledS.alertUntil = nowF + 2400;
+            fledS.phaseUntil = nowF + 16000;
+            fledS.cooldownUntil = nowF + 20000;
+          }
+        }
+        activeEncounter = null;
+        activeBerry = null;
+        closeBattleCleanly();
+        markEncounterFinished();
+        showToast('Got away safely! Wild ' + wName + ' is running away.');
+      });
+    }
+    if ($('btn-battle-auto')) {
+      $('btn-battle-auto').addEventListener('click', function () {
+        if (!activeBattle || activeBattle.busy || activeBattle.ended || activeBattle.forcedSwitch) return;
+        const bestSlot = Combat.chooseAiMove(activeBattle.playerUnit, activeBattle.foeUnit);
+        runBattlePlayerMove(bestSlot);
+      });
+    }
+    document.querySelectorAll('[data-bat-back="1"]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (activeBattle && activeBattle.forcedSwitch) return;
+        showBattleSubmenu('main');
+      });
+    });
+  }
 
   global.addEventListener('DOMContentLoaded', init);
 })(window);

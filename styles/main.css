@@ -4880,8 +4880,8 @@ body.has-universal-back .header-top {
   z-index: 2450;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 6px 11px 6px 8px !important;
+  gap: 4px;
+  padding: 6px 9px !important;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.94) !important;
   border: 2px solid #1d4ed8 !important;
@@ -4902,8 +4902,8 @@ body.dev-mode .pokenav-nearby-pill {
   gap: 2px;
 }
 .pokenav-nearby-spr {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   object-fit: contain;
   image-rendering: pixelated;
   display: block;
@@ -4912,11 +4912,302 @@ body.dev-mode .pokenav-nearby-pill {
   filter: brightness(0) contrast(1.15);
   opacity: 0.85;
 }
-.pokenav-nearby-lbl {
+
+/* Catch Screen -> Battle Mode Button */
+.enc-battle-pill {
+  background: rgba(29, 78, 216, 0.88) !important;
+  border-color: #ffffff !important;
+  color: #ffffff !important;
+}
+
+/* Bug Catcher Overworld NPC Marker (Official FireRed 16x32 4-Dir Sheet) */
+.trainer-npc-pin {
+  position: relative;
+  width: 34px;
+  height: 54px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  cursor: pointer;
+  pointer-events: auto;
+  transform-origin: 50% 92%;
+  transform: scale(calc(var(--map-zoom-scale, 1) * 0.96));
+}
+.trainer-npc-sprite {
+  width: 24px;
+  height: 48px;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+  background-size: 240px 48px;
+  filter: drop-shadow(0 3px 3px rgba(15, 23, 42, 0.45));
+}
+.trainer-npc-alert {
+  position: absolute;
+  top: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #fef08a;
+  color: #991b1b;
+  border: 2px solid #991b1b;
+  border-radius: 6px;
+  font-weight: 900;
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 7px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+}
+.trainer-npc-alert[hidden] { display: none !important; }
+
+.trainer-challenge-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.trainer-challenge-sprite {
+  width: 48px;
+  height: 96px;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+  background-size: 480px 96px;
+}
+.trainer-challenge-quote {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+/* Mainline 2x2 Turn-Based Battle Screen (FireRed Style) */
+.battle-screen-wrap {
+  width: min(620px, 100vw);
+  height: min(100dvh, 840px);
+  display: flex;
+  flex-direction: column;
+  background: #0f172a;
+  overflow: hidden;
+  border-radius: 10px;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55);
+}
+@media (max-width: 720px) {
+  .battle-screen-wrap {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+  }
+}
+.battle-arena {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 250px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(12px, env(safe-area-inset-top)) 14px 12px 14px;
+  background: linear-gradient(180deg, #93c5fd 0%, #dbeafe 48%, #bbf7d0 48%, #86efac 100%);
+  overflow: hidden;
+}
+.battle-top-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  z-index: 4;
+}
+.battle-header-badge {
+  background: rgba(15, 23, 42, 0.78);
+  color: #ffffff;
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.battle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  z-index: 3;
+}
+.battle-hud-box {
+  width: min(240px, 54vw);
+  padding: 7px 10px !important;
+  background: rgba(255, 255, 255, 0.95) !important;
+  border-radius: 10px;
+}
+.battle-hud-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 15px;
+  color: #0f172a;
+}
+.battle-hp-track {
+  width: 100%;
+  height: 10px;
+  background: #334155;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid #0f172a;
+  margin: 5px 0 3px;
+}
+.battle-hp-fill {
+  height: 100%;
+  width: 100%;
+  background: #22c55e;
+  transition: width 0.35s ease, background-color 0.35s ease;
+}
+.battle-hp-fill.is-mid { background: #eab308; }
+.battle-hp-fill.is-low { background: #ef4444; }
+.battle-hp-nums {
   font-size: 13px;
+  font-weight: 700;
+  color: #334155;
+  text-align: right;
+}
+.status-badge {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 11px;
   font-weight: 800;
-  letter-spacing: 0.02em;
-  color: #1e3a8a;
+  color: #ffffff;
+  background: #64748b;
+}
+.status-badge.st-BRN { background: #dc2626; }
+.status-badge.st-PAR { background: #ca8a04; }
+.status-badge.st-PSN { background: #9333ea; }
+.status-badge.st-SLP { background: #2563eb; }
+.status-badge[hidden] { display: none !important; }
+
+.battle-spr-slot {
+  position: relative;
+  width: 140px;
+  height: 120px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.battle-ground-oval {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 120px;
+  height: 28px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(22, 101, 52, 0.38) 0%, rgba(22, 101, 52, 0.14) 70%, transparent 100%);
+  border: 2px solid rgba(255, 255, 255, 0.45);
+}
+.battle-mon-spr {
+  position: relative;
+  z-index: 2;
+  max-width: 112px;
+  max-height: 112px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.battle-mon-back {
+  max-width: 124px;
+  max-height: 124px;
+}
+
+.battle-command-deck {
+  flex: 0 0 auto;
+  padding: 10px 12px max(12px, env(safe-area-inset-bottom)) 12px !important;
+  background: #f8fafc !important;
+  border-top: 3px solid #1e3a8a;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.battle-log-box {
+  min-height: 48px;
+  padding: 8px 10px;
+  background: #1e293b;
+  color: #f8fafc;
+  border: 2px solid #94a3b8;
+  border-radius: 8px;
+  font-size: 15px;
+  line-height: 1.3;
+}
+.battle-grid-2x2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.battle-cmd-btn {
+  padding: 13px 10px !important;
+  font-size: 18px !important;
+  font-weight: 800;
+  border-radius: 10px;
+  border: 2px solid #0f172a !important;
+  color: #ffffff !important;
+  cursor: pointer;
+}
+.cmd-fight { background: #dc2626 !important; }
+.cmd-bag   { background: #d97706 !important; }
+.cmd-pkmn  { background: #16a34a !important; }
+.cmd-run   { background: #2563eb !important; }
+.battle-move-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px !important;
+  border-radius: 8px;
+  border: 2px solid #1e293b !important;
+  background: #ffffff !important;
+  color: #0f172a !important;
+  text-align: left;
+}
+.battle-move-btn:disabled { opacity: 0.45; }
+.battle-move-meta {
+  font-size: 12px;
+  color: #475569;
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+}
+.battle-submenu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.battle-submenu[hidden],
+.battle-grid-2x2[hidden] {
+  display: none !important;
+}
+.battle-sub-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 165px;
+  overflow-y: auto;
+}
+.battle-sub-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 2px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 15px;
+  cursor: pointer;
+  text-align: left;
+}
+.battle-sub-row:disabled { opacity: 0.45; cursor: not-allowed; }
+.battle-back-btn {
+  align-self: flex-start;
+  padding: 5px 12px !important;
+  font-size: 14px !important;
 }
 
 /* Dismissible Toast Close Button */

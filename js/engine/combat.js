@@ -1,0 +1,495 @@
+/* ==========================================================================
+ * Pokémon Eco — Lightweight Native Gen 1 Turn-Based Combat Engine
+ * Pure, self-contained math & state module:
+ *  - Official Gen 3/4 stat & damage formulas (Base Stats + IVs + Nature + STAB)
+ *  - 4 clean move categories (Damage, Status, Stat Boost/Drop, Heal/Drain)
+ *  - Persistent Party HP/Status + Natural Time-Based Healing (8h+ = Full Heal)
+ *  - Wild Catch Bonus from Reduced HP & Status Conditions
+ *  - Trainer Team Generator & Smart AI
+ * ========================================================================== */
+(function (global) {
+  'use strict';
+
+  const PokeEco = (global.PokeEco = global.PokeEco || {});
+
+  const NATURE_MODS = {
+    Lonely:  { up: 'atk', down: 'def' }, Brave:   { up: 'atk', down: 'spe' },
+    Adamant: { up: 'atk', down: 'spa' }, Naughty: { up: 'atk', down: 'spd' },
+    Bold:    { up: 'def', down: 'atk' }, Relaxed: { up: 'def', down: 'spe' },
+    Impish:  { up: 'def', down: 'spa' }, Lax:     { up: 'def', down: 'spd' },
+    Timid:   { up: 'spe', down: 'atk' }, Hasty:   { up: 'spe', down: 'def' },
+    Jolly:   { up: 'spe', down: 'spa' }, Naive:   { up: 'spe', down: 'spd' },
+    Modest:  { up: 'spa', down: 'atk' }, Mild:    { up: 'spa', down: 'def' },
+    Quiet:   { up: 'spa', down: 'spe' }, Rash:    { up: 'spa', down: 'spd' },
+    Calm:    { up: 'spd', down: 'atk' }, Gentle:  { up: 'spd', down: 'def' },
+    Sassy:   { up: 'spd', down: 'spe' }, Careful: { up: 'spd', down: 'spa' }
+  };
+
+  function getBaseStatsForMon(monOrSpeciesId) {
+    const CData = PokeEco.CombatData;
+    let spId = typeof monOrSpeciesId === 'number' ? monOrSpeciesId : (monOrSpeciesId && monOrSpeciesId.speciesId);
+    if (monOrSpeciesId && typeof monOrSpeciesId === 'object' && monOrSpeciesId.everstoneEvolved && monOrSpeciesId.statOverrideSpeciesId) {
+      spId = monOrSpeciesId.statOverrideSpeciesId;
+    }
+    const arr = (CData && CData.BASE_STATS && CData.BASE_STATS[spId]) || [50, 50, 50, 50, 50, 50];
+    return { hp: arr[0], atk: arr[1], def: arr[2], spa: arr[3], spd: arr[4], spe: arr[5] };
+  }
+
+  function calcStats(mon) {
+    const lv = Math.max(1, Math.min(100, Number(mon.level) || 5));
+    const base = getBaseStatsForMon(mon);
+    const ivs = mon.ivs || { hp: 15, atk: 15, def: 15, spa: 15, spd: 15, spe: 15 };
+    const nMod = NATURE_MODS[mon.nature] || null;
+
+    function natMult(stat) {
+      if (!nMod) return 1.0;
+      if (nMod.up === stat) return 1.1;
+      if (nMod.down === stat) return 0.9;
+      return 1.0;
+    }
+
+    const maxHp = Math.floor(((2 * base.hp + (ivs.hp || 15)) * lv) / 100) + lv + 10;
+    return {
+      maxHp: maxHp,
+      atk: Math.max(5, Math.floor((Math.floor(((2 * base.atk + (ivs.atk || 15)) * lv) / 100) + 5) * natMult('atk'))),
+      def: Math.max(5, Math.floor((Math.floor(((2 * base.def + (ivs.def || 15)) * lv) / 100) + 5) * natMult('def'))),
+      spa: Math.max(5, Math.floor((Math.floor(((2 * base.spa + (ivs.spa || 15)) * lv) / 100) + 5) * natMult('spa'))),
+      spd: Math.max(5, Math.floor((Math.floor(((2 * base.spd + (ivs.spd || 15)) * lv) / 100) + 5) * natMult('spd'))),
+      spe: Math.max(5, Math.floor((Math.floor(((2 * base.spe + (ivs.spe || 15)) * lv) / 100) + 5) * natMult('spe')))
+    };
+  }
+
+  function ensureCombatState(mon) {
+    if (!mon) return null;
+    const stats = calcStats(mon);
+    const prevMax = mon.maxHp || stats.maxHp;
+    mon.maxHp = stats.maxHp;
+    if (typeof mon.hp !== 'number' || isNaN(mon.hp)) {
+      mon.hp = stats.maxHp;
+    } else {
+      // If leveled up/evolved and maxHp grew, add the delta to current HP (if not fainted)
+      if (stats.maxHp > prevMax && mon.hp > 0) {
+        mon.hp += (stats.maxHp - prevMax);
+      }
+      mon.hp = Math.max(0, Math.min(stats.maxHp, Math.round(mon.hp)));
+    }
+    if (!mon.status) mon.status = null;
+
+    const sp = PokeEco.Data && PokeEco.Data.SPECIES_BY_ID[mon.speciesId];
+    const CData = PokeEco.CombatData;
+    if (!Array.isArray(mon.moves) || !mon.moves.length || mon._movesLevel !== mon.level || mon._movesSpecies !== mon.speciesId) {
+      if (CData && sp) {
+        const fresh = CData.getLevelUpMoves(sp, mon.level);
+        // Preserve existing PP on moves the Pokémon already knew
+        const oldPp = {};
+        if (Array.isArray(mon.moves)) {
+          mon.moves.forEach(function (m) { if (m && m.id) oldPp[m.id] = m.pp; });
+        }
+        mon.moves = fresh.map(function (m) {
+          return {
+            id: m.id,
+            pp: typeof oldPp[m.id] === 'number' ? Math.min(m.maxPp, oldPp[m.id]) : m.maxPp,
+            maxPp: m.maxPp
+          };
+        });
+        mon._movesLevel = mon.level;
+        mon._movesSpecies = mon.speciesId;
+      }
+    }
+    return stats;
+  }
+
+  function healPokemonFull(mon) {
+    if (!mon) return;
+    ensureCombatState(mon);
+    mon.hp = mon.maxHp;
+    mon.status = null;
+    if (Array.isArray(mon.moves)) {
+      mon.moves.forEach(function (m) { if (m) m.pp = m.maxPp; });
+    }
+  }
+
+  function healPartyFull(party) {
+    if (!Array.isArray(party)) return;
+    party.forEach(healPokemonFull);
+  }
+
+  // Passive Natural HP Recovery over time:
+  // - 8+ hours offline heals ALL party & box Pokémon to 100% HP, cures status & restores PP!
+  // - Shorter breaks naturally recover ~12% max HP per hour (including waking fainted Pokémon at 1+ hour!)
+  function applyPassiveHpRegen(state, nowMs) {
+    if (!state || !state.started) return { fullRest: false, healedAny: false };
+    const now = nowMs || Date.now();
+    const lastTs = state.lastHpRegenTs || state.lastActiveAppTs || now;
+    const elapsedMs = Math.max(0, now - lastTs);
+    state.lastHpRegenTs = now;
+    const hours = elapsedMs / 3600000;
+    if (hours < 0.25) return { fullRest: false, healedAny: false };
+
+    const allMons = (state.party || []).concat(state.box || []);
+    let healedAny = false;
+    if (hours >= 8) {
+      allMons.forEach(function (m) {
+        ensureCombatState(m);
+        if (m.hp < m.maxHp || m.status) healedAny = true;
+        healPokemonFull(m);
+      });
+      return { fullRest: true, healedAny: healedAny };
+    }
+    const pct = Math.min(0.9, hours * 0.12);
+    allMons.forEach(function (m) {
+      ensureCombatState(m);
+      if (m.hp < m.maxHp) {
+        const gain = Math.max(1, Math.round(m.maxHp * pct));
+        m.hp = Math.min(m.maxHp, m.hp + gain);
+        healedAny = true;
+      }
+    });
+    return { fullRest: false, healedAny: healedAny };
+  }
+
+  function getTypeEffectiveness(moveType, defTypes) {
+    const chart = PokeEco.CombatData && PokeEco.CombatData.TYPE_CHART;
+    if (!chart || !chart[moveType] || !Array.isArray(defTypes)) return 1.0;
+    let mult = 1.0;
+    defTypes.forEach(function (dt) {
+      if (typeof chart[moveType][dt] === 'number') {
+        mult *= chart[moveType][dt];
+      }
+    });
+    return mult;
+  }
+
+  function stageMult(stage) {
+    const s = Math.max(-4, Math.min(4, stage || 0));
+    return s >= 0 ? (2 + s) / 2 : 2 / (2 - s);
+  }
+
+  // Catch bonus when switching from Combat back to Catching a wild Pokémon:
+  // Lower HP (up to 2.5x at red HP) + Status (2.0x Sleep, 1.5x Burn/Poison/Paralysis)!
+  function computeWildCatchBonus(enc) {
+    if (!enc || !enc.combatState) return { mult: 1.0, notes: [] };
+    const cs = enc.combatState;
+    const notes = [];
+    let mult = 1.0;
+    if (typeof cs.hp === 'number' && typeof cs.maxHp === 'number' && cs.maxHp > 0 && cs.hp < cs.maxHp) {
+      const hpFrac = Math.max(0.02, cs.hp / cs.maxHp);
+      // 1.0x at 100% HP -> ~1.75x at 50% HP -> ~2.45x at 5% HP
+      const hpBonus = +(1 + (1 - hpFrac) * 1.5).toFixed(2);
+      mult *= hpBonus;
+      notes.push('Weakened HP (' + Math.round(hpFrac * 100) + '%) ×' + hpBonus);
+    }
+    if (cs.status === 'SLP') {
+      mult *= 2.0;
+      notes.push('Asleep ×2.0');
+    } else if (cs.status === 'PAR' || cs.status === 'BRN' || cs.status === 'PSN') {
+      mult *= 1.5;
+      notes.push('Status (' + cs.status + ') ×1.5');
+    }
+    return { mult: +mult.toFixed(2), notes: notes };
+  }
+
+  function createBattleUnit(mon, isPlayer) {
+    ensureCombatState(mon);
+    const stats = calcStats(mon);
+    const sp = PokeEco.Data.SPECIES_BY_ID[mon.speciesId];
+    return {
+      mon: mon,
+      isPlayer: !!isPlayer,
+      species: sp,
+      name: mon.nickname || (sp ? sp.name : 'Pokémon'),
+      level: mon.level || 5,
+      stats: stats,
+      stages: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+      sleepTurns: mon.status === 'SLP' ? (1 + Math.floor(Math.random() * 2)) : 0
+    };
+  }
+
+  function createWildBattleMon(enc) {
+    if (enc.combatState) {
+      ensureCombatState(enc.combatState);
+      return enc.combatState;
+    }
+    const wMon = {
+      uid: 'wild_' + (enc.speciesId || 1) + '_' + Date.now(),
+      speciesId: enc.speciesId,
+      nickname: '',
+      level: enc.level || 5,
+      shiny: !!enc.shiny,
+      nature: (enc.nature && enc.nature.name) || 'Hardy',
+      ivs: enc.ivs || { hp: 14, atk: 14, def: 14, spa: 14, spd: 14, spe: 14 },
+      status: null
+    };
+    ensureCombatState(wMon);
+    enc.combatState = wMon;
+    return wMon;
+  }
+
+  function pickRandomTrainerName(gender) {
+    const names = PokeEco.CombatData && PokeEco.CombatData.TRAINER_NAMES;
+    const pool = (names && names[gender === 'female' ? 'female' : 'male']) || ['Jimmy', 'Sammy', 'Joey'];
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  // Generate a fun, level-appropriate Bug Catcher team scaled around player's Party average level!
+  function createBugCatcherTeam(party) {
+    let avgLv = 6;
+    if (Array.isArray(party) && party.length) {
+      const sum = party.reduce(function (acc, m) { return acc + (m.level || 5); }, 0);
+      avgLv = Math.max(5, Math.round(sum / party.length));
+    }
+    const count = avgLv >= 16 ? 3 : 2;
+    const lowPool = [10, 13, 11, 14, 46];
+    const midPool = [10, 13, 12, 15, 46, 48];
+    const highPool = [12, 15, 47, 49, 123, 127];
+    const pool = avgLv >= 22 ? highPool : (avgLv >= 11 ? midPool : lowPool);
+    const team = [];
+    for (let i = 0; i < count; i++) {
+      const spId = pool[Math.floor(Math.random() * pool.length)];
+      const lv = Math.max(4, Math.min(50, avgLv - 2 + i + Math.floor(Math.random() * 2)));
+      const tMon = {
+        uid: 'tr_' + spId + '_' + i + '_' + Date.now(),
+        speciesId: spId,
+        nickname: '',
+        level: lv,
+        shiny: false,
+        nature: 'Hardy',
+        ivs: { hp: 12, atk: 12, def: 12, spa: 12, spd: 12, spe: 12 },
+        status: null
+      };
+      ensureCombatState(tMon);
+      team.push(tMon);
+    }
+    return team;
+  }
+
+  function getEffectiveSpeed(unit) {
+    let spe = unit.stats.spe * stageMult(unit.stages.spe);
+    if (unit.mon.status === 'PAR') spe *= 0.5;
+    return spe;
+  }
+
+  function executeSingleAction(attacker, defender, moveSlot) {
+    const CData = PokeEco.CombatData;
+    const logs = [];
+    if (!attacker || !defender || attacker.mon.hp <= 0 || defender.mon.hp <= 0) return logs;
+
+    // Sleep check
+    if (attacker.mon.status === 'SLP') {
+      if (attacker.sleepTurns > 0) {
+        attacker.sleepTurns -= 1;
+        logs.push(attacker.name + ' is fast asleep!');
+        return logs;
+      }
+      attacker.mon.status = null;
+      logs.push(attacker.name + ' woke up!');
+    }
+
+    // Paralysis 25% full-para check
+    if (attacker.mon.status === 'PAR' && Math.random() < 0.25) {
+      logs.push(attacker.name + ' is paralyzed and can\'t move!');
+      return logs;
+    }
+
+    const mv = (moveSlot && CData.MOVES[moveSlot.id]) || CData.MOVES.tackle;
+    if (moveSlot && moveSlot.pp > 0) moveSlot.pp -= 1;
+    logs.push(attacker.name + ' used ' + mv.name + '!');
+
+    if (mv.splash) {
+      logs.push('But nothing happened!');
+      return logs;
+    }
+
+    // Self-healing / Self-buff moves never miss
+    const isSelfTarget = !!(mv.healPct || (mv.statChange && mv.statChange.target === 'self'));
+    if (!isSelfTarget && Math.random() * 100 > (mv.acc || 100)) {
+      logs.push(attacker.name + '\'s attack missed!');
+      return logs;
+    }
+
+    // Healing move (Recover / Rest)
+    if (mv.healPct) {
+      const healAmt = Math.max(1, Math.round(attacker.mon.maxHp * (mv.healPct / 100)));
+      attacker.mon.hp = Math.min(attacker.mon.maxHp, attacker.mon.hp + healAmt);
+      if (mv.selfSleep) {
+        attacker.mon.status = 'SLP';
+        attacker.sleepTurns = 2;
+        logs.push(attacker.name + ' fell asleep and regained full HP!');
+      } else {
+        logs.push(attacker.name + ' restored its HP!');
+      }
+      return logs;
+    }
+
+    // Pure Stat Change move
+    if (mv.statChange) {
+      const tgt = mv.statChange.target === 'self' ? attacker : defender;
+      const stKey = mv.statChange.stat;
+      const prev = tgt.stages[stKey] || 0;
+      const next = Math.max(-4, Math.min(4, prev + mv.statChange.delta));
+      tgt.stages[stKey] = next;
+      const statNames = { atk: 'Attack', def: 'Defense', spa: 'Sp. Atk', spd: 'Sp. Def', spe: 'Speed' };
+      const label = statNames[stKey] || stKey;
+      if (next === prev) {
+        logs.push(tgt.name + '\'s ' + label + ' won\'t go any ' + (mv.statChange.delta > 0 ? 'higher!' : 'lower!'));
+      } else {
+        logs.push(tgt.name + '\'s ' + label + (mv.statChange.delta >= 2 ? ' sharply rose!' : mv.statChange.delta > 0 ? ' rose!' : ' fell!'));
+      }
+      return logs;
+    }
+
+    // Pure Status move
+    if (mv.cat === 'status' && mv.status) {
+      const effS = getTypeEffectiveness(mv.type, defender.species.types);
+      if (effS === 0) {
+        logs.push('It doesn\'t affect ' + defender.name + '...');
+        return logs;
+      }
+      if (defender.mon.status) {
+        logs.push('But ' + defender.name + ' is already affected by a status!');
+        return logs;
+      }
+      if (mv.status === 'BRN' && defender.species.types.indexOf('Fire') !== -1) {
+        logs.push('It doesn\'t affect Fire-type ' + defender.name + '!');
+        return logs;
+      }
+      if (mv.status === 'PSN' && (defender.species.types.indexOf('Poison') !== -1 || defender.species.types.indexOf('Steel') !== -1)) {
+        logs.push('It doesn\'t affect ' + defender.name + '!');
+        return logs;
+      }
+      defender.mon.status = mv.status;
+      if (mv.status === 'SLP') defender.sleepTurns = 1 + Math.floor(Math.random() * 2);
+      const sText = mv.status === 'SLP' ? 'fell asleep!' : mv.status === 'PAR' ? 'was paralyzed!' : mv.status === 'BRN' ? 'was burned!' : 'was poisoned!';
+      logs.push(defender.name + ' ' + sText);
+      return logs;
+    }
+
+    // Damaging Move (Official Gen 3/4 Damage Formula!)
+    const eff = getTypeEffectiveness(mv.type, defender.species.types);
+    if (eff === 0) {
+      logs.push('It doesn\'t affect ' + defender.name + '...');
+      return logs;
+    }
+
+    const isPhys = mv.cat === 'physical';
+    let atkStat = isPhys ? attacker.stats.atk * stageMult(attacker.stages.atk) : attacker.stats.spa * stageMult(attacker.stages.spa);
+    const defStat = isPhys ? defender.stats.def * stageMult(defender.stages.def) : defender.stats.spd * stageMult(defender.stages.spd);
+    if (isPhys && attacker.mon.status === 'BRN') atkStat *= 0.5;
+
+    const stab = attacker.species.types.indexOf(mv.type) !== -1 ? 1.5 : 1.0;
+    const critChance = mv.highCrit ? 0.125 : 0.0625;
+    const isCrit = Math.random() < critChance;
+    const critMult = isCrit ? 1.5 : 1.0;
+    const randRoll = 0.85 + Math.random() * 0.15;
+
+    const baseDmg = (((2 * attacker.level / 5 + 2) * (mv.power || 40) * (atkStat / Math.max(1, defStat))) / 50) + 2;
+    const dmg = Math.max(1, Math.floor(baseDmg * stab * eff * critMult * randRoll));
+
+    defender.mon.hp = Math.max(0, defender.mon.hp - dmg);
+    if (isCrit) logs.push('A critical hit!');
+    if (eff >= 2) logs.push('It\'s super effective! (-' + dmg + ' HP)');
+    else if (eff <= 0.5) logs.push('It\'s not very effective... (-' + dmg + ' HP)');
+    else logs.push('Dealt ' + dmg + ' damage!');
+
+    // Drain healing (Mega Drain)
+    if (mv.drainPct && dmg > 0 && attacker.mon.hp > 0) {
+      const drained = Math.max(1, Math.floor(dmg * (mv.drainPct / 100)));
+      attacker.mon.hp = Math.min(attacker.mon.maxHp, attacker.mon.hp + drained);
+      logs.push(attacker.name + ' drained ' + drained + ' HP!');
+    }
+
+    // Secondary status chance
+    if (defender.mon.hp > 0 && mv.status && mv.statusChance && !defender.mon.status && Math.random() * 100 < mv.statusChance) {
+      const immuneFire = mv.status === 'BRN' && defender.species.types.indexOf('Fire') !== -1;
+      const immunePsn = mv.status === 'PSN' && (defender.species.types.indexOf('Poison') !== -1 || defender.species.types.indexOf('Steel') !== -1);
+      if (!immuneFire && !immunePsn) {
+        defender.mon.status = mv.status;
+        if (mv.status === 'SLP') defender.sleepTurns = 1 + Math.floor(Math.random() * 2);
+        const sText2 = mv.status === 'PAR' ? 'was paralyzed!' : mv.status === 'BRN' ? 'was burned!' : 'was poisoned!';
+        logs.push(defender.name + ' ' + sText2);
+      }
+    }
+
+    return logs;
+  }
+
+  function applyEndOfTurnStatus(unit) {
+    const logs = [];
+    if (!unit || unit.mon.hp <= 0) return logs;
+    if (unit.mon.status === 'BRN') {
+      const dmg = Math.max(1, Math.floor(unit.mon.maxHp / 16));
+      unit.mon.hp = Math.max(0, unit.mon.hp - dmg);
+      logs.push(unit.name + ' was hurt by its burn! (-' + dmg + ' HP)');
+    } else if (unit.mon.status === 'PSN') {
+      const dmg = Math.max(1, Math.floor(unit.mon.maxHp / 8));
+      unit.mon.hp = Math.max(0, unit.mon.hp - dmg);
+      logs.push(unit.name + ' was hurt by poison! (-' + dmg + ' HP)');
+    }
+    return logs;
+  }
+
+  function chooseAiMove(attacker, defender) {
+    const CData = PokeEco.CombatData;
+    const slots = (attacker.mon.moves || []).filter(function (s) { return s && s.pp > 0; });
+    if (!slots.length) return { id: 'tackle', pp: 1, maxPp: 35 };
+
+    let best = slots[0];
+    let bestScore = -1;
+    slots.forEach(function (s) {
+      const mv = CData.MOVES[s.id];
+      if (!mv) return;
+      let score = 10;
+      if (mv.power > 0) {
+        const eff = getTypeEffectiveness(mv.type, defender.species.types);
+        const stab = attacker.species.types.indexOf(mv.type) !== -1 ? 1.5 : 1.0;
+        score = mv.power * eff * stab * (0.9 + Math.random() * 0.2);
+      } else if (mv.healPct && attacker.mon.hp < attacker.mon.maxHp * 0.45) {
+        score = 95;
+      } else if (mv.status && !defender.mon.status && Math.random() < 0.35) {
+        score = 65;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = s;
+      }
+    });
+    return best;
+  }
+
+  function calculateVictoryXp(defeatedMon, isTrainerBattle) {
+    const sp = PokeEco.Data.SPECIES_BY_ID[defeatedMon.speciesId];
+    const baseExp = (sp && sp.baseExp) ? sp.baseExp : (sp && sp.stage === 3 ? 210 : sp && sp.stage === 2 ? 135 : 64);
+    const lv = defeatedMon.level || 5;
+    const mult = isTrainerBattle ? 1.5 : 1.0;
+    return Math.max(18, Math.round((baseExp * lv * mult) / 7));
+  }
+
+  function getFirstHealthyPartyIndex(party) {
+    if (!Array.isArray(party)) return -1;
+    for (let i = 0; i < party.length; i++) {
+      ensureCombatState(party[i]);
+      if (party[i].hp > 0) return i;
+    }
+    return -1;
+  }
+
+  PokeEco.Combat = {
+    calcStats: calcStats,
+    ensureCombatState: ensureCombatState,
+    healPokemonFull: healPokemonFull,
+    healPartyFull: healPartyFull,
+    applyPassiveHpRegen: applyPassiveHpRegen,
+    getTypeEffectiveness: getTypeEffectiveness,
+    computeWildCatchBonus: computeWildCatchBonus,
+    createBattleUnit: createBattleUnit,
+    createWildBattleMon: createWildBattleMon,
+    pickRandomTrainerName: pickRandomTrainerName,
+    createBugCatcherTeam: createBugCatcherTeam,
+    getEffectiveSpeed: getEffectiveSpeed,
+    executeSingleAction: executeSingleAction,
+    applyEndOfTurnStatus: applyEndOfTurnStatus,
+    chooseAiMove: chooseAiMove,
+    calculateVictoryXp: calculateVictoryXp,
+    getFirstHealthyPartyIndex: getFirstHealthyPartyIndex
+  };
+})(window);

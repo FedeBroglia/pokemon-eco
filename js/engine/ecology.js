@@ -345,6 +345,8 @@
       // Trait- & Rule-driven Hard Ecological Gates
       if (!isAllowedInBiome(sp, biome, osmTags, nearWater, coldSnap, snowOnGround, onOpenWater)) return;
       if (sp.moon === 'full' && time !== 'night') return;
+      // Classic Union Cave Friday Rule: Lapras (#131) ONLY appears on Fridays!
+      if (sp.id === 131 && (new Date()).getDay() !== 5) return;
 
       const inBiome = sp.biomes.indexOf(biome) !== -1;
       const matchedOsm = sp.osm.filter(function (tag) { return osmTags.indexOf(tag) !== -1; });
@@ -1470,16 +1472,20 @@
       note = '1.0× (Full Heal)';
     }
 
-    // Slightly tighter base catch curve so Great, Ultra, and specialized Poké Balls + Berries genuinely matter!
+    // Slightly tighter base catch curve so Great, Ultra, specialized Poké Balls, Berries & Combat weakening genuinely matter!
     const baseRatio = Math.max(0.045, Math.min(0.74, (sp.catchRate / 260) * 0.78));
     const levelPenalty = Math.max(0.60, 1 - encounter.level * 0.0075);
     const berryMult = berry && berry.mult ? berry.mult : 1.0;
     const combo = getCatchComboBonus(c.catchCombo, sp.id);
+    const combatBonus = (PokeEco.Combat && PokeEco.Combat.computeWildCatchBonus)
+      ? PokeEco.Combat.computeWildCatchBonus(encounter)
+      : { mult: 1.0, notes: [] };
     const pityBonus = Math.max(0, Math.min(0.50, ((c.pityPct || 0) / 100)));
-    const rawChance = (baseRatio * mult * berryMult * combo.catchMult * levelPenalty) + pityBonus;
-    const chance = Math.max(0.04, Math.min(0.95, rawChance));
+    const rawChance = (baseRatio * mult * berryMult * combo.catchMult * combatBonus.mult * levelPenalty) + pityBonus;
+    const chance = Math.max(0.04, Math.min(0.96, rawChance));
+    const finalNote = combatBonus.notes.length ? (note + ' · ' + combatBonus.notes.join(', ')) : note;
 
-    return { chance: chance, mult: mult, note: note, pityPct: c.pityPct || 0, comboMult: combo.catchMult };
+    return { chance: chance, mult: mult, note: finalNote, pityPct: c.pityPct || 0, comboMult: combo.catchMult, combatMult: combatBonus.mult };
   }
 
   function computeCatchChance(encounter, ballId, berryId, ctx) {
@@ -2001,7 +2007,44 @@
     };
   }
 
+  const HABITAT_DESCRIPTIONS = {
+    park:       'Parks & Gardens (city parks, playgrounds, green spaces)',
+    forest:     'Forests & Woods (woodlands, nature trails, thick trees)',
+    freshwater: 'Freshwater (lakes, rivers, ponds, streams)',
+    saltwater:  'Saltwater & Coasts (oceans, seas, bays, piers)',
+    beach:      'Beaches & Shores (sandy coastlines, seaside boardwalks)',
+    city:       'Urban Cities (streets, plazas, industrial & power areas)',
+    grassland:  'Grasslands & Fields (meadows, open plains, farmlands)',
+    mountain:   'Mountains & Highlands (peaks, hills, high elevation 1,000m+)',
+    cave:       'Caves & Cliffs (quarries, rocky cliffs, tunnels)',
+    wetland:    'Wetlands & Marshes (swamps, bogs, humid riverbeds)',
+    desert:     'Deserts & Drylands (arid zones, dunes, hot plains)',
+    glacier:    'Glaciers & Snowfields (freezing areas, snowy peaks)',
+    volcanic:   'Volcanic & Geothermal (hot springs, volcanic terrain)'
+  };
+
+  function describeSpeciesHabitats(sp) {
+    if (!sp) return 'Unknown';
+    const bList = (sp.biomes || []).map(function (b) {
+      return HABITAT_DESCRIPTIONS[b] || (BIOME_META[b] ? BIOME_META[b].name : b);
+    });
+    const clues = [];
+    if (sp.id === 131) clues.push('Fridays only');
+    if (sp.time === 'night') clues.push('Most active at night');
+    else if (sp.time === 'day') clues.push('Most active during daytime');
+    else if (sp.time === 'dawn_dusk') clues.push('Active at Dawn & Dusk');
+    if (sp.moon === 'full') clues.push('Full Moon nights');
+    if (sp.temp === 'hot') clues.push('Prefers warm/hot days');
+    else if (sp.temp === 'cold') clues.push('Prefers cold weather');
+    if (Array.isArray(sp.osm) && sp.osm.indexOf('bridge') !== -1) clues.push('Often spotted on mapped bridges');
+    if (hasTrait(sp, 'swimming_only')) clues.push('Requires natural water');
+    let out = bList.length ? bList.join('; ') : 'Wandering across habitats';
+    if (clues.length) out += ' [' + clues.join(' · ') + ']';
+    return out;
+  }
+
   PokeEco.Ecology = {
+    describeSpeciesHabitats: describeSpeciesHabitats,
     SHINY_DENOMINATOR: SHINY_DENOMINATOR,
     DITTO_DISGUISE_DENOMINATOR: DITTO_DISGUISE_DENOMINATOR,
     setDebugOdds: setDebugOdds,

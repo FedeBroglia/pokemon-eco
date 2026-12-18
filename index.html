@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="styles/main.css?v=20261218d" />
+  <link rel="stylesheet" href="styles/main.css?v=20261218e" />
 </head>
 <body class="play-mode">
   <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
@@ -440,6 +440,7 @@
           <button type="button" id="btn-trigger-pickup">Partner Pickup</button>
           <button type="button" id="btn-trigger-migration">Migration</button>
           <select id="ctrl-spawn-npc">
+            <option value="bug_catcher">NPC: Bug Catcher (Battle)</option>
             <option value="nurse_joy">NPC: Nurse Joy</option>
             <option value="fossil_maniac">NPC: Fossil Maniac</option>
             <option value="chef">NPC: Traveling Chef</option>
@@ -467,10 +468,9 @@
       </div>
     </div>
 
-    <!-- Pokémon GO-Style Bottom-Left PokéNav Nearby Preview (Shows Top 3 Most Likely Spawns Here!) -->
+    <!-- Pokémon GO-Style Bottom-Left PokéNav Nearby Preview (Top 3 Most Likely Spawns Here) -->
     <button type="button" id="btn-fab-pokenav" class="pokenav-nearby-pill" title="Open PokéNav">
       <div id="pokenav-nearby-preview" class="pokenav-nearby-preview"></div>
-      <span class="pokenav-nearby-lbl">PokéNav</span>
       <span id="pokenav-unread-dot" class="pokenav-unread-dot" hidden></span>
     </button>
   </main>
@@ -723,6 +723,7 @@
           <button type="button" class="bag-cat-btn primary-btn" data-bag-cat="all">All</button>
           <button type="button" class="bag-cat-btn" data-bag-cat="ball">Poké Balls</button>
           <button type="button" class="bag-cat-btn" data-bag-cat="berry">Berries &amp; Treats</button>
+          <button type="button" class="bag-cat-btn" data-bag-cat="medicine">Medicine</button>
           <button type="button" class="bag-cat-btn" data-bag-cat="field">Field &amp; Baits</button>
           <button type="button" class="bag-cat-btn" data-bag-cat="gear">Held &amp; Stones</button>
           <button type="button" class="bag-cat-btn" data-bag-cat="fossil">Fossils</button>
@@ -792,6 +793,7 @@
           <button type="button" class="mart-cat-btn primary-btn" data-mart-cat="all">All Items</button>
           <button type="button" class="mart-cat-btn" data-mart-cat="ball">Poké Balls</button>
           <button type="button" class="mart-cat-btn" data-mart-cat="berry">Berries</button>
+          <button type="button" class="mart-cat-btn" data-mart-cat="medicine">Medicine</button>
           <button type="button" class="mart-cat-btn" data-mart-cat="field">Field &amp; Lures</button>
           <button type="button" class="mart-cat-btn" data-mart-cat="stone">Evolution &amp; Gear</button>
         </div>
@@ -960,7 +962,10 @@
       <div id="enc-stage" class="enc-stage pogo-stage enc-stage-full biome-park">
         <!-- Floating Top Action Bar -->
         <div class="enc-top-bar">
-          <button type="button" id="btn-toggle-enc-details" class="enc-top-pill" title="Inspect Wild Pokémon Details &amp; Modifiers">ℹ</button>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button type="button" id="btn-toggle-enc-details" class="enc-top-pill" title="Inspect Wild Pokémon Details &amp; Modifiers">ℹ</button>
+            <button type="button" id="btn-enc-switch-battle" class="enc-top-pill enc-battle-pill" title="Send out your Pokémon to battle &amp; weaken this wild Pokémon!">⚔️ Battle</button>
+          </div>
           <div class="enc-wild-hud pogo-hud">
             <div class="enc-hud-top">
               <strong id="enc-hud-name">Wild Pokémon</strong>
@@ -1131,6 +1136,93 @@
     </div>
   </div>
 
+  <!-- TRAINER LINE-OF-SIGHT CHALLENGE POPUP (Non-Forced! Decline via Universal Top-Right X) -->
+  <div id="trainer-challenge-modal" class="encounter-modal" style="z-index: 3550;" hidden>
+    <div class="dex-detail-card fr-window-blue" style="width:min(380px, 92vw); text-align:center;">
+      <div class="encounter-head">
+        <strong id="trainer-challenge-title">Bug Catcher Jimmy</strong>
+      </div>
+      <div class="trainer-challenge-body">
+        <div id="trainer-challenge-sprite" class="trainer-challenge-sprite"></div>
+        <p id="trainer-challenge-quote" class="trainer-challenge-quote">"Hey! Our eyes met! I want to fight!"</p>
+        <div id="trainer-challenge-meta" class="modifiers-cell"></div>
+      </div>
+      <div class="toolbar" style="justify-content:center; margin:12px 0 0 0;">
+        <button type="button" id="btn-trainer-accept" class="primary-btn" style="width:100%; padding:11px 16px; font-size:18px;">⚔️ Battle!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAINLINE 2x2 TURN-BASED BATTLE MODAL (Wild Combat Mode + Trainer Battles!) -->
+  <div id="battle-modal" class="encounter-modal enc-fullscreen-modal" style="z-index: 3650;" hidden>
+    <div class="battle-screen-wrap">
+      <div id="battle-arena" class="battle-arena biome-park">
+        <div class="battle-top-strip">
+          <span id="battle-header-badge" class="battle-header-badge">Wild Battle</span>
+          <button type="button" id="btn-battle-auto" class="enc-top-pill" style="padding:5px 11px !important; font-size:14px !important;" title="Let your Pokémon pick the best move this turn">⚡ Auto Turn</button>
+        </div>
+
+        <div class="battle-row battle-row-enemy">
+          <div class="battle-hud-box fr-window">
+            <div class="battle-hud-head">
+              <strong id="bat-foe-name">Caterpie</strong>
+              <span id="bat-foe-status" class="status-badge" hidden></span>
+              <span id="bat-foe-lv" class="mono">Lv.5</span>
+            </div>
+            <div class="battle-hp-track"><div id="bat-foe-hp-bar" class="battle-hp-fill"></div></div>
+            <div id="bat-foe-meta" class="battle-hp-nums"></div>
+          </div>
+          <div class="battle-spr-slot battle-spr-foe">
+            <div class="battle-ground-oval"></div>
+            <img id="bat-foe-img" class="battle-mon-spr" alt="Opponent Pokémon" />
+          </div>
+        </div>
+
+        <div class="battle-row battle-row-player">
+          <div class="battle-spr-slot battle-spr-player">
+            <div class="battle-ground-oval"></div>
+            <img id="bat-ply-img" class="battle-mon-spr battle-mon-back" alt="Your Pokémon" />
+          </div>
+          <div class="battle-hud-box fr-window">
+            <div class="battle-hud-head">
+              <strong id="bat-ply-name">Bulbasaur</strong>
+              <span id="bat-ply-status" class="status-badge" hidden></span>
+              <span id="bat-ply-lv" class="mono">Lv.5</span>
+            </div>
+            <div class="battle-hp-track"><div id="bat-ply-hp-bar" class="battle-hp-fill"></div></div>
+            <div id="bat-ply-hp-text" class="battle-hp-nums">20 / 20 HP</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="battle-command-deck fr-window">
+        <div id="battle-log" class="battle-log-box">What will your Pokémon do?</div>
+
+        <div id="battle-menu-main" class="battle-grid-2x2">
+          <button type="button" id="btn-bat-fight" class="battle-cmd-btn cmd-fight">FIGHT</button>
+          <button type="button" id="btn-bat-bag" class="battle-cmd-btn cmd-bag">BAG</button>
+          <button type="button" id="btn-bat-pkmn" class="battle-cmd-btn cmd-pkmn">PKMN</button>
+          <button type="button" id="btn-bat-run" class="battle-cmd-btn cmd-run">RUN</button>
+        </div>
+
+        <div id="battle-menu-moves" class="battle-submenu" hidden>
+          <div id="battle-moves-grid" class="battle-grid-2x2"></div>
+          <button type="button" class="battle-back-btn" data-bat-back="1">◀ Back</button>
+        </div>
+
+        <div id="battle-menu-bag" class="battle-submenu" hidden>
+          <div id="battle-bag-list" class="battle-sub-list"></div>
+          <button type="button" class="battle-back-btn" data-bat-back="1">◀ Back</button>
+        </div>
+
+        <div id="battle-menu-pkmn" class="battle-submenu" hidden>
+          <div id="battle-pkmn-list" class="battle-sub-list"></div>
+          <button type="button" id="btn-bat-pkmn-back" class="battle-back-btn" data-bat-back="1">◀ Back</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- CLASSIC GBA EVOLUTION ANIMATION OVERLAY -->
   <div id="evo-modal" class="encounter-modal evo-modal" hidden>
     <div class="evo-stage-card">
@@ -1150,21 +1242,23 @@
   <script defer src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script defer src="js/data/pokeapi_bundle.js"></script>
   <script defer src="js/data/pmd_anims_bundle.js"></script>
-  <script defer src="js/data/red_sprites_bundle.js?v=20261218d"></script>
+  <script defer src="js/data/red_sprites_bundle.js?v=20261218e"></script>
   <script defer src="js/data/firered_assets_bundle.js"></script>
-  <script defer src="js/data/gen1.js?v=20261218d"></script>
-  <script defer src="js/engine/storage.js?v=20261218d"></script>
-  <script defer src="js/engine/missions.js?v=20261218d"></script>
-  <script defer src="js/engine/distanceService.js?v=20261218d"></script>
-  <script defer src="js/engine/worldApi.js?v=20261218d"></script>
-  <script defer src="js/engine/walker.js?v=20261218d"></script>
-  <script defer src="js/engine/gbaAssets.js?v=20261218d"></script>
-  <script defer src="js/engine/weatherFx.js?v=20261218d"></script>
+  <script defer src="js/data/gen1.js?v=20261218e"></script>
+  <script defer src="js/data/combatData.js?v=20261218e"></script>
+  <script defer src="js/engine/storage.js?v=20261218e"></script>
+  <script defer src="js/engine/combat.js?v=20261218e"></script>
+  <script defer src="js/engine/missions.js?v=20261218e"></script>
+  <script defer src="js/engine/distanceService.js?v=20261218e"></script>
+  <script defer src="js/engine/worldApi.js?v=20261218e"></script>
+  <script defer src="js/engine/walker.js?v=20261218e"></script>
+  <script defer src="js/engine/gbaAssets.js?v=20261218e"></script>
+  <script defer src="js/engine/weatherFx.js?v=20261218e"></script>
   <script defer src="js/engine/pmdSprites.js"></script>
-  <script defer src="js/engine/soundFx.js?v=20261218d"></script>
-  <script defer src="js/engine/ecology.js?v=20261218d"></script>
-  <script defer src="js/engine/idleModes.js?v=20261218d"></script>
-  <script defer src="js/ui/app.js?v=20261218d"></script>
+  <script defer src="js/engine/soundFx.js?v=20261218e"></script>
+  <script defer src="js/engine/ecology.js?v=20261218e"></script>
+  <script defer src="js/engine/idleModes.js?v=20261218e"></script>
+  <script defer src="js/ui/app.js?v=20261218e"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {
