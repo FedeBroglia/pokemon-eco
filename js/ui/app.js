@@ -207,20 +207,20 @@
   const initialMoon = WorldApi.getMoonPhase(nowInit);
   postEncounterCooldownUntil = Math.min(state.postEncounterCooldownUntil || 0, Date.now() + 25000);
 
-  // Universal Distance Service subscriber: Partner-only walking Friendship (+1 ♥ per 800m, 2× in favorite env, ×1.5 with Soothe Bell!)
-  // Paced so reaching full Friendship (255 ♥) takes at least ~1 week of active play!
+  // Universal Distance Service subscriber: Partner-only walking Friendship (+1 ♥ per 1,600m, ×1.5 in favorite env, ×1.3 with Soothe Bell!)
+  // Slow, rewarding progression so reaching full Friendship (255 ♥) feels genuinely earned!
   if (DistanceService && typeof DistanceService.subscribe === 'function') {
     DistanceService.subscribe(function (evt, st) {
       if (!st || !st.started) return;
       const partner = getLeadPartner();
       if (!partner) return;
       const favMood = Ecology.isPartnerInFavoriteEnv(partner, env);
-      let mult = favMood.happy ? 2.0 : 1.0;
-      if (partner.heldItem === 'soothe_bell') mult *= 1.5;
+      let mult = favMood.happy ? 1.5 : 1.0;
+      if (partner.heldItem === 'soothe_bell') mult *= 1.3;
       st.walkFriendMeters = (st.walkFriendMeters || 0) + evt.addedMeters * mult;
-      if (st.walkFriendMeters >= 800) {
-        const pts = Math.floor(st.walkFriendMeters / 800);
-        st.walkFriendMeters -= pts * 800;
+      if (st.walkFriendMeters >= 1600) {
+        const pts = Math.floor(st.walkFriendMeters / 1600);
+        st.walkFriendMeters -= pts * 1600;
         partner.friendship = Math.min(255, (partner.friendship || 70) + pts);
         syncFieldMoveControls();
       }
@@ -1479,17 +1479,29 @@
         return;
       }
       const name = activeEncounter.species.name;
-      // Running away from a wild Pokémon makes it flee and disappear from the map!
+      // Running away does NOT instantly vanish the Pokémon — it bolts away quickly on the map, then despawns!
       if (activeEncounter.mapSpawnId) {
-        removeMapSpawn(activeEncounter.mapSpawnId);
+        const fledSpawn = mapSpawns.find(function (s) { return s && s.id === activeEncounter.mapSpawnId; });
+        if (fledSpawn) {
+          const nowF = Date.now();
+          if (walker) {
+            const cosF = Math.max(0.2, Math.cos((walker.lat * Math.PI) / 180));
+            fledSpawn.headingRad = Math.atan2((fledSpawn.lon - walker.lon) * cosF, fledSpawn.lat - walker.lat);
+          }
+          fledSpawn.moveState = 'fleeing';
+          fledSpawn.animStartedAt = nowF;
+          fledSpawn.alertUntil = nowF + 2400;
+          fledSpawn.phaseUntil = nowF + 16000;
+          fledSpawn.cooldownUntil = nowF + 20000;
+        }
       }
       activeEncounter = null;
       activeBerry = null;
       $('encounter-box').hidden = true;
       markEncounterFinished();
       syncActiveMusicContext();
-      setStatus('Left the wild ' + name + ' alone.');
-      showToast('Got away safely from wild ' + name + '.');
+      setStatus('Got away from wild ' + name + ' — it bolted away!');
+      showToast('Got away safely! Wild ' + name + ' is running away.');
     });
 
     // Pokémon GO-Style Interactive Circle Throw (Click or Drag-Flick Upward!)
@@ -4111,13 +4123,22 @@
         '</div>';
       }
     }
+    const ballIcoUrl = GbaAssets && GbaAssets.getItemIconUrl ? GbaAssets.getItemIconUrl('poke_ball') : '';
+    const carriedBallHtml = (spawnObj.carryingBall && ballIcoUrl)
+      ? '<img class="wild-carried-ball" src="' + ballIcoUrl + '" alt="" />'
+      : '';
+    const guardedBallHtml = (enc.guardedLoot && ballIcoUrl)
+      ? '<img class="wild-guarded-ball" src="' + ballIcoUrl + '" alt="" />'
+      : '';
     const sizeStyle = ' style="--size-scale:' + (spawnObj.sizeScale || 1.0) + ';"';
     return '<div class="' + wrapClasses.join(' ') + '"' + sizeStyle + '>' +
       starHtml +
       '<span class="wild-zzz"' + zzzHidden + '>zZz</span>' +
       '<span class="wild-alert" hidden>!</span>' +
       particleHtml +
+      guardedBallHtml +
       '<canvas class="wild-sprite-canvas" width="160" height="200"></canvas>' +
+      carriedBallHtml +
       '<div class="sprite-hitbox"></div>' +
     '</div>';
   }
@@ -4394,6 +4415,13 @@
       : (8000 + Math.floor(Math.random() * 8000));
     const stayMinMs = Math.max(30000, Math.round((debugConfig.stayMinMin || 5) * 60000));
     const stayMaxMs = Math.max(stayMinMs + 15000, Math.round((debugConfig.stayMaxMin || 8) * 60000));
+    // Rare Overhead Flyer Carrying a Poké Ball (~14% of solo overhead flyers): tap once to make it drop the ball, tap again to catch!
+    const carryingBall = effectiveOverhead && !(opts && opts.isMigration) && !isNaturalOverheadGroup && Math.random() < 0.14;
+    // Wild Pokémon Guarding a Poké Ball Item (~12% of grounded non-migration spawns): displayed behind it in catch screen & awarded on catch!
+    if (!effectiveOverhead && !effectiveStampede && !(opts && opts.isMigration) && !enc.guardedLoot && Math.random() < 0.12) {
+      enc.guardedLoot = Ecology.rollGroundItemBall(env, worldAssetRates);
+    }
+
     const spawnObj = {
       id: id,
       lat: pt.lat,
@@ -4411,6 +4439,7 @@
       isLightMoth: LIGHT_MOTH_IDS.indexOf(enc.speciesId) !== -1,
       isSentinel: isSentinel,
       isOverheadFlock: effectiveOverhead,
+      carryingBall: carryingBall,
       isStampede: effectiveStampede,
       isMigration: !!(opts && opts.isMigration) || isSoloOverheadFlyer || isNaturalOverheadGroup || isNaturalStampedeGroup,
       groupId: groupId,
@@ -4553,6 +4582,27 @@
 
   function triggerMapSpawnEncounter(spawnObj, triggerReason) {
     if (!isGameStarted() || isAnyUiOverlayOpen()) return;
+    // Overhead flyer carrying a Poké Ball: 1st tap drops the Poké Ball onto the ground; 2nd tap starts the capture encounter!
+    if (spawnObj.carryingBall) {
+      spawnObj.carryingBall = false;
+      const mEl = spawnObj.marker && spawnObj.marker.getElement ? spawnObj.marker.getElement() : null;
+      const cbImg = mEl ? mEl.querySelector('.wild-carried-ball') : null;
+      if (cbImg && cbImg.parentNode) cbImg.parentNode.removeChild(cbImg);
+      const dropAsset = {
+        id: 'wa_drop_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        kind: 'item_ball',
+        subType: null,
+        lat: spawnObj.lat,
+        lon: spawnObj.lon,
+        createdAt: Date.now(),
+        marker: null
+      };
+      addWorldAssetMarker(dropAsset);
+      worldAssets.push(dropAsset);
+      if (SoundFx && SoundFx.playSpawnChime) SoundFx.playSpawnChime({ volume: 0.78 });
+      showToast(spawnObj.encounter.species.name + ' dropped a Poké Ball onto the ground! Tap it again while flying to catch it!', 'partner', 'poke_ball');
+      return;
+    }
     const enc = spawnObj.encounter;
     const wasSleeping = spawnObj.moveState === 'sleeping';
     enc.wildBehavior = Ecology.rollWildBehavior(env, spawnObj.moveState);
@@ -5078,7 +5128,7 @@
     partnerPickupAnim = null;
     const partner = getLeadPartner();
     if (partner) {
-      partner.friendship = Math.min(255, (partner.friendship || 70) + 3);
+      partner.friendship = Math.min(255, (partner.friendship || 70) + 1);
     }
     const today = Storage.getTodayKey();
     state.partnerPickupDate = today;
@@ -6418,9 +6468,9 @@
 
     if (asset.kind === 'item_ball') {
       removeWorldAsset(asset);
-      // 4% rare Ambush Camouflage: Voltorb (96%) or very rare Electrode (4%)!
+      // 4% rare Ambush Camouflage: Voltorb (82%) or Electrode (18%)!
       if (Math.random() < 0.04) {
-        const ambushId = Math.random() < 0.04 ? 101 : 100;
+        const ambushId = Math.random() < 0.18 ? 101 : 100;
         const enc = Ecology.createSpecialEncounter(ambushId, env, 'Disguised as an Overworld Poké Ball!');
         if (enc) {
           startSpecialEncounter(enc, 'Whoa! That Poké Ball moved — it was a camouflaged ' + enc.species.name + '!', null);
@@ -7885,27 +7935,9 @@
             map.setZoom(nextZ);
             if (walker && camConfig.locked) map.setCenter([walker.lon, walker.lat]);
           } else {
-            // True 360° turntable orbit around the player's actual screen position:
-            // Dragging left->right BELOW the player rotates one way; dragging left->right ABOVE the player rotates the opposite way!
-            const rect = mapCanvasWrap.getBoundingClientRect();
-            let pivX = rect.left + rect.width / 2;
-            let pivY = rect.top + rect.height * 0.62;
-            if (walker && typeof map.project === 'function') {
-              const proj = map.project([walker.lon, walker.lat]);
-              if (proj && isFinite(proj.x) && isFinite(proj.y)) {
-                pivX = rect.left + proj.x;
-                pivY = rect.top + proj.y;
-              }
-            }
-            const a1 = Math.atan2(lastY - pivY, lastX - pivX);
-            const a2 = Math.atan2(ev.clientY - pivY, ev.clientX - pivX);
-            let dAngle = a2 - a1;
-            if (dAngle > Math.PI) dAngle -= Math.PI * 2;
-            if (dAngle < -Math.PI) dAngle += Math.PI * 2;
-            const radiusPx = Math.hypot(((lastX + ev.clientX) * 0.5) - pivX, ((lastY + ev.clientY) * 0.5) - pivY);
-            const nearDamp = radiusPx < 42 ? (radiusPx / 42) : 1.0;
-            const dDeg = Math.max(-18, Math.min(18, (-dAngle) * (180 / Math.PI) * 1.08 * nearDamp));
-            map.setBearing(map.getBearing() + dDeg);
+            // 1-finger horizontal drag: silky Pokémon GO orbit rotation (restored natural direction!)
+            const nextBearing = map.getBearing() + dx * 0.42;
+            map.setBearing(nextBearing);
             if (walker && camConfig.locked) map.setCenter([walker.lon, walker.lat]);
           }
         }
@@ -10335,10 +10367,23 @@
       }
     }
 
+    const guardedBallEl = $('enc-guarded-ball');
+    if (guardedBallEl) {
+      if (enc.guardedLoot && GbaAssets && GbaAssets.getItemIconUrl) {
+        guardedBallEl.src = GbaAssets.getItemIconUrl('poke_ball');
+        guardedBallEl.hidden = false;
+      } else {
+        guardedBallEl.hidden = true;
+      }
+    }
+
     drawEncounterPixelShadow(performance.now());
 
     if ($('btn-enc-flee')) $('btn-enc-flee').textContent = 'Run';
-    $('enc-announcement').textContent = announcementText || Ecology.buildEncounterArrivalText(enc);
+    const baseAnn = announcementText || Ecology.buildEncounterArrivalText(enc);
+    $('enc-announcement').textContent = enc.guardedLoot
+      ? (baseAnn + ' ' + sp.name + ' is guarding an item!')
+      : baseAnn;
 
     const sizeText =
       sz.actualHeightM.toFixed(2) + ' m (' + formatDeltaPct(sz.deltaPct) +
@@ -10839,6 +10884,17 @@
       }
     });
 
+    let guardedRewardText = '';
+    if (enc.guardedLoot) {
+      if (enc.guardedLoot.kind === 'coins') {
+        state.pokedollars += enc.guardedLoot.coins;
+        guardedRewardText = ' Claimed guarded ₽' + enc.guardedLoot.coins.toLocaleString() + '!';
+      } else if (enc.guardedLoot.item && enc.guardedLoot.item.id) {
+        state.bag[enc.guardedLoot.item.id] = (state.bag[enc.guardedLoot.item.id] || 0) + (enc.guardedLoot.qty || 1);
+        guardedRewardText = ' Claimed guarded ' + (enc.guardedLoot.qty || 1) + '× ' + enc.guardedLoot.item.name + '!';
+      }
+    }
+
     Storage.save(state);
 
     let msg = disguise
@@ -10847,7 +10903,7 @@
         ' (' + finalSize.actualHeightM.toFixed(2) + ' m, ' + formatDeltaPct(finalSize.deltaPct) + ', ' + enc.nature.name + ') stored in ' + dest + '.';
 
     msg += ' +' + xpRes.gained + ' Partner XP · +₽' + coinReward + (hasAmulet ? ' (Amulet ×2)' : '') +
-      (state.catchCombo.count >= 2 ? (' · Combo ×' + state.catchCombo.count) : '') + '.';
+      (state.catchCombo.count >= 2 ? (' · Combo ×' + state.catchCombo.count) : '') + '.' + guardedRewardText;
     if (lvEvs.length) {
       msg += '\nLevel Ups: ' + lvEvs.map(function (e) { return e.name + ' → Lv.' + e.level; }).join(', ') + '.';
     }
@@ -11532,20 +11588,20 @@
     heldBar.appendChild(heldBtn);
     body.appendChild(heldBar);
 
-    // Phase 4: Partner-Only Berry / Poffin Feeding Care Bar (strictly Partner-only Friendship, capped at 3 treats/day!)
+    // Phase 4: Partner-Only Berry / Poffin Feeding Care Bar (strictly Partner-only Friendship, capped at 2 treats/day!)
     if (isPartner) {
       const dailyCare = ensureTodayDaily();
       const treatsUsed = dailyCare.partnerTreatsUsed || 0;
-      const treatsLimit = 3;
+      const treatsLimit = 2;
       const careBar = document.createElement('div');
       careBar.className = 'partner-care-bar';
       const careLbl = document.createElement('span');
       careLbl.innerHTML = '<strong>Partner Care (' + treatsUsed + '/' + treatsLimit + ' today):</strong>';
       careBar.appendChild(careLbl);
       [
-        { id: 'razz_berry', gain: 3, label: 'Razz (+3♥)' },
-        { id: 'pinap_berry', gain: 3, label: 'Pinap (+3♥)' },
-        { id: 'poffin', gain: 8, label: 'Poffin (+8♥)' }
+        { id: 'razz_berry', gain: 1, label: 'Razz (+1♥)' },
+        { id: 'pinap_berry', gain: 1, label: 'Pinap (+1♥)' },
+        { id: 'poffin', gain: 4, label: 'Poffin (+4♥)' }
       ].forEach(function (treat) {
         const qty = (state.bag && state.bag[treat.id]) || 0;
         const b = document.createElement('button');
@@ -11561,8 +11617,8 @@
           if ((state.bag[treat.id] || 0) <= 0) return;
           state.bag[treat.id] -= 1;
           dc.partnerTreatsUsed = (dc.partnerTreatsUsed || 0) + 1;
-          const mult = mon.heldItem === 'soothe_bell' ? 1.5 : 1.0;
-          const add = Math.round(treat.gain * mult);
+          const mult = mon.heldItem === 'soothe_bell' ? 1.3 : 1.0;
+          const add = Math.max(1, Math.round(treat.gain * mult));
           mon.friendship = Math.min(255, (mon.friendship || 70) + add);
           Storage.save(state);
           renderStorage();

@@ -151,14 +151,19 @@
   }
 
   const WATER_BIOMES = { freshwater: true, saltwater: true, beach: true, wetland: true, glacier: true };
-  const WATER_OSM_TAGS = { pond_river: true, waterfall: true, pier: true, fountain: true, swimming_pool: true, aquarium: true };
-  // Real open/natural water tags required for swimming_only fish (backyard pools & city fountains NEVER spawn flopping fish!)
+  // Real open/natural water tags required for full Shoreline Water boost & swimming_only fish
   const NATURAL_WATER_OSM_TAGS = { pond_river: true, waterfall: true, pier: true };
+  // Small urban water fixtures (fountains, swimming pools, aquariums): subtle micro-habitat only, NEVER floods the area!
+  const URBAN_WATER_MICRO_TAGS = { fountain: true, swimming_pool: true, aquarium: true };
 
   function hasNearbyWater(biome, osmTags, nearWaterFlag) {
     if (nearWaterFlag) return true;
     if (WATER_BIOMES[biome]) return true;
-    return (osmTags || []).some(function (t) { return !!WATER_OSM_TAGS[t]; });
+    return (osmTags || []).some(function (t) { return !!NATURAL_WATER_OSM_TAGS[t]; });
+  }
+
+  function hasUrbanWaterMicro(osmTags) {
+    return (osmTags || []).some(function (t) { return !!URBAN_WATER_MICRO_TAGS[t]; });
   }
 
   function hasNaturalWaterForFish(biome, osmTags, nearWaterFlag) {
@@ -279,6 +284,7 @@
 
     const isWaterBiome = biome === 'freshwater' || biome === 'saltwater' || biome === 'beach';
     const nearWater = hasNearbyWater(biome, osmTags, !!env.nearWater || !!env.onWater);
+    const urbanWaterMicro = !nearWater && hasUrbanWaterMicro(osmTags);
     const onOpenWater = !env.onBridge && !!(env.onWater || biome === 'freshwater' || biome === 'saltwater');
     const coldSnap = tempC < 5 || (tempC < 8 && (isWaterBiome || nearWater));
     const coolDay = !coldSnap && tempC < 13;
@@ -419,12 +425,18 @@
       if (inBiome && shorelineWaterUnlock) {
         weight *= 2.0;
         reasons.push('Near Water Bonus ×2.0');
+      } else if (urbanWaterMicro && !onOpenWater && isAmphibiousWater) {
+        // Subtle micro-habitat nudge for fountains/pools without flooding city streets with Water-types!
+        weight *= 1.25;
+        reasons.push('Urban Water Fixture (Subtle) ×1.25');
       }
 
       if (osmHit) {
-        weight *= 2.4;
+        const onlyUrbanMicroWater = matchedOsm.every(function (t) { return !!URBAN_WATER_MICRO_TAGS[t]; });
+        const osmMult = onlyUrbanMicroWater ? 1.45 : 2.4;
+        weight *= osmMult;
         const labels = matchedOsm.slice(0, 3).map(function (t) { return OSM_BY_ID[t] ? OSM_BY_ID[t].osm : t; });
-        reasons.push('OSM [' + labels.join(', ') + '] ×2.4');
+        reasons.push('OSM [' + labels.join(', ') + '] ×' + osmMult);
       }
 
       // Sleeping Bridge Blocker (Snorlax): dramatically prominent anywhere along mapped bridges!
