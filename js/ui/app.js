@@ -3430,8 +3430,17 @@
   }
 
   function markEncounterFinished() {
+    const nowM = Date.now();
     const cdSec = Math.max(0, typeof debugConfig.postEncounterCooldownSec === 'number' ? debugConfig.postEncounterCooldownSec : 22);
-    postEncounterCooldownUntil = Date.now() + cdSec * 1000;
+    postEncounterCooldownUntil = nowM + cdSec * 1000;
+    // Keep footsteps/bike tracks recorded during the encounter freshly visible upon returning to the map!
+    if (fadingTrailPts.length) {
+      fadingTrailPts.forEach(function (pt) {
+        if (nowM - pt.ts < 120000) pt.ts = nowM;
+      });
+      updateMapOverlayGeoJson();
+    }
+    renderPokenavNearbyPreview();
     savePersistedSpawns();
   }
 
@@ -6289,7 +6298,9 @@
       const now = Date.now();
       if (now < (state.flashCooldownUntil || 0)) {
         const mins = Math.max(1, Math.ceil((state.flashCooldownUntil - now) / 60000));
-        setFieldLog('Flash is recharging — ready again in ' + mins + ' min.');
+        const pSpF = partner ? Data.SPECIES_BY_ID[partner.speciesId] : null;
+        const pNameF = (partner && (partner.nickname || (pSpF && pSpF.name))) || 'Your Pokémon';
+        setFieldLog(pNameF + ' is tired from using Flash — try again in ' + mins + ' min!');
         return;
       }
       state.flashCooldownUntil = now + 2 * 3600000;
@@ -6395,7 +6406,9 @@
         return;
       }
       if ((daily.headbuttsUsed || 0) >= 3) {
-        setFieldLog('This action is on cooldown.');
+        const pSpH = partner ? Data.SPECIES_BY_ID[partner.speciesId] : null;
+        const pNameH = (partner && (partner.nickname || (pSpH && pSpH.name))) || 'Your Pokémon';
+        setFieldLog(pNameH + ' is tired — try again in a while!');
         return;
       }
       daily.headbuttsUsed = (daily.headbuttsUsed || 0) + 1;
@@ -6433,7 +6446,9 @@
         return;
       }
       if ((daily.cutsUsed || 0) >= 3) {
-        setFieldLog('This action is on cooldown.');
+        const pSpC = partner ? Data.SPECIES_BY_ID[partner.speciesId] : null;
+        const pNameC = (partner && (partner.nickname || (pSpC && pSpC.name))) || 'Your Pokémon';
+        setFieldLog(pNameC + ' is tired — try again in a while!');
         return;
       }
       daily.cutsUsed = (daily.cutsUsed || 0) + 1;
@@ -6471,7 +6486,9 @@
         return;
       }
       if ((daily.rockSmashesUsed || 0) >= 3) {
-        setFieldLog('This action is on cooldown.');
+        const pSpR = partner ? Data.SPECIES_BY_ID[partner.speciesId] : null;
+        const pNameR = (partner && (partner.nickname || (pSpR && pSpR.name))) || 'Your Pokémon';
+        setFieldLog(pNameR + ' is tired — try again in a while!');
         return;
       }
       daily.rockSmashesUsed = (daily.rockSmashesUsed || 0) + 1;
@@ -6573,7 +6590,12 @@
         const mo = Ecology.getPartnerMoStatus(partner, 'dig');
         if (!mo.unlocked) { setFieldLog(mo.reason); return; }
         const daily = ensureTodayDaily();
-        if ((daily.digsUsed || 0) >= 3) { setFieldLog('This action is on cooldown.'); return; }
+        if ((daily.digsUsed || 0) >= 3) {
+          const pSpD = partner ? Data.SPECIES_BY_ID[partner.speciesId] : null;
+          const pNameD = (partner && (partner.nickname || (pSpD && pSpD.name))) || 'Your Pokémon';
+          setFieldLog(pNameD + ' is tired — try again in a while!');
+          return;
+        }
         daily.digsUsed = (daily.digsUsed || 0) + 1;
         const linked = asset.linkedEncounter;
         removeWorldAsset(asset);
@@ -6626,7 +6648,9 @@
         return;
       }
       if ((daily.sweetScentsUsed || 0) >= 2) {
-        setFieldLog('Sweet Scent is on cooldown (2/2 used today).');
+        const pSpS = partner ? Data.SPECIES_BY_ID[partner.speciesId] : null;
+        const pNameS = (partner && (partner.nickname || (pSpS && pSpS.name))) || 'Your Pokémon';
+        setFieldLog(pNameS + ' is tired from using Sweet Scent — try again tomorrow!');
         return;
       }
       daily.sweetScentsUsed = (daily.sweetScentsUsed || 0) + 1;
@@ -7433,8 +7457,10 @@
     const src = map.getSource('eco-overlays');
     if (!src) return;
     const now = Date.now();
-    // Prune faded footsteps & bike tracks older than 24s!
-    fadingTrailPts = fadingTrailPts.filter(function (p) { return (now - p.ts) < 24000; });
+    // Pause pruning during catch encounters so footsteps walked while catching stay fully visible when you return to the map!
+    if (!isCatchScreenActive()) {
+      fadingTrailPts = fadingTrailPts.filter(function (p) { return (now - p.ts) < 32000; });
+    }
 
     const features = exploredCellFeatures.slice();
     features.push({
@@ -7450,7 +7476,7 @@
     let prevSurfPt = null;
     for (let i = 0; i < fadingTrailPts.length; i++) {
       const p = fadingTrailPts[i];
-      const ageFrac = Math.max(0, 1 - (now - p.ts) / 24000);
+      const ageFrac = Math.max(0, 1 - (now - p.ts) / 32000);
       if (p.mode === 'bike') {
         if (curSurfSeg.length >= 2) {
           features.push({ type: 'Feature', properties: { kind: 'surf_trail' }, geometry: { type: 'LineString', coordinates: curSurfSeg } });
@@ -8327,17 +8353,38 @@
       if (pos.source !== 'teleport' && !isTeleportArrive) {
         const lastTp = fadingTrailPts.length ? fadingTrailPts[fadingTrailPts.length - 1] : null;
         const stepSpacingM = isSurfTrail ? 2.4 : (isFastTrail ? 2.5 : 3.2);
-        if (!lastTp || WorldApi.haversineMeters(lastTp.lat, lastTp.lon, pos.lat, pos.lon) >= stepSpacingM) {
-          stepFootSide = -stepFootSide;
+        const distFromLast = lastTp ? WorldApi.haversineMeters(lastTp.lat, lastTp.lon, pos.lat, pos.lon) : 999;
+        if (!lastTp || distFromLast >= stepSpacingM) {
+          const modeStr = isSurfTrail ? 'surf' : (isFastTrail ? 'bike' : 'walk');
           const cosL = Math.max(0.2, Math.cos((pos.lat * Math.PI) / 180));
-          const footOff = (isFastTrail || isSurfTrail) ? 0 : (stepFootSide * 0.9);
-          fadingTrailPts.push({
-            lat: pos.lat,
-            lon: pos.lon + footOff / (111320 * cosL),
-            ts: Date.now(),
-            mode: isSurfTrail ? 'surf' : (isFastTrail ? 'bike' : 'walk')
-          });
-          if (fadingTrailPts.length > 220) fadingTrailPts.shift();
+          const nowT = Date.now();
+          // If a larger GPS step arrived (e.g. while walking during a catch screen!), interpolate smooth intermediate footsteps!
+          if (lastTp && distFromLast > stepSpacingM * 1.8 && distFromLast <= 380) {
+            const steps = Math.min(60, Math.floor(distFromLast / stepSpacingM));
+            for (let si = 1; si <= steps; si++) {
+              const frac = si / steps;
+              const iLat = lastTp.lat + (pos.lat - lastTp.lat) * frac;
+              const iLon = lastTp.lon + (pos.lon - lastTp.lon) * frac;
+              stepFootSide = -stepFootSide;
+              const footOffI = (isFastTrail || isSurfTrail) ? 0 : (stepFootSide * 0.9);
+              fadingTrailPts.push({
+                lat: iLat,
+                lon: iLon + footOffI / (111320 * cosL),
+                ts: nowT,
+                mode: modeStr
+              });
+            }
+          } else {
+            stepFootSide = -stepFootSide;
+            const footOff = (isFastTrail || isSurfTrail) ? 0 : (stepFootSide * 0.9);
+            fadingTrailPts.push({
+              lat: pos.lat,
+              lon: pos.lon + footOff / (111320 * cosL),
+              ts: nowT,
+              mode: modeStr
+            });
+          }
+          while (fadingTrailPts.length > 260) fadingTrailPts.shift();
         }
       }
     }
@@ -8923,9 +8970,26 @@
     syncFieldMoveControls();
     renderFactorsSummary(lastTableResult.derived);
     renderSpawnTable();
+    renderPokenavNearbyPreview();
     if ($('area-info-popup') && !$('area-info-popup').hidden) {
       renderAreaInfoPopup();
     }
+  }
+
+  function renderPokenavNearbyPreview() {
+    const box = $('pokenav-nearby-preview');
+    if (!box) return;
+    if (!lastTableResult || !Array.isArray(lastTableResult.rows) || !lastTableResult.rows.length) {
+      box.innerHTML = '';
+      return;
+    }
+    const top3 = lastTableResult.rows.slice(0, 3);
+    box.innerHTML = top3.map(function (r) {
+      const sp = r.species;
+      const caught = !!(state && state.pokedex && state.pokedex[sp.id] && state.pokedex[sp.id].caught);
+      const url = Data.getFallbackSpriteUrl(sp.id, false);
+      return '<img class="pokenav-nearby-spr' + (caught ? '' : ' silhouette') + '" src="' + url + '" alt="" />';
+    }).join('');
   }
 
   function renderAreaInfoPopup() {
@@ -10330,10 +10394,12 @@
       '#' + String(sp.id).padStart(3, '0') + ' ' + sp.name +
       genderTag + ' — Lv. ' + enc.level;
 
-    // Populate Pokémon GO-Style Gen 5 Animated Catch Stage
+    // Lock the capture stage biome & time when the encounter begins so moving mid-catch NEVER swaps the background!
+    if (!enc.lockedBiome) enc.lockedBiome = env.biome || 'park';
+    if (!enc.lockedTime) enc.lockedTime = env.time || 'day';
     const stage = $('enc-stage');
     if (stage) {
-      stage.className = 'enc-stage pogo-stage enc-stage-full biome-' + (env.biome || 'park') + ' stage-' + (env.time || 'day');
+      stage.className = 'enc-stage pogo-stage enc-stage-full biome-' + enc.lockedBiome + ' stage-' + enc.lockedTime;
     }
     if ($('enc-hud-name')) {
       $('enc-hud-name').textContent = (enc.shiny ? '★ ' : '') + sp.name + genderTag;
@@ -11721,7 +11787,9 @@
             moveOrSwapDraggedPokemon(mon.uid, inParty, tgt.zone, tgt.targetUid);
           }
         } else {
-          openStorageMonModal(mon, inParty);
+          // Defer modal open past the browser's synthetic post-pointerup click so it never ghosts into the modal's <select>!
+          upEv.preventDefault();
+          setTimeout(function () { openStorageMonModal(mon, inParty); }, 65);
         }
       }
 
@@ -12065,7 +12133,9 @@
       const daily = ensureTodayDaily();
       const used = daily.digsUsed || 0;
       if (used >= 3) {
-        setFieldLog('This action is on cooldown.');
+        const pSpDig = partner ? Data.SPECIES_BY_ID[partner.speciesId] : null;
+        const pNameDig = (partner && (partner.nickname || (pSpDig && pSpDig.name))) || 'Your Pokémon';
+        setFieldLog(pNameDig + ' is tired — try again in a while!');
         return;
       }
       daily.digsUsed = used + 1;

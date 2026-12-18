@@ -579,7 +579,7 @@
       this.gpsTargetLat = null;
       this.gpsTargetLon = null;
       this._emitTelemetry('Large jump (' + Math.round(dist) + 'm) — re-anchored without counting steps');
-      if (this.cb.onPositionUpdate) this.cb.onPositionUpdate({ lat: lat, lon: lon, movedM: 0, accepted: true, source: 'gps-reanchor' });
+      if (this.cb.onPositionUpdate) this.cb.onPositionUpdate({ lat: lat, lon: lon, movedM: 0, rawMovedM: dist <= 400 ? dist : 0, accepted: true, source: 'gps-reanchor' });
       return;
     }
 
@@ -624,6 +624,7 @@
         lat: lat,
         lon: lon,
         movedM: countedDist,
+        rawMovedM: dist,
         rawMovedM: dist,
         speedMs: +this.speedMs.toFixed(2),
         speedKmh: +(this.speedMs * 3.6).toFixed(1),

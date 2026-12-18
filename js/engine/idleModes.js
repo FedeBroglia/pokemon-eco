@@ -112,29 +112,29 @@
     if ((has('cafe') || has('restaurant') || has('bakery')) && (daily.cafeModesUsed || 0) < 2) {
       return {
         modeId: 'cafe_meal',
-        title: 'Near a Café or Eatery — Try Café & Meal Mode!',
-        body: 'Share a meal to boost Friendship for all 6 Party Pokémon and summon the Traveling Chef.'
+        title: 'Prof. Oak',
+        body: '"Hey! It seems like you\'re near a café — do you want to start Café & Meal Mode?"'
       };
     }
     if (has('gym') || has('sports_centre') || has('pitch') || has('stadium')) {
       return {
         modeId: 'gym_workout',
-        title: 'Near a Gym or Sports Area — Try Workout Mode!',
-        body: 'Lock in a 15–90m session for concentrated 1-Pokémon XP and physical training drops.'
+        title: 'Prof. Oak',
+        body: '"Hey! It looks like you\'re near a gym — do you want to start Workout Mode?"'
       };
     }
     if (has('library') || has('university') || has('school') || has('bookshop')) {
       return {
         modeId: 'study_focus',
-        title: 'Quiet Study Spot — Try Study & Focus Mode!',
-        body: 'Set a 25/50/90m focus block to attract quiet Pokémon like Abra, Drowzee, or Porygon.'
+        title: 'Prof. Oak',
+        body: '"Hey! Seems like a quiet study spot — do you want to start Study & Focus Mode?"'
       };
     }
     if (b === 'park' || b === 'forest' || b === 'mountain' || b === 'beach' || b === 'grassland' || has('trail') || has('nature_reserve')) {
       return {
         modeId: 'trail_hike',
-        title: 'Great Trail Spot — Try Trail & Hike Mode!',
-        body: 'Pocket your phone and explore hands-free to uncover Top 3 Rarest Trail Discoveries & hatch Eggs faster.'
+        title: 'Prof. Oak',
+        body: '"Hey! Looks like a lovely park or trail — do you want to start Trail & Hike Mode?"'
       };
     }
     return null;

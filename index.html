@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="styles/main.css?v=20261218c" />
+  <link rel="stylesheet" href="styles/main.css?v=20261218d" />
 </head>
 <body class="play-mode">
   <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
@@ -463,10 +463,16 @@
       </div>
       <div class="play-fab-row">
         <button type="button" id="btn-forage-pouch" class="play-menu-fab play-forage-fab" hidden title="Collect items found by your 6-slot Party while away!">🎒 Party Finds</button>
-        <button type="button" id="btn-fab-pokenav" class="play-menu-fab play-pokenav-fab" title="Open PokéNav">📟 PokéNav<span id="pokenav-unread-dot" class="pokenav-unread-dot" hidden></span></button>
         <button type="button" id="btn-toggle-tools" class="primary-btn play-menu-fab">☰ Menu</button>
       </div>
     </div>
+
+    <!-- Pokémon GO-Style Bottom-Left PokéNav Nearby Preview (Shows Top 3 Most Likely Spawns Here!) -->
+    <button type="button" id="btn-fab-pokenav" class="pokenav-nearby-pill" title="Open PokéNav">
+      <div id="pokenav-nearby-preview" class="pokenav-nearby-preview"></div>
+      <span class="pokenav-nearby-lbl">PokéNav</span>
+      <span id="pokenav-unread-dot" class="pokenav-unread-dot" hidden></span>
+    </button>
   </main>
 
   <!-- TAB 2: ECOLOGY INSPECTOR & DEV CONTROLS (100% PRESERVED) -->
@@ -1144,21 +1150,21 @@
   <script defer src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script defer src="js/data/pokeapi_bundle.js"></script>
   <script defer src="js/data/pmd_anims_bundle.js"></script>
-  <script defer src="js/data/red_sprites_bundle.js?v=20261218c"></script>
+  <script defer src="js/data/red_sprites_bundle.js?v=20261218d"></script>
   <script defer src="js/data/firered_assets_bundle.js"></script>
-  <script defer src="js/data/gen1.js?v=20261218c"></script>
-  <script defer src="js/engine/storage.js?v=20261218c"></script>
-  <script defer src="js/engine/missions.js?v=20261218c"></script>
-  <script defer src="js/engine/distanceService.js?v=20261218c"></script>
-  <script defer src="js/engine/worldApi.js?v=20261218c"></script>
-  <script defer src="js/engine/walker.js?v=20261218c"></script>
-  <script defer src="js/engine/gbaAssets.js?v=20261218c"></script>
-  <script defer src="js/engine/weatherFx.js?v=20261218c"></script>
+  <script defer src="js/data/gen1.js?v=20261218d"></script>
+  <script defer src="js/engine/storage.js?v=20261218d"></script>
+  <script defer src="js/engine/missions.js?v=20261218d"></script>
+  <script defer src="js/engine/distanceService.js?v=20261218d"></script>
+  <script defer src="js/engine/worldApi.js?v=20261218d"></script>
+  <script defer src="js/engine/walker.js?v=20261218d"></script>
+  <script defer src="js/engine/gbaAssets.js?v=20261218d"></script>
+  <script defer src="js/engine/weatherFx.js?v=20261218d"></script>
   <script defer src="js/engine/pmdSprites.js"></script>
-  <script defer src="js/engine/soundFx.js?v=20261218c"></script>
-  <script defer src="js/engine/ecology.js?v=20261218c"></script>
-  <script defer src="js/engine/idleModes.js?v=20261218c"></script>
-  <script defer src="js/ui/app.js?v=20261218c"></script>
+  <script defer src="js/engine/soundFx.js?v=20261218d"></script>
+  <script defer src="js/engine/ecology.js?v=20261218d"></script>
+  <script defer src="js/engine/idleModes.js?v=20261218d"></script>
+  <script defer src="js/ui/app.js?v=20261218d"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {
