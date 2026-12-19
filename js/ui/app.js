@@ -181,6 +181,11 @@
   function handleUniversalBack() {
     const topModal = getTopOpenBackModalId();
     if (topModal) {
+      if (topModal === 'area-info-popup' && activePokenavTab === 'idle' &&
+          $('pokenav-idle-list').querySelector('.idle-mode-card')) {
+        renderPokenavIdleModes();
+        return;
+      }
       if (topModal === 'dex-detail-modal') {
         if (dexDiscoveryTimerId) { clearTimeout(dexDiscoveryTimerId); dexDiscoveryTimerId = null; }
         if ($('dex-detail-modal')) $('dex-detail-modal').hidden = true;
@@ -716,9 +721,9 @@
     const icons = {
       'btn-toggle-tools': 'poke_ball', 'tab-storage-btn': 'great_ball', 'tab-bag-btn': 'razz_berry',
       'tab-pokedex-btn': 'premier_ball', 'tab-mart-btn': 'relic_coin', 'btn-toggle-area-info': 'safari_ball',
-      'btn-forage-pouch': 'tiny_mushroom', 'btn-use-repel': 'repel', 'btn-audio-menu': 'linking_cord',
+      'btn-forage-pouch': 'tiny_mushroom', 'btn-use-repel': 'repel',
       'btn-live-gps': 'timer_ball', 'btn-open-sign-prefs': 'mineral', 'btn-relock-gps': 'repeat_ball',
-      'btn-fetch-here': 'quick_ball', 'btn-box-transfer-mode': 'luxury_ball',
+      'btn-box-transfer-mode': 'luxury_ball',
       'btn-battle-auto': 'thunder_stone', 'btn-battle-ai-heal': 'heal_ball', 'btn-enc-flee': 'fast_ball',
       'btn-dev-add-friendship': 'love_ball', 'btn-open-music-config': 'linking_cord',
       'btn-toggle-dev-mode': 'heavy_ball', 'btn-dev-forage': 'tiny_mushroom'
@@ -731,7 +736,7 @@
     }
     for (const id of Object.keys(icons)) apply(id, GbaAssets.getItemIconUrl(icons[id]));
     const portraits = PokeEco.RedSpritesBundle || {};
-    apply('tab-trainer-btn', portraits.red_portrait?.dataUrl);
+    if (portraits.oak_portrait) $('oak-call-photo').src = portraits.oak_portrait.dataUrl;
     apply('btn-dev-oak-intro', portraits.oak_portrait?.dataUrl);
   }
 
@@ -894,6 +899,25 @@
   }
 
   function bindEvents() {
+    const species = $('oak-species');
+    species.add(new Option('Choose a species…', ''));
+    for (const sp of Data.SPECIES_LIST) species.add(new Option(sp.name, sp.id));
+    const reply = $('oak-response');
+    $('oak-where').addEventListener('click', () => {
+      species.hidden = false;
+      species.value = '';
+      reply.hidden = true;
+      species.focus();
+    });
+    species.addEventListener('change', () => {
+      reply.hidden = !species.value;
+      if (species.value) reply.textContent = PokeEco.Oak.where(Data.SPECIES_BY_ID[species.value], lastTableResult?.rows || []);
+    });
+    $('oak-friendship').addEventListener('click', () => {
+      species.hidden = true;
+      reply.hidden = false;
+      reply.textContent = PokeEco.Oak.friendship(getLeadPartner());
+    });
     document.querySelectorAll('#view-tabs .tab-btn[data-tab], #dev-tabs .tab-btn[data-tab]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         const t = btn.getAttribute('data-tab');
@@ -994,9 +1018,10 @@
     $('btn-live-gps').addEventListener('click', toggleLiveGps);
     $('btn-relock-gps').addEventListener('click', function () {
       if (!walker) return;
-      walker.recenterGpsNow();
+      // The fresh gps-initial callback refreshes weather and habitat at the new fix.
+      walker.startLiveGps();
       $('btn-live-gps').textContent = 'Stop GPS';
-      showToast('Re-locking high-accuracy GPS position...');
+      showToast('Refreshing location and area…');
     });
     $('btn-toggle-tilt').addEventListener('click', function () {
       camConfig.tilt25d = !camConfig.tilt25d;
@@ -1163,7 +1188,8 @@
 
       const syncAudioUi = function () {
         const cfg = SoundFx ? SoundFx.getSettings() : { muted: false, musicVol: 0, cryVol: 0.75, sfxVol: 0.75 };
-        aBtn.textContent = cfg.muted ? 'Muted' : 'Audio';
+        aBtn.textContent = 'Sound';
+        aBtn.setAttribute('aria-label', cfg.muted ? 'Sound, muted' : 'Sound, on');
         aBtn.classList.toggle('is-muted', !!cfg.muted);
         if (mBtn) mBtn.textContent = cfg.muted ? 'Unmute All' : 'Mute All';
         if (sMusic) sMusic.value = String(Math.round(cfg.musicVol * 100));
@@ -1535,10 +1561,6 @@
     $('ctrl-joy-speed').addEventListener('input', syncJoySpeedFromSelect);
     $('ctrl-map-tiles').addEventListener('change', function () {
       setMapTileLayer($('ctrl-map-tiles').value);
-    });
-    $('btn-fetch-here').addEventListener('click', function () {
-      if (!walker) return;
-      loadRealDataForCoords(walker.lat, walker.lon, walker.gpsActive ? 'Live Adaptive GPS' : 'Map / Joystick Position', null);
     });
     $('btn-spawn-map-now').addEventListener('click', function () {
       spawnWildOnMap(true);
@@ -2160,6 +2182,15 @@
       oakIntroState.open = false;
     }
     $('trainer-bar').hidden = !hasProfile;
+    const look = state.gender === 'girl' ? ['green_normal', 'leaf_portrait'] : ['normal', 'red_portrait'];
+    const sprites = PokeEco.RedSpritesBundle;
+    const trainerIcon = $('tab-trainer-btn');
+    if (trainerIcon.dataset.sheet !== look[0] && sprites?.[look[0]] && sprites[look[1]]) {
+      trainerIcon.dataset.sheet = look[0];
+      trainerIcon.classList.add('field-icon');
+      trainerIcon.style.setProperty('--field-icon', 'url("' + sprites[look[0]].dataUrl + '")');
+      $('trainer-portrait').src = sprites[look[1]].dataUrl;
+    }
 
     const totalStored = state.party.length + state.box.length;
     $('tab-storage-btn').textContent = 'Pokémon · ' + totalStored;
@@ -2266,6 +2297,7 @@
     setInterval(function () {
       if (document.hidden) return;
       const now = new Date();
+      refreshOakBriefing();
       if (env.sourceMode === 'Manual Override') return;
       const nextTime = WorldApi.getTimeOfDay(now, env.sunrise, env.sunset, env.utcOffsetSec, env.lon);
       const nextMoon = WorldApi.getMoonPhase(now);
@@ -2552,6 +2584,13 @@
     }
   }
 
+  function refreshOakBriefing() {
+    if (!PokeEco.Oak.ensureBriefing(state, env, fieldReady && env.sourceMode !== 'Manual Override')) return;
+    Storage.save(state);
+    syncPokenavUnreadBadge();
+    if (!$('area-info-popup').hidden && activePokenavTab === 'inbox') renderPokenavInbox();
+  }
+
   function syncPokenavUnreadBadge() {
     const inbox = (state && Array.isArray(state.pokenavInbox)) ? state.pokenavInbox : [];
     const unread = inbox.filter(function (m) { return m && !m.read; }).length;
@@ -2589,6 +2628,7 @@
     if (!Array.isArray(state.pokenavInbox)) state.pokenavInbox = [];
 
     state.pokenavInbox = state.pokenavInbox.filter(m => m && !String(m.id).startsWith('park_nests_'));
+    refreshOakBriefing();
     const stillPending = [];
     state.pendingEvents.forEach(function (ev) {
       if (ev && (ev.unlockAt || 0) <= now) {
@@ -2853,7 +2893,12 @@
   let lastIdleSuggestKey = '';
   let activeIdleSummaryEncounters = [];
 
-  function renderPokenavIdleModes() {
+  function braceletClock(ms) {
+    const seconds = Math.ceil(ms / 1000);
+    return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+  }
+
+  function renderPokenavIdleModes(selected) {
     const box = $('pokenav-idle-list');
     if (!box || !IdleModes) return;
     if (!state || !state.started) {
@@ -2864,22 +2909,38 @@
     const modes = IdleModes.getModeList();
     box.innerHTML = '';
 
+    box.scrollTop = 0;
+    box.classList.toggle('mode-grid', !selected);
     modes.forEach(function (m) {
+      if (!selected) {
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.dataset.mode = m.id;
+        tile.innerHTML = itemIconImg(m.icon, 38) + '<strong>' + escapeHtml(m.name) + '</strong>';
+        tile.addEventListener('click', () => renderPokenavIdleModes(m.id));
+        box.appendChild(tile);
+        return;
+      }
+      if (selected !== m.id) return;
+      const back = document.createElement('button');
+      back.type = 'button';
+      back.textContent = '‹ All modes';
+      back.addEventListener('click', () => renderPokenavIdleModes());
+      box.appendChild(back);
       const card = document.createElement('div');
       card.className = 'idle-mode-card';
 
       let dailyLocked = false;
       let limitBadge = m.costNote;
       if (m.id === 'auto_catch') {
-        const used = daily.autoCatchUsed || 0;
-        dailyLocked = !state.devMode && used >= 1;
-        limitBadge = state.devMode
-          ? ('Dev Mode: Unlimited (used ' + used + '× today) · Safari Ball 1.9× buff')
-          : ((used >= 1 ? 'Used Today (1/1)' : 'Available Today (0/1)') + ' · Safari Ball 1.9× buff');
+        const left = IdleModes.braceletRemaining(daily);
+        dailyLocked = !state.devMode && left <= 0;
+        limitBadge = state.devMode ? 'Unlimited in developer mode'
+          : braceletClock(left) + ' left today · ' + (left < 300000 ? 'Use the remaining time' : '5 min minimum');
       } else if (m.id === 'cafe_meal') {
         const used = daily.cafeModesUsed || 0;
         dailyLocked = used >= 2;
-        limitBadge = 'Today: ' + used + '/2 · Sole 6-Party Friendship Mode';
+        limitBadge = (2 - used) + ' meals left today · 15 min minimum';
       }
 
       card.innerHTML =
@@ -2898,7 +2959,7 @@
 
       if (m.id === 'auto_catch') {
         const capToggle = document.createElement('label');
-        capToggle.innerHTML = '<input type="checkbox" class="ac-use-caps" /> Set per-ball caps (default: Unlimited)';
+        capToggle.innerHTML = '<input type="checkbox" class="ac-use-caps" /> Limit balls by type';
         cfgWrap.appendChild(capToggle);
         const capsGrid = document.createElement('div');
         capsGrid.className = 'idle-ball-caps';
@@ -2978,7 +3039,7 @@
       startBtn.type = 'button';
       startBtn.className = dailyLocked ? '' : 'primary-btn';
       startBtn.disabled = dailyLocked || !!state.activeIdleSession;
-      startBtn.textContent = dailyLocked ? 'Daily Limit Reached' : ('Start ' + m.name);
+      startBtn.textContent = dailyLocked ? 'Available tomorrow' : ('Start ' + m.name);
       startBtn.addEventListener('click', function () {
         const cfg = getConfig();
         startIdleSession(m.id, cfg, targetMins);
@@ -2997,8 +3058,10 @@
     const meta = IdleModes.MODE_META[modeId];
     if (!meta) return;
     const daily = ensureTodayDaily();
-    if (modeId === 'auto_catch' && !state.devMode && (daily.autoCatchUsed || 0) >= 1) {
-      showToast('Auto-Catch Field Bracelet has already been used today (1/1).');
+    const timed = modeId === 'auto_catch' && !state.devMode;
+    const remaining = timed ? IdleModes.braceletRemaining(daily) : null;
+    if (timed && remaining <= 0) {
+      showToast('Bracelet time resets at midnight.');
       return;
     }
     if (modeId === 'cafe_meal' && (daily.cafeModesUsed || 0) >= 2) {
@@ -3008,10 +3071,13 @@
     if (modeId === 'auto_catch') {
       const anyAllowed = IdleModes.AUTO_CATCH_ALLOWED_BALLS.some(function (b) { return (state.bag[b] || 0) > 0; });
       if (!anyAllowed) {
-        showToast('You need at least 1 general Poké Ball (Poké, Great, Ultra, Safari, Premier, Luxury, or Heal) for Auto-Catch!');
+        showToast('You need a general Poké Ball for Auto-Catch.');
         return;
       }
-      daily.autoCatchUsed = (daily.autoCatchUsed || 0) + 1;
+      if (config?.ballCaps && !IdleModes.AUTO_CATCH_ALLOWED_BALLS.some(id => config.ballCaps[id] && state.bag[id])) {
+        showToast('Allow at least one ball you own.');
+        return;
+      }
     }
     if (modeId === 'cafe_meal') {
       if (config && config.usedBerryId && (state.bag[config.usedBerryId] || 0) > 0) {
@@ -3029,7 +3095,10 @@
     state.activeIdleSession = {
       modeId: modeId,
       startedAt: Date.now(),
-      minDurationMinutes: meta.minDurationMinutes,
+      minDurationMinutes: timed ? Math.min(meta.minDurationMinutes, remaining / 60000) : meta.minDurationMinutes,
+      braceletLimitMs: remaining,
+      braceletPriorMs: timed ? daily.braceletClaimsMs || 0 : 0,
+      unlimited: !!state.devMode,
       targetDurationMinutes: targetMin,
       startCoords: { lat: startLat, lon: startLon },
       startEnvSnapshot: {
@@ -3043,11 +3112,6 @@
     Storage.save(state);
     if ($('area-info-popup')) $('area-info-popup').hidden = true;
     if ($('idle-suggest-banner')) $('idle-suggest-banner').hidden = true;
-    // Pause live GPS while locked so zero background battery/polling is used!
-    if (walker && walker.mode === 'gps') {
-      walker.stopLiveGps();
-      if ($('btn-live-gps')) $('btn-live-gps').textContent = 'Start GPS';
-    }
     syncIdleLockOverlay();
   }
 
@@ -3070,22 +3134,27 @@
     function updateTick() {
       const sNow = state && state.activeIdleSession;
       if (!sNow) { overlay.hidden = true; return; }
-      const elapsedSec = Math.max(0, Math.floor((Date.now() - (sNow.startedAt || Date.now())) / 1000));
+      const timed = sNow.modeId === 'auto_catch' && !sNow.unlimited;
+      const elapsedMs = timed ? IdleModes.braceletElapsed(sNow, Date.now()) : Math.max(0, Date.now() - sNow.startedAt);
+      const elapsedSec = Math.floor(elapsedMs / 1000);
       const mm = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
       const ss = String(elapsedSec % 60).padStart(2, '0');
-      const minNeedSec = (sNow.minDurationMinutes || 15) * 60;
-      const remMin = Math.max(0, Math.ceil((minNeedSec - elapsedSec) / 60));
+      const minNeedSec = Math.round((sNow.minDurationMinutes || 15) * 60000) / 1000;
+      const remMin = Math.max(0, Math.ceil((minNeedSec - elapsedMs / 1000) / 60));
       if ($('idle-lock-timer')) $('idle-lock-timer').textContent = mm + ':' + ss + ' elapsed';
       if ($('idle-lock-msg')) {
-        $('idle-lock-msg').textContent = remMin > 0
-          ? ('You can completely close the app now. Come back in ' + remMin + ' min to claim your results!')
-          : 'Minimum time reached! Tap below whenever you are ready to claim your progress.';
+        $('idle-lock-msg').textContent = elapsedMs < minNeedSec * 1000
+          ? 'Claim in ' + remMin + ' min. You can close the app.'
+          : 'Ready to claim.';
       }
       if ($('idle-lock-meta')) {
-        $('idle-lock-meta').textContent = 'Target: ' + (sNow.targetDurationMinutes || 30) + ' min · Normal GPS & spawns paused (zero battery drain).';
+        $('idle-lock-meta').textContent = timed
+          ? braceletClock((sNow.braceletLimitMs ?? 7200000) - elapsedMs) + ' left · Attempts: ' +
+            IdleModes.braceletAttempts({ braceletPriorMs: sNow.braceletPriorMs, claimedMs: elapsedMs })
+          : 'Target · ' + (sNow.targetDurationMinutes || 30) + ' min';
       }
       if ($('btn-idle-finish')) {
-        $('btn-idle-finish').disabled = elapsedSec < minNeedSec;
+        $('btn-idle-finish').disabled = elapsedMs < minNeedSec * 1000;
       }
     }
 
@@ -3101,7 +3170,15 @@
       sess.simulatedMinOverride = sess.targetDurationMinutes || 30;
     }
     const endCoords = walker ? { lat: walker.lat, lon: walker.lon } : sess.startCoords;
+    const now = Date.now();
+    const daily = ensureTodayDaily();
+    if (sess.modeId === 'auto_catch' && !sess.unlimited) {
+      sess.claimedMs = IdleModes.braceletElapsed(sess, now);
+      if (sess.claimedMs < Math.round(sess.minDurationMinutes * 60000)) return;
+      sess.attemptLimit = IdleModes.braceletAttempts(sess);
+    }
     const res = IdleModes.resolveSession(sess, endCoords, env, state);
+    IdleModes.settleBracelet(sess, daily, now);
     state.activeIdleSession = null;
     state.idleCompletedCount = (state.idleCompletedCount || 0) + 1;
     Storage.save(state);
@@ -3114,7 +3191,11 @@
 
   function cancelIdleSession() {
     if (!state || !state.activeIdleSession) return;
-    if (!confirm('Cancel this Idle Mode session without claiming rewards?')) return;
+    const session = state.activeIdleSession;
+    if (!confirm(session.modeId === 'auto_catch' && !session.unlimited
+      ? 'Cancel without rewards? Only elapsed time is used.'
+      : 'Cancel without rewards?')) return;
+    IdleModes.settleBracelet(session, ensureTodayDaily(), Date.now());
     state.activeIdleSession = null;
     Storage.save(state);
     syncIdleLockOverlay();
@@ -3268,6 +3349,7 @@
   }
 
   function renderPokenavInbox() {
+    if (PokeEco.Oak.ensureBriefing(state, env, fieldReady && env.sourceMode !== 'Manual Override')) Storage.save(state);
     renderNotificationHistory();
     const list = $('pokenav-inbox-list');
     if (!list) return;
@@ -4855,7 +4937,7 @@
         headbuttsUsed: 0,
         sweetScentsUsed: 0,
         flashesUsed: 0,
-        autoCatchUsed: 0,
+        braceletUsedMs: 0,
         cafeModesUsed: 0,
         partnerTreatsUsed: 0,
         dismissedIdleSuggests: []
@@ -4891,20 +4973,13 @@
     setFieldLog('Used Repel! For 1 hour, you can walk right through wild Pokémon without triggering automatic encounters.');
   }
 
-  function syncFieldMoveControls() {
-    const rodSel = $('ctrl-rod');
-    if (rodSel) {
-      Array.prototype.forEach.call(rodSel.options, function (opt) {
-        const owned = (state.bag && state.bag[opt.value]) || 0;
-        const baseName = Data.ITEMS[opt.value] ? Data.ITEMS[opt.value].name : opt.value;
-        opt.textContent = owned > 0 ? baseName : (baseName + ' (Buy in Mart)');
-        opt.disabled = owned <= 0;
-      });
-      if (rodSel.options[rodSel.selectedIndex] && rodSel.options[rodSel.selectedIndex].disabled) {
-        rodSel.value = 'old_rod';
-      }
-    }
+  const RODS = ['old_rod', 'good_rod', 'super_rod'];
+  function equippedRod() {
+    return RODS.includes(state.equippedRod) && state.bag[state.equippedRod] > 0
+      ? state.equippedRod : RODS.find(id => state.bag[id] > 0);
+  }
 
+  function syncFieldMoveControls() {
     const daily = ensureTodayDaily();
     const partner = getLeadPartner();
     const cutMo = Ecology.getPartnerMoStatus(partner, 'cut');
@@ -6675,9 +6750,9 @@
     }
 
     if (asset.kind === 'water_ripple') {
-      const rodId = ($('ctrl-rod') && $('ctrl-rod').value) || 'old_rod';
-      if ((state.bag[rodId] || 0) <= 0) {
-        setFieldLog('You do not own a ' + Data.ITEMS[rodId].name + ' yet — buy it in the Online Poké Mart!');
+      const rodId = equippedRod();
+      if (!rodId) {
+        setFieldLog('You need a fishing rod. Visit the Mart to buy one.');
         return;
       }
       if ((state.bag.fishing_lure || 0) <= 0) {
@@ -9057,6 +9132,7 @@
           showLocationSignboard(sign, { isTeleport: isFarTeleportFetch });
         }
       }
+      refreshOakBriefing();
       if (camConfig.terrain3d) applyCameraPerspective(false);
       if (walker) renderWalkerTelemetry(walker.getSnapshot());
       if ((!$('ctrl-auto-spawn-map') || $('ctrl-auto-spawn-map').checked) && mapSpawns.length === 0) {
@@ -10572,6 +10648,25 @@
     if (curveEl) curveEl.hidden = true;
   }
 
+  function showCatchHealth(enc) {
+    const mon = enc.combatState;
+    const badge = $('bat-foe-status');
+    badge.hidden = !mon?.status;
+    if (mon?.status) {
+      badge.textContent = mon.status;
+      badge.className = 'status-badge st-' + mon.status;
+    }
+    const hp = $('bat-foe-hp-wrap');
+    hp.hidden = !mon || mon.hp >= mon.maxHp;
+    if (hp.hidden) return;
+    const percent = 100 * mon.hp / mon.maxHp;
+    const bar = $('bat-foe-hp-bar');
+    bar.style.width = percent.toFixed(1) + '%';
+    bar.classList.toggle('is-mid', percent <= 50 && percent > 20);
+    bar.classList.toggle('is-low', percent <= 20);
+    $('bat-foe-meta').textContent = mon.hp + ' / ' + mon.maxHp + ' HP (' + Math.round(percent) + '%)';
+  }
+
   function renderActiveEncounter(announcementText, logText) {
     if (!activeEncounter) return;
     const enc = activeEncounter;
@@ -10613,31 +10708,7 @@
     if ($('battle-top-controls')) $('battle-top-controls').hidden = true;
     if ($('bat-ply-hud')) $('bat-ply-hud').hidden = true;
     if ($('enc-battle-deck')) $('enc-battle-deck').setAttribute('aria-hidden', 'true');
-    if ($('bat-foe-status')) {
-      if (enc.battleStatus) {
-        $('bat-foe-status').textContent = enc.battleStatus;
-        $('bat-foe-status').className = 'status-badge st-' + enc.battleStatus;
-        $('bat-foe-status').hidden = false;
-      } else {
-        $('bat-foe-status').hidden = true;
-      }
-    }
-    if ($('bat-foe-hp-wrap')) {
-      const showWeakenedHp = typeof enc.battleHp === 'number' && typeof enc.battleMaxHp === 'number' && enc.battleHp < enc.battleMaxHp;
-      $('bat-foe-hp-wrap').hidden = !showWeakenedHp;
-      if (showWeakenedHp) {
-        const pctW = enc.battleMaxHp > 0 ? Math.max(0, Math.min(100, (enc.battleHp / enc.battleMaxHp) * 100)) : 0;
-        const barW = $('bat-foe-hp-bar');
-        if (barW) {
-          barW.style.width = pctW.toFixed(1) + '%';
-          barW.classList.toggle('is-mid', pctW <= 50 && pctW > 20);
-          barW.classList.toggle('is-low', pctW <= 20);
-        }
-        if ($('bat-foe-meta')) {
-          $('bat-foe-meta').textContent = enc.battleHp + ' / ' + enc.battleMaxHp + ' HP (' + Math.round(pctW) + '%)';
-        }
-      }
-    }
+    showCatchHealth(enc);
     if ($('enc-hud-name')) {
       $('enc-hud-name').textContent = (enc.shiny ? '★ ' : '') + sp.name + genderTag;
     }
@@ -11735,9 +11806,12 @@
       bagItemTile('fishing_lure', 'Fishing Lure', state.bag.fishing_lure || 0),
       bagItemTile('repel', 'Repel', state.bag.repel || 0),
       bagItemTile('honey_lure', 'Honey Lure', state.bag.honey_lure || 0),
-      bagItemTile('old_rod', 'Old Rod', state.bag.old_rod || 0),
-      bagItemTile('good_rod', 'Good Rod', state.bag.good_rod || 0),
-      bagItemTile('super_rod', 'Super Rod', state.bag.super_rod || 0)
+      ...RODS.filter(id => state.bag[id] > 0).map(id => {
+        const active = id === equippedRod();
+        return '<button type="button" class="bag-item-tile rod-slot" data-rod="' + id +
+          '" aria-pressed="' + active + '">' + itemIconImg(id, 38) + '<span>' + Data.ITEMS[id].name +
+          '</span><strong>' + (active ? 'Equipped' : 'Equip') + '</strong></button>';
+      })
     ].join('');
 
     const baitIds = ['floral_bait', 'tidal_bait', 'lunar_incense'];
@@ -11777,7 +11851,8 @@
       bagItemTile('potion', 'Potion', state.bag.potion || 0),
       bagItemTile('super_potion', 'Super Potion', state.bag.super_potion || 0),
       bagItemTile('hyper_potion', 'Hyper Potion', state.bag.hyper_potion || 0),
-      bagItemTile('full_heal', 'Full Heal', state.bag.full_heal || 0)
+      bagItemTile('full_heal', 'Full Heal', state.bag.full_heal || 0),
+      bagItemTile('revive', 'Revive', state.bag.revive || 0)
     ].join('');
 
     const pockets = [
@@ -11796,6 +11871,21 @@
         escapeHtml(label) + '</div><div class="bag-tiles-row">' + cards + '</div></section>')
       .join('') || '<p>This pocket is empty.</p>';
 
+    if (!equippedRod() && activeBagCat === 'field') {
+      const hint = document.createElement('p');
+      hint.textContent = 'Pick up your free Old Rod at the Mart.';
+      $('bag-summary').prepend(hint);
+    }
+    $('bag-summary').querySelectorAll('[data-rod]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.rod;
+        if (!RODS.includes(id) || !state.bag[id] || id === equippedRod()) return;
+        state.equippedRod = id;
+        Storage.save(state);
+        renderItemBag();
+        $('bag-summary').querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+      });
+    });
     $('bag-summary').querySelectorAll('[data-use-bait]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         const bid = btn.getAttribute('data-use-bait');
@@ -12382,20 +12472,17 @@
 
     // Quick Medicine Healing right from Storage Summary whenever HP < maxHp or status is present!
     if (Combat && ((typeof mon.hp === 'number' && mon.hp < mon.maxHp) || mon.status)) {
-      ['potion', 'super_potion', 'hyper_potion', 'full_heal'].forEach(function (medId) {
+      ['potion', 'super_potion', 'hyper_potion', 'full_heal', 'revive'].forEach(function (medId) {
         const qty = (state.bag && state.bag[medId]) || 0;
         const it = Data.ITEMS[medId];
         if (!it || qty <= 0) return;
-        if (it.healHp && mon.hp >= mon.maxHp) return;
-        if (it.cureStatus && !mon.status) return;
+        if (!Combat.canUseMedicine(mon, it)) return;
         const bMed = document.createElement('button');
         bMed.type = 'button';
         bMed.className = 'primary-btn';
         bMed.textContent = 'Use ' + it.name + ' (×' + qty + ')';
         bMed.addEventListener('click', function () {
-          state.bag[medId] -= 1;
-          if (it.healHp) mon.hp = Math.min(mon.maxHp, (mon.hp || 0) + it.healHp);
-          if (it.cureStatus) mon.status = null;
+          if (!Combat.useMedicine(mon, it, state.bag)) return;
           Storage.save(state);
           renderStorage();
           openStorageMonModal(mon, inParty);
@@ -12614,9 +12701,9 @@
     $('mart-balance').textContent = '₽' + state.pokedollars.toLocaleString();
     const martOrder = Data.POKE_BALL_IDS.filter(function (id) { return id !== 'master_ball'; }).concat([
       'razz_berry', 'pinap_berry',
-      'potion', 'super_potion', 'hyper_potion', 'full_heal',
+      'potion', 'super_potion', 'hyper_potion', 'full_heal', 'revive',
       'fishing_lure', 'repel', 'honey_lure',
-      'good_rod', 'super_rod',
+      'old_rod', 'good_rod', 'super_rod',
       'fire_stone', 'water_stone', 'thunder_stone', 'leaf_stone', 'moon_stone', 'linking_cord'
     ]);
 
@@ -12625,7 +12712,7 @@
       grid.innerHTML = '';
       martOrder.forEach(function (id) {
         const it = Data.ITEMS[id];
-        if (!it || !it.price) return;
+        if (!it || (!it.price && id !== 'old_rod')) return;
         if (activeMartCat === 'ball' && it.category !== 'ball') return;
         if (activeMartCat === 'berry' && it.category !== 'berry') return;
         if (activeMartCat === 'medicine' && it.category !== 'medicine') return;
@@ -12633,7 +12720,7 @@
         if (activeMartCat === 'stone' && !(it.category === 'stone' || it.category === 'trade' || it.category === 'rod')) return;
 
         const owned = state.bag[id] || 0;
-        const canBuy1 = state.started && state.pokedollars >= it.price;
+        const canBuy1 = state.started && state.pokedollars >= it.price && !(owned && it.category === 'rod');
         const canBuy10 = state.started && state.pokedollars >= it.price * 10;
         const isBallOrBerry = it.category === 'ball' || it.category === 'berry' || it.category === 'field' || it.category === 'medicine';
 
@@ -12657,7 +12744,7 @@
         const b1 = document.createElement('button');
         b1.type = 'button';
         b1.className = 'primary-btn';
-        b1.textContent = 'Buy ×1';
+        b1.textContent = it.category === 'rod' && owned ? 'Owned' : it.price ? 'Buy ×1' : 'Collect';
         b1.disabled = !canBuy1;
         b1.addEventListener('click', function () { buyMartItem(id, 1); });
         act.appendChild(b1);
@@ -12744,6 +12831,7 @@
   function buyMartItem(itemId, qty) {
     const it = Data.ITEMS[itemId];
     if (!it || !state.started) return;
+    if (it.category === 'rod' && (state.bag[itemId] || qty !== 1)) return;
     const cost = it.price * qty;
     if (state.pokedollars < cost) return;
     state.pokedollars -= cost;
@@ -13245,7 +13333,7 @@
         const aliveFoes = activeBattle.foeTeam.filter(function (m) { return m.hp > 0; }).length;
         $('battle-header-badge').textContent = 'Bug Catcher ' + activeBattle.trainerName + ' (' + aliveFoes + '/' + activeBattle.foeTeam.length + ' left)';
       } else {
-        $('battle-header-badge').textContent = 'Wild Battle (BAG to Catch)';
+        $('battle-header-badge').textContent = 'Wild Battle';
       }
     }
 
@@ -13349,38 +13437,24 @@
     if (!list || !activeBattle) return;
     list.innerHTML = '';
 
-    // In Wild Battles: Return to Catch Screen to throw Poké Balls with weakened HP / status catch boost!
-    if (activeBattle.mode === 'wild' && activeBattle.wildEncounter) {
-      const cb = Combat.computeWildCatchBonus(activeBattle.wildEncounter);
-      const btnCatch = document.createElement('button');
-      btnCatch.type = 'button';
-      btnCatch.className = 'battle-sub-row';
-      btnCatch.style.borderColor = '#dc2626';
-      btnCatch.style.background = '#fef2f2';
-      btnCatch.innerHTML =
-        '<span><strong>' + itemIconImg('poke_ball', 24) + ' Throw Poké Ball (Catch Screen)</strong>' +
-        (cb.mult > 1 ? (' <span style="color:#15803d;">(×' + cb.mult + ' Catch Boost!)</span>') : '') + '</span>' +
-        '<span>›</span>';
-      btnCatch.addEventListener('click', returnFromWildBattleToCatch);
-      list.appendChild(btnCatch);
+    for (const item of Object.values(Data.ITEMS)) {
+      const qty = state.bag[item.id];
+      if (item.category !== 'medicine' || !qty) continue;
+      const targets = item.revive ? state.party.filter(mon => mon.hp === 0) : [activeBattle.playerUnit.mon];
+      if (!targets.length) targets.push(null);
+      for (const target of targets) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'battle-sub-row';
+        btn.disabled = activeBattle.busy || !Combat.canUseMedicine(target, item);
+        const effect = item.revive ? (target ? target.nickname || Data.SPECIES_BY_ID[target.speciesId].name : 'No fainted Pokémon')
+          : item.healHp ? '+' + item.healHp + ' HP' : 'Cure status';
+        btn.innerHTML = '<span><strong>' + escapeHtml(item.name) + '</strong> · ' + escapeHtml(effect) +
+          '</span><span>×' + qty + '</span>';
+        btn.addEventListener('click', () => runBattleUseMedicine(item.id, target));
+        list.appendChild(btn);
+      }
     }
-
-    ['potion', 'super_potion', 'hyper_potion', 'full_heal'].forEach(function (medId) {
-      const qty = (state.bag && state.bag[medId]) || 0;
-      const it = Data.ITEMS[medId];
-      if (!it || qty <= 0) return;
-      const pMon = activeBattle.playerUnit.mon;
-      const usable = (it.healHp && pMon.hp < pMon.maxHp) || (it.cureStatus && !!pMon.status);
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'battle-sub-row';
-      btn.disabled = activeBattle.busy || !usable;
-      btn.innerHTML = '<span><strong>' + escapeHtml(it.name) + '</strong> (' + escapeHtml(it.healHp ? ('+' + it.healHp + ' HP') : 'Cure Status') + ')</span><span>×' + qty + '</span>';
-      btn.addEventListener('click', function () {
-        if (activeBattle && !activeBattle.busy) runBattleUseMedicine(medId);
-      });
-      list.appendChild(btn);
-    });
 
     if (!list.children.length) {
       list.innerHTML = '<div class="help-text">No usable Medicine in your Bag! Buy Potions in Online Mart.</div>';
@@ -13482,6 +13556,7 @@
       pObs.hidden = false;
     }
 
+    $('btn-bat-catch').hidden = isTrainer;
     if ($('battle-top-controls')) $('battle-top-controls').hidden = false;
     if ($('bat-foe-hp-wrap')) $('bat-foe-hp-wrap').hidden = false;
     if ($('bat-ply-hud')) $('bat-ply-hud').hidden = false;
@@ -13525,6 +13600,7 @@
   }
 
   function returnFromWildBattleToCatch() {
+    if (activeBattle && (activeBattle.busy || activeBattle.ended || activeBattle.forcedSwitch)) return;
     if (!activeBattle || activeBattle.mode !== 'wild' || !activeBattle.wildEncounter) return;
     const enc = activeBattle.wildEncounter;
     Combat.recoverPartner(state);
@@ -13565,8 +13641,7 @@
         (pityHere > 0 ? (' · Familiarity +' + pityHere + '%') : '') +
         (comboHere > 0 ? (' · Combo ×' + comboHere) : '');
     }
-    const showWeakenedHp = typeof enc.battleHp === 'number' && typeof enc.battleMaxHp === 'number' && enc.battleHp < enc.battleMaxHp;
-    if ($('bat-foe-hp-wrap')) $('bat-foe-hp-wrap').hidden = !showWeakenedHp;
+    showCatchHealth(enc);
 
     const cb = Combat.computeWildCatchBonus(enc);
     const note = cb.notes.length
@@ -13779,20 +13854,18 @@
     }, 580);
   }
 
-  function runBattleUseMedicine(medId) {
+  function runBattleUseMedicine(medId, target) {
     if (!activeBattle || activeBattle.busy || activeBattle.ended) return;
     const it = Data.ITEMS[medId];
-    if (!it || (state.bag[medId] || 0) <= 0) return;
     const b = activeBattle;
-    b.busy = true;
-    state.bag[medId] -= 1;
     const p = b.playerUnit;
     const f = b.foeUnit;
-    if (it.healHp) p.mon.hp = Math.min(p.mon.maxHp, p.mon.hp + it.healHp);
-    if (it.cureStatus) p.mon.status = null;
+    const mon = target || p.mon;
+    if (b.forcedSwitch || !state.party.includes(mon) || !Combat.useMedicine(mon, it, state.bag)) return;
+    b.busy = true;
     updateBattleHudDom();
     showBattleSubmenu('main');
-    setBattleLog('Used ' + it.name + ' on ' + p.name + '!');
+    setBattleLog('Used ' + it.name + ' on ' + (mon.nickname || Data.SPECIES_BY_ID[mon.speciesId].name) + '!');
     Storage.save(state);
 
     setTimeout(function () {
@@ -13855,6 +13928,7 @@
         showBattleSubmenu('moves');
       });
     }
+    $('btn-bat-catch').addEventListener('click', returnFromWildBattleToCatch);
     if ($('btn-bat-bag')) {
       $('btn-bat-bag').addEventListener('click', function () {
         if (!activeBattle || activeBattle.busy) return;

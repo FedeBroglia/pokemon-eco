@@ -477,6 +477,7 @@
     super_potion:  { id: 'super_potion',  name: 'Super Potion',  category: 'medicine', price: 600,  healHp: 50,  desc: 'Restores 50 HP to a single Pokémon in battle or Storage.' },
     hyper_potion:  { id: 'hyper_potion',  name: 'Hyper Potion',  category: 'medicine', price: 1200, healHp: 120, desc: 'Restores 120 HP to a single Pokémon in battle or Storage.' },
     full_heal:     { id: 'full_heal',     name: 'Full Heal',     category: 'medicine', price: 400,  cureStatus: true, desc: 'Cures Burn, Paralysis, Poison, or Sleep on a single Pokémon.' },
+    revive:        { id: 'revive', name: 'Revive', category: 'medicine', price: 1500, revive: true, desc: 'Restores a fainted Pokémon to half HP.' },
     old_rod:       { id: 'old_rod',       name: 'Old Rod',       category: 'rod',   price: 0,    desc: 'Basic fishing rod for Water Ripples (Magikarp, Poliwag, Goldeen).' },
     good_rod:      { id: 'good_rod',      name: 'Good Rod',      category: 'rod',   price: 1500, desc: 'Upgraded fishing rod for Water Ripples (Psyduck, Krabby, Horsea, Staryu, Tentacool).' },
     super_rod:     { id: 'super_rod',     name: 'Super Rod',     category: 'rod',   price: 3500, desc: 'Master fishing rod for Water Ripples (Gyarados, Dratini, Lapras, Seadra, Slowbro).' },

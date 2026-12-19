@@ -113,7 +113,6 @@ body.has-universal-back .maplibregl-ctrl-top-right,
 #area-info-popup .pokenav-tab-btn.active, #egg-grid .primary-btn { background: var(--teal); color: white; }
 #audio-mixer-popover input { min-height: 34px; accent-color: var(--teal); }
 #play-tools-drawer #hud-field-charges { grid-column: 1 / -1; order: 1; }
-#play-tools-drawer #ctrl-rod { grid-column: 1 / -1; }
 #view-tabs button:focus:not(:focus-visible) { outline: 0; }
 #tab-bag .bag-item-icon:empty { display: none; }
 #tab-bag .bag-item-tile { justify-content: center; }
@@ -131,4 +130,67 @@ body.has-universal-back .maplibregl-ctrl-top-right,
     bottom: 10px; max-height: calc(100dvh - 22px); width: min(480px, calc(100vw - 124px));
   }
   body:has(#play-tools-drawer:not([hidden])) #btn-toggle-tools { visibility: hidden; }
+}
+
+/* The battle header stacks vertically. The catch screen's 320px flex basis
+   would reserve that much vertical space for the opponent. */
+#enc-stage.in-battle-mode .enc-wild-hud.pogo-hud {
+  flex: none; height: auto; min-height: 0; width: fit-content; max-width: 82vw;
+  padding: 6px 12px; line-height: 1.1;
+}
+#enc-stage.in-battle-mode .enc-hud-top { gap: 12px; }
+#enc-stage.in-battle-mode .bat-foe-hp-wrap { min-width: 140px; }
+.battle-items { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 4px; }
+.battle-items .battle-cmd-btn { padding-inline: 2px !important; font-size: 17px !important; }
+.cmd-catch { background: #08726e !important; }
+#battle-menu-main > * { min-width: 0; }
+#battle-bag-list .battle-sub-row { min-height: 44px; }
+
+/* Share the left edge without hard-coded joystick heights. */
+.field-left {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 12px;
+  position: absolute; bottom: var(--safe-bottom); left: 12px; z-index: 590;
+  max-width: calc(100% - 150px); pointer-events: none;
+}
+.field-left #btn-fab-pokenav, .field-left .play-hud-bl {
+  position: static; max-width: 100%; pointer-events: auto;
+}
+.field-left .play-hud-row { flex-wrap: wrap; }
+.field-left #ctrl-joy-speed { max-width: 100%; min-width: 0; }
+.awaiting-location .field-left { display: none; }
+#tab-trainer-btn.field-icon::before {
+  width: 24px; height: 48px; background-position: left top; background-size: auto 48px;
+}
+#trainer-portrait { image-rendering: pixelated; object-fit: contain; align-self: center; }
+#play-tools-drawer #btn-relock-gps { grid-column: 1/-1; order: 1; }
+#play-tools-drawer #btn-audio-menu.is-muted { color: #954621; }
+#play-tools-drawer #btn-audio-menu.is-muted::after { content: " · Off"; }
+#tab-bag .rod-slot { padding: 6px 4px; font-size: 17px; cursor: pointer; }
+#tab-bag .rod-slot[aria-pressed=true] { border-color: var(--teal); background: #d4efeb; }
+.rod-slot strong { color: var(--teal); }
+#oak-call { padding: 8px; margin-bottom: 10px; border-radius: 14px; background: #e4f3ef; }
+#oak-call summary { cursor: pointer; font-weight: bold; }
+#oak-call-photo { vertical-align: middle; object-fit: contain; image-rendering: pixelated; margin-right: 6px; }
+#oak-call :is(button,select), #pokenav-idle-list :is(button,select) {
+  background: var(--paper); color: var(--ink); border: 1px solid var(--rim); border-radius: 12px;
+  min-height: 44px; max-width: 100%; padding: 6px; font-size: 19px;
+}
+#oak-call :is(button,select) { width: 100%; margin-top: 6px; }
+#oak-response { margin: 8px 4px; line-height: 1.18; font-size: 19px; }
+#pokenav-idle-list { max-height: none; overflow: visible; }
+#pokenav-idle-list.mode-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+#pokenav-idle-list.mode-grid button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 92px;
+  line-height: 1.1; gap: 5px; background: #edf7f5; box-shadow: 0 2px 0 var(--rim);
+}
+#pokenav-idle-list .idle-mode-card { background: transparent; border: none; padding: 4px; }
+#pokenav-idle-list .idle-mode-head img { vertical-align: middle; }
+#pokenav-idle-list .idle-mode-desc, #pokenav-idle-list .idle-mode-cost { font-size: 18px; line-height: 1.2; }
+#pokenav-idle-list .primary-btn { background: var(--teal); color: white; }
+#pokenav-idle-list button:disabled { opacity: .6; }
+@media (max-width: 380px) {
+  #pokenav-idle-list .idle-ball-caps { grid-template-columns: 1fr; }
+}
+@media (max-height: 420px) {
+  .field-left { flex-direction: row-reverse; align-items: flex-end; }
 }

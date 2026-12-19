@@ -140,6 +140,7 @@
         super_potion: 0,
         hyper_potion: 0,
         full_heal: 0,
+        revive: 0,
         old_rod: 0,
         good_rod: 0,
         super_rod: 0,
@@ -147,6 +148,7 @@
         dome_fossil: 0,
         old_amber: 0
       },
+      equippedRod: null,
       treasures: {},
       souvenirs: [],
       plantedBerries: [],
@@ -172,7 +174,7 @@
         headbuttsUsed: 0,
         sweetScentsUsed: 0,
         flashesUsed: 0,
-        autoCatchUsed: 0,
+        braceletUsedMs: 0,
         cafeModesUsed: 0,
         partnerTreatsUsed: 0,
         dismissedIdleSuggests: []
@@ -278,7 +280,7 @@
           headbuttsUsed: 0,
           sweetScentsUsed: 0,
           flashesUsed: 0,
-          autoCatchUsed: 0,
+          braceletUsedMs: 0,
           cafeModesUsed: 0,
           partnerTreatsUsed: 0,
           dismissedIdleSuggests: []

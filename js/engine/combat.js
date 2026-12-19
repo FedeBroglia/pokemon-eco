@@ -498,7 +498,23 @@
     return true;
   }
 
+  function canUseMedicine(mon, item) {
+    if (!mon || !item || item.category !== 'medicine') return false;
+    if (item.revive) return mon.hp === 0 && mon.maxHp > 0;
+    return mon.hp > 0 && !!((item.healHp && mon.hp < mon.maxHp) || (item.cureStatus && mon.status));
+  }
+
+  function useMedicine(mon, item, bag) {
+    if (!canUseMedicine(mon, item) || !(bag[item.id] > 0)) return false;
+    if (item.revive) mon.hp = Math.max(1, Math.floor(mon.maxHp / 2));
+    if (item.healHp) mon.hp = Math.min(mon.maxHp, mon.hp + item.healHp);
+    if (item.cureStatus || item.revive) mon.status = null;
+    bag[item.id] -= 1;
+    return true;
+  }
+
   PokeEco.Combat = {
+    canUseMedicine, useMedicine,
     recoverPartner,
     calcStats: calcStats,
     ensureCombatState: ensureCombatState,

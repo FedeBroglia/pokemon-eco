@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 global.window = global;
 for (const moduleName of [
   'data/pokeapi_bundle', 'data/gen1', 'data/combatData', 'data/skyCalendar',
-  'engine/storage', 'engine/combat', 'engine/worldApi', 'engine/ecology', 'engine/distanceService', 'engine/idleModes'
+  'engine/storage', 'engine/combat', 'engine/worldApi', 'engine/ecology', 'engine/distanceService', 'engine/idleModes', 'engine/oak'
 ]) require('../js/' + moduleName + '.js');
 
 const { Ecology, Combat, WorldApi, Data, DistanceService } = PokeEco;
@@ -227,4 +227,56 @@ test('ground loot includes potions and small cash awards', () => {
     assert.equal(roll(0.60, 0).coins, 20);
     assert.equal(roll(0.799, 0.999).coins, 80);
   } finally { Math.random = originalRandom; }
+});
+
+test('bracelet charges only elapsed time, caps long sessions and rolls over at local midnight', () => {
+  const idle = PokeEco.IdleModes;
+  const start = new Date(2026, 11, 19, 10).getTime();
+  const daily = {};
+  const session = { modeId: 'auto_catch', startedAt: start, braceletLimitMs: idle.braceletRemaining(daily) };
+  idle.settleBracelet(session, daily, start + 1000);
+  assert.equal(idle.braceletRemaining(daily), 7200000 - 1000);
+  const second = { ...session, startedAt:start + 1000, braceletLimitMs:idle.braceletRemaining(daily) };
+  idle.settleBracelet(second, daily, start + 30 * 60000);
+  assert.equal(idle.braceletRemaining(daily), 90 * 60000);
+  const last = { ...session, startedAt:start + 30 * 60000, braceletLimitMs:idle.braceletRemaining(daily) };
+  idle.settleBracelet(last, daily, start + 5 * 3600000);
+  assert.equal(idle.braceletRemaining(daily), 0);
+  const fresh = {};
+  const midnight = new Date(2026, 11, 20).getTime();
+  idle.settleBracelet({ ...session, startedAt: midnight - 60000, claimedMs: 120000 }, fresh, midnight + 60000);
+  assert.equal(fresh.braceletUsedMs, 60000);
+  assert.equal(fresh.braceletClaimsMs, 60000);
+  assert.equal(idle.braceletAttempts({claimedMs:1800000}) + idle.braceletAttempts({braceletPriorMs:1800000, claimedMs:5400000}), 18);
+});
+
+test('Oak keeps one briefing on repeated visits and leaves rewards untouched', () => {
+  const save = PokeEco.Storage.createDefaultSave();
+  save.started = true;
+  save.pokenavInbox.push({id:'gift', reward:true}, {id:'oak_briefing_previous'});
+  const oak = PokeEco.Oak;
+  assert.ok(oak.ensureBriefing(save, {}, false));
+  save.pokenavInbox[0].read = true;
+  const env = {weather:'rain', tempC:14, parkDensity:true};
+  assert.ok(oak.ensureBriefing(save, env, true));
+  assert.ok(!oak.ensureBriefing(save, env, true));
+  assert.equal(save.pokenavInbox.length, 2);
+  assert.ok(save.pokenavInbox[0].read);
+  assert.match(save.pokenavInbox[0].body, /Water/);
+  assert.ok(save.pokenavInbox[1].reward);
+  for (const sp of Data.SPECIES_LIST) assert.ok(oak.where(sp, []).includes(sp.name));
+  assert.match(oak.where(Data.SPECIES_BY_ID[129], [{species:{id:129},percent:1}]), /very rare/);
+});
+
+test('Revive targets a fainted teammate once and potions heal conscious teammates', () => {
+  const mon = {hp:0, maxHp:51, status:'SLP'};
+  const bag = {revive:2, potion:2};
+  assert.ok(!Combat.useMedicine(mon, Data.ITEMS.potion, bag));
+  assert.ok(Combat.useMedicine(mon, Data.ITEMS.revive, bag));
+  assert.equal(mon.hp,25);
+  assert.equal(mon.status,null);
+  assert.ok(!Combat.useMedicine(mon, Data.ITEMS.revive, bag));
+  assert.ok(Combat.useMedicine(mon, Data.ITEMS.potion, bag));
+  assert.equal(mon.hp,45);
+  assert.deepEqual(bag, {revive:1,potion:1});
 });

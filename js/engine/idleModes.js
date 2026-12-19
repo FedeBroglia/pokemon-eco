@@ -3,7 +3,7 @@
  * Zero background GPS polling, zero server required, zero OS push alerts!
  *
  * Modes (only 1 active at a time with strict active-session locking):
- *  1. auto_catch  — Field Bracelet (1×/day, custom ball caps, Safari Ball 1.9× buff, escapes add Pity)
+ *  1. auto_catch  — Field Bracelet (shared daily timer, custom ball caps, Safari Ball 1.9× buff, escapes add Pity)
  *  2. trail_hike  — Trail & Hike Mode (Free, min 15m, Top 3 Rarest manual "Trail Discoveries" + pickups)
  *  3. gym_workout — Gym / Workout Mode (Free, 15–90m, 1-Pokémon concentrated XP + physical item)
  *  4. study_focus — Study & Focus Mode (Free, 25/50/90m, Field Research + Partner Friendship + quiet visitor)
@@ -28,19 +28,19 @@
   const MODE_META = {
     auto_catch: {
       id: 'auto_catch',
-      name: 'Auto-Catch (Field Bracelet)',
+      name: 'Field Bracelet',
       icon: 'timer_ball',
       kind: 'walking',
       minDurationMinutes: 5,
       defaultTargetMinutes: 30,
       maxDurationMinutes: 120,
-      dailyLimit: 1,
-      costNote: '1×/day · Uses chosen general Poké Balls (Safari Ball gets 1.9× exclusive buff!)',
-      desc: 'Pocket your phone while walking. Simulates your route when you return, auto-catches Pokémon with your selected Balls (Safari Ball boosted 1.9×!), builds Pity on escapes!'
+      dailyLimit: 0,
+      costNote: '120 min per day',
+      desc: 'Auto-catch as you walk. Safari Balls get a 1.9× boost.'
     },
     trail_hike: {
       id: 'trail_hike',
-      name: 'Trail & Hike Mode',
+      name: 'Trail & Hike',
       icon: 'safari_ball',
       kind: 'walking',
       minDurationMinutes: 15,
@@ -48,11 +48,11 @@
       maxDurationMinutes: 120,
       dailyLimit: 0,
       costNote: 'Free · Min 15 min',
-      desc: 'Explore parks, trails, beaches, or hills hands-free. Tracks simulated distance, gathers trail pickups, and saves the Top 3 Rarest Pokémon along your route as manual catch encounters!'
+      desc: 'Collect supplies and save up to three rare encounters to catch yourself.'
     },
     gym_workout: {
       id: 'gym_workout',
-      name: 'Gym / Workout Mode',
+      name: 'Workout',
       icon: 'heavy_ball',
       kind: 'stationary',
       minDurationMinutes: 15,
@@ -60,11 +60,11 @@
       maxDurationMinutes: 90,
       dailyLimit: 0,
       costNote: 'Free · 15–90 min',
-      desc: 'Train 1 chosen Party Pokémon while you work out. Grants concentrated XP to that Pokémon, Partner Friendship (only if training your Partner), and a physical training reward.'
+      desc: 'Train one Pokémon to earn XP. Partners also gain friendship.'
     },
     study_focus: {
       id: 'study_focus',
-      name: 'Study & Focus Mode',
+      name: 'Study',
       icon: 'premier_ball',
       kind: 'stationary',
       minDurationMinutes: 25,
@@ -72,11 +72,11 @@
       maxDurationMinutes: 90,
       dailyLimit: 0,
       costNote: 'Free · 25 / 50 / 90 min',
-      desc: 'Put your phone away for deep focus. Earns Field Research progress, Partner-only Friendship, and attracts a quiet visitor (Abra, Drowzee, Porygon, or Mr. Mime) waiting to meet you!'
+      desc: 'Make research progress and meet a quiet visitor.'
     },
     cafe_meal: {
       id: 'cafe_meal',
-      name: 'Café & Meal Mode',
+      name: 'Café',
       icon: 'razz_berry',
       kind: 'stationary',
       minDurationMinutes: 15,
@@ -84,12 +84,40 @@
       maxDurationMinutes: 60,
       dailyLimit: 2,
       costNote: '2×/day · Optional 1× Berry',
-      desc: 'Relax over a meal! The ONLY mode that grants Friendship to ALL 6 Party Pokémon, plus Shared XP, an automatic Traveling Chef visit nearby, and a food-loving visitor (Meowth, Snorlax, Jigglypuff, or Eevee)!'
+      desc: 'Share XP and friendship with your party. A chef and a visitor will stop by.'
     }
   };
 
   const STUDY_VISITORS = [63, 96, 137, 122]; // Abra, Drowzee, Porygon, Mr. Mime
   const CAFE_VISITORS = [52, 143, 39, 133];  // Meowth, Snorlax, Jigglypuff, Eevee
+
+  // Sessions carry their starting allowance, so reopening the game cannot extend a run.
+  const BRACELET_MS = MODE_META.auto_catch.maxDurationMinutes * 60000;
+  function braceletRemaining(daily) {
+    return Math.max(0, BRACELET_MS - Math.max(0, Number(daily.braceletUsedMs) || 0));
+  }
+
+  function braceletElapsed(session, now) {
+    const limit = session.braceletLimitMs ?? BRACELET_MS;
+    return Math.max(0, Math.min(limit, now - session.startedAt));
+  }
+
+  function braceletAttempts(session) {
+    // Prorate the old 18-attempt maximum across claims. Keep fractional progress.
+    const used = session.braceletPriorMs || 0;
+    const earned = ms => Math.ceil(18 * ms / BRACELET_MS);
+    return earned(used + session.claimedMs) - earned(used);
+  }
+
+  function settleBracelet(session, daily, now) {
+    if (session.modeId !== 'auto_catch' || session.unlimited) return;
+    const midnight = new Date(now);
+    midnight.setHours(0, 0, 0, 0);
+    const end = session.startedAt + braceletElapsed(session, now);
+    const todayMs = Math.max(0, end - Math.max(session.startedAt, midnight.getTime()));
+    daily.braceletUsedMs = Math.min(BRACELET_MS, (daily.braceletUsedMs || 0) + todayMs);
+    if (session.claimedMs != null) daily.braceletClaimsMs = (daily.braceletClaimsMs || 0) + todayMs;
+  }
 
   function getModeList() {
     return [
@@ -154,7 +182,9 @@
     const endLon = (endCoords && typeof endCoords.lon === 'number') ? endCoords.lon : startLon;
 
     const rawElapsedMin = Math.max(1, (Date.now() - (session.startedAt || Date.now())) / 60000);
-    const elapsedMin = Math.min(120, Math.max(session.simulatedMinOverride || 0, rawElapsedMin));
+    const elapsedMin = session.modeId === 'auto_catch' && session.claimedMs != null
+      ? session.claimedMs / 60000
+      : Math.min(120, Math.max(session.simulatedMinOverride || 0, rawElapsedMin));
 
     let straightM = 0;
     if (WorldApi && typeof WorldApi.haversineMeters === 'function') {
@@ -199,7 +229,9 @@
     // Generate plausible encounter pool (~1 encounter per ~4 min or ~150m, capped at 18)
     const countByTime = Math.floor(elapsedMin / 4);
     const countByDist = Math.floor(simulatedMeters / 150);
-    const encCount = Math.max(3, Math.min(18, Math.max(countByTime, countByDist)));
+    const count = Math.max(3, Math.min(18, Math.max(countByTime, countByDist)));
+    // Short sessions must not multiply the previous daily ceiling of 18 attempts.
+    const encCount = Math.min(count, session.attemptLimit ?? 18);
 
     const generated = [];
     for (let k = 0; k < encCount; k++) {
@@ -252,7 +284,8 @@
     const meta = MODE_META[modeId] || MODE_META.trail_hike;
     const now = Date.now();
     const rawElapsedMin = Math.max(1, (now - (session.startedAt || now)) / 60000);
-    const elapsedMin = Math.round(Math.min(meta.maxDurationMinutes || 120, Math.max(session.simulatedMinOverride || 0, rawElapsedMin)));
+    const elapsedMin = session.claimedMs != null ? Math.round(session.claimedMs / 60000)
+      : Math.round(Math.min(meta.maxDurationMinutes || 120, Math.max(session.simulatedMinOverride || 0, rawElapsedMin)));
 
     const result = {
       modeId: modeId,
@@ -491,6 +524,7 @@
   PokeEco.IdleModes = {
     AUTO_CATCH_ALLOWED_BALLS: AUTO_CATCH_ALLOWED_BALLS,
     MODE_META: MODE_META,
+    braceletRemaining, braceletElapsed, braceletAttempts, settleBracelet,
     getModeList: getModeList,
     detectSuggestedMode: detectSuggestedMode,
     simulateOfflineWalkingRoute: simulateOfflineWalkingRoute,
