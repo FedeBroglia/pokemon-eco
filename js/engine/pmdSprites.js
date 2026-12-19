@@ -12,7 +12,9 @@
   const TICK_MS = 1000 / 60; // PMD animations run at 60 FPS ticks
 
   // In-memory Image cache: key = "id:anim:shiny" -> { state: 'loading'|'ok'|'err', img, rows, cols, footOffsets }
-  const sheetCache = {};
+  // Keep hot sheets (partner, nearby spawns) and release old travel encounters.
+  const sheetCache = new Map();
+  const MAX_SHEETS = 80;
 
   // Measures the exact lowest non-transparent pixel inside each row of a PMD sprite sheet
   // so grounded walking Pokémon sit flush on their shadow with zero empty-padding gap!
@@ -146,10 +148,16 @@
 
   function getOrLoadSheet(speciesId, fileAnimName, shiny, frameW, frameH) {
     const key = speciesId + ':' + fileAnimName + ':' + (shiny ? '1' : '0');
-    if (sheetCache[key]) return sheetCache[key];
+    const hit = sheetCache.get(key);
+    if (hit) {
+      sheetCache.delete(key);
+      sheetCache.set(key, hit);
+      return hit;
+    }
 
     const record = { state: 'loading', img: null, rows: 1, cols: 1 };
-    sheetCache[key] = record;
+    if (sheetCache.size >= MAX_SHEETS) sheetCache.delete(sheetCache.keys().next().value);
+    sheetCache.set(key, record);
 
     const img = new Image();
     img.crossOrigin = 'anonymous';

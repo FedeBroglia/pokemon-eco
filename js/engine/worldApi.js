@@ -131,8 +131,30 @@
     return south ? 'Summer' : 'Winter';
   }
 
-  function getAstronomicalEvent(date) {
+  function getAstronomicalEvent(date, lat, lon, utcOffsetSec) {
     const d = date || new Date();
+    const offset = Number.isFinite(utcOffsetSec) ? utcOffsetSec : -d.getTimezoneOffset() * 60;
+    const localDay = ms => Math.floor((ms + offset * 1000) / 86400000);
+    const now = d.getTime();
+    let calendarEvent = null;
+    for (const event of PokeEco.skyCalendar || []) {
+      if (event.penumbra) {
+        const seconds = (now - event.peak) / 1000;
+        if (Math.abs(seconds) > event.penumbra || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+        // Approximate the Moon's motion across Earth during the eclipse.
+        // Leave a degree at the geometric horizon for lunar parallax.
+        const rad = Math.PI / 180;
+        const hour = (lon - event.lon + seconds * 14.5 / 3600) * rad;
+        const altitudeSin = Math.sin(lat * rad) * Math.sin(event.lat * rad) +
+          Math.cos(lat * rad) * Math.cos(event.lat * rad) * Math.cos(hour);
+        if (altitudeSin <= Math.sin(rad)) continue;
+        return event.total && Math.abs(seconds) <= event.total ? 'Blood Moon' : event.label;
+      }
+      // Solar dates are global calendar notes only, without a local visibility claim.
+      if (localDay(now) === localDay(event.peak)) calendarEvent = event.label;
+    }
+    if (calendarEvent || (d.getUTCFullYear() >= 2026 && d.getUTCFullYear() <= 2035)) return calendarEvent;
+    // Retain the original seasonal fallback outside the table.
     const m = d.getMonth() + 1;
     const day = d.getDate();
     if (m === 3 && day >= 19 && day <= 22) return 'Equinox (March)';
@@ -578,6 +600,18 @@
     const bridgePoints = [];
     const pokeCenterCandidates = [];
     let parkName = null;
+    // The OSM query covers several blocks. Keep the underground effect local.
+    function nearEntrance(el, radius) {
+      if (!hasPoint) return true;
+      if (el.type === 'node' && Number.isFinite(el.lat)) return haversineMeters(lat, lon, el.lat, el.lon) <= radius;
+      if (Array.isArray(el.nodes)) {
+        const points = el.nodes.map(id => nodeMap[id]).filter(Boolean);
+        if (points.length >= 2) return minDistanceToWayMeters(lat, lon, points) <= radius;
+      }
+      const b = el.bounds;
+      return !!b && haversineMeters(lat, lon, Math.max(b.minlat, Math.min(b.maxlat, lat)),
+        Math.max(b.minlon, Math.min(b.maxlon, lon))) <= radius;
+    }
     let areaName = null;
 
     // Index node coordinates & ways so we can run exact Point-in-Polygon water checks
@@ -752,7 +786,7 @@
       if (t.natural === 'wetland') { biomeScores.wetland += 9; nearWater = true; }
       if (t.natural === 'beach' || t.natural === 'sand') { biomeScores.beach += 10; nearWater = true; }
       if (t.natural === 'peak' || t.natural === 'cliff' || t.natural === 'ridge') biomeScores.mountain += 8;
-      if (t.natural === 'cave_entrance') { biomeScores.cave += 12; osmTags.cave_entrance = true; }
+      if (t.natural === 'cave_entrance' && nearEntrance(el, 100)) { biomeScores.cave = Math.max(biomeScores.cave, 40); osmTags.cave_entrance = true; }
       if (t.natural === 'desert' || t.natural === 'scrub' || t.natural === 'heath' || t.natural === 'dune' || t.natural === 'bare_rock') {
         biomeScores.desert += 7;
       }
@@ -833,7 +867,10 @@
       if (t.man_made === 'lighthouse' || t.man_made === 'water_tower') osmTags.lighthouse = true;
       if (t.railway === 'station' || t.railway === 'level_crossing' || t.public_transport === 'station' || t.amenity === 'bus_station') osmTags.railway_station = true;
       if (t.aeroway === 'aerodrome' || t.aeroway === 'helipad') osmTags.aerodrome = true;
-      if (t.tunnel === 'yes') osmTags.tunnel = true;
+      if (t.tunnel === 'yes' && !t.waterway && nearEntrance(el, 65)) {
+        biomeScores.cave = Math.max(biomeScores.cave, 26);
+        osmTags.tunnel = true;
+      }
       if (t.amenity === 'bench') osmTags.bench = true;
       if (t.leisure === 'dog_park' || t.leisure === 'playground') osmTags.dog_park = true;
       if (t.amenity === 'cinema' || t.amenity === 'theatre') osmTags.cinema = true;
@@ -949,7 +986,7 @@
     const keys = Object.keys(cache);
     for (let i = 0; i < keys.length; i++) {
       const entry = cache[keys[i]];
-      if (entry && entry.lat !== undefined && entry.lon !== undefined && now - entry.ts < maxAge) {
+      if (entry && entry.habitatVersion === 2 && entry.lat !== undefined && entry.lon !== undefined && now - entry.ts < maxAge) {
         if (haversineMeters(lat, lon, entry.lat, entry.lon) <= 65) {
           telemetry.osmCacheHits += 1;
           const copy = Object.assign({}, entry.data);
@@ -1004,7 +1041,7 @@
         (lat + dwLat).toFixed(5) + ',' + (lon + dwLon).toFixed(5);
       const query =
         '[out:json][timeout:10];(' +
-        'nwr["waterway"](' + bw + ');nwr["water"](' + bw + ');nwr["natural"](' + bw + ');' +
+        'nwr["tunnel"="yes"](' + b + ');nwr["waterway"](' + bw + ');nwr["water"](' + bw + ');nwr["natural"](' + bw + ');' +
         'nwr["leisure"](' + b + ');nwr["landuse"](' + b + ');nwr["amenity"](' + b + ');' +
         'nwr["tourism"](' + b + ');nwr["historic"](' + b + ');nwr["power"](' + b + ');' +
         'nwr["man_made"](' + b + ');nwr["shop"](' + b + ');nwr["railway"](' + b + ');' +
@@ -1034,7 +1071,7 @@
       .catch(function () { return tryOverpassFallback(); })
       .then(function (pack) {
         const result = classifyOsmElements(pack.elements, lat, lon, pack.source);
-        cache[cellKey] = { ts: Date.now(), lat: lat, lon: lon, data: result };
+        cache[cellKey] = { ts: Date.now(), lat: lat, lon: lon, data: result, habitatVersion: 2 };
         saveOsmCache(cache);
         return result;
       })
@@ -1307,6 +1344,12 @@
   const PLACE_CACHE_KEY = 'pokemon_eco_reverse_place_v1';
   const placeMemCache = {};
 
+  function rememberPlace(key, entry) {
+    placeMemCache[key] = entry;
+    const keys = Object.keys(placeMemCache);
+    if (keys.length > 64) delete placeMemCache[keys[0]];
+  }
+
   function loadPlaceCache() {
     try { return JSON.parse(global.localStorage.getItem(PLACE_CACHE_KEY) || '{}'); }
     catch (e) { return {}; }
@@ -1363,7 +1406,7 @@
     }
     const stored = loadPlaceCache();
     if (stored[cellKey] && (now - stored[cellKey].ts) < 24 * 3600000) {
-      placeMemCache[cellKey] = stored[cellKey];
+      rememberPlace(cellKey, stored[cellKey]);
       return Promise.resolve(stored[cellKey].data);
     }
 
@@ -1386,7 +1429,7 @@
           waterName: (addr.ocean || addr.sea || addr.bay || addr.water || '').trim()
         };
         const entry = { ts: now, data: parsed };
-        placeMemCache[cellKey] = entry;
+        rememberPlace(cellKey, entry);
         stored[cellKey] = entry;
         savePlaceCache(stored);
         return parsed;
@@ -1526,6 +1569,7 @@
     detectDeviceCharging: detectDeviceCharging,
     fetchLiveWeather: fetchLiveWeather,
     fetchTerrainElevation: fetchTerrainElevation,
+    classifyOsmElements,
     fetchOsmBiome: fetchOsmBiome,
     detectWaterFromMapTile: detectWaterFromMapTile,
     isPointOnWaterSync: isPointOnWaterSync,

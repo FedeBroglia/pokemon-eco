@@ -310,6 +310,19 @@
       }
       if (!merged.activeAttraction || typeof merged.activeAttraction !== 'object') merged.activeAttraction = null;
       if (!Array.isArray(merged.foragingPackages)) merged.foragingPackages = [];
+      // Older saves may have rolled a fossil before the player claimed Party Finds.
+      // Change only pending rewards, leaving owned fossils and other finds untouched.
+      for (const pkg of merged.foragingPackages) {
+        if (!pkg || !Array.isArray(pkg.finds)) continue;
+        for (const find of pkg.finds) {
+          const item = find && PokeEco.Data.ITEMS[find.id];
+          if (item && item.category === 'fossil') {
+            find.kind = 'item';
+            find.id = 'poke_ball';
+            find.qty = 1;
+          }
+        }
+      }
       if (typeof merged.lastActiveAppTs !== 'number') merged.lastActiveAppTs = Date.now();
       if (merged.gender !== 'boy' && merged.gender !== 'girl') merged.gender = 'boy';
       if (!merged.missions || typeof merged.missions !== 'object') {

@@ -925,7 +925,36 @@
     '.KKKKKKKKKKKKKKKKKKKKKK.'
   ];
 
+  // Original 16px field icons. Inventory keys remain compatible with earlier saves.
+  const blukGrid = [
+    '...........kkk..','......kk..kglk..','.....klgkkggk...','......kgdggkkk..',
+    '....kkkdddggglk.','...kHHbkkbkkkk..','..kHbbbkHbbbk...','..kbbbsbbbbbsk..',
+    '...ksskbbsssk...','..kHbbskkkbk....','..kbbbkHbbbsk...','...ksskbbbssk...',
+    '....kkbkkssk....','.....kbbskk.....','......ksk.......','.......k........'
+  ];
+  const sitrusGrid = [
+    '.........kk.....','...kkkk.kdk.....','...klggkdkkkk...', '....kggggggglk..',
+    '.....kkddkkkk...','....kHHbyyyykk..','...kHHbyyyybysk.','..kHbyyyybbbyyk.',
+    '..kbyyybbyybyyk.','..kyyybbyyyyysk.','..kyybyyyybyssk.','...kyyybbbyssk..',
+    '....kyyyysssk...','.....kssssk.....','......kkkk......','................'
+  ];
+  const shellGrid = [
+    '......kkkk......','.....kHHHHk.....','....kHHHHbbk....','...kHHHHbyybk...',
+    '...kHHHHbyybk...','..kHbbHHHbbbsk..','..kbyybHHHHHsk..','.kHbyybHHHHHssk.',
+    '.kHHbbHHHbbHssk.','.kHHHHHHbyybssk.','.kHHHHHHbyybssk.','.ksHbbHHHbbsssk.',
+    '..ksyybHHHsssk..','...kbbssssssk...','....kkkkkkkk....','................'
+  ];
   function getItemIconUrl(itemId) {
+    const leaf = { k: '#342440', H: '#fffce2', g: '#7cc54b', d: '#327741', l: '#d6f889' };
+    if (itemId === 'silver_berry') return cachedGrid(itemId, blukGrid,
+      { ...leaf, b: '#8084ed', s: '#5348a0' }, 2);
+    if (itemId === 'golden_berry') return cachedGrid(itemId, sitrusGrid,
+      { ...leaf, y: '#ffd155', b: '#eda142', s: '#b86236' }, 2);
+    if (itemId && itemId.startsWith('shell_')) {
+      const [b, y] = itemId === 'shell_Large' ? ['#ae5c24','#ffc24b'] :
+        itemId === 'shell_Medium' ? ['#375894','#62bbd7'] : ['#327741','#86cc66'];
+      return cachedGrid(itemId, shellGrid, { ...leaf, b, y, s: '#c1ac94' }, 2);
+    }
     const b = PokeEco.FireRedAssetsBundle;
     if (b && b.items && b.items[itemId]) return b.items[itemId];
     return '';

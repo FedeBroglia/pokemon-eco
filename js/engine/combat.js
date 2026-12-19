@@ -139,7 +139,7 @@
     const pct = Math.min(0.9, hours * 0.12);
     allMons.forEach(function (m) {
       ensureCombatState(m);
-      if (m.hp < m.maxHp) {
+      if (m.hp > 0 && m.hp < m.maxHp) {
         const gain = Math.max(1, Math.round(m.maxHp * pct));
         m.hp = Math.min(m.maxHp, m.hp + gain);
         healedAny = true;
@@ -488,7 +488,18 @@
     return -1;
   }
 
+  // Resolve only after the fight so a downed partner cannot switch back in indefinitely.
+  function recoverPartner(state) {
+    const party = state.party || [];
+    const partner = party.find(m => m.uid === state.partnerUid) || party[0];
+    if (!partner || partner.hp !== 0) return false;
+    partner.hp = 1;
+    partner.status = null;
+    return true;
+  }
+
   PokeEco.Combat = {
+    recoverPartner,
     calcStats: calcStats,
     ensureCombatState: ensureCombatState,
     healPokemonFull: healPokemonFull,

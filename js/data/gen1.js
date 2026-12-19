@@ -192,7 +192,7 @@
     swimming_pool:    [7,54,60,79,86,116,118,129,134],
     aerodrome:        [6,18,22,81,123,142,145,149],
     school:           [10,16,25,39,43,60,63,69,96,133],
-    restaurant:       [19,52,83,90,98,108,122,129,143],
+    restaurant:       [19,52,108,143],
     golf_stadium:     [56,66,77,78,84,85,106,107,123,125,128],
     quarry:           [27,50,66,74,75,76,95,111,112,138,140,142],
     hot_spring:       [4,37,38,54,56,60,79,126,136,146],
@@ -450,8 +450,8 @@
     razz_berry:    { id: 'razz_berry',    name: 'Razz Berry',    category: 'berry', price: 150,  mult: 1.45, pityOnEscape: 2, desc: 'Calms wild Pokémon (×1.45 catch odds, +2% Pity on escape).' },
     pinap_berry:   { id: 'pinap_berry',   name: 'Pinap Berry',   category: 'berry', price: 250,  mult: 1.0, xpMult: 1.5, pityOnEscape: 2, desc: 'Boosts Catch XP by +50% (+2% Pity on escape)!' },
     poffin:        { id: 'poffin',        name: 'Chef Poffin',   category: 'berry', price: 0,    mult: 1.25, calmTurns: 2, pityOnEscape: 3, desc: 'Chef treat! Prevents wild fleeing for 2 turns (+3% Pity) or feeds Partner for +18 ♥ Friendship.' },
-    silver_berry:  { id: 'silver_berry',  name: 'Silver Berry',  category: 'berry', price: 0,    mult: 1.60, pityOnEscape: 3, desc: 'Chef craft! Strong ×1.60 catch boost + adds +3% species Pity on escape.' },
-    golden_berry:  { id: 'golden_berry',  name: 'Golden Berry',  category: 'berry', price: 0,    mult: 2.20, xpMult: 1.5, pityOnEscape: 3, desc: 'Chef masterpiece! Major ×2.20 catch boost, +50% XP & +3% species Pity on escape.' },
+    silver_berry:  { id: 'silver_berry',  name: 'Bluk Berry',  category: 'berry', price: 0,    mult: 1.60, pityOnEscape: 3, desc: 'Chef craft! Strong ×1.60 catch boost + adds +3% species Pity on escape.' },
+    golden_berry:  { id: 'golden_berry',  name: 'Sitrus Berry',  category: 'berry', price: 0,    mult: 2.20, xpMult: 1.5, pityOnEscape: 3, desc: 'Chef masterpiece! Major ×2.20 catch boost, +50% XP & +3% species Pity on escape.' },
     floral_bait:   { id: 'floral_bait',   name: 'Floral Bait',   category: 'lure',  price: 450,  boostTypes: ['Grass','Bug'], desc: 'Attracts Grass & Bug Pokémon (×2.6 for 20 min) — shown live on PokéNav!' },
     tidal_bait:    { id: 'tidal_bait',    name: 'Tidal Bait',    category: 'lure',  price: 450,  boostTypes: ['Water'], desc: 'Attracts Water Pokémon (×2.6 for 20 min) — shown live on PokéNav!' },
     lunar_incense: { id: 'lunar_incense', name: 'Lunar Incense', category: 'lure',  price: 550,  boostTypes: ['Ghost','Psychic','Fairy'], desc: 'Attracts Ghost, Psychic & Fairy Pokémon (×2.6 for 20 min) — shown live on PokéNav!' },
@@ -480,8 +480,8 @@
     old_rod:       { id: 'old_rod',       name: 'Old Rod',       category: 'rod',   price: 0,    desc: 'Basic fishing rod for Water Ripples (Magikarp, Poliwag, Goldeen).' },
     good_rod:      { id: 'good_rod',      name: 'Good Rod',      category: 'rod',   price: 1500, desc: 'Upgraded fishing rod for Water Ripples (Psyduck, Krabby, Horsea, Staryu, Tentacool).' },
     super_rod:     { id: 'super_rod',     name: 'Super Rod',     category: 'rod',   price: 3500, desc: 'Master fishing rod for Water Ripples (Gyarados, Dratini, Lapras, Seadra, Slowbro).' },
-    helix_fossil:  { id: 'helix_fossil',  name: 'Helix Fossil',  category: 'fossil', price: 0, revivesTo: 138, desc: 'A spiral fossil unearthed via Rock Smash. Give to the traveling Fossil Maniac to revive Omanyte!' },
-    dome_fossil:   { id: 'dome_fossil',   name: 'Dome Fossil',   category: 'fossil', price: 0, revivesTo: 140, desc: 'A hard shell fossil unearthed via Rock Smash. Give to the traveling Fossil Maniac to revive Kabuto!' },
+    helix_fossil:  { id: 'helix_fossil',  name: 'Helix Fossil',  category: 'fossil', price: 0, revivesTo: 138, desc: 'An ancient spiral fossil. Give to the traveling Fossil Maniac to revive Omanyte!' },
+    dome_fossil:   { id: 'dome_fossil',   name: 'Dome Fossil',   category: 'fossil', price: 0, revivesTo: 140, desc: 'An ancient shell fossil. Give to the traveling Fossil Maniac to revive Kabuto!' },
     old_amber:     { id: 'old_amber',     name: 'Old Amber',     category: 'fossil', price: 0, revivesTo: 142, desc: 'Translucent stone containing ancient DNA. Give to the traveling Fossil Maniac to revive Aerodactyl!' }
   };
 
@@ -496,7 +496,7 @@
     },
     {
       id: 'silver_berry',
-      name: 'Silver Berry',
+      name: 'Bluk Berry',
       berriesRequired: 5,
       requireMixed: false,
       costPokedollars: 500,
@@ -504,7 +504,7 @@
     },
     {
       id: 'golden_berry',
-      name: 'Golden Berry',
+      name: 'Sitrus Berry',
       berriesRequired: 8,
       requireMixed: true,
       costPokedollars: 1000,

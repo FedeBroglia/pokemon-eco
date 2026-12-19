@@ -206,6 +206,7 @@
       const sEnv = sampleEnvs[k % sampleEnvs.length];
       const table = Ecology.computeSpawnTable(sEnv);
       if (!table || !table.rows || !table.rows.length) continue;
+      sEnv.partyLevel = Ecology.partyLevel(state.party);
       const enc = Ecology.createEncounterFromTable(table, sEnv, state.catchCombo);
       if (enc) {
         enc.wildBehavior = Ecology.rollWildBehavior(sEnv, 'idle');
@@ -403,7 +404,7 @@
         const egg = Ecology.createRandomEgg(envNow);
         if (!Array.isArray(state.eggs)) state.eggs = [];
         state.eggs.push(egg);
-        result.highlights.push('Trail Discovery: Found a ' + egg.rarityTier.toUpperCase() + ' Mystery Egg (' + egg.totalHours + 'h)!');
+        result.highlights.push('Trail Discovery: Found a ' + egg.eggSize.toUpperCase() + ' Mystery Egg (' + egg.totalHours + 'h)!');
       }
       return result;
     }

@@ -56,14 +56,14 @@
     { id: 'orchard',         osm: 'landuse=orchard / vineyard',           desc: 'Orchards (Caterpie, Bellsprout, Tangela, Scyther)' },
     { id: 'garden',          osm: 'leisure=garden / shop=florist',        desc: 'Botanical gardens & florists (Rare Grass/Fairy/Bug)' },
     { id: 'cave_entrance',   osm: 'natural=cave_entrance',                desc: 'Cave entrances (Zubat, Geodude, Onix, Paras)' },
-    { id: 'quarry',          osm: 'landuse=quarry / man_made=mineshaft',  desc: 'Quarries & mines (Rock, Ground, Fossils)' },
+    { id: 'quarry',          osm: 'landuse=quarry / man_made=mineshaft',  desc: 'Quarries & mines (Rock, Ground)' },
     { id: 'hot_spring',      osm: 'natural=hot_spring / geyser / volcano',desc: 'Hot springs & geothermal vents (Fire, Magmar, Slowpoke)' },
     { id: 'bridge',          osm: 'bridge=* / man_made=bridge',           desc: 'Mapped bridges & spans (Massive Snorlax Bridge Blocker surge!)' },
     { id: 'viewpoint',       osm: 'tourism=viewpoint / historic=monument',desc: 'Viewpoints & monuments (Soaring Flying/Dragon)' },
     { id: 'cemetery',        osm: 'landuse=cemetery / amenity=grave_yard',desc: 'Cemeteries (Gastly, Haunter, Cubone)' },
-    { id: 'ruins',           osm: 'historic=ruins / archaeological_site', desc: 'Historic ruins (Cubone, Abra, Gastly, Fossils)' },
+    { id: 'ruins',           osm: 'historic=ruins / archaeological_site', desc: 'Historic ruins (Cubone, Abra, Gastly)' },
     { id: 'place_of_worship',osm: 'amenity=place_of_worship / historic=castle', desc: 'Temples, churches & castles (Ghost, Psychic, Cubone)' },
-    { id: 'museum',          osm: 'tourism=museum',                       desc: 'Museums (Fossils: Omanyte, Kabuto, Aerodactyl)' },
+    { id: 'museum',          osm: 'tourism=museum',                       desc: 'Museums and exhibits' },
     { id: 'zoo',             osm: 'tourism=zoo',                          desc: 'Zoos (Exotic / Safari rares: Kangaskhan, Tauros, Scyther)' },
     { id: 'aquarium',        osm: 'tourism=aquarium',                     desc: 'Aquariums (Lapras, Seel, Horsea, Staryu, Dratini)' },
     { id: 'library',         osm: 'amenity=library / shop=books / university', desc: 'Libraries, bookstores & campuses (Abra, Drowzee, Porygon)' },
@@ -80,7 +80,7 @@
     { id: 'police',          osm: 'amenity=police',                       desc: 'Police stations (Growlithe, Arcanine, Machop)' },
     { id: 'post_office',     osm: 'amenity=post_office',                  desc: 'Post offices (Delivery flyers: Pidgey, Dragonite, Farfetch\'d)' },
     { id: 'cafe',            osm: 'amenity=cafe / shop=bakery / marketplace', desc: 'Cafés, bakeries & markets (Meowth, Snorlax)' },
-    { id: 'restaurant',      osm: 'amenity=restaurant / fast_food / ice_cream', desc: 'Restaurants & diners (Snorlax, Lickitung, Meowth, Krabby)' },
+    { id: 'restaurant',      osm: 'amenity=restaurant / fast_food / ice_cream', desc: 'Restaurants & diners (Snorlax, Lickitung, Meowth, Rattata)' },
     { id: 'vending_machine', osm: 'amenity=vending_machine',              desc: 'Vending machines (Meowth, Pikachu, Voltorb, Fresh Water)' },
     { id: 'pier',            osm: 'man_made=pier / leisure=marina',       desc: 'Piers & marinas (Tentacool, Staryu, Lapras)' },
     { id: 'lighthouse',      osm: 'man_made=lighthouse / water_tower',    desc: 'Lighthouses & towers (Magnemite, Dragonite)' },
@@ -104,7 +104,7 @@
     { id: 'mt_moon_alpine',      label: 'Mt. Moon / Alpine Affinity',  desc: 'Mountain & Mt. Moon native (Clefairy, Zubat, Geodude, Paras, Onix) — boosted in Highlands (1,000–1,999m ×1.5) & Alpine peaks (≥2,000m ×2.3).' },
     { id: 'swimming_only',       label: 'Swimming-Only (Requires Water)', desc: 'Blocked on dry inland areas far from water biomes or water OSM tags (even in rain).' },
     { id: 'disguise_only',       label: 'Disguise-Only (No Direct Spawn)', desc: 'Never spawns directly; revealed via catch disguise (Ditto / future Zorua).' },
-    { id: 'fossil_revival_only', label: 'Fossil Revival Only (No Wild Spawn)', desc: 'Never spawns in the wild; reserved for Fossil discovery & Museum Revival mechanics.' },
+    { id: 'fossil_revival_only', label: 'Fossil Revival Only (No Wild Spawn)', desc: 'Only available through revival of an existing fossil.' },
     { id: 'sleeping_blocker',    label: 'Sleeping Bridge Blocker',     desc: 'Massive ×240–×360 spawn surge anywhere along mapped bridges (bridge=* / man_made=bridge — classic Snorlax roadblock!).' },
     { id: 'charging_easter_egg', label: 'Device Charging Easter Egg',  desc: 'Unlocked & boosted (×2.5) while phone/PC is plugged in & charging.' },
     { id: 'dig_capable',         label: 'Dig Field Move Capable',      desc: 'Grants extra daily Dig Field Move charges when in your Party.' },
@@ -126,11 +126,18 @@
     { id: 'stands_ground', label: 'Stands Ground (Never Flees — 0%)' }
   ];
 
+  const EVOLVED_STARTERS = [2, 5, 8];
   const NEST_CANDIDATES = [1,4,7,25,27,29,32,37,43,54,56,58,60,63,66,69,77,79,81,84,92,98,100,102,104,111,116,120,123,127,133];
+
+  const NEST_PERIOD = 14 * 86400000;
+  function nestWindow(now) {
+    const index = Math.floor(now / NEST_PERIOD);
+    return { index: index, start: index * NEST_PERIOD, end: (index + 1) * NEST_PERIOD };
+  }
 
   function getParkNestSpeciesId(parkName) {
     if (!parkName) return null;
-    const fortnight = Math.floor(Date.now() / (14 * 86400000));
+    const fortnight = nestWindow(Date.now()).index;
     const seed = parkName + '::' + fortnight;
     let h = 0;
     for (let i = 0; i < seed.length; i++) {
@@ -280,7 +287,7 @@
     const movement = env.movement || 'walking';
     const unchartedRoll = !!env.uncharted;
     const incenseActive = !!env.incense;
-    const nestId = biome === 'park' ? getParkNestSpeciesId(env.parkName || env.areaName) : null;
+    const nestId = biome === 'park' ? getParkNestSpeciesId(env.parkName || (env.areaName !== 'Unnamed Area' && env.areaName)) : null;
 
     const isWaterBiome = biome === 'freshwater' || biome === 'saltwater' || biome === 'beach';
     const nearWater = hasNearbyWater(biome, osmTags, !!env.nearWater || !!env.onWater);
@@ -349,7 +356,14 @@
       if (sp.id === 131 && (new Date()).getDay() !== 5) return;
 
       const inBiome = sp.biomes.indexOf(biome) !== -1;
-      const matchedOsm = sp.osm.filter(function (tag) { return osmTags.indexOf(tag) !== -1; });
+      // Old editor overrides can still contain the former food associations.
+      const matchedOsm = sp.osm.filter(function (tag) {
+        if (onOpenWater && (tag === 'tunnel' || tag === 'cave_entrance')) return false;
+        if (tag === 'restaurant' && [83, 90, 98, 122, 129].includes(sp.id)) return false;
+        return osmTags.includes(tag);
+      });
+      const underground = !onOpenWater && (biome === 'cave' || osmTags.includes('tunnel') || osmTags.includes('cave_entrance'));
+      const caveResident = underground && (sp.biomes.includes('cave') || sp.types.includes('Ground') || sp.types.includes('Rock'));
       const osmHit = matchedOsm.length > 0;
       // Near freshwater/park ponds should NOT unlock pure-ocean swimming_only species (like Tentacool/Seel/Lapras)!
       const isCoastalEnv = biome === 'saltwater' || biome === 'beach' || osmTags.indexOf('pier') !== -1 || osmTags.indexOf('lighthouse') !== -1;
@@ -381,7 +395,7 @@
       });
       const gentleLandSpillover = isRegularLandBiome && isLandSpecies && sp.stage <= 2 && sp.rarityTier !== 'ultra_rare' && !sp.moon;
 
-      if (!inBiome && !osmHit && !shorelineWaterUnlock && !openWaterAquaticUnlock && !openWaterFlyerUnlock && !openWaterRareStray && !rainAmphibiousUnlock && !coldIceUnlock && !hotFireUnlock && !altitudeUnlock && !incenseUnlock && !chargingUnlock && !birthdayUnlock && !anniversaryUnlock && !nestMatch && !gentleLandSpillover) {
+      if (!inBiome && !caveResident && !osmHit && !shorelineWaterUnlock && !openWaterAquaticUnlock && !openWaterFlyerUnlock && !openWaterRareStray && !rainAmphibiousUnlock && !coldIceUnlock && !hotFireUnlock && !altitudeUnlock && !incenseUnlock && !chargingUnlock && !birthdayUnlock && !anniversaryUnlock && !nestMatch && !gentleLandSpillover) {
         return;
       }
 
@@ -391,7 +405,15 @@
       weight *= rTier.mult;
       reasons.push('Stage ' + sp.stage + ' · ' + rTier.label + ' (×' + rTier.mult + ')');
 
-      if (inBiome && !onOpenWater) {
+      if (inBiome && EVOLVED_STARTERS.includes(sp.id)) {
+        weight *= 1.35;
+        reasons.push('Native evolved starter ×1.35');
+      }
+      if (caveResident) {
+        // One cave modifier even if the entrance and tunnel overlap.
+        weight *= 2.8;
+        reasons.push('Underground habitat ×2.8');
+      } else if (inBiome && !onOpenWater) {
         reasons.push('Biome: ' + biome);
       } else if (openWaterAquaticUnlock) {
         const seaNative = sp.biomes.indexOf('saltwater') !== -1 || sp.biomes.indexOf('freshwater') !== -1;
@@ -615,7 +637,7 @@
       }
 
       // Solstice / Equinox Celestial Surge
-      if (astroEvent && (sp.types.indexOf('Fairy') !== -1 || sp.types.indexOf('Psychic') !== -1 || sp.types.indexOf('Dragon') !== -1 || sp.id === 133)) {
+      if (astroEvent && !astroEvent.includes('Eclipse') && astroEvent !== 'Blood Moon' && (sp.types.indexOf('Fairy') !== -1 || sp.types.indexOf('Psychic') !== -1 || sp.types.indexOf('Dragon') !== -1 || sp.id === 133)) {
         weight *= 1.8;
         reasons.push(astroEvent + ' Surge ×1.8');
       }
@@ -638,7 +660,7 @@
         reasons.push('1-Year Veteran Rarity Bonus ×1.15');
       }
 
-      if (sp.time) {
+      if (sp.time && !(caveResident && sp.time === 'night')) {
         if (sp.time === time) {
           const tMult = (time === 'dawn' || time === 'dusk') ? 1.95 : 1.65;
           weight *= tMult;
@@ -654,11 +676,18 @@
         }
       }
 
+      if (astroEvent === 'Blood Moon' && sp.types.includes('Ghost')) {
+        weight *= 4;
+        reasons.push('Local Blood Moon ×4');
+      } else if (moon === 'full' && time === 'night' && sp.types.includes('Fairy') && sp.moon !== 'full') {
+        weight *= 2.6;
+        reasons.push('Full Moon Fairy ×2.6');
+      }
       if (sp.moon === 'full' && moon === 'full' && time === 'night') {
         weight *= 4.5;
         reasons.push('Full Moon Night Surge ×4.5');
       }
-      if (moon === 'new' && time === 'night' && sp.types.indexOf('Ghost') !== -1) {
+      if (astroEvent !== 'Blood Moon' && moon === 'new' && time === 'night' && sp.types.indexOf('Ghost') !== -1) {
         weight *= 2.6;
         reasons.push('New Moon Ghost Boost ×2.6');
       }
@@ -719,6 +748,18 @@
 
     let totalWeight = 0;
     for (let i = 0; i < rows.length; i++) totalWeight += rows[i].weight;
+
+    // Prevent highly stacked weather/terrain bonuses turning a rare starter into
+    // a routine sight. Use remaining pool mass and honor explicit editor multipliers.
+    const starters = rows.filter(r => EVOLVED_STARTERS.includes(r.species.id) && r.species.weightMult === 1);
+    const others = totalWeight - starters.reduce((sum, r) => sum + r.weight, 0);
+    for (const row of starters) {
+      if (others > 0 && row.weight > others / 99) {
+        totalWeight -= row.weight - others / 99;
+        row.weight = others / 99;
+        row.reasons.push('Rare starter limit (≤1%)');
+      }
+    }
 
     rows.forEach(function (r) {
       r.percent = totalWeight > 0 ? (r.weight / totalWeight) * 100 : 0;
@@ -1086,8 +1127,8 @@
       items: [
         { kind: 'treasure', id: 'nugget', qty: 1 },
         { kind: 'treasure', id: 'stardust', qty: 1 },
-        { kind: 'item', id: 'helix_fossil', qty: 1 },
-        { kind: 'item', id: 'dome_fossil', qty: 1 },
+        { kind: 'treasure', id: 'mineral', qty: 1 },
+        { kind: 'item', id: 'poke_ball', qty: 1 },
         { kind: 'coins', qty: 180 }
       ]
     },
@@ -1159,9 +1200,9 @@
     contributors.forEach(function (mon) {
       const sp = PokeEco.Data.SPECIES_BY_ID[mon.speciesId];
       const pool = getNatureForagePool(mon.nature || 'Hardy');
-      // Slightly rarer chance for evolution stones/fossils inside spa/atk pools
+      // Evolution stones are rarer than ordinary berry finds.
       let picked = pool.items[Math.floor(Math.random() * pool.items.length)];
-      if ((picked.id === 'leaf_stone' || picked.id === 'water_stone' || picked.id === 'helix_fossil' || picked.id === 'dome_fossil') && Math.random() < 0.72) {
+      if ((picked.id === 'leaf_stone' || picked.id === 'water_stone') && Math.random() < 0.72) {
         picked = pool.items[0];
       }
       finds.push({
@@ -1179,11 +1220,11 @@
     };
   }
 
-  // --- Mystery Egg Generator (65% Common 6h / 30% Uncommon 12h / 5% Rare 24h — No Oversized Species!) ---
+  // --- Mystery Egg Generator (65% Small 4h / 30% Medium 10h / 5% Rare 24h — No Oversized Species!) ---
   function createRandomEgg(env) {
     const roll = Math.random();
     let tier = 'common';
-    let hours = 6;
+    let hours = 4;
     let pool = [10, 13, 16, 19, 21, 29, 32, 41, 43, 60, 69, 74, 129];
     if (roll < 0.05) {
       tier = 'rare';
@@ -1192,7 +1233,7 @@
       pool = [1, 4, 7, 113, 133, 137, 147];
     } else if (roll < 0.35) {
       tier = 'uncommon';
-      hours = 12;
+      hours = 10;
       // Curated Uncommon 30% Pool (no Onix or Rhyhorn!)
       pool = [25, 35, 37, 39, 54, 58, 63, 77, 79, 81, 92, 102, 104, 116, 120];
     }
@@ -1200,6 +1241,7 @@
     return {
       eggId: 'egg_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
       speciesId: speciesId,
+      eggSize: hours === 4 ? 'Small' : hours === 10 ? 'Medium' : 'Large',
       rarityTier: tier,
       totalHours: hours,
       createdAt: Date.now(),
@@ -1309,15 +1351,27 @@
     return pool[Math.floor(Math.random() * pool.length)].name;
   }
 
-  function createEncounterFromTable(tableResult, env, catchCombo) {
+  // Median limits the influence of a single Lv.1 hatchling or overlevelled catch.
+  function partyLevel(party) {
+    const levels = (party || []).map(m => m.level).filter(n => Number.isFinite(n) && n > 0).sort((a, b) => a - b);
+    if (!levels.length) return 5;
+    return Math.round((levels[(levels.length - 1) >> 1] + levels[levels.length >> 1]) / 2);
+  }
+
+  function wildLevel(center, boosted, leader, random = Math.random) {
+    // Ordinary rolls are triangular (-2 to +2), with occasional exceptional encounters.
+    const rare = random() < (leader ? 0.12 : 0.02);
+    const delta = rare ? (leader ? 9 : 6) + Math.floor(random() * 5)
+      : leader ? 4 + Math.floor(random() * 3)
+      : Math.floor(random() * 3) + Math.floor(random() * 3) - 2;
+    return Math.max(1, Math.min(100, (center || 5) + delta + (boosted ? 1 : 0)));
+  }
+
+  function createEncounterFromTable(tableResult, env, catchCombo, leader) {
     const hit = rollSampleSpawn(tableResult);
     if (!hit) return null;
     const sp = hit.species;
-    const baseLevel = sp.stage === 1 ? 3 + Math.floor(Math.random() * 10)
-      : sp.stage === 2 ? 15 + Math.floor(Math.random() * 12)
-      : sp.stage === 3 ? 28 + Math.floor(Math.random() * 12)
-      : 45 + Math.floor(Math.random() * 6);
-    const level = Math.min(60, baseLevel + (hit.weatherBoost ? 4 : 0));
+    const level = wildLevel(env && env.partyLevel, hit.weatherBoost, leader);
 
     // Apply Exact Let's Go Catch Combo shiny rolls & guaranteed max IVs!
     const combo = getCatchComboBonus(catchCombo, sp.id);
@@ -1739,22 +1793,10 @@
 
   function rollRockSmashOutcome(env) {
     const roll = Math.random();
-    if (roll < 0.12) {
+    // Former fossil rolls pay the small coin reward. Keep stone and encounter odds unchanged.
+    if (roll < 0.30) {
       const coins = 20 + Math.floor(Math.random() * 5) * 10;
       return { type: 'coins', coins: coins, text: 'Shattered the boulder and found ₽' + coins + '!' };
-    }
-    if (roll < 0.30) {
-      // Unearth a genuine ancient Fossil (Helix Fossil, Dome Fossil, or Old Amber)!
-      const fossils = ['helix_fossil', 'dome_fossil', 'old_amber'];
-      const fId = fossils[Math.floor(Math.random() * fossils.length)];
-      const fItem = PokeEco.Data.ITEMS[fId];
-      return {
-        type: 'item',
-        item: fItem,
-        qty: 1,
-        coins: 0,
-        text: 'Whoa!! Unearthed a rare ' + fItem.name + '! Bring it to the Fossil Maniac!'
-      };
     }
     if (roll < 0.78) {
       if (Math.random() < 0.22) {
@@ -2069,6 +2111,7 @@
     rollSampleSpawn: rollSampleSpawn,
     rollSizeVariation: rollSizeVariation,
     rollNature: rollNature,
+    rollCharacteristic,
     rollGender: rollGender,
     formatGenderRatio: formatGenderRatio,
     rollAbility: rollAbility,
@@ -2087,6 +2130,7 @@
     isPartnerInFavoriteEnv: isPartnerInFavoriteEnv,
     rollForagingPackage: rollForagingPackage,
     createRandomEgg: createRandomEgg,
+    partyLevel, wildLevel, nestWindow, getParkNestSpeciesId,
     createEncounterFromTable: createEncounterFromTable,
     createSpecialEncounter: createSpecialEncounter,
     createStarterPokemon: createStarterPokemon,

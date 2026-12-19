@@ -5523,3 +5523,33 @@ body.dev-mode .pokenav-nearby-pill {
   font-size: 18px;
   font-weight: 700;
 }
+
+#egg-hatch-dialog {
+  max-width: min(88vw, 22rem);
+  box-sizing: border-box;
+  padding: 20px;
+  text-align: center;
+  background: #fff9df;
+  color: #263856;
+  border: 4px solid #283e5d;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 3px #80b9b2, 0 5px 0 #15243e;
+}
+#egg-hatch-dialog::backdrop { background: rgba(13, 22, 42, .62); }
+#egg-hatch-dialog img, .egg-icon img { image-rendering: pixelated; }
+#egg-hatch-dialog h2 { margin: 6px 0; }
+#egg-hatch-dialog button { min-height: 44px; min-width: 140px; }
+.egg-icon { min-height: 40px; display: grid; place-items: center; }
+.egg-icon img { width: 32px; height: 32px; }
+
+@media (pointer: coarse), (max-width: 700px) {
+  .area-info-popup, .enc-top-pill, .enc-stage-full .enc-wild-hud.pogo-hud,
+  .enc-floating-dialogue, .forage-center-modal {
+    backdrop-filter: none;
+  }
+}
+#spawn-tbody .modifiers-cell {
+  font-family: ui-monospace, monospace;
+  font-size: .86rem;
+  font-variant-numeric: tabular-nums;
+}

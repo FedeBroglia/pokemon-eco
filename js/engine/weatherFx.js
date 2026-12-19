@@ -90,10 +90,10 @@
     this.cloudDriftX = 0;
     this.cloudDriftZ = 0;
 
-    for (let i = 0; i < 42; i++) {
+    for (let i = 0; i < 96; i++) {
       this.stars.push({
         az: (i * 137.5) % 360,
-        alt: 8 + ((i * 29) % 44),
+        alt: 1 + Math.abs((Math.sin(i * 43.17) * 43758.54) % 16),
         phase: (i * 0.7) % (Math.PI * 2),
         big: i % 5 === 0
       });
@@ -130,7 +130,7 @@
     const self = this;
     global.addEventListener('resize', function () { self._resize(); });
     this.timerId = setInterval(function () {
-      if (document.hidden) return;
+      if (document.hidden || self.container.hidden || (self.isPaused && self.isPaused())) return;
       self._step();
     }, 40); // ~25 FPS crisp GBA weather & 3D pixel clouds
   };
@@ -170,6 +170,7 @@
     this.weather = nextW;
     this.thunderstorm = nextT;
     this.time = env.time || 'day';
+    this.bloodMoon = env.astroEvent === 'Blood Moon';
     this.season = env.season || 'Spring';
     this.rainMm = env.rainMm || 0;
     this.windKmh = env.windKmh || 8;
@@ -289,9 +290,9 @@
         const dAz = wrapAngle180(st.az - this.bearingDeg);
         if (Math.abs(dAz) > 62) continue;
         const sx = Math.round((0.5 + dAz / 110) * sw);
-        const sy = Math.round(horizonY - (st.alt / 55) * horizonY);
+        const sy = Math.round(horizonY - (st.alt / 18) * horizonY);
         if (sy < 1 || sy >= horizonY - 2) continue;
-        const tw = 0.45 + 0.55 * Math.sin(this.tick * 0.14 + st.phase);
+        const tw = 0.78 + 0.22 * Math.sin(this.tick * 0.14 + st.phase);
         ctx.fillStyle = 'rgba(241, 245, 255, ' + tw.toFixed(2) + ')';
         ctx.fillRect(sx, sy, st.big ? 2 : 1, 1);
       }
@@ -348,7 +349,7 @@
             if (lit) {
               // Subtle pixel moon craters
               const crater = ((px * 3 + py * 5) & 7) === 0;
-              ctx.fillStyle = crater
+              ctx.fillStyle = this.bloodMoon ? (crater ? '#bc493a' : '#fa8355') : crater
                 ? ('rgba(203, 213, 225, ' + baseAlpha.toFixed(2) + ')')
                 : ('rgba(248, 250, 252, ' + baseAlpha.toFixed(2) + ')');
               ctx.fillRect(mx + px, my + py, 1, 1);
@@ -472,11 +473,16 @@
 
   WeatherOverlay.prototype._step = function () {
     if (!this.ctx || !this.canvas) return;
-    this._resize();
+    if (this.tick % 25 === 0) this._resize();
     this.tick += 1;
 
     // Always render Sun, Phase-Accurate Moon & 3D Pixel-Art FBM Clouds in the sky!
-    this._renderSkyAnd3dClouds();
+    // Sky noise is expensive. Refresh promptly on rotation, less often when steady.
+    if (this.tick % 3 === 1 || this.lastBearing !== this.bearingDeg || this.lastPitch !== this.pitchDeg) {
+      this.lastBearing = this.bearingDeg;
+      this.lastPitch = this.pitchDeg;
+      this._renderSkyAnd3dClouds();
+    }
 
     const ctx = this.ctx;
     const w = this.canvas.width;

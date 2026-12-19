@@ -114,6 +114,14 @@
   let quickBuyBallId = 'poke_ball';
   let activeFossilNpc = null;
 
+  const FIELD_DRAWERS = ['play-tools-drawer', 'area-info-popup', 'audio-mixer-popover'];
+  function closeDrawers(except) {
+    FIELD_DRAWERS.forEach(id => {
+      const el = $(id);
+      if (el && el !== except && !el.hidden) el.hidden = true;
+    });
+  }
+
   const UNIVERSAL_BACK_MODAL_IDS = [
     'quick-buy-ball-modal',
     'trainer-challenge-modal',
@@ -128,6 +136,7 @@
     'chef-modal',
     'caretaker-modal',
     'play-tools-drawer',
+    'audio-mixer-popover',
     'area-info-popup'
   ];
 
@@ -143,7 +152,7 @@
   function syncUniversalBackButton() {
     const btn = $('btn-global-back-to-play');
     if (!btn) return;
-    const oakOpen = $('oak-intro-overlay') && !$('oak-intro-overlay').hidden;
+    const oakOpen = $('setup-panel') && !$('setup-panel').hidden;
     const forageOpen = $('forage-popup-banner') && !$('forage-popup-banner').hidden;
     const qbOpen = $('quick-buy-ball-modal') && !$('quick-buy-ball-modal').hidden;
     const encOpen = $('encounter-box') && !$('encounter-box').hidden;
@@ -200,9 +209,40 @@
   }
 
   function initUniversalBackObserver() {
-    const watchIds = UNIVERSAL_BACK_MODAL_IDS.concat(['encounter-box', 'oak-intro-overlay', 'forage-popup-banner']);
+    const watchIds = UNIVERSAL_BACK_MODAL_IDS.concat(['encounter-box', 'setup-panel', 'forage-popup-banner', 'evo-modal', 'idle-lock-overlay']);
+    document.addEventListener('click', function (event) {
+      const top = getTopOpenBackModalId();
+      // Block the underlying HUD while a full-screen flow owns input.
+      const owner = ['setup-panel', 'evo-modal', 'idle-lock-overlay', 'forage-popup-banner', 'encounter-box']
+        .find(id => $(id) && !$(id).hidden);
+      if (owner && top !== 'quick-buy-ball-modal' && !$(owner).contains(event.target)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
+      if (!top || $(top).contains(event.target) || event.target.closest('#btn-global-back-to-play')) return;
+      if (FIELD_DRAWERS.includes(top)) {
+        if (!event.target.closest('#btn-toggle-tools, #btn-audio-menu, #btn-fab-pokenav')) closeDrawers(null);
+        return;
+      }
+      // A tap through a transparent edge must never activate the underlying HUD.
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && !$('egg-hatch-dialog').open && getTopOpenBackModalId()) {
+        event.preventDefault();
+        handleUniversalBack();
+      }
+    });
     if (typeof MutationObserver === 'function') {
-      const obs = new MutationObserver(function () { syncUniversalBackButton(); });
+      const obs = new MutationObserver(function (changes) {
+        const opened = changes.slice().reverse().find(change => !change.target.hidden);
+        if (opened) closeDrawers(opened.target);
+        if (!getTopOpenBackModalId() && state.foragingPackages && state.foragingPackages.length &&
+            changes.some(c => c.target.hidden && c.target.id !== 'forage-popup-banner')) syncForagePouchButton();
+        syncUniversalBackButton();
+      });
       watchIds.forEach(function (id) {
         const el = $(id);
         if (el) obs.observe(el, { attributes: true, attributeFilter: ['hidden'] });
@@ -244,6 +284,7 @@
   }
 
   const env = {
+    get partyLevel() { return Ecology.partyLevel(state.party); },
     sourceMode: 'Manual Override',
     lat: null,
     lon: null,
@@ -357,7 +398,10 @@
   let sweetScentUntil = 0;
   let itemfinderRingCoords = null;
   let exploredCellFeatures = [];
-  let exploredCellIdsSeen = {};
+  const exploredCellIdsSeen = {};
+  // The save keeps its JSON array. Rebuild the index only after importing/resetting.
+  let indexedTiles = null;
+  let exploredIndex;
   let assetAnimFrame = 0;
   let lastAssetAnimTs = 0;
 
@@ -440,7 +484,7 @@
     41:  ['Hover', 'Float', 'Walk', 'Idle'],     // Zubat flapping flight
     42:  ['Hover', 'Float', 'Walk', 'Idle'],     // Golbat flapping flight
     49:  ['Hover', 'Float', 'Walk', 'Idle'],     // Venomoth moth flight
-    63:  ['Hover', 'Float', 'Idle', 'Walk'],     // Abra levitating meditation glide
+    63:  ['Idle', 'Walk'],                       // Abra levitating meditation glide
     81:  ['Hover', 'Float', 'Walk', 'Idle'],     // Magnemite levitating glide
     82:  ['Hover', 'Float', 'Walk', 'Idle'],     // Magneton levitating glide
     83:  ['Hover', 'Charge', 'Float', 'Walk'],   // Farfetch'd wing flight
@@ -470,7 +514,7 @@
     grassland:  { name: 'Pressed Wildflower', emoji: '🌼', desc: 'A bright meadow blossom.' },
     mountain:   { name: 'Glittering Quartz', emoji: '💎', desc: 'A sharp crystal shard from high rock.' },
     cave:       { name: 'Glowing Cave Moss', emoji: '✨', desc: 'Softly luminescent underground moss.' },
-    desert:     { name: 'Sun-Baked Fossil Shard', emoji: '🏜️', desc: 'Warm sand-polished desert stone.' },
+    desert:     { name: 'Sun-Baked Sandstone', emoji: '🏜️', desc: 'Warm sand-polished desert stone.' },
     wetland:    { name: 'Lotus Dewdrop Leaf', emoji: '🪷', desc: 'A water-beaded marsh leaf.' },
     glacier:    { name: 'Eternal Frost Crystal', emoji: '❄️', desc: 'A delicate ice prism.' },
     volcanic:   { name: 'Obsidian Bead', emoji: '🌋', desc: 'Smooth glossy volcanic glass.' },
@@ -680,9 +724,6 @@
     initUniversalBackObserver();
     applyDevModeUi();
     processPendingEventsOnOpen();
-    document.addEventListener('visibilitychange', function () {
-      if (!document.hidden) processPendingEventsOnOpen();
-    });
     startPeriodicEnvRefresh();
 
     // Auto-detect device battery charging state if browser supports it
@@ -849,7 +890,7 @@
     if ($('oak-bday-day')) $('oak-bday-day').addEventListener('change', syncOakIdentityValidation);
     if ($('btn-dev-oak-intro')) {
       $('btn-dev-oak-intro').addEventListener('click', function () {
-        if ($('play-menu-drawer')) $('play-menu-drawer').hidden = true;
+        if ($('play-tools-drawer')) $('play-tools-drawer').hidden = true;
         startOakIntro(true);
       });
     }
@@ -902,7 +943,7 @@
       env.moonWindowLabel = moon.windowLabel || '';
       env.moonIlluminationPct = moon.illuminationPct;
       env.season = WorldApi.getSeason(now, env.lat);
-      env.astroEvent = WorldApi.getAstronomicalEvent(now);
+      env.astroEvent = WorldApi.getAstronomicalEvent(now, env.lat, env.lon, env.utcOffsetSec);
       env.birthdayActive = WorldApi.isPlayerBirthday(state.birthday, now);
       WorldApi.detectDeviceCharging().then(function (bat) {
         if (bat.supported) {
@@ -980,7 +1021,7 @@
         state.eggs.push(egg);
         Storage.save(state);
         if (activeTab === 'storage') renderStorage();
-        showToast('Received a ' + egg.rarityTier + ' Mystery Egg (' + egg.totalHours + 'h — walk 100m = -5 min)! Check Storage!', 'partner');
+        showToast('Received a ' + egg.eggSize + ' Mystery Egg (' + egg.totalHours + 'h — walk 100m = -5 min)! Check Storage!', 'partner');
       });
     }
     if ($('btn-dev-add-friendship')) {
@@ -1614,6 +1655,7 @@
         if (tabBackStack.length > 10) tabBackStack.shift();
       }
     }
+    if (activeTab !== tab) closeDrawers();
     activeTab = tab;
     document.body.classList.toggle('play-mode', tab === 'play');
     document.querySelectorAll('#view-tabs .tab-btn[data-tab]').forEach(function (b) {
@@ -1625,6 +1667,7 @@
     $('tab-pokedex').hidden = tab !== 'pokedex';
     $('tab-mart').hidden = tab !== 'mart';
     $('tab-editor').hidden = tab !== 'editor';
+    if (tab === 'ecology' && lastTableResult) { renderFactorsSummary(lastTableResult.derived); renderSpawnTable(); }
     if (tab === 'storage') renderStorage();
     if (tab === 'pokedex') renderPokedex();
     if (tab === 'mart') renderMart();
@@ -2111,6 +2154,10 @@
 
   // --- World Data & Manual Overrides ---
   function applyManualControls() {
+    // A pending location response must not overwrite the player's manual test.
+    locationRequest++;
+    clearTimeout(movementRefreshTimer);
+    movementRefreshTimer = null;
     env.sourceMode = 'Manual Override';
     env.biome = $('ctrl-biome').value;
     env.weather = $('ctrl-weather').value;
@@ -2178,15 +2225,27 @@
   }
 
   // --- Periodic Environment Auto-Refresh (Clock/Moon every 60s offline; Weather every 20m) ---
+  let lastNestWindow = Ecology.nestWindow(Date.now()).index;
   function startPeriodicEnvRefresh() {
     // 1. Offline astronomical/time check every 60 seconds (0 bytes!)
     setInterval(function () {
-      if (document.hidden || env.sourceMode === 'Manual Override') return;
+      if (document.hidden) return;
       const now = new Date();
+      const rotation = Ecology.nestWindow(now);
+      if (lastNestWindow !== rotation.index) {
+        lastNestWindow = rotation.index;
+        if (notifyNestRotation(now)) {
+          Storage.save(state);
+          syncPokenavUnreadBadge();
+          if (activePokenavTab === 'inbox') renderPokenavInbox();
+        }
+        recomputeAndRender();
+      }
+      if (env.sourceMode === 'Manual Override') return;
       const nextTime = WorldApi.getTimeOfDay(now, env.sunrise, env.sunset, env.utcOffsetSec, env.lon);
       const nextMoon = WorldApi.getMoonPhase(now);
       const nextSeason = WorldApi.getSeason(now, env.lat);
-      const nextAstro = WorldApi.getAstronomicalEvent(now);
+      const nextAstro = WorldApi.getAstronomicalEvent(now, env.lat, env.lon, env.utcOffsetSec);
       const nextBday = WorldApi.isPlayerBirthday(state.birthday, now);
       const j = Storage.getJourneyStats(state, now);
 
@@ -2443,8 +2502,9 @@
   // --- Reliable Wild Spawner + Wide Smooth Fade/Despawn Distances ---
   function getFadeDistancesNow() {
     const flashOnNow = isFlashActiveNow();
-    const baseFadeStart = Math.max(30, debugConfig.fadeStartM || 95);
-    const baseFadeEnd = Math.max(baseFadeStart + 25, debugConfig.fadeEndM || 155);
+    const transit = walker && walker.pace === 'transit';
+    const baseFadeStart = Math.max(30, (debugConfig.fadeStartM || 95) - (transit ? 15 : 0));
+    const baseFadeEnd = Math.max(baseFadeStart + 25, (debugConfig.fadeEndM || 155) - (transit ? 20 : 0));
     const flRadius = Math.max(60, debugConfig.flashRadiusM || 128);
     return {
       flashOnNow: flashOnNow,
@@ -2492,6 +2552,20 @@
   }
 
   // Pull-Only Delivery: evaluates ready timestamped messages & Birthday gifts ONLY when the player opens the app!
+  function notifyNestRotation(now) {
+    if (!state.started) return false;
+    const rotation = Ecology.nestWindow(now);
+    const id = 'park_nests_' + rotation.index;
+    if (new Date(rotation.start).toDateString() !== new Date(now).toDateString() ||
+        state.pokenavInbox.some(m => m.id === id)) return false;
+    state.pokenavInbox.unshift({
+      id, sender: 'Professor Oak', title: 'New nests in the parks',
+      body: 'You might find different species nesting in nearby parks today. Try revisiting a familiar spot!',
+      date: Storage.getTodayKey(), read: false
+    });
+    return true;
+  }
+
   function processPendingEventsOnOpen() {
     if (!state || !state.started) {
       syncPokenavUnreadBadge();
@@ -2507,6 +2581,7 @@
     if (!Array.isArray(state.pendingEvents)) state.pendingEvents = [];
     if (!Array.isArray(state.pokenavInbox)) state.pokenavInbox = [];
 
+    if (notifyNestRotation(now)) changed = true;
     const stillPending = [];
     state.pendingEvents.forEach(function (ev) {
       if (ev && (ev.unlockAt || 0) <= now) {
@@ -2613,7 +2688,7 @@
     // Keep legacy top-left floating button hidden; centered modal must be collected to dismiss
     if (btn) btn.hidden = true;
     if (!pop) return;
-    if (!pkgs.length || !state || !state.started || activeTab !== 'play' || isCatchScreenActive()) {
+    if (!pkgs.length || !state || !state.started || activeTab !== 'play' || isCatchScreenActive() || state.activeIdleSession || getTopOpenBackModalId()) {
       pop.hidden = true;
       syncUniversalBackButton();
       return;
@@ -3425,6 +3500,7 @@
     if (activeTab !== 'play' || isCatchScreenActive()) return true;
     const uiIds = [
       'trainer-challenge-modal',
+      'play-tools-drawer',
       'pokecenter-modal',
       'fossil-modal',
       'chef-modal',
@@ -3557,7 +3633,7 @@
   function startMapSpriteAnimLoop() {
     if (mapSpriteAnimTimerId) clearInterval(mapSpriteAnimTimerId);
     mapSpriteAnimTimerId = setInterval(function () {
-      if (document.hidden || !PmdSprites) return;
+      if (document.hidden || !PmdSprites || activeTab !== 'play' || isCatchScreenActive() || state.activeIdleSession) return;
 
       const now = Date.now();
       const mysteryOn = $('ctrl-mystery-pins') && $('ctrl-mystery-pins').checked;
@@ -3595,7 +3671,8 @@
         const npc = pokeCenterMarkers[ni];
         if (!npc || !npc.marker) continue;
         const nel = npc.marker.getElement();
-        const nc = nel ? nel.querySelector('.nurse-npc-canvas') : null;
+        if (!nel || nel.style.display === 'none') continue;
+        const nc = nel.querySelector('.nurse-npc-canvas');
         if (nc && GbaAssets && GbaAssets.drawOfficialNpcSprite) {
           GbaAssets.drawOfficialNpcSprite(nc, (npc.data && npc.data.spriteKey) || 'nurse', Math.floor(now / 700) % 2);
         }
@@ -3607,7 +3684,7 @@
         const s = mapSpawns[i];
         if (!s.marker) continue;
         const el = s.marker.getElement();
-        if (!el) continue;
+        if (!el || el.style.display === 'none') continue;
         const canvas = el.querySelector('.wild-sprite-canvas');
         if (!canvas) continue;
 
@@ -4305,7 +4382,7 @@
       enc = Ecology.createEncounterFromTable({
         rows: [{ species: sp, weight: 10, percent: 100, reasons: [opts.reason || 'Flock / Migration'], weatherBoost: false }],
         totalWeight: 10
-      }, env, state.catchCombo);
+      }, env, state.catchCombo, opts.isLeader);
     } else {
       enc = Ecology.createEncounterFromTable(lastTableResult, env, state.catchCombo);
     }
@@ -4425,6 +4502,7 @@
     const isNaturalFlock = !opts && FLOCK_SPECIES_IDS.indexOf(enc.speciesId) !== -1;
     const isHerdSentinelLead = !opts && SENTINEL_HERD_IDS.indexOf(enc.speciesId) !== -1;
     const isNaturalGroupLead = isNaturalFlock || isHerdSentinelLead;
+    if (isNaturalGroupLead) enc.level = Ecology.wildLevel(env.partyLevel, enc.weatherBoost, true);
     const groupId = (opts && opts.groupId) ? opts.groupId : (isNaturalGroupLead ? ('grp_' + id) : null);
 
     // Universal 30% Rule for Passing Groups & Solo Overhead Flyers:
@@ -4960,7 +5038,11 @@
     }
   }
 
+  let lastWaterProbe = -Infinity;
   function isPlayerOnWaterLive(instantSnap) {
+    const now = performance.now();
+    if (!instantSnap && now - lastWaterProbe < 70) return surfStableState;
+    lastWaterProbe = now;
     let rawWater = !env.onBridge && !!env.onWater;
     if (walker) {
       const renderedW = isPointOnRenderedWater(walker.lat, walker.lon, false);
@@ -5430,7 +5512,7 @@
                   const egg = Ecology.createRandomEgg(env);
                   if (!Array.isArray(state.eggs)) state.eggs = [];
                   state.eggs.push(egg);
-                  gMsg = pNameG + ' opened a Poké Ball on the ground and brought you a ' + egg.rarityTier + ' Mystery Egg!';
+                  gMsg = pNameG + ' opened a Poké Ball on the ground and brought you a ' + egg.eggSize + ' Mystery Egg!';
                 } else {
                   const found = Ecology.rollGroundItemBall(env, worldAssetRates);
                   if (found.kind === 'coins') {
@@ -6041,8 +6123,41 @@
     }
   }
 
+  // Remove distant live markers only. Never mark a field item as collected.
+  function pruneTravelers(lat, lon) {
+    const radius = Math.max(220, getFadeDistancesNow().fadeEndM + 30);
+    for (let i = pokeCenterMarkers.length - 1; i >= 0; i--) {
+      const npc = pokeCenterMarkers[i];
+      if (WorldApi.haversineMeters(lat, lon, npc.data.lat, npc.data.lon) > radius) removeNurseNpc(npc.id);
+    }
+    for (let i = trainerNpcs.length - 1; i >= 0; i--) {
+      const npc = trainerNpcs[i];
+      if (npc === pendingChallengeNpc || (activeBattle && activeBattle.trainerNpc === npc)) continue;
+      if (WorldApi.haversineMeters(lat, lon, npc.lat, npc.lon) > radius) removeTrainerNpc(npc.id);
+    }
+  }
+
+  let lastTransitAssetsAt = -Infinity;
+  let transitAssetsTimer = null;
+  function refreshMovementAssets() {
+    const delay = 2500 - (performance.now() - lastTransitAssetsAt);
+    if (walker.pace === 'transit' && delay > 0) {
+      if (transitAssetsTimer === null) {
+        transitAssetsTimer = setTimeout(function () {
+          transitAssetsTimer = null;
+          if (walker && !state.activeIdleSession) refreshMovementAssets();
+        }, Math.ceil(delay));
+      }
+      return;
+    }
+    populateWorldAssetsAround(walker.lat, walker.lon, false);
+  }
   function populateWorldAssetsAround(lat, lon, forceReset) {
     if (!map || !GbaAssets) return;
+    clearTimeout(transitAssetsTimer);
+    transitAssetsTimer = null;
+    lastTransitAssetsAt = performance.now();
+    pruneTravelers(lat, lon);
     if (forceReset) clearWorldAssets(false);
     else {
       const keep = [];
@@ -6595,7 +6710,7 @@
         state.eggs.push(egg);
         Storage.save(state);
         if (activeTab === 'storage') renderStorage();
-        const eggMsg = 'Found a ' + egg.rarityTier + ' Mystery Egg (' + egg.totalHours + 'h timer — walk 100m = -5 min)! Check Storage!';
+        const eggMsg = 'Found a ' + egg.eggSize + ' Mystery Egg (' + egg.totalHours + 'h timer — walk 100m = -5 min)! Check Storage!';
         showToast(eggMsg, 'partner');
         setStatus(eggMsg);
         return;
@@ -6905,7 +7020,7 @@
       '<strong>"Ho-ho! I\'m the Traveling Fossil Maniac! I carry a portable Cinnabar Fossil Restorer!"</strong><br/>' +
       (totalFossils > 0
         ? 'Hand me <strong>one Fossil</strong> and I will revive it right here! (I can only restore one fossil per visit.)'
-        : 'You don\'t have any Fossils yet! Smash boulders with <strong>Rock Smash</strong> to unearth a <strong>Helix Fossil</strong>, <strong>Dome Fossil</strong>, or <strong>Old Amber</strong>.');
+        : 'I can restore a fossil you already own. There are currently no new fossils to find.');
 
     grid.innerHTML = '';
     fossilIds.forEach(function (fid) {
@@ -7053,7 +7168,7 @@
     showToast('Nurse Joy handed you +3× Poké Ball, +1× Razz Berry, +1× Fishing Lure!', null, 'poke_ball');
   }
 
-  // --- Phase 4: Traveling Chef NPC (Berries + Mandatory ₽ Cooking Fee -> Poffins, Silver/Golden Berries) ---
+  // --- Phase 4: Traveling Chef NPC (Berries + Mandatory ₽ Cooking Fee -> Poffins, Bluk and Sitrus Berries) ---
   function spawnTravelingChef(isManual) {
     if (!map || !walker) return;
     if (!isManual && pokeCenterMarkers.some(function (p) { return p.data && p.data.kind === 'chef'; })) return;
@@ -7118,7 +7233,7 @@
       card.className = 'chef-recipe-card' + (canCook ? '' : ' is-locked');
       card.innerHTML =
         '<div>' +
-          '<strong>' + escapeHtml(outName) + '</strong> (Owned: ' + ((state.bag && state.bag[outId]) || 0) + ')<br/>' +
+          itemIconImg(outId) + '<strong>' + escapeHtml(outName) + '</strong> (Owned: ' + ((state.bag && state.bag[outId]) || 0) + ')<br/>' +
           '<span class="modifiers-cell">' + escapeHtml(outItem.desc || rec.desc || '') + '</span><br/>' +
           '<span class="modifiers-cell">Cost: <strong>' + berriesReq + (rec.requireMixed ? ' mixed' : '') + ' Berries + ₽' + feeCoins.toLocaleString() + '</strong>' +
           (missingBits.length ? (' · <span style="color:#b91c1c;">' + escapeHtml(missingBits.join(' & ')) + '</span>') : '') + '</span>' +
@@ -7382,6 +7497,7 @@
         lat: off.lat,
         lon: off.lon,
         groupId: migGroup,
+        isLeader: i === 0,
         silentCry: true,
         forcedState: 'moving',
         isMigration: true,
@@ -7639,10 +7755,20 @@
   }
 
   // True 3D depth sorting + Unified Smooth Distance Fade-Out on EVERYTHING (Pokémon, Objects/Items, AND NPCs!) + Flash Glow!
+  let depthFrame = 0;
   function updateSpriteDepthSorting() {
+    if (depthFrame || document.hidden || activeTab !== 'play' || isCatchScreenActive()) return;
+    depthFrame = global.requestAnimationFrame(function () {
+      depthFrame = 0;
+      sortVisibleSprites();
+    });
+  }
+
+  function sortVisibleSprites() {
     if (!map || typeof map.project !== 'function') return;
     const canvasEl = map.getCanvas ? map.getCanvas() : null;
     const viewH = (canvasEl && canvasEl.clientHeight) || global.innerHeight || 600;
+    const viewW = (canvasEl && canvasEl.clientWidth) || global.innerWidth || 400;
     const pitch = map.getPitch ? map.getPitch() : 0;
     const halfFovRad = (36.87 / 2) * (Math.PI / 180);
     const focalPx = viewH / (2 * Math.tan(halfFovRad));
@@ -7662,7 +7788,8 @@
         const bright = (1.08 + strength * 0.44).toFixed(2);
         const glowPx = Math.round(4 + strength * 10);
         const glowAlpha = (0.20 + strength * 0.42).toFixed(2);
-        innerEl.style.filter = 'brightness(' + bright + ') drop-shadow(0 0 ' + glowPx + 'px rgba(254, 243, 199, ' + glowAlpha + '))';
+        const next = 'brightness(' + bright + ') drop-shadow(0 0 ' + glowPx + 'px rgba(254, 243, 199, ' + glowAlpha + '))';
+        if (innerEl.style.filter !== next) innerEl.style.filter = next;
       } else if (innerEl.style.filter) {
         innerEl.style.filter = '';
       }
@@ -7674,36 +7801,24 @@
       return Math.max(0.03, 1 - (distM - wildFadeStartM) / Math.max(1, wildFadeEndM - wildFadeStartM));
     }
 
-    function sortMarker(m, lon, lat, cullFar, allowSky, smoothFade) {
-      if (!m) return;
-      const el = m.getElement();
+    function sortMarker(m, lon, lat, cullFar, allowSky, smoothFade, flat) {
+      const el = m && m.getElement();
       if (!el) return;
-      try {
-        const pt = map.project([lon, lat]);
-        const distM = walker ? WorldApi.haversineMeters(walker.lat, walker.lon, lat, lon) : 0;
-        const innerPin = el.firstElementChild;
-        if (cullFar && walker) {
-          const aboveHorizon = !allowSky && pt.y < minGroundY;
-          if (smoothFade) {
-            if (aboveHorizon || distM >= wildFadeEndM) {
-              el.style.display = 'none';
-              if (innerPin) innerPin.style.opacity = '0';
-              return;
-            }
-            el.style.display = '';
-            if (innerPin) innerPin.style.opacity = computeSmoothFade(distM).toFixed(2);
-          } else {
-            if (distM >= wildFadeEndM || aboveHorizon) {
-              el.style.display = 'none';
-              return;
-            }
-            el.style.display = '';
-            if (innerPin && innerPin.style.opacity) innerPin.style.opacity = '';
-          }
-        }
-        applyFlashLightToEl(innerPin, distM);
-        el.style.zIndex = String(100 + Math.max(0, Math.min(2000, Math.round(pt.y))));
-      } catch (e) { /* ignore during map teardown */ }
+      const dist = walker ? WorldApi.haversineMeters(walker.lat, walker.lon, lat, lon) : 0;
+      const pt = cullFar && dist >= wildFadeEndM ? null : map.project([lon, lat]);
+      const hidden = cullFar && (!pt || (!allowSky && pt.y < minGroundY) ||
+        pt.x < -100 || pt.x > viewW + 100 || pt.y < -100 || pt.y > viewH + 180);
+      const display = hidden ? 'none' : '';
+      if (el.style.display !== display) el.style.display = display;
+      if (hidden) return;
+      const pin = el.firstElementChild;
+      if (smoothFade && pin) {
+        const opacity = String(+computeSmoothFade(dist).toFixed(2));
+        if (pin.style.opacity !== opacity) pin.style.opacity = opacity;
+      }
+      applyFlashLightToEl(pin, dist);
+      const z = flat ? '15' : String(100 + Math.max(0, Math.min(2000, Math.round(pt.y))));
+      if (el.style.zIndex !== z) el.style.zIndex = z;
     }
     if (mapMarker && walker) sortMarker(mapMarker, walker.lon, walker.lat, false, true, false);
     if (partnerMarker && partnerLat !== null && partnerLon !== null) sortMarker(partnerMarker, partnerLon, partnerLat, false, true, false);
@@ -7711,28 +7826,10 @@
       const s = mapSpawns[i];
       if (s && s.marker) sortMarker(s.marker, s.lon, s.lat, true, !!s.isOverheadFlock, true);
     }
-    for (let i = 0; i < worldAssets.length; i++) {
-      const a = worldAssets[i];
+    for (const a of worldAssets) {
       if (!a || !a.marker) continue;
-      const el = a.marker.getElement();
-      if (el && walker) {
-        const dA = WorldApi.haversineMeters(walker.lat, walker.lon, a.lat, a.lon);
-        const ptA = map.project([a.lon, a.lat]);
-        const innerA = el.firstElementChild;
-        if (dA >= wildFadeEndM || ptA.y < minGroundY) {
-          el.style.display = 'none';
-          if (innerA) innerA.style.opacity = '0';
-          continue;
-        }
-        el.style.display = '';
-        if (innerA) innerA.style.opacity = computeSmoothFade(dA).toFixed(2);
-        applyFlashLightToEl(innerA, dA);
-      }
-      if (a.kind === 'water_ripple' || a.kind === 'dig_patch' || a.kind === 'ocean_wave') {
-        if (el) el.style.zIndex = '15';
-      } else {
-        sortMarker(a.marker, a.lon, a.lat, false, false, false);
-      }
+      const flat = a.kind === 'water_ripple' || a.kind === 'dig_patch' || a.kind === 'ocean_wave';
+      sortMarker(a.marker, a.lon, a.lat, true, false, true, flat);
     }
     for (let i = 0; i < pollenClouds.length; i++) {
       const c = pollenClouds[i];
@@ -7772,9 +7869,10 @@
   }
 
   function getCurrentCameraTopPadPx() {
+    if (map && map.getPadding) return map.getPadding().top;
     const ps = $('tab-play');
     const viewH = (ps && ps.clientHeight) || global.innerHeight || 600;
-    return camConfig.tilt25d ? Math.round(viewH * (camConfig.horizonPct / 100) * 0.35) : 0;
+    return camConfig.tilt25d ? Math.round(viewH * (camConfig.horizonPct + 4) / 100) : 0;
   }
 
   function updateMapSkyAndFog() {
@@ -7830,7 +7928,10 @@
     // Subtle horizon tilt linked to zoom: zooming IN tilts closer to the horizon (showing more sky!),
     // zooming OUT tilts slightly upward/top-down for clearer neighborhood surveying.
     const u = (clampedZ - 16.5) / 2.0; // 0.0 (zoomed out) .. 0.5 (default 17.5) .. 1.0 (zoomed in)
-    let p = (camConfig.pitch || 60) + (u - 0.5) * 24;
+    // Preserve the daytime framing and custom settings. A 60° pitch leaves
+    // no sky at the default zoom, so lift the horizon only at night.
+    const basePitch = env.time === 'night' && camConfig.pitch === 60 ? 71 : camConfig.pitch;
+    let p = basePitch + (u - 0.5) * 24;
     p = Math.max(32, Math.min(76, p));
     if (camConfig.terrain3d && (env.elevationM >= 1500)) {
       p = Math.min(p, 50);
@@ -7846,7 +7947,7 @@
     const viewH = (ps && ps.clientHeight) || global.innerHeight || 600;
     const targetPitch = computeZoomLinkedPitch(map.getZoom());
     // Lower-third Pokémon GO Camera Framing: puts Red cleanly in the lower third (~64% down) for a wider forward view!
-    const topPad = camConfig.tilt25d ? Math.round(viewH * 0.28) : 0;
+    const topPad = camConfig.tilt25d ? Math.round(viewH * (camConfig.horizonPct + 4) / 100) : 0;
 
     const camOpts = {
       pitch: targetPitch,
@@ -7917,7 +8018,7 @@
       dragPan: false,
       dragRotate: false,
       doubleClickZoom: false,
-      pitch: camConfig.tilt25d ? camConfig.pitch : 0,
+      pitch: computeZoomLinkedPitch(17.5),
       maxPitch: 85,
       bearing: 0,
       pixelRatio: camConfig.pixelMap ? 0.42 : (global.devicePixelRatio || 1),
@@ -7968,6 +8069,7 @@
     const playContainer = $('tab-play') || el;
     if (typeof PokeEco.WeatherOverlay === 'function') {
       weatherOverlay = new PokeEco.WeatherOverlay(playContainer);
+      weatherOverlay.isPaused = () => activeTab !== 'play' || isCatchScreenActive() || !!state.activeIdleSession;
       weatherOverlay.setEnv(env);
     }
 
@@ -8101,11 +8203,6 @@
       syncOverlayCamera();
     });
     map.on('move', function () {
-      updateLiveHorizonForPitch();
-      updateSpriteDepthSorting();
-      syncOverlayCamera();
-    });
-    map.on('rotate', function () {
       updateSpriteDepthSorting();
       syncOverlayCamera();
     });
@@ -8196,7 +8293,10 @@
         coordinates: [[[b.west, b.south], [b.east, b.south], [b.east, b.north], [b.west, b.north], [b.west, b.south]]]
       }
     });
-    if (exploredCellFeatures.length > 150) exploredCellFeatures.shift();
+    if (exploredCellFeatures.length > 150) {
+      const removed = exploredCellFeatures.shift();
+      delete exploredCellIdsSeen[removed.properties.id];
+    }
     updateMapOverlayGeoJson();
   }
 
@@ -8246,7 +8346,7 @@
     mapMarker.setLngLat([lon, lat]);
     updatePartnerFollow(lat, lon, panToCenter);
     // Throttle GeoJSON overlay rebuilds cleanly (110ms keeps dotted bike/transit trails silky smooth!)
-    if (panToCenter || now - lastOverlayUpdateTs >= 110) {
+    if (panToCenter || now - lastOverlayUpdateTs >= (walker && walker.pace === 'transit' ? 220 : 110)) {
       lastOverlayUpdateTs = now;
       updateMapOverlayGeoJson();
     }
@@ -8298,6 +8398,17 @@
     pad.addEventListener('pointercancel', stopDrag);
   }
 
+  // Only defer movement bookkeeping. Purchases, catches, imports, pagehide and
+  // visibility changes still save immediately. Read the current state on flush.
+  let movementSaveTimer = null;
+  function scheduleMovementSave() {
+    if (movementSaveTimer !== null) return;
+    movementSaveTimer = setTimeout(function () {
+      movementSaveTimer = null;
+      if (state && state.started) Storage.save(state);
+    }, 1800);
+  }
+
   function handleWalkerSpeedTick(tick) {
     const sp = state.stats.speedProfile;
     if (!sp) return;
@@ -8320,7 +8431,7 @@
     speedSaveAccumSec += tick.dtSec;
     if (speedSaveAccumSec >= 10 && state.started) {
       speedSaveAccumSec = 0;
-      Storage.save(state);
+      scheduleMovementSave();
     }
 
     // Biome-Specific Sustained Stillness Encounters: stay calmly still (< 0.35 m/s) for ~65s to draw out shy/patient Pokémon!
@@ -8444,7 +8555,7 @@
         const addM = Math.floor(fractionalMetersBuffer);
         fractionalMetersBuffer -= addM;
         state.stats.steps = (state.stats.steps || 0) + Math.round(addM * 1.32);
-        Storage.save(state);
+        scheduleMovementSave();
       }
     }
 
@@ -8453,11 +8564,16 @@
 
     // Track 100m Fog of War ("Uncharted Grass") tiles
     let isNewTile = false;
-    if (state.exploredTiles.indexOf(cell.id) === -1) {
+    if (indexedTiles !== state.exploredTiles) {
+      indexedTiles = state.exploredTiles;
+      exploredIndex = new Set(indexedTiles);
+    }
+    if (!exploredIndex.has(cell.id)) {
+      exploredIndex.add(cell.id);
       state.exploredTiles.push(cell.id);
       if (state.started) {
         state.stats.unchartedFinds = (state.stats.unchartedFinds || 0) + 1;
-        Storage.save(state);
+        scheduleMovementSave();
       }
       isNewTile = true;
     }
@@ -8476,7 +8592,7 @@
       if (prevSavedDist >= 8 || pos.source === 'gps-initial' || pos.source === 'teleport' || isTeleportArrive) {
         state.lastLat = pos.lat;
         state.lastLon = pos.lon;
-        Storage.save(state);
+        scheduleMovementSave();
       }
     }
 
@@ -8516,27 +8632,33 @@
     const crossedIntoNewTile = cell.id !== lastTileId;
     if (crossedIntoNewTile && !isTeleportGlide) {
       lastTileId = cell.id;
+      pruneTravelers(pos.lat, pos.lon);
       if (!isNewTile && env.uncharted) {
         env.uncharted = false;
         $('ctrl-uncharted').checked = false;
         needsRecompute = true;
       }
       if (!isAnyTeleport && pos.source !== 'gps-initial' && pos.source !== 'gps-refine') {
-        populateWorldAssetsAround(pos.lat, pos.lon, false);
+        refreshMovementAssets();
         populateTileWildPokemon(pos.lat, pos.lon);
       }
     }
 
     // Auto-fetch OSM + Weather ONLY when actively moving into a genuinely new 100m cell (or arriving from short glide!)
     if (!isTeleportGlide && $('ctrl-auto-fetch-walk').checked && cell.id !== lastFetchedCellId && pos.source !== 'teleport' && (walker.pace !== 'still' || isTeleportArrive)) {
-      lastFetchedCellId = cell.id;
-      loadRealDataForCoords(pos.lat, pos.lon, pos.source === 'gps' ? 'Live Adaptive GPS' : (isTeleportArrive ? 'Map Move' : 'Virtual Joystick'), null);
+      if (isTeleportArrive) loadRealDataForCoords(pos.lat, pos.lon, 'Map Move', null);
+      else requestMovementRefresh();
+      if (needsRecompute) recomputeAndRender();
     } else if (needsRecompute && !isTeleportGlide) {
       recomputeAndRender();
     }
   }
 
+  let lastTelemetryPaint = -Infinity;
   function renderWalkerTelemetry(snap) {
+    if (!state.devMode && activeTab !== 'ecology') return;
+    if (performance.now() - lastTelemetryPaint < 350) return;
+    lastTelemetryPaint = performance.now();
     const api = WorldApi.getTelemetry();
     const sp = (state.stats && state.stats.speedProfile) || { peakSpeedKmh: 0, distanceByBandM: {}, recentSamples: [] };
     const dBand = sp.distanceByBandM || {};
@@ -8678,7 +8800,7 @@
     const modal = $('sign-prefs-modal');
     const list = $('sign-prefs-list');
     if (!modal || !list) return;
-    if ($('play-menu-drawer')) $('play-menu-drawer').hidden = true;
+    if ($('play-tools-drawer')) $('play-tools-drawer').hidden = true;
     const prefs = getLocationSignPrefs();
     list.innerHTML = '';
     SIGN_PREF_ROWS.forEach(function (row) {
@@ -8752,7 +8874,27 @@
     }, 3800);
   }
 
+  let locationRequest = 0;
+  let movementRefreshTimer = null;
+  let lastLocationFetch = -Infinity;
+  function requestMovementRefresh() {
+    if (movementRefreshTimer !== null) return;
+    const gap = walker.pace === 'transit' ? 12000 : 2500;
+    const delay = Math.max(0, gap - (performance.now() - lastLocationFetch));
+    // At the trailing edge always sample the latest position, even after a stop.
+    movementRefreshTimer = setTimeout(function () {
+      movementRefreshTimer = null;
+      if (!walker || !$('ctrl-auto-fetch-walk').checked || state.activeIdleSession) return;
+      if (WorldApi.getGridCell(walker.lat, walker.lon).id === lastFetchedCellId) return;
+      loadRealDataForCoords(walker.lat, walker.lon, walker.gpsActive ? 'Live Adaptive GPS' : 'Virtual Joystick', null);
+    }, delay);
+  }
+
   function loadRealDataForCoords(lat, lon, modeLabel, preferredAreaName) {
+    clearTimeout(movementRefreshTimer);
+    movementRefreshTimer = null;
+    const request = ++locationRequest;
+    lastLocationFetch = performance.now();
     const prevFetchLat = env.lat;
     const prevFetchLon = env.lon;
     const fetchJumpM = (typeof prevFetchLat === 'number' && typeof prevFetchLon === 'number')
@@ -8769,6 +8911,7 @@
       WorldApi.detectWaterFromMapTile(lat, lon),
       WorldApi.fetchReversePlace ? WorldApi.fetchReversePlace(lat, lon) : Promise.resolve(null)
     ]).then(function (res) {
+      if (request !== locationRequest) return;
       const w = res[0];
       const o = Object.assign({}, res[1]);
       const tw = res[2] || { checked: false, onWater: false, nearWater: false };
@@ -8815,9 +8958,10 @@
       }
 
       env.sourceMode = modeLabel;
-      env.lat = lat;
-      env.lon = lon;
-      env.gridCell = cell.id;
+      const moving = walker && (modeLabel === 'Live Adaptive GPS' || modeLabel === 'Virtual Joystick');
+      env.lat = moving ? walker.lat : lat;
+      env.lon = moving ? walker.lon : lon;
+      env.gridCell = WorldApi.getGridCell(env.lat, env.lon).id;
       env.biome = o.biome;
       env.onWater = !!o.onWater;
       env.onBridge = !!o.onBridge;
@@ -8863,7 +9007,7 @@
       env.moonWindowLabel = moon.windowLabel || '';
       env.moonIlluminationPct = moon.illuminationPct;
       env.season = WorldApi.getSeason(now, lat);
-      env.astroEvent = WorldApi.getAstronomicalEvent(now);
+      env.astroEvent = WorldApi.getAstronomicalEvent(now, env.lat, env.lon, env.utcOffsetSec);
 
       syncControlsFromEnv();
       cleanupExpiredMapSpawns();
@@ -8872,7 +9016,9 @@
       if (isFarTeleportFetch) {
         spawnGraceUntil = Date.now() + 3200; // Brief grace delay after teleporting so Pokémon don't ambush immediately!
       }
-      populateWorldAssetsAround(lat, lon, isFarTeleportFetch);
+      // Terrain lookups may resolve several blocks behind a bus.
+      const here = { lat: env.lat, lon: env.lon };
+      populateWorldAssetsAround(here.lat, here.lon, isFarTeleportFetch);
       // Traveling NPCs & Walking-Path Bug Catcher Challengers strictly on dry land!
       if (!env.onWater) {
         const nearWalkPath = (env.osmTags || []).some(function (t) {
@@ -8914,11 +9060,11 @@
         if (waitLeft > 0) {
           setTimeout(function () {
             if ((!$('ctrl-auto-spawn-map') || $('ctrl-auto-spawn-map').checked) && mapSpawns.length === 0 && !activeEncounter && !encounterLocked) {
-              populateTileWildPokemon(lat, lon, true);
+              if (request === locationRequest && walker) populateTileWildPokemon(walker.lat, walker.lon, true);
             }
           }, waitLeft + 250);
         } else {
-          populateTileWildPokemon(lat, lon, true);
+          populateTileWildPokemon(here.lat, here.lon, true);
         }
       }
       // Rare Weather-Triggered Common Migration / Overhead Bird Flock (1.2% chance + 45-min natural cooldown!)
@@ -8933,6 +9079,7 @@
         setStatus('Loaded real data (' + o.source + (o.onWater ? ' · ON WATER' : o.nearWater ? ' · Near Water' : '') + ' + ' + w.source + ') at 100m cell ' + cell.id + '.');
       }
     }).catch(function (err) {
+      if (request !== locationRequest) return;
       try { recomputeAndRender(); } catch (e) { /* ignore */ }
       setStatus('Live location refresh recovered (' + ((err && err.message) || 'network hiccup') + ').');
     });
@@ -9007,13 +9154,19 @@
       else if (env.time === 'dusk') ps.classList.add('sky-dusk');
       else if (env.time === 'dawn') ps.classList.add('sky-dawn');
     }
-    if (weatherOverlay) weatherOverlay.setEnv(env);
+    if (weatherOverlay) {
+      const nightChanged = (weatherOverlay.time === 'night') !== (env.time === 'night');
+      weatherOverlay.setEnv(env);
+      if (nightChanged && map && camConfig.tilt25d) applyCameraPerspective(false);
+    }
     if (walker) syncAmbientWeatherAssets(walker.lat, walker.lon);
     updateMapSkyAndFog();
     updatePlayHudBadge();
     syncFieldMoveControls();
-    renderFactorsSummary(lastTableResult.derived);
-    renderSpawnTable();
+    if (activeTab === 'ecology') {
+      renderFactorsSummary(lastTableResult.derived);
+      renderSpawnTable();
+    }
     renderPokenavNearbyPreview();
     if ($('area-info-popup') && !$('area-info-popup').hidden) {
       renderAreaInfoPopup();
@@ -9036,6 +9189,13 @@
     }).join('');
   }
 
+  function astroLabel() {
+    if (env.astroEvent === 'Blood Moon') return 'Blood Moon · Ghost ×4';
+    if (env.astroEvent === 'Solar Eclipse') return 'Solar eclipse today (global calendar)';
+    if (env.astroEvent === 'Lunar Eclipse') return 'Lunar eclipse above the horizon';
+    return env.astroEvent + ' · Celestial surge ×1.8';
+  }
+
   function renderAreaInfoPopup() {
     if (!lastTableResult) return;
     const envBox = $('area-info-env');
@@ -9050,14 +9210,15 @@
 
     const notes = [];
     if (d.bridgeSnorlaxActive) notes.push('Bridge Snorlax Surge');
-    if (d.nestSpecies) notes.push('Park Nest: ' + d.nestSpecies.name + ' (×3)');
+    if (d.nestSpecies) notes.push('Park Nest: ' + d.nestSpecies.name + ' (×3) · Rotates ' + new Date(Ecology.nestWindow(Date.now()).end).toLocaleDateString());
     if (env.onWater) notes.push('On Water (Mostly Water/Flying + Rare Strays)');
     else if (env.nearWater) notes.push('Near Water (Shoreline ×3)');
     if (d.extremeSummit) notes.push('Summit ≥3,000m');
     else if (d.alpine) notes.push('Alpine 2,000m+');
     else if (d.highlands) notes.push('Highlands 1,000m+');
-    if (env.moon === 'full' && env.time === 'night') notes.push('Full Moon (Clefairy ×4.5)');
-    if (env.moon === 'new' && env.time === 'night') notes.push('New Moon (Ghost ×2.6)');
+    if (env.moon === 'full' && env.time === 'night') notes.push('Full Moon (Fairy ×2.6, Clefairy line ×4.5)');
+    if (env.astroEvent) notes.push(astroLabel());
+    if (env.astroEvent !== 'Blood Moon' && env.moon === 'new' && env.time === 'night') notes.push('New Moon (Ghost ×2.6)');
     if (d.coldSnap || d.snowOnGround) notes.push('Cold/Snow (Ice Unlocked)');
     if (d.heatwave) notes.push('Heatwave (Fire Unlocked)');
 
@@ -9153,7 +9314,7 @@
         : 'Normal';
 
     const lunarRule = env.moon === 'full' && env.time === 'night'
-      ? 'Full Moon Night (Clefairy/Clefable ×4.5 Surge)'
+      ? 'Full Moon Night (Fairy ×2.6, Clefairy line ×4.5)'
       : env.moon === 'new' && env.time === 'night'
         ? 'New Moon Night (Ghost ×2.6 Boost)'
         : 'None active';
@@ -9186,7 +9347,7 @@
     if (env.deviceCharging) activeSpecials.push('Device Charging Easter Egg (×2.5)');
     if (env.birthdayActive) activeSpecials.push('Birthday Cameo + Mew ACTIVE');
     if (env.anniversaryActive) activeSpecials.push('1-Year+ Anniversary + Mew ACTIVE');
-    if (env.astroEvent) activeSpecials.push(env.astroEvent + ' Celestial Surge (×1.8)');
+    if (env.astroEvent) activeSpecials.push(astroLabel());
 
     const rows = [
       ['Data Mode', env.sourceMode],
@@ -9206,7 +9367,7 @@
       ['Time / Moon / Season', env.time.toUpperCase() + (env.sunrise ? ' (' + formatShortTime(env.sunrise) + '–' + formatShortTime(env.sunset) + ')' : '') + ' · ' + env.moonName + ' (~' + env.moonIlluminationPct + '% · ' + lunarRule + ') · ' + env.season + (env.astroEvent ? ' · ★ ' + env.astroEvent : '')],
       ['Movement & Device Signals', env.movement + (derived.benchStillness ? ' [BENCH STILLNESS ×4.0]' : '') + (env.uncharted ? ' + Uncharted Tile (×1.55 rare)' : '') + (env.incense ? ' + Incense (×3.5)' : '') + ' · Battery: ' + (env.deviceCharging ? 'CHARGING (Easter Egg!)' : env.batteryInfo) + (env.birthdayActive ? ' · BIRTHDAY ACTIVE!' : '')],
       ['Active Special Triggers', activeSpecials.length ? activeSpecials.join(' · ') : 'None currently triggered'],
-      ['Hidden / Blocked Pools', 'Fossils (#138–142) disabled in wild (future Fossil Revival) · Ditto (#132) disguise-only (1/128 on catch)'],
+      ['Hidden / Blocked Pools', 'Fossil species (#138–142) do not spawn in the wild · Ditto (#132) disguise-only (1/128 on catch)'],
       ['Journey Memory & Anniversary', (state.started ? 'Started ' + Storage.getJourneyStats(state).startedDate + ' (' + Storage.getJourneyStats(state).milestone + ')' : 'No profile yet') + (env.anniversaryActive ? ' · ★ 1-YEAR+ ANNIVERSARY ACTIVE (Mew & Starters boosted!)' : '')],
       ['Global Roll Odds', 'Shiny: 1 / ' + Ecology.SHINY_DENOMINATOR.toLocaleString() + ' · Ultra-Rare Tiny/Huge: 1 / 256 each · Ditto Disguise: 1 / ' + Ecology.DITTO_DISGUISE_DENOMINATOR]
     ];
@@ -11546,8 +11707,8 @@
       bagItemTile('razz_berry', 'Razz Berry', state.bag.razz_berry || 0),
       bagItemTile('pinap_berry', 'Pinap Berry', state.bag.pinap_berry || 0),
       bagItemTile('poffin', 'Poffin', state.bag.poffin || 0),
-      bagItemTile('silver_berry', 'Silver Berry', state.bag.silver_berry || 0),
-      bagItemTile('golden_berry', 'Golden Berry', state.bag.golden_berry || 0)
+      bagItemTile('silver_berry', 'Bluk Berry', state.bag.silver_berry || 0),
+      bagItemTile('golden_berry', 'Sitrus Berry', state.bag.golden_berry || 0)
     ].join('');
 
     const gearFieldCards = [
@@ -11675,8 +11836,8 @@
       const card = document.createElement('div');
       card.className = 'egg-card' + (ready ? ' is-ready' : '');
       card.innerHTML =
-        '<div style="font-size:1.5rem;">🥚</div>' +
-        '<div><strong>' + escapeHtml((egg.rarityTier || 'Common').toUpperCase()) + ' Egg</strong> (' + (egg.totalHours || 6) + 'h)</div>' +
+        '<div class="egg-icon">' + itemIconImg('shell_' + (egg.eggSize || 'Small')) + '</div>' +
+        '<div><strong>' + escapeHtml((egg.eggSize || egg.rarityTier || 'Common').toUpperCase()) + ' Egg</strong> (' + (egg.totalHours || 6) + 'h)</div>' +
         '<div class="modifiers-cell">' + (ready ? '<strong style="color:#15803d;">READY TO HATCH!</strong>' : (hrs + 'h ' + mins + 'm left')) + '</div>' +
         '<div class="modifiers-cell">Walk Bonus: -' + (egg.bonusMinutesReduced || 0) + ' min</div>';
       if (ready) {
@@ -11706,8 +11867,8 @@
     const idx = state.eggs.findIndex(function (e) { return e.eggId === eggId; });
     if (idx === -1) return;
     const egg = state.eggs[idx];
+    if (egg.hatchAt > Date.now()) return;
     const sp = Data.SPECIES_BY_ID[egg.speciesId] || Data.SPECIES_BY_ID[133];
-    state.eggs.splice(idx, 1);
 
     const size = Ecology.rollSizeVariation(sp.heightDm);
     const nature = Ecology.rollNature();
@@ -11743,9 +11904,10 @@
       caughtMoon: env.moonName || '',
       fieldStamps: ['🥚 Egg-Hatched'],
       heldItem: null,
-      note: 'Hatched from a ' + (egg.rarityTier || 'Mystery') + ' Egg!'
+      note: 'Hatched from a ' + (egg.eggSize || egg.rarityTier || 'Mystery') + ' Egg!'
     };
     const dest = Storage.addCaughtPokemon(state, mon);
+    state.eggs.splice(idx, 1);
     Storage.recordDex(state, sp.id, { caught: true, shiny: shiny, heightMeters: size.actualHeightM, fieldStamps: mon.fieldStamps });
     state.stats.totalCatches = (state.stats.totalCatches || 0) + 1;
     if (shiny) state.stats.shinyCatches = (state.stats.shinyCatches || 0) + 1;
@@ -11756,7 +11918,12 @@
       SoundFx.playEvoFanfare();
       SoundFx.playCry(sp.id, { delayMs: 650, volume: 0.44, pitchSpread: 0.05 });
     }
-    showToast('Oh?! Your Mystery Egg hatched into a Lv.1 ' + (shiny ? '★ SHINY ' : '') + sp.name + ' (' + dest + ')!', 'partner');
+    const message = (shiny ? '★ Shiny ' : '') + sp.name + ' hatched at Lv. 1 and joined your ' + dest + '!';
+    $('egg-hatch-text').textContent = message;
+    $('egg-hatch-icon').src = GbaAssets.getItemIconUrl('shell_' + (egg.eggSize || 'Small'));
+    const dialog = $('egg-hatch-dialog');
+    if (dialog.showModal) dialog.showModal();
+    else showToast(message, 'partner');
   }
 
   function buildStorageCard(mon, inParty) {
@@ -13348,6 +13515,7 @@
   function returnFromWildBattleToCatch() {
     if (!activeBattle || activeBattle.mode !== 'wild' || !activeBattle.wildEncounter) return;
     const enc = activeBattle.wildEncounter;
+    Combat.recoverPartner(state);
     activeBattle = null;
     Storage.save(state);
 
@@ -13401,6 +13569,7 @@
   }
 
   function closeBattleCleanly() {
+    Combat.recoverPartner(state);
     if (partnerSlideOutTimerId) {
       clearTimeout(partnerSlideOutTimerId);
       partnerSlideOutTimerId = null;
@@ -13531,18 +13700,15 @@
         maybeScheduleAutoBattleTurn();
         return;
       }
-      // Entire party fainted — show summary & recover to 25% HP!
+      // Save the recovery before showing the summary in case the tab closes.
       b.ended = true;
-      setBattleLog('All your Pokémon fainted! You hurried back to safety to rest your team.');
+      Combat.recoverPartner(state);
+      Storage.save(state);
+      setBattleLog('Your partner got back up with 1 HP.');
       showBattleSummaryScreen('Your Team Needs Rest', [
-        'All your Pokémon fainted during battle.',
-        'Your team rested back to 25% HP. Use Potions, visit Nurse Joy, or rest 8+ hours for a full heal!'
+        'Your partner recovered 1 HP. The rest of your party is still fainted.',
+        'Use medicine, visit Nurse Joy or rest for 8 hours to heal your team.'
       ], function () {
-        (state.party || []).forEach(function (m) {
-          Combat.ensureCombatState(m);
-          m.hp = Math.max(1, Math.round(m.maxHp * 0.25));
-          m.status = null;
-        });
         if (b.mode === 'wild') {
           activeEncounter = null;
           activeBerry = null;
