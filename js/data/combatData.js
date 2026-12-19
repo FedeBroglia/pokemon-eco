@@ -197,7 +197,7 @@
 
     // Ice
     aurora_beam:   { id: 'aurora_beam',   name: 'Aurora Beam',   type: 'Ice',      cat: 'special',  power: 65,  acc: 100, pp: 20 },
-    ice_beam:      { id: 'ice_beam',      name: 'Ice Beam',      type: 'Ice',      cat: 'special',  power: 90,  acc: 100, pp: 10 },
+    ice_beam:      { id: 'ice_beam',      name: 'Ice Beam',      type: 'Ice',      cat: 'special',  power: 90,  acc: 100, pp: 10, status: 'FRZ', statusChance: 10 },
 
     // Ghost / Dark / Dragon / Steel / Fairy
     lick:          { id: 'lick',          name: 'Lick',          type: 'Ghost',    cat: 'physical', power: 35,  acc: 100, pp: 30, status: 'PAR', statusChance: 30 },

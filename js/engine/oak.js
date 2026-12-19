@@ -45,7 +45,11 @@
     return Data.SPECIES_LIST.filter(sp => !q || normalize(sp.name).includes(q) || String(sp.id) === q);
   }
 
-  function where(sp, rows) {
+  function recognition(sp) {
+    return (/^[aeiou]/i.test(sp.name) ? 'An ' : 'A ') + sp.name + '! I see you’ve registered one in your Pokédex. Well done!';
+  }
+
+  function where(sp, rows, registered) {
     const name = sp.name;
     const hints = Ecology.habitatClues(sp);
     let opening;
@@ -64,6 +68,7 @@
     }
     // Keep the initial sighting and habitat together. Follow up with field clues.
     const [first, ...details] = hints;
+    if (registered) opening = recognition(sp) + (sp.stage === 0 ? " " + opening : " Here’s where I’d look for another.");
     const intro = [opening, first].filter(Boolean).join(' ');
     const replies = [intro];
     for (const clue of details) {
@@ -77,19 +82,13 @@
   function friendship(mon) {
     if (!mon) return ['Let’s find you a partner first. Choose a Pokémon from your party.'];
     const who = mon.nickname || Data.SPECIES_BY_ID[mon.speciesId].name;
-    const moves = ['cut','rock_smash','headbutt','flash','dig','sweet_scent']
-      .map(id => ({ name: id.replace('_', ' ').replace(/\b\w/g, c => c.toUpperCase()), ...Ecology.getPartnerMoStatus(mon, id) }))
-      .filter(m => m.canLearn).sort((a,b) => a.required - b.required);
-    const next = moves.find(m => !m.unlocked);
-    const ready = moves.filter(m => m.unlocked).map(m => m.name);
-    return [
-      'I’ve been watching how ' + who + ' looks at you. Your friendship is at ' + (mon.friendship ?? 70) + ' out of 255.',
-      'Take walks together and share a berry now and then. Those little moments help ' + who + ' learn to trust you.',
-      ready.length && 'You can already count on ' + who + ' to help with ' + ready.join(', ') + '!',
-      next && 'When your friendship reaches ' + next.required + ', try using ' + next.name + ' together.',
-      'At 255, your partner can even run ahead to pick up berries and items for you!'
-    ].filter(Boolean);
+    const bond = mon.friendship ?? 70;
+    if (bond >= 255) return [who + ' keeps looking back to make sure you’re coming along. You two are best friends!', 'Let your partner take the lead sometimes. You might get a little help gathering things on your walks.'];
+    if (bond >= 200) return [who + ' feels right at home with you. That’s a very strong bond.', 'Try a workout together. I think your partner would love the chance to show you what it can do.'];
+    if (bond >= 140) return [who + ' perks up at the sound of your voice. I’d say you’re good friends!', 'Try taking your whole team to Café & Meal. A little time together does everyone good.'];
+    if (bond >= 70) return [who + ' is starting to trust you. See how close it stays?', 'Open Pokémon from the menu, tap your partner, then choose a Razz or Pinap Berry under Partner Care.'];
+    return [who + ' seems a little distant. That’s all right. Give it time.', 'Start with a quiet walk together. When you stop for a rest, try giving your partner a gentle pat.'];
   }
 
-  global.PokeEco.Oak = { ensureBriefing, search, where, friendship };
+  global.PokeEco.Oak = { ensureBriefing, search, recognition, where, friendship };
 })(window);

@@ -141,7 +141,9 @@
       if (!def || !Array.isArray(def.steps)) return;
       const wasComplete = isMissionComplete(inst);
       if (!inst.progress) inst.progress = {};
+      const current = def.sequential && def.steps.find(st => (inst.progress[st.id] || 0) < st.target);
       def.steps.forEach(function (st) {
+        if (current && current !== st) return;
         if (st.eventType !== eventType) return;
         const cur = inst.progress[st.id] || 0;
         const target = st.target || 1;
@@ -204,7 +206,35 @@
     };
   }
 
+  const sleepStudy = 'sleep_study';
+  registerMission({
+    id:sleepStudy, title:'The Sound of Sleep', giver:'Professor Oak',
+    summary:'Study sleep in the wild, in order. I’ll use your notes to make a Poké Flute.',
+    sequential:true,
+    steps:[
+      {id:'research', label:'Catch Jigglypuff, Drowzee, Hypno or Abra', eventType:'catch', filter:{sleepSpecies:true}, target:1},
+      {id:'night', label:'Catch Pokémon at night', eventType:'catch', filter:{night:true}, target:3},
+      {id:'sleep', label:'Catch sleeping Pokémon (in the field or in battle)', eventType:'catch', filter:{asleep:true}, target:2}
+    ],
+    reward:{items:{poke_flute:1}}
+  });
+  function recordWildCatch(state, enc, sp, env, shiny) {
+    const inst = ensureMissionState(state).active.find(m=>m.id === sleepStudy);
+    const before = inst && Object.values(inst.progress).join(',');
+    recordEvent(state,'catch',{speciesId:sp.id, types:sp.types, biome:env.biome, shiny:!!shiny,
+      sleepSpecies:[39,63,96,97].includes(sp.id), night:env.time === 'night',
+      asleep:enc.combatState ? enc.combatState.status === 'SLP' : enc.wildBehavior === 'sleeping'});
+    if (inst && before !== Object.values(inst.progress).join(',')) {
+      const step = REGISTRY[sleepStudy].steps.find(s => inst.progress[s.id] < s.target);
+      if (!step || inst.progress[step.id] === 0) PokeEco.Progression.addMessage(state,'sleep_' + (step?.id || 'ready'),
+        'Professor Oak','The Sound of Sleep', !step ? 'That’s it! I’ve finished the Poké Flute. Collect it in Missions, then tap a sleeping Snorlax.' :
+        step.id === 'night' ? 'A fascinating find! Let’s see what happens after dark. Catch three Pokémon at night.' :
+          'Now for the last test. Catch two sleeping Pokémon. Look for the little zZz, or try putting one to sleep in battle.');
+    }
+  }
+
   PokeEco.Missions = {
+    sleepStudy, recordWildCatch,
     ensureMissionState: ensureMissionState,
     registerMission: registerMission,
     getDefinition: getDefinition,

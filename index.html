@@ -12,8 +12,8 @@
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="styles/main.css?v=20261219j" />
-  <link rel="stylesheet" href="styles/mobile.css?v=20261219j" />
+  <link rel="stylesheet" href="styles/main.css?v=20261219k" />
+  <link rel="stylesheet" href="styles/mobile.css?v=20261219k" />
 </head>
 <body class="play-mode awaiting-location">
   <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
@@ -738,6 +738,21 @@
           <button type="button" id="btn-box-transfer-mode">Transfer to Oak</button>
         </div>
       </div>
+      <form id="box-filters" class="box-tools">
+        <input name="query" type="search" placeholder="Name, number, place or stamp" aria-label="Search stored Pokémon">
+        <select name="order" aria-label="Sort Pokémon"><option value="">Box order</option><option value="recent">Newest</option><option value="dex">Dex number</option><option value="name">Name</option><option value="level">Highest level</option><option value="low">Lowest level</option><option value="friendship">Friendship</option><option value="height">Tallest</option></select>
+        <details><summary>Filters</summary><div class="box-criteria">
+          <select name="type" aria-label="Type"><option value="">All types</option></select>
+          <select name="rarity" aria-label="Rarity"><option value="">All rarities</option><option value="abundant">Abundant</option><option value="common">Common</option><option value="uncommon">Uncommon</option><option value="rare">Rare</option><option value="ultra_rare">Ultra rare</option></select>
+          <select name="size" aria-label="Size"><option value="">All sizes</option></select>
+          <input type="number" name="min" min="1" max="100" placeholder="Min level" aria-label="Minimum level">
+          <input type="number" name="max" min="1" max="100" placeholder="Max level" aria-label="Maximum level">
+        </div></details>
+        <button type="reset">Clear filters</button>
+        <button type="button" id="smart-transfer">Oak’s picks</button>
+        <small id="box-results" aria-live="polite"></small>
+      </form>
+      <p class="help-text" id="box-advice" hidden>Oak suggests lower-level duplicates from the current results. He keeps level ties and special Pokémon. Check the selected cards before sending.</p>
       <div id="box-group-bar" class="box-group-bar" hidden></div>
       <div id="box-transfer-bar" class="box-transfer-bar" hidden>
         <span id="box-transfer-count">0 selected</span>
@@ -791,6 +806,7 @@
     <div id="dex-detail-modal" class="encounter-modal" hidden>
       <div class="dex-detail-card">
         <div class="encounter-head">
+          <button type="button" id="btn-close-dex-detail" aria-label="Back to species">←</button>
           <strong id="dex-detail-title">#001 Bulbasaur</strong>
         </div>
         <div id="dex-discovery-banner" class="dex-discovery-banner" hidden>★ NEW POKÉDEX DATA REGISTERED!</div>
@@ -1018,6 +1034,7 @@
 
         <!-- Centered Wild Pokémon + Pixel-Art Size-Matched Shadow + Centered Difficulty Ring -->
         <div id="enc-wild-center" class="pogo-wild-center">
+          <span id="enc-foe-sleep" class="wild-zzz battle-sleep" hidden>zZz</span>
           <div id="enc-sprite-loading" class="enc-sprite-loading" hidden>Loading...</div>
           <canvas id="enc-wild-shadow" class="enc-pixel-shadow" width="64" height="20"></canvas>
           <img id="enc-wild-sprite" class="enc-gen5-sprite" alt="Wild Pokémon" />
@@ -1039,6 +1056,7 @@
 
         <!-- Active Player / Partner Pokémon (Slides gracefully into bottom-left when entering Battle Mode!) -->
         <div id="enc-partner-observer" class="pogo-partner-observer" hidden>
+          <span id="enc-player-sleep" class="wild-zzz battle-sleep" hidden>zZz</span>
           <img id="enc-partner-back" class="pogo-partner-back" alt="Your Pokémon" />
         </div>
 
@@ -1262,28 +1280,28 @@
   <script defer src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script defer src="js/data/pokeapi_bundle.js"></script>
   <script defer src="js/data/pmd_anims_bundle.js"></script>
-  <script defer src="js/data/red_sprites_bundle.js?v=20261219j"></script>
+  <script defer src="js/data/red_sprites_bundle.js?v=20261219k"></script>
   <script defer src="js/data/firered_assets_bundle.js"></script>
-  <script defer src="js/data/gen1.js?v=20261219j"></script>
-  <script defer src="js/data/combatData.js?v=20261219j"></script>
-  <script defer src="js/engine/storage.js?v=20261219j"></script>
-  <script defer src="js/engine/combat.js?v=20261219j"></script>
-  <script defer src="js/engine/missions.js?v=20261219j"></script>
-  <script defer src="js/engine/distanceService.js?v=20261219j"></script>
-  <script defer src="js/data/skyCalendar.js?v=20261219j"></script>
-  <script defer src="js/engine/worldApi.js?v=20261219j"></script>
-  <script defer src="js/engine/walker.js?v=20261219j"></script>
-  <script defer src="js/engine/gbaAssets.js?v=20261219j"></script>
-  <script defer src="js/engine/weatherFx.js?v=20261219j"></script>
-  <script defer src="js/engine/pmdSprites.js?v=20261219j"></script>
-  <script defer src="js/engine/soundFx.js?v=20261219j"></script>
-  <script defer src="js/engine/ecology.js?v=20261219j"></script>
-  <script defer src="js/engine/idleModes.js?v=20261219j"></script>
-  <script defer src="js/engine/oak.js?v=20261219j"></script>
-  <script defer src="js/engine/progression.js?v=20261219j"></script>
-  <script defer src="js/engine/landscape.js?v=20261219j"></script>
-  <script defer src="js/ui/inbox.js?v=20261219j"></script>
-  <script defer src="js/ui/app.js?v=20261219j"></script>
+  <script defer src="js/data/gen1.js?v=20261219k"></script>
+  <script defer src="js/data/combatData.js?v=20261219k"></script>
+  <script defer src="js/engine/storage.js?v=20261219k"></script>
+  <script defer src="js/engine/combat.js?v=20261219k"></script>
+  <script defer src="js/engine/missions.js?v=20261219k"></script>
+  <script defer src="js/engine/distanceService.js?v=20261219k"></script>
+  <script defer src="js/data/skyCalendar.js?v=20261219k"></script>
+  <script defer src="js/engine/worldApi.js?v=20261219k"></script>
+  <script defer src="js/engine/walker.js?v=20261219k"></script>
+  <script defer src="js/engine/gbaAssets.js?v=20261219k"></script>
+  <script defer src="js/engine/weatherFx.js?v=20261219k"></script>
+  <script defer src="js/engine/pmdSprites.js?v=20261219k"></script>
+  <script defer src="js/engine/soundFx.js?v=20261219k"></script>
+  <script defer src="js/engine/ecology.js?v=20261219k"></script>
+  <script defer src="js/engine/idleModes.js?v=20261219k"></script>
+  <script defer src="js/engine/oak.js?v=20261219k"></script>
+  <script defer src="js/engine/progression.js?v=20261219k"></script>
+  <script defer src="js/engine/landscape.js?v=20261219k"></script>
+  <script defer src="js/ui/inbox.js?v=20261219k"></script>
+  <script defer src="js/ui/app.js?v=20261219k"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

@@ -388,6 +388,11 @@
           if (typeof starterGuess.favorite !== 'boolean') starterGuess.favorite = true;
         }
       }
+      for (const m of allMons) {
+        if (!m?.isStarter) continue;
+        const d = merged.pokedex?.[m.speciesId];
+        if (d && !d.wildCaught && d.count === 1 && !allMons.some(other => other !== m && other.speciesId === m.speciesId)) d.starterOnly = true;
+      }
       return merged;
     } catch (e) {
       console.warn('Save load failed, resetting to default:', e);
@@ -424,6 +429,17 @@
     entry.seen = true;
     if (o.shiny) entry.shinySeen = true;
     if (o.caught) {
+      if (!entry.caught) (state.pendingDiscoveries ||= []).push(speciesId);
+      if (o.starter) entry.starterOnly = true;
+      if (o.wild) {
+        entry.starterOnly = false;
+        entry.wildCaught = true;
+        const sp = PokeEco.Data.SPECIES_BY_ID[speciesId];
+        if (sp?.types.includes('Water') && !state.firstWaterCatch && !state.bag?.old_rod && !state.bag?.good_rod && !state.bag?.super_rod) {
+          state.firstWaterCatch = speciesId;
+          state.fisherIntroPending = true;
+        }
+      }
       entry.caught = true;
       entry.count = (entry.count || 0) + 1;
       if (o.shiny) entry.shinyCaught = true;
@@ -549,7 +565,53 @@
     }
   }
 
+  function boxView(state, f = {}, env) {
+    const data = PokeEco.Data.SPECIES_BY_ID;
+    const counts = {}, best = {};
+    const score = m => (m.level || 1) * 1000 + Object.values(m.ivs || {}).reduce((a,b) => a + Number(b), 0);
+    for (const mon of [...state.party, ...state.box]) {
+      const id = mon.speciesId;
+      counts[id] = (counts[id] || 0) + 1;
+      if (!best[id] || score(mon) > score(best[id])) best[id] = mon;
+    }
+    const query = (f.query || '').toLowerCase().trim().replace(/^#?0+(?=\d)/,'').replace(/^#/,'');
+    const specialSize = m => m.isUltraRareSize || /huge|tiny/i.test(m.sizeCode);
+    const safe = (m,sp) => m.level < best[sp.id].level && !m.isStarter && !m.favorite && !m.nickname && !m.shiny &&
+      !specialSize(m) && !m.heldItem && !m.everstoneEvolved && !m.statOverrideSpeciesId && m.uid !== state.partnerUid &&
+      sp.stage !== 0 && !['rare','ultra_rare'].includes(sp.rarityTier) && !sp.traits.includes('fossil_revival_only') &&
+      !m.fieldStamps?.some(t => /egg|true-to-self|event/i.test(t)) && !m.isEvent && !m.isGift &&
+      !Object.values(m.ivs || {}).some(v => v === 31) && !(m.friendship >= 140);
+    const matches = m => {
+      const sp = data[m.speciesId];
+      if (!sp || (query && ![sp.name,m.nickname,m.caughtPlaceName,m.caughtArea,...(m.fieldStamps||[])].some(s=>s?.toLowerCase().includes(query)) && String(sp.id) !== query)) return false;
+      if (f.type && !sp.types.includes(f.type) || f.rarity && sp.rarityTier !== f.rarity) return false;
+      if (f.min && m.level < +f.min || f.max && m.level > +f.max) return false;
+      if (f.size && (m.sizeCode || 'M') !== f.size) return false;
+      return (f.flags || []).every(flag => {
+        switch (flag) {
+          case 'duplicate': return counts[sp.id] > 1;
+          case 'named': return !!m.nickname;
+          case 'special': return specialSize(m);
+          case 'fainted': return m.hp === 0;
+          case 'evolves': return !!sp.evo;
+          case 'ready': return PokeEco.Ecology.getEvolutionOptions(m,state.bag,env).some(e=>e.ready);
+          case 'suggested': return safe(m,sp);
+          default: return !!m[flag];
+        }
+      });
+    };
+    const visible = state.box.filter(matches);
+    const sorters = { level:(a,b)=>score(b)-score(a), low:(a,b)=>score(a)-score(b),
+      dex:(a,b)=>a.speciesId-b.speciesId, name:(a,b)=>data[a.speciesId].name.localeCompare(data[b.speciesId].name),
+      friendship:(a,b)=>(b.friendship??70)-(a.friendship??70), height:(a,b)=>b.heightMeters-a.heightMeters };
+    if (f.order === 'recent') visible.reverse();
+    else if (sorters[f.order]) visible.sort(sorters[f.order]);
+    const party = state.party.filter(m=>!(f.flags || []).includes('suggested') && matches(m));
+    return { party, visible, suggestions:visible.filter(m => safe(m,data[m.speciesId])) };
+  }
+
   PokeEco.Storage = {
+    boxView,
     makeUid: makeUid,
     getTodayKey: getTodayKey,
     getJourneyStats: getJourneyStats,

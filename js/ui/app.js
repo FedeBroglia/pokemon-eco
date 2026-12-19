@@ -110,7 +110,7 @@
   let boxTransferMode = false;
   let boxSelectedUids = {};
   let tabBackStack = [];
-  let dexReturnToPlayOnClose = false;
+  let dexReturnTab = null;
   let dexDiscoveryTimerId = null;
   let quickBuyBallId = 'poke_ball';
   let activeFossilNpc = null;
@@ -240,13 +240,15 @@
         if (inboxUI.inDex() && inboxUI.back()) return;
         if (dexDiscoveryTimerId) { clearTimeout(dexDiscoveryTimerId); dexDiscoveryTimerId = null; }
         if ($('dex-detail-modal')) $('dex-detail-modal').hidden = true;
-        if (dexReturnToPlayOnClose) {
-          dexReturnToPlayOnClose = false;
-          switchTab('play', { fromBack: true });
+        if (dexReturnTab) {
+          const previous = dexReturnTab;
+          dexReturnTab = null;
+          switchTab(previous, { fromBack: true });
         }
       } else {
         const el = $(topModal);
         if (el) el.hidden = true;
+        if (topModal === 'trainer-challenge-modal' && pendingFarewell) pendingFarewell();
         if (topModal === 'trainer-challenge-modal' && pendingChallengeNpc) {
           pendingChallengeNpc.declined = true;
           pendingChallengeNpc.state = 'idle';
@@ -276,7 +278,19 @@
     }
   }
 
+  function presentDiscoveries() {
+    if (!state?.started || !state.pendingDiscoveries?.length || getTopOpenBackModalId() || state.activeIdleSession ||
+        ['setup-panel','evo-modal','idle-lock-overlay','forage-popup-banner','encounter-box'].some(id => !$(id).hidden) ||
+        $('egg-hatch-dialog').open) return;
+    const id = state.pendingDiscoveries.shift();
+    const returnTab = activeTab === 'pokedex' ? null : activeTab;
+    if (returnTab) switchTab('pokedex', {fromBack:true});
+    openPokedexDetail(id, { isNewDiscovery:true, returnTab });
+    Storage.save(state);
+  }
+
   function initUniversalBackObserver() {
+    $('egg-hatch-dialog').addEventListener('close', presentDiscoveries);
     const watchIds = UNIVERSAL_BACK_MODAL_IDS.concat(['encounter-box', 'setup-panel', 'forage-popup-banner', 'evo-modal', 'idle-lock-overlay']);
     document.addEventListener('click', function (event) {
       const top = getTopOpenBackModalId();
@@ -310,6 +324,7 @@
       const obs = new MutationObserver(function (changes) {
         const opened = changes.slice().reverse().find(change => !change.target.hidden);
         if (opened) closeDrawers(opened.target);
+        if (state?.pendingDiscoveries?.length) presentDiscoveries();
         if (!getTopOpenBackModalId() && state.foragingPackages && state.foragingPackages.length &&
             changes.some(c => c.target.hidden && c.target.id !== 'forage-popup-banner')) syncForagePouchButton();
         syncUniversalBackButton();
@@ -1000,7 +1015,7 @@
     showIdle(mode) { switchPokenavTab('idle'); renderPokenavIdleModes(mode); },
     showContacts() {
       if (dexDiscoveryTimerId) clearTimeout(dexDiscoveryTimerId);
-      dexReturnToPlayOnClose = false;
+      dexReturnTab = null;
       $('dex-detail-modal').hidden = true;
       switchTab('play');
       togglePokenavPopup('inbox');
@@ -1009,6 +1024,8 @@
   });
 
   function talk(el, pages, done) {
+    clearTimeout(dialogue.get(el)?.timer);
+    dialogue.delete(el);
     let index = 0;
     function advance() {
       if (reveal(el) || index === pages.length) return;
@@ -1487,6 +1504,33 @@
         renderStorage();
       });
     }
+    const filters = $('box-filters');
+    filters.onsubmit = e => e.preventDefault();
+    for (const type of [...new Set(Data.SPECIES_LIST.flatMap(s=>s.types))].sort()) filters.elements.type.add(new Option(type,type));
+    for (const [id,title] of Object.entries({ duplicate:'Duplicates', shiny:'Shiny', favorite:'Starred', named:'Named',
+      special:'Huge or tiny', heldItem:'Holding item', fainted:'Fainted', evolves:'Has evolution', ready:'Ready to evolve', suggested:'Oak’s picks' })) {
+      const label = document.createElement('label');
+      const input = document.createElement('input');
+      input.type = 'checkbox'; input.name = 'flags'; input.value = id;
+      label.append(input, title);
+      filters.querySelector('.box-criteria').append(label);
+    }
+    function refreshFilters() {
+      boxSelectedUids = {};
+      boxExpandedSpeciesId = null;
+      renderStorage();
+    }
+    filters.oninput = refreshFilters;
+    filters.onreset = () => setTimeout(refreshFilters,0);
+    $('smart-transfer').onclick = () => {
+      const picks = currentBoxView().suggestions;
+      if (!picks.length) return showToast('Oak found no spare duplicates in this view.');
+      boxSelectedUids = Object.fromEntries(picks.map(m => [m.uid,true]));
+      boxTransferMode = true;
+      boxViewMode = 'all';
+      renderStorage();
+      showToast('Oak picked '+picks.length+' weaker duplicates. Review before sending.');
+    };
     if ($('btn-box-transfer-mode')) {
       $('btn-box-transfer-mode').addEventListener('click', function () {
         boxTransferMode = !boxTransferMode;
@@ -1523,9 +1567,10 @@
         if (inboxUI.inDex() && inboxUI.back()) return;
         if (dexDiscoveryTimerId) { clearTimeout(dexDiscoveryTimerId); dexDiscoveryTimerId = null; }
         if ($('dex-detail-modal')) $('dex-detail-modal').hidden = true;
-        if (dexReturnToPlayOnClose) {
-          dexReturnToPlayOnClose = false;
-          switchTab('play');
+        if (dexReturnTab) {
+          const previous = dexReturnTab;
+          dexReturnTab = null;
+          switchTab(previous, { fromBack: true });
         }
       });
     }
@@ -2167,7 +2212,7 @@
     state.partnerUid = starter.uid;
     Storage.recordDex(state, starter.speciesId, {
       caught: true,
-      shiny: starter.shiny,
+      starter: true, shiny: starter.shiny,
       heightMeters: starter.heightMeters
     });
     Storage.save(state);
@@ -2435,7 +2480,9 @@
       const nextBday = WorldApi.isPlayerBirthday(state.birthday, now);
       const j = Storage.getJourneyStats(state, now);
 
-      const changed =
+      const rainExpired = env.lastRainAt && Date.now() - env.lastRainAt > 7200000;
+      if (rainExpired) env.lastRainAt = 0;
+      const changed = rainExpired ||
         nextTime !== env.time ||
         nextMoon.id !== env.moon ||
         nextSeason !== env.season ||
@@ -2465,6 +2512,7 @@
     setInterval(function () {
       if (document.hidden || env.lat === null || env.lon === null || env.sourceMode === 'Manual Override') return;
       WorldApi.fetchLiveWeather(env.lat, env.lon).then(function (w) {
+        env.lastRainAt = w.lastRainAt || 0;
         env.weather = w.weather;
         env.weatherLabel = w.weatherLabel;
         env.wmoCode = w.wmoCode;
@@ -2844,11 +2892,12 @@
         mon.level = Math.min(100, before + gainLv);
         const sp = Data.SPECIES_BY_ID[mon.speciesId];
         const mName = mon.nickname || (sp ? sp.name : 'Your Pokémon');
+        Progression.reportLevel(state,mon,before);
         state.pokenavInbox.unshift({
           id: 'caretaker_ret_' + (stay.startedAt || now),
           sender: state.contacts?.caretaker || 'Traveling Caretaker', contact: 'caretaker',
           title: mName + ' is Ready to Come Home!',
-          body: (mon.level > before ? Progression.levelNews(mon, before) + ' ' : '') + 'Your 24-hour stay is over. Welcome ' + mName + ' home!',
+          body: 'Your 24-hour stay is over. Welcome ' + mName + ' home!',
           caretakerReturn: true,
           claimed: false,
           date: Storage.getTodayKey(),
@@ -2982,10 +3031,11 @@
       const inst = entry.inst;
       const card = document.createElement('div');
       card.className = 'mission-card' + (entry.readyToClaim ? ' is-ready' : '');
-      const stepsHtml = (def.steps || []).map(function (st) {
+      const current = def.sequential && def.steps.find(st => inst.progress[st.id] < st.target);
+      const stepsHtml = (def.steps || []).map(function (st, i) {
         const cur = (inst.progress && inst.progress[st.id]) || 0;
         const tgt = st.target || 1;
-        return '<div class="mission-step-row"><span>' + escapeHtml(st.label) + '</span><strong>' + cur + '/' + tgt + '</strong></div>';
+        return '<div class="mission-step-row"><span>' + (def.sequential ? (i+1) + '. ' : '') + escapeHtml(st.label) + (current === st ? ' · Now' : '') + '</span><strong>' + cur + '/' + tgt + '</strong></div>';
       }).join('');
       card.innerHTML =
         '<div><strong>' + escapeHtml(def.title) + '</strong> <span class="modifiers-cell">· ' + escapeHtml(def.giver || 'Professor Oak') + '</span></div>' +
@@ -3559,6 +3609,7 @@
       const sp = Data.SPECIES_BY_ID[ps.encounter.speciesId];
       if (!sp) return;
       const enc = Object.assign({}, ps.encounter, { species: sp });
+      enc.level = Math.max(enc.level || 1, Ecology.evolutionFloor(sp.id));
       if (!Ecology.canCarryBall(enc)) delete enc.guardedLoot;
       const sizeScale = (enc.size && enc.size.code === 'HUGE ★') ? 1.24
         : (enc.size && enc.size.code === 'XXL') ? 1.12
@@ -3587,7 +3638,7 @@
         idleProb: 0.44,
         sizeScale: sizeScale,
         elevationMode: ps.moveState === 'sleeping' ? 'grounded' : getOverworldElevationMode(sp, env.onWater),
-        moveState: ps.moveState || 'idle',
+        moveState: sp.id === 143 ? 'sleeping' : ps.moveState || 'idle',
         headingRad: typeof ps.headingRad === 'number' ? ps.headingRad : (Math.random() * Math.PI * 2),
         animStartedAt: now,
         alertUntil: 0,
@@ -3951,13 +4002,31 @@
   function startMapMovementLoop() {
     if (mapMoveTimerId) clearInterval(mapMoveTimerId);
     let lastTickTs = Date.now();
-    let collisionCheckAccum = 0;
+    let collisionCheckAccum = 0, nextChorus = 0;
     mapMoveTimerId = setInterval(function () {
       const now = Date.now();
       const dtSec = Math.min(0.12, Math.max(0.015, (now - lastTickTs) / 1000));
       lastTickTs = now;
       if (document.hidden || isAnyUiOverlayOpen()) return;
+      if (state?.pendingDiscoveries?.length) { presentDiscoveries(); return; }
+      if (state?.fisherIntroPending && walker && map && fieldReady && now >= nextFisherCheck && !activeBattle) {
+        nextFisherCheck = now + 3000;
+        const fisher = trainerNpcs.find(n => n.kind === 'fisherman' && !n.defeated) || spawnTrainerNpc(false, 'fisherman', true);
+        if (fisher) {
+          fisher.firstCatch = Data.SPECIES_BY_ID[state.firstWaterCatch].name;
+          state.fisherIntroPending = false;
+          Storage.save(state);
+          openTrainerChallengeModal(fisher);
+          return;
+        }
+      }
       tickTrainerNpcs(dtSec, now);
+      if (SoundFx && env.time === 'dawn' && now >= nextChorus) {
+        nextChorus = now + 10000 + Math.random()*13000;
+        const singers = mapSpawns.filter(s => s.moveState !== 'sleeping' && Ecology.singsAtDawn(s.encounter.species));
+        const singer = singers[Math.floor(Math.random()*singers.length)];
+        if (singer) SoundFx.playCry(singer.encounter.speciesId,{volume:0.16});
+      }
       if (!mapSpawns.length) return;
       let anyMoved = false;
 
@@ -3987,6 +4056,11 @@
           continue;
         }
 
+        if (sid === 143) {
+          s.moveState = 'sleeping';
+          if (s.departAt && now >= s.departAt) removeMapSpawn(s.id);
+          continue;
+        }
         // 0b. Natural 5–8 Min Lifetime Departure: walk steadily AWAY from Red with added speed, fade out & despawn!
         if (!s.isOverheadFlock && !s.isMigration && s.moveState !== 'fleeing' && s.moveState !== 'departing' && s.departAt && now >= s.departAt) {
           s.moveState = 'departing';
@@ -4253,10 +4327,10 @@
       const minSepM = Math.max(3, debugConfig.minSeparationM || 9.5);
       for (let a = 0; a < mapSpawns.length; a++) {
         const p1 = mapSpawns[a];
-        if (!p1 || p1.isOverheadFlock || p1.teleportingOut) continue;
+        if (!p1 || p1.encounter.speciesId === 143 || p1.isOverheadFlock || p1.teleportingOut) continue;
         for (let b = a + 1; b < mapSpawns.length; b++) {
           const p2 = mapSpawns[b];
-          if (!p2 || p2.isOverheadFlock || p2.teleportingOut) continue;
+          if (!p2 || p2.encounter.speciesId === 143 || p2.isOverheadFlock || p2.teleportingOut) continue;
           const dPair = WorldApi.haversineMeters(p1.lat, p1.lon, p2.lat, p2.lon);
           if (dPair < minSepM) {
             const cosP = Math.max(0.2, Math.cos((p1.lat * Math.PI) / 180));
@@ -4620,7 +4694,7 @@
 
     const idleProb = isBridgeSnorlax ? 0.01 : isOutOfHoursSleeper ? 0.03 : isSnorlaxSleeper ? 0.16 : isSleepy ? 0.42 : isQuick ? 0.22 : 0.37;
     const initRoll = Math.random();
-    const startState = (opts && opts.forcedState)
+    const startState = enc.speciesId === 143 ? 'sleeping' : (opts && opts.forcedState)
       ? opts.forcedState
       : ((isOutOfHoursSleeper || isBridgeSnorlax)
           ? 'sleeping'
@@ -4639,7 +4713,7 @@
     const isNaturalFlock = !opts && FLOCK_SPECIES_IDS.indexOf(enc.speciesId) !== -1;
     const isHerdSentinelLead = !opts && SENTINEL_HERD_IDS.indexOf(enc.speciesId) !== -1;
     const isNaturalGroupLead = isNaturalFlock || isHerdSentinelLead;
-    if (isNaturalGroupLead) enc.level = Ecology.wildLevel(env.partyLevel, enc.weatherBoost, true);
+    if (isNaturalGroupLead) enc.level = Math.max(Ecology.evolutionFloor(enc.speciesId), Ecology.wildLevel(env.partyLevel, enc.weatherBoost, true));
     const groupId = (opts && opts.groupId) ? opts.groupId : (isNaturalGroupLead ? ('grp_' + id) : null);
 
     // Universal 30% Rule for Passing Groups & Solo Overhead Flyers:
@@ -4647,7 +4721,7 @@
     // - Natural walking herd (Tauros, Ponyta, Nidorans): 30% chance to spawn as a brisk passing STAMPEDE!
     // - ANY solo flying-capable or levitating Pokémon (including Dragonite, Charizard, Pidgeot, Zubat, Magnemite, Gastly, etc.):
     //   clean universal 30% chance to spawn flying overhead!
-    const isNaturalOverheadGroup = isNaturalGroupLead && canFlyOrLevitate && Math.random() < 0.30;
+    const isNaturalOverheadGroup = isNaturalGroupLead && canFlyOrLevitate && Math.random() < (env.time === 'dawn' ? 0.55 : 0.30);
     const isNaturalStampedeGroup = isNaturalGroupLead && !canFlyOrLevitate && Math.random() < 0.30;
     const canRollSoloOverhead = (!opts || !!opts.allowSoloOverhead) && !isNaturalGroupLead && canFlyOrLevitate && !isBridgeSnorlax;
     const isSoloOverheadFlyer = canRollSoloOverhead && Math.random() < 0.30;
@@ -4853,6 +4927,14 @@
       const mystery = $('ctrl-mystery-pins').checked;
       setStatus('Spawned ' + (mystery ? 'a mysterious Pokémon' : enc.species.name + (isNaturalFlock ? ' flock' : '')) + ' on the map (' + pt.distM + 'm away). Walk into it or click it!');
     }
+    if (!opts && !effectiveOverhead && !effectiveStampede && mapSpawns.length < baseEffCap) {
+      const other = Ecology.companion(enc.speciesId,lastTableResult.rows);
+      if (other) {
+        const nearby = randomPointAround(pt.lat,pt.lon,11,18);
+        spawnWildOnMap(false,null,{speciesId:other,lat:nearby.lat,lon:nearby.lon,
+          reason:'Alongside '+enc.species.name, silentCry:true, isOverheadFlock:false});
+      }
+    }
     return spawnObj;
   }
 
@@ -4865,7 +4947,7 @@
     const hitR = Math.max(6, debugConfig.hitRadiusM || MAP_HIT_RADIUS_M);
     for (let i = 0; i < mapSpawns.length; i++) {
       const s = mapSpawns[i];
-      if (!s || s.encounter?.fieldMove || s.isOverheadFlock || s.teleportingOut) continue; // Field moves require a tap. Overhead flying flocks NEVER trigger walk-into encounters — click them!
+      if (!s || s.encounter?.speciesId === 143 || s.encounter?.fieldMove || s.isOverheadFlock || s.teleportingOut) continue; // Field moves require a tap. Overhead flying flocks NEVER trigger walk-into encounters — click them!
       if (now < (s.cooldownUntil || 0)) continue;
       if (now - (s.createdAt || 0) < 2200) continue; // Brief spawn grace so newly appeared Pokémon never ambush instantly!
       const dist = WorldApi.haversineMeters(lat, lon, s.lat, s.lon);
@@ -4900,8 +4982,21 @@
       return;
     }
     const enc = spawnObj.encounter;
+    if (enc.speciesId === 143 && !state.bag.poke_flute) {
+      const id = Missions.sleepStudy;
+      const inst = Missions.startMission(state,id);
+      const step = inst && Missions.getDefinition(id).steps.find(s => inst.progress[s.id] < s.target);
+      const hint = !step ? 'Your Poké Flute is ready. Collect it in Missions, then come back here!' :
+        'Snorlax is fast asleep! I wonder what would wake it. Let’s do some research together. ' + step.label + '.';
+      Progression.addMessage(state, 'oak_sleep_study', 'Professor Oak', 'The Sound of Sleep', hint);
+      Storage.save(state);
+      syncPokenavUnreadBadge();
+      fieldDialogue({}, 'Professor Oak', [hint], 'Missions', () => togglePokenavPopup('missions'));
+      return;
+    }
     const wasSleeping = spawnObj.moveState === 'sleeping';
-    enc.wildBehavior = enc.fieldMove ? 'attacking' : Ecology.rollWildBehavior(env, spawnObj.moveState);
+    if (wasSleeping && enc.speciesId !== 143) Combat.createWildBattleMon(enc).status = 'SLP';
+    enc.wildBehavior = enc.speciesId === 143 ? 'woken by the Poké Flute' : enc.fieldMove ? 'attacking' : Ecology.rollWildBehavior(env, spawnObj.moveState);
     if (wasSleeping) {
       spawnObj.moveState = 'idle';
       spawnObj.animStartedAt = Date.now();
@@ -4923,11 +5018,11 @@
       if (enc.shiny) bits.push('It is SHINY!');
       if (enc.size && enc.size.code === 'HUGE ★') bits.push('It is HUGE!');
       else if (enc.size && enc.size.code === 'TINY ★') bits.push('It is TINY!');
-      arrival = 'The sleeping ' + enc.species.name + ' woke up!' + (bits.length ? ' ' + bits.join(' ') : '');
+      arrival = enc.speciesId === 143 ? 'You played the Poké Flute. Snorlax woke up!' : enc.species.name + ' is fast asleep!' + (bits.length ? ' ' + bits.join(' ') : '');
     } else {
       arrival = Ecology.buildEncounterArrivalText(enc);
     }
-    if (SoundFx) SoundFx.playCry(enc.speciesId, { volume: 0.40, pitchSpread: 0.06 });
+    if (SoundFx && !immobile()) SoundFx.playCry(enc.speciesId, { volume: 0.40, pitchSpread: 0.06 });
     renderActiveEncounter(arrival, 'Choose a Berry or throw a Poké Ball!');
     setStatus('Map Encounter (' + triggerReason + '): ' + arrival);
   }
@@ -5076,12 +5171,17 @@
     if (!walker || !fieldReady || (!enc && !lastTableResult?.rows.length)) return;
     const pt = source || randomPointAround(walker.lat, walker.lon, 22, 36, true);
     if (!pt) return;
-    if (enc && partner) enc.abilityPartner = partner;
+    // Field move users never override the active battler.
     return spawnWildOnMap(false, null, { encounter: enc, fieldMove: true, lat: pt.lat, lon: pt.lon,
       forcedState: 'chasing', isOverheadFlock: false });
   }
 
   function startSpecialEncounter(enc, reasonText, abilityPartner, source) {
+    if (enc?.speciesId === 143) {
+      spawnWildOnMap(false,null,{ encounter:enc, forcedState:'sleeping' });
+      showToast('A sleeping Snorlax is nearby. Tap it on the map.');
+      return;
+    }
     if (abilityPartner || source) {
       if (fieldOpponent(enc, source, abilityPartner)) showToast(reasonText + ' Tap the Pokémon to challenge it.');
       return;
@@ -6588,7 +6688,7 @@
       let aggroNames = [];
       if (walker) {
         mapSpawns.forEach(function (s) {
-          if (s.moveState !== 'sleeping') return;
+          if (s.moveState !== 'sleeping' || s.encounter?.speciesId === 143) return;
           const d = WorldApi.haversineMeters(walker.lat, walker.lon, s.lat, s.lon);
           if (d <= 112) {
             wokeCount++;
@@ -6787,7 +6887,7 @@
     if (asset.kind === 'water_ripple') {
       const rodId = equippedRod();
       if (!rodId) {
-        setFieldLog('Beat a Fisherman near water, then contact him through PokéNav for a rod.');
+        setFieldLog('Catch a wild Water type, then beat the Fisherman to earn a rod.');
         return;
       }
       if ((state.bag.fishing_lure || 0) <= 0) {
@@ -7543,6 +7643,8 @@
     if (!candidates.length) {
       return { speciesId: 16, evoId: 17, title: 'Overhead Pidgey Flock Flying Over You!', count: 5, wantWater: false, overhead: true };
     }
+    const birds = env.time === 'dawn' && candidates.filter(m=>m.overhead);
+    if (birds?.length && Math.random()<.7) return birds[Math.floor(Math.random()*birds.length)];
     return candidates[Math.floor(Math.random() * candidates.length)];
   }
 
@@ -7554,7 +7656,7 @@
     // Strict 30% Rule for Migratory Groups:
     // - Flying / Levitating groups: 30% chance to be a Passing Overhead Flying Group (70% lower-altitude foraging flock)!
     // - Walking groups (Tauros, Ponyta, Rattata, Doduo, etc.): NEVER overhead; 30% chance to be a fast Passing Stampede!
-    const isPassingOverhead = migCanFly && Math.random() < 0.30;
+    const isPassingOverhead = migCanFly && Math.random() < (env.time === 'dawn' ? .65 : .30);
     const isWalkingStampede = !migCanFly && !mig.wantWater && Math.random() < 0.30;
     const displayTitle = isPassingOverhead
       ? ('Passing Overhead ' + (leadSp ? leadSp.name : 'Flying') + ' Migration!')
@@ -9076,6 +9178,7 @@
       env.biome = o.biome;
       env.onWater = !!o.onWater;
       env.onBridge = !!o.onBridge;
+      env.banks = o.banks || [];
       env.bridgePoints = Array.isArray(o.bridgePoints) ? o.bridgePoints : [];
       env.nearWater = !!o.nearWater;
       env.biomeScores = o.biomeScores || null;
@@ -9091,6 +9194,7 @@
       env.rawOsmTags = o.rawOsmTags.length ? o.rawOsmTags : ['No matching OSM tags in local radius'];
       env.osmSource = o.source;
 
+      env.lastRainAt = w.lastRainAt || 0;
       env.weather = w.weather;
       env.weatherLabel = w.weatherLabel;
       env.wmoCode = w.wmoCode;
@@ -9140,7 +9244,7 @@
           (env.osmTags || []).some(tag => ['pier','pond_river','waterfall','bridge'].includes(tag));
         const trainerChance = shore ? 0.24 : nearWalkPath ? 0.16 : 0.08;
         if (Math.random() < trainerChance && trainerNpcs.length < 1) {
-          const fishing = shore && Math.random() < 0.85;
+          const fishing = shore && (state.firstWaterCatch || state.contacts?.fisherman || state.bag.old_rod) && Math.random() < 0.85;
           if (!fishing || !spawnTrainerNpc(false, 'fisherman')) spawnTrainerNpc(false, 'bug_catcher');
         }
         const npcRoll = Math.random();
@@ -9185,7 +9289,7 @@
       }
       // Rare Weather-Triggered Common Migration / Overhead Bird Flock (1.2% chance + 45-min natural cooldown!)
       const nowMig = Date.now();
-      if (isGameStarted() && !isAnyUiOverlayOpen() && !activeMigration && (nowMig - lastAutoMigrationAt > 60 * 60000) && Math.random() < 0.008 && $('ctrl-auto-spawn-map').checked) {
+      if (isGameStarted() && !isAnyUiOverlayOpen() && !activeMigration && (nowMig - lastAutoMigrationAt > 60 * 60000) && Math.random() < (env.time === 'dawn' ? 0.024 : 0.008) && $('ctrl-auto-spawn-map').checked) {
         lastAutoMigrationAt = nowMig;
         triggerWeatherMigration(false);
       }
@@ -9544,6 +9648,7 @@
     }
     const enc = Ecology.createEncounterFromTable(lastTableResult, env);
     if (!enc) return;
+    if (enc.speciesId === 143) return startSpecialEncounter(enc);
 
     activeEncounter = enc;
     activeBerry = null;
@@ -9705,7 +9810,7 @@
     }
 
     // Gentle hover bob on flying sprites synced directly to their pulsing pixel shadow!
-    if (wildImg && isFly && !wildImg.classList.contains('catch-shake') && !wildImg.classList.contains('enc-attacking')) {
+    if (wildImg && isFly && !immobile() && !wildImg.classList.contains('catch-shake') && !wildImg.classList.contains('enc-attacking')) {
       const bobY = Math.round(Math.sin(phase * 4.4) * 5);
       wildImg.style.transform = 'translateY(' + bobY + 'px) scale(' + sprScale + ')';
     }
@@ -9737,12 +9842,23 @@
     return 182;
   }
 
+  function immobile() {
+    return ['SLP','FRZ'].includes(activeEncounter?.combatState?.status);
+  }
+  function showConditions(foe, player) {
+    $('enc-foe-sleep').hidden = foe !== 'SLP';
+    $('enc-player-sleep').hidden = player !== 'SLP';
+    $('enc-stage').dataset.condition = foe || '';
+  }
   function scheduleNextWildAttack() {
     if (encAttackTimerId) clearTimeout(encAttackTimerId);
     if (!activeEncounter || $('encounter-box').hidden) return;
-    const delayMs = 4500 + Math.floor(Math.random() * 4200);
+    if (immobile()) return;
+    const delayMs = 4500 + Math.floor(Math.random() * 4200) + (activeEncounter.combatState?.status === 'BRN' ? 2500 : 0);
     encAttackTimerId = setTimeout(function () {
       if (!activeEncounter || $('encounter-box').hidden) return;
+      if (immobile()) return;
+      if (pogoThrowing || (activeEncounter.combatState?.status === 'PAR' && Math.random() < .35)) return scheduleNextWildAttack();
       encAttacking = true;
       if (SoundFx) SoundFx.playCry(activeEncounter.speciesId, { volume: 0.42, pitchSpread: 0.08 });
       const wildImg = $('enc-wild-sprite');
@@ -9759,7 +9875,7 @@
         if (wildImg) wildImg.classList.remove('enc-attacking');
         if (ringOuter) ringOuter.classList.remove('attack-hidden');
         scheduleNextWildAttack();
-      }, 920);
+      }, activeEncounter.combatState?.status === "BRN" ? 550 : 920);
     }, delayMs);
   }
 
@@ -9780,7 +9896,7 @@
   }
 
   function stepCatchMoveOffset(sp, nowMs) {
-    if (!sp) return { x: 0, y: 0 };
+    if (!sp || immobile()) return { x: 0, y: 0 };
     if (!encMoveState) resetCatchMoveState(nowMs);
     const st = encMoveState;
     const isCrab = sp.id === 98 || sp.id === 99;
@@ -9833,6 +9949,10 @@
       }
     }
 
+    if (st.phase === 'moving' && !st.slowed && activeEncounter?.combatState?.status === 'PSN') {
+      st.phaseDur *= 1.65;
+      st.slowed = true;
+    } else if (st.phase === 'still') st.slowed = false;
     if (st.phase === 'moving') {
       const u = Math.max(0, Math.min(1, (nowMs - st.phaseStart) / Math.max(1, st.phaseDur)));
       const ease = u * u * (3 - 2 * u);
@@ -9848,6 +9968,7 @@
   function startPogoRingLoop() {
     stopPogoRingLoop();
     pogoRingScale = 1.0;
+    let pause = Combat.ringPause(activeEncounter?.combatState?.status), heldUntil = 0;
     resetCatchMoveState(performance.now());
     const ringOuter = $('enc-target-outer');
     const wildCenter = $('enc-wild-center');
@@ -9868,8 +9989,16 @@
       }
       drawEncounterPixelShadow(nowMs);
       if (pogoThrowing || encAttacking) return;
+      if (nowMs < heldUntil) return;
       pogoRingScale -= 0.020;
-      if (pogoRingScale < 0.16) pogoRingScale = 1.0;
+      if (pause && pogoRingScale <= pause.scale) {
+        heldUntil = nowMs + pause.duration;
+        pause = null;
+      }
+      if (pogoRingScale < 0.16) {
+        pogoRingScale = 1.0;
+        pause = Combat.ringPause(activeEncounter.combatState?.status);
+      }
       const ringEl = $('enc-target-ring');
       if (ringEl) ringEl.style.transform = 'scale(' + pogoRingScale.toFixed(3) + ')';
     }, 40);
@@ -10687,6 +10816,13 @@
 
   function showCatchHealth(enc) {
     const mon = enc.combatState;
+    showConditions(mon?.status);
+    if (mon?.status === 'SLP' || mon?.status === 'FRZ') {
+      const image = $('enc-wild-sprite');
+      delete image.dataset.loadedKey;
+      image.style.transform = 'scale(var(--spr-scale,1))';
+      image.src = Data.getFallbackSpriteUrl(enc.speciesId, !!enc.shiny);
+    }
     const badge = $('bat-foe-status');
     badge.hidden = !mon?.status;
     if (mon?.status) {
@@ -10785,7 +10921,7 @@
 
       // Zero-Flicker Load Gate: immediately hide previous Pokémon until the new sprite finishes loading!
       // Skip reloading if the exact same species/shiny sprite is already loaded (keeps breakouts seamless & fast!)
-      const targetUrl = Data.getGen5AnimatedUrl(sp.id, enc.shiny, false);
+      const targetUrl = immobile() ? Data.getFallbackSpriteUrl(sp.id, enc.shiny) : Data.getGen5AnimatedUrl(sp.id, enc.shiny, false);
       const fallbackUrl = Data.getFallbackSpriteUrl(sp.id, enc.shiny);
       if (wildImg.dataset.loadedKey === (sp.id + '_' + (enc.shiny ? 1 : 0)) && wildImg.complete && wildImg.naturalWidth > 0) {
         wildImg.classList.remove('is-loading');
@@ -10794,7 +10930,7 @@
       } else {
         const loadToken = String(Date.now()) + '_' + sp.id;
         wildImg.dataset.loadToken = loadToken;
-        wildImg.dataset.loadedKey = sp.id + '_' + (enc.shiny ? 1 : 0);
+        wildImg.dataset.loadedKey = sp.id + '_' + (enc.shiny ? 1 : 0) + (immobile() ? '_still' : '');
         wildImg.classList.add('is-loading');
         wildImg.removeAttribute('src');
         if (loadBadge) loadBadge.hidden = false;
@@ -10822,19 +10958,8 @@
     // Display the Partner Pokémon in the catch screen ONLY when an ability (Cut, Rock Smash, Headbutt, Dig) triggered this encounter!
     const partnerObs = $('enc-partner-observer');
     const partnerBack = $('enc-partner-back');
-    const abilP = enc.abilityPartner || null;
-    if (partnerObs && partnerBack) {
-      if (abilP) {
-        partnerObs.hidden = false;
-        partnerBack.onerror = function () {
-          this.onerror = null;
-          this.src = Data.getFallbackSpriteUrl(abilP.speciesId, !!abilP.shiny);
-        };
-        partnerBack.src = Data.getGen5AnimatedUrl(abilP.speciesId, !!abilP.shiny, true);
-      } else {
-        partnerObs.hidden = true;
-      }
-    }
+    if (partnerObs) partnerObs.hidden = true;
+    if (partnerBack) delete partnerBack.dataset.sprKey;
 
     const guardedBallEl = $('enc-guarded-ball');
     if (guardedBallEl) {
@@ -11140,6 +11265,13 @@
   }
 
   function finalizeBreakoutOutcome(enc, ballId, bonus, ballInfo, chance, shakesPlayed) {
+    if (enc.combatState?.status === 'FRZ') {
+      enc.combatState.status = null;
+      showCatchHealth(enc);
+      const image = $('enc-wild-sprite');
+      image.src = Data.getGen5AnimatedUrl(enc.speciesId, !!enc.shiny, false);
+      scheduleNextWildAttack();
+    }
     const shakePhrase = shakesPlayed === 0 ? 'Oh no! It broke free immediately!'
       : shakesPlayed === 1 ? 'Aww! It appeared to be caught!'
       : shakesPlayed === 2 ? 'Aargh! Almost had it!'
@@ -11276,7 +11408,7 @@
     const fieldStamps = Ecology.computeEcologicalFieldStamps(enc, env);
     Storage.recordDex(state, finalSp.id, {
       caught: true,
-      shiny: finalShiny,
+      wild: true, shiny: finalShiny,
       heightMeters: finalSize.actualHeightM,
       fieldStamps: fieldStamps
     });
@@ -11340,12 +11472,7 @@
     if (finalShiny) state.stats.shinyCatches += 1;
     if (finalSize.isUltraRare) state.stats.ultraRareSizeCatches += 1;
     if (Missions && state.started) {
-      Missions.recordEvent(state, 'catch', {
-        speciesId: finalSp.id,
-        types: finalSp.types || [],
-        biome: env.biome,
-        shiny: !!finalShiny
-      });
+      Missions.recordWildCatch(state, enc, finalSp, env, finalShiny);
     }
 
     const xpRes = Ecology.awardSharedCatchXp(state.party, enc, activeBerry, {
@@ -11435,7 +11562,7 @@
     setStatus(msg.replace(/\n/g, ' '));
     markEncounterFinished();
 
-    const newlyRegisteredSpeciesId = isNew ? finalSp.id : null;
+
     if (catchCloseTimerId) clearTimeout(catchCloseTimerId);
     catchCloseTimerId = setTimeout(function () {
       catchCloseTimerId = null;
@@ -11446,10 +11573,7 @@
       encounterLocked = false;
       syncActiveMusicContext();
       showToast(msg.split('\n')[0], 'encounter');
-      if (newlyRegisteredSpeciesId) {
-        switchTab('pokedex');
-        openPokedexDetail(newlyRegisteredSpeciesId, { isNewDiscovery: true, returnToPlay: true });
-      }
+      presentDiscoveries();
     }, 1500);
   }
 
@@ -11626,6 +11750,20 @@
     return warns;
   }
 
+  function currentBoxView() {
+    const form = $('box-filters');
+    const size = form.elements.size;
+    for (const code of new Set([...state.party,...state.box].map(m => m.sizeCode || 'M'))) {
+      if (![...size.options].some(o => o.value === code)) size.add(new Option(code,code));
+    }
+    const fields = new FormData(form);
+    const view = Storage.boxView(state, { ...Object.fromEntries(fields), flags:fields.getAll('flags') }, env);
+    if (boxExpandedSpeciesId) for (const key of ['visible','suggestions']) {
+      view[key] = view[key].filter(m => m.speciesId === boxExpandedSpeciesId);
+    }
+    return view;
+  }
+
   function syncBoxTransferBar() {
     const bar = $('box-transfer-bar');
     const cnt = $('box-transfer-count');
@@ -11732,6 +11870,7 @@
     if ($('btn-box-view-all')) $('btn-box-view-all').classList.toggle('primary-btn', boxViewMode === 'all');
     syncBoxTransferBar();
 
+    const collection = currentBoxView();
     const pGrid = $('party-grid');
     if (pGrid) {
       wireStorageDropZone(pGrid, 'party');
@@ -11739,30 +11878,34 @@
         pGrid.innerHTML = '<div class="help-text">No Pokémon in Party yet. Create a Trainer Profile above!</div>';
       } else {
         pGrid.innerHTML = '';
-        state.party.forEach(function (mon) { pGrid.appendChild(buildStorageCard(mon, true)); });
+        collection.party.forEach(function (mon) { pGrid.appendChild(buildStorageCard(mon, true)); });
+        if (!collection.party.length) pGrid.textContent = 'No party matches.';
       }
     }
 
     const groupBar = $('box-group-bar');
+    const {visible, suggestions} = collection;
+    $('box-results').textContent = visible.length+' of '+state.box.length+' · '+suggestions.length+' suggested';
+    $('box-advice').hidden = !boxTransferMode;
     const bGrid = $('box-grid');
     if (bGrid) {
       wireStorageDropZone(bGrid, 'box');
-      if (!state.box.length) {
+      if (!visible.length && !boxExpandedSpeciesId) {
         if (groupBar) groupBar.hidden = true;
-        bGrid.innerHTML = '<div class="help-text">Your PC Box is empty.</div>';
+        bGrid.innerHTML = state.box.length ? 'No matches. Try clearing some filters.' : 'Your PC Box is empty.';
       } else if (boxViewMode === 'grouped' && !boxExpandedSpeciesId) {
         if (groupBar) groupBar.hidden = true;
         bGrid.innerHTML = '';
         const groups = {};
         const order = [];
-        state.box.forEach(function (mon) {
+        visible.forEach(function (mon) {
           if (!groups[mon.speciesId]) {
             groups[mon.speciesId] = [];
             order.push(mon.speciesId);
           }
           groups[mon.speciesId].push(mon);
         });
-        order.sort(function (a, b) { return a - b; });
+        if (!$('box-filters').elements.order.value) order.sort(function (a, b) { return a - b; });
         order.forEach(function (spId) {
           const list = groups[spId];
           if (list.length === 1) {
@@ -11793,16 +11936,13 @@
           bGrid.appendChild(gCard);
         });
       } else {
-        const listToShow = boxExpandedSpeciesId
-          ? state.box.filter(function (m) { return m.speciesId === boxExpandedSpeciesId; })
-          : state.box;
+        const listToShow = visible;
         if (groupBar) {
           if (boxExpandedSpeciesId) {
             const spG = Data.SPECIES_BY_ID[boxExpandedSpeciesId];
             groupBar.hidden = false;
             groupBar.innerHTML =
-              '<span><strong>#' + String(boxExpandedSpeciesId).padStart(3, '0') + ' ' + escapeHtml(spG ? spG.name : '') + '</strong> (' + listToShow.length + ' stored)</span>' +
-              '<button type="button" id="btn-box-back-groups">All Species Groups</button>';
+              '<button type="button" id="btn-box-back-groups" aria-label="All species">←</button><span><strong>#' + String(boxExpandedSpeciesId).padStart(3, '0') + ' ' + escapeHtml(spG ? spG.name : '') + '</strong> (' + listToShow.length + ' stored)</span>';
             const backG = $('btn-box-back-groups');
             if (backG) backG.addEventListener('click', function () { boxExpandedSpeciesId = null; renderStorage(); });
           } else {
@@ -11850,6 +11990,7 @@
     ].join('');
 
     const gearFieldCards = [
+      state.bag.poke_flute ? '<div class="bag-item-tile"><strong>Poké Flute</strong>Tap Snorlax to play</div>' : '',
       bagItemTile('fishing_lure', 'Fishing Lure', state.bag.fishing_lure || 0),
       ...['repel','super_repel'].filter(id => state.bag[id] > 0).map(id =>
         '<button type="button" class="bag-item-tile" data-repel="' + id + '">' + itemIconImg(id, 38) +
@@ -11919,7 +12060,7 @@
 
     if (!equippedRod() && activeBagCat === 'field') {
       const hint = document.createElement('p');
-      hint.textContent = 'Beat a Fisherman near water and contact him through PokéNav to earn a rod.';
+      hint.textContent = 'Catch a wild Water type, then beat the Fisherman to earn a rod.';
       $('bag-summary').prepend(hint);
     }
     $('bag-summary').querySelectorAll('[data-repel]').forEach(btn => {
@@ -12376,7 +12517,7 @@
           dc.partnerTreatsUsed = (dc.partnerTreatsUsed || 0) + 1;
           const mult = mon.heldItem === 'soothe_bell' ? 1.3 : 1.0;
           const add = Math.max(1, Math.round(treat.gain * mult));
-          mon.friendship = Math.min(255, (mon.friendship || 70) + add);
+          mon.friendship = Math.min(255, (mon.friendship ?? 70) + add);
           Storage.save(state);
           renderStorage();
           openStorageMonModal(mon, inParty);
@@ -12401,7 +12542,7 @@
         const res = Ecology.evolvePokemonInstance(mon, opt.toId, state.bag, opt.consumeItemId);
         if (!res) return;
         const toSp = Data.SPECIES_BY_ID[res.toId];
-        Storage.recordDex(state, res.toId, { caught: true, shiny: mon.shiny, heightMeters: mon.heightMeters });
+        Storage.recordDex(state, res.toId, { caught: true, starter:mon.isStarter && !state.pokedex[res.toId]?.caught, shiny: mon.shiny, heightMeters: mon.heightMeters });
         Storage.save(state);
         modal.hidden = true;
         renderProfileUI();
@@ -12630,7 +12771,7 @@
     const sp = Data.SPECIES_BY_ID[speciesId];
     if (!sp) return;
     const isNewDiscovery = !!(opts && opts.isNewDiscovery);
-    dexReturnToPlayOnClose = !!(opts && opts.returnToPlay);
+    dexReturnTab = opts?.returnTab || null;
     if (dexDiscoveryTimerId) { clearTimeout(dexDiscoveryTimerId); dexDiscoveryTimerId = null; }
 
     const d = state.pokedex[sp.id] || { seen: false, caught: false, count: 0 };
@@ -12677,7 +12818,7 @@
         '</div>')
       : '';
     body.innerHTML = d.caught
-      ? '<p style="margin:0 0 8px 0;"><strong>' + escapeHtml(sp.genus || '') + '</strong>' + (sp.genus ? ' — ' : '') + escapeHtml(sp.apiFlavor || sp.flavor) + '</p>' +
+      ? '<p><strong>Professor Oak</strong> · ' + escapeHtml(PokeEco.Oak.recognition(sp)) + '</p><p style="margin:0 0 8px 0;"><strong>' + escapeHtml(sp.genus || '') + '</strong>' + (sp.genus ? ' — ' : '') + escapeHtml(sp.apiFlavor || sp.flavor) + '</p>' +
         '<div><strong>Evolution:</strong> ' + escapeHtml(Ecology.describeSpeciesEvolutions(sp)) + '</div>' + dexStamps
       : '<p class="modifiers-cell" style="margin:0;">Catch this Pokémon in the wild to reveal its full Pokédex research entry and height records.</p>';
 
@@ -13141,7 +13282,6 @@
 
   function registerTrainer(npc, won) {
     if (!Progression.meet(state, npc, won)) return false;
-    Progression.sync(state);
     syncPokenavUnreadBadge();
     return true;
   }
@@ -13197,11 +13337,53 @@
     });
   }
 
+  let nextFisherCheck = 0, pendingFarewell = null;
+  const lastLine = {};
+  function trainerLine(key, choices) {
+    const options = choices.filter(text => text !== lastLine[key]);
+    return lastLine[key] = options[Math.floor(Math.random() * options.length)];
+  }
   function openTrainerChallengeModal(npc) {
     const fishing = npc.kind === 'fisherman';
-    const lines = fishing ? ['No bites all morning. Reckon you can give me more of a fight than the fish?']
-      : ['Shhh! Hear that? That’s my team in the grass! Wanna see how fast they are?'];
-    fieldDialogue(npc, trainerLabel(npc), lines, 'Battle', () => openBattleSession({ mode: 'trainer', trainerNpc: npc }));
+    const lines = npc.firstCatch ? ['You just caught ' + (/^[aeiou]/i.test(npc.firstCatch) ? 'an ' : 'a ') + npc.firstCatch + '! Fine work! Caught one just like it myself. Twice the size, mind you.',
+      'Tell you what. Beat me in a battle and I’ll teach you a thing or two about fishing.']
+      : [fishing ? trainerLine('fish', [
+        'No bites all morning. Reckon you can give me more of a fight than the fish?',
+        'The big one got away. Let’s see if my team can turn my luck around!',
+        'Patience wins a battle, same as fishing. Shall I show you?',
+        'You’ve got a good eye for a fishing spot. How about a battle while we wait?'])
+        : trainerLine('bug', [
+        'Shhh! Hear that? That’s my team in the grass! Wanna see how fast they are?',
+        'I promised my bugs we’d win before lunch. Quick, battle me!',
+        'Bet you can’t guess who’s in this Poké Ball! Okay, it’s a bug. But WHICH bug?',
+        'My net’s bigger than me now! Wanna see what I caught?',
+        'I’ve been practicing my victory pose all day. Can we battle so I can try it?'])];
+    fieldDialogue(npc, trainerLabel(npc), lines, 'Battle', () => {
+      npc.declined = true;
+      openBattleSession({ mode: 'trainer', trainerNpc: npc });
+    });
+  }
+  function trainerFarewell(npc, rod) {
+    npc.defeated = true;
+    const lines = rod ? ['You’ve got a steady hand. Here, take my Old Rod and five lures.', 'Watch for ripples. That’s where I’d cast. Keep filling that Pokédex and we’ll talk about my Good Rod.']
+      : [npc.kind === 'fisherman' ? trainerLine('fishEnd', [
+        'Now that’s a story for the pier. I might even tell it straight!',
+        'You reeled me right in. Good luck out there!',
+        'That was a bigger battle than I bargained for!'])
+        : trainerLine('bugEnd', [
+        'Whoa! Can I draw your team in my notebook? I’ll give them all really cool poses!',
+        'Okay, your team wins. My bugs still win at hide-and-seek!',
+        'Aw, nuts! I’ll practice some more. Next time I’m doing my victory pose!'])];
+    pendingFarewell = leave;
+    function leave() {
+      pendingFarewell = null;
+      if (!walker) return removeTrainerNpc(npc.id);
+      npc.state = 'retreating';
+      npc.retreatStartedAt = Date.now();
+      npc.facingRad = Math.atan2((npc.lon - walker.lon) * Math.cos(walker.lat * Math.PI / 180), npc.lat - walker.lat);
+    }
+    fieldDialogue({}, trainerLabel(npc), lines, 'See you!', leave);
+    if ($('trainer-challenge-modal').hidden) leave();
   }
 
   // Only accept a dry point beside water actually present in the loaded map.
@@ -13233,10 +13415,10 @@
     return null;
   }
 
-  function spawnTrainerNpc(isManual, kind = 'bug_catcher') {
+  function spawnTrainerNpc(isManual, kind = 'bug_catcher', intro = false) {
     if (!walker || !map || !Combat || !CombatData) return null;
-    if (!isManual && (env.onWater || trainerNpcs.length >= 1)) return null;
-    const pt = kind === 'fisherman' ? fishermanPoint()
+    if (!intro && !isManual && (env.onWater || trainerNpcs.length >= 1)) return null;
+    const pt = kind === 'fisherman' ? (fishermanPoint() || (intro && randomPointAround(walker.lat,walker.lon,10,16,true)))
       : randomPointAround(walker.lat, walker.lon, isManual ? 18 : 26, isManual ? 28 : 52, true);
     if (!pt) {
       if (isManual && kind === 'fisherman') showToast('Find a shoreline first.');
@@ -13455,6 +13637,7 @@
     if (!activeBattle) return;
     const p = activeBattle.playerUnit;
     const f = activeBattle.foeUnit;
+    showConditions(f?.mon.status, p?.mon.status);
 
     if ($('battle-header-badge')) {
       if (activeBattle.mode === 'trainer') {
@@ -13743,7 +13926,7 @@
     if ($('battle-top-controls')) $('battle-top-controls').hidden = true;
     if ($('bat-ply-hud')) $('bat-ply-hud').hidden = true;
 
-    if (pObs && !enc.abilityPartner) {
+    if (pObs) {
       pObs.classList.add('is-sliding-out');
       if (partnerSlideOutTimerId) clearTimeout(partnerSlideOutTimerId);
       partnerSlideOutTimerId = setTimeout(function () {
@@ -13858,6 +14041,12 @@
         state.pokedollars = (state.pokedollars || 0) + prizeCoins;
         state.bag.poke_ball = (state.bag.poke_ball || 0) + prizeBalls;
         const newContact = registerTrainer(b.trainerNpc, true);
+        const earnedRod = b.trainerNpc.kind === 'fisherman' && Progression.claimRod(state, 'old_rod');
+        if (earnedRod) {
+          state.fisherIntroPending = false;
+          Progression.addMessage(state, 'first_rod', state.contacts.fisherman, 'Your first rod', 'That Old Rod and five lures are yours. Look for ripples near the shore!', { contact:'fisherman', completed:'old_rod' });
+        }
+        Progression.sync(state);
         Storage.save(state);
         setBattleLog('You defeated ' + b.trainerName + '!');
         if (SoundFx && SoundFx.playCatchSuccess) SoundFx.playCatchSuccess();
@@ -13869,19 +14058,7 @@
         sumLines.push('Loot Earned: +' + prizeBalls + '× Poké Ball');
         showBattleSummaryScreen('Victory vs. ' + b.trainerName + '!', sumLines, function () {
           closeBattleCleanly();
-          if (npcRef && walker) {
-            const cosR = Math.max(0.2, Math.cos((walker.lat * Math.PI) / 180));
-            npcRef.defeated = true;
-            npcRef.state = 'retreating';
-            npcRef.retreatStartedAt = Date.now();
-            npcRef.facingRad = Math.atan2((npcRef.lon - walker.lon) * cosR, npcRef.lat - walker.lat);
-          }
-          if (newContact && npcRef.kind === 'fisherman') {
-            fieldDialogue({}, b.trainerName, [
-              'You got me! Here’s my PokéNav number.',
-              'I’m particular about who gets my rods. Show me a Water Pokémon in your Pokédex and we’ll talk.'
-            ], 'See you!', () => {});
-          }
+          if (npcRef) trainerFarewell(npcRef, earnedRod);
         });
         return;
       }

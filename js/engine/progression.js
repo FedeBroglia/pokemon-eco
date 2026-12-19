@@ -9,8 +9,8 @@
   const stock = {
     poke_ball: 0, great_ball: 15, ultra_ball: 50,
     razz_berry: 0, pinap_berry: 0,
-    potion: 'battle', antidote: 3, awakening: 5, paralyze_heal: 7, super_potion: 10,
-    full_heal: 20, revive: 'battle', hyper_potion: 45, max_potion: 65,
+    potion: 'battle', antidote: 3, awakening: 3, paralyze_heal: 3, super_potion: 10,
+    full_heal: 3, revive: 'battle', hyper_potion: 45, max_potion: 65,
     fishing_lure: 'rod', fishing_lure_pack: 'rod', repel: 0, super_repel: 35, honey_lure: 0
   };
   const rods = { old_rod: 1, good_rod: 25, super_rod: 60 };
@@ -42,8 +42,8 @@
   }
   function reportLevel(save, mon, before) {
     if (!mon || !(mon.level > before)) return false;
-    return addMessage(save, 'level_' + mon.uid + '_' + mon.level, 'Professor Oak',
-      'Level up!', levelNews(mon, before), { levelReport: true });
+    return addMessage(save, 'level_' + mon.uid + '_' + mon.level, 'PokéNav Reports',
+      'Level up!', levelNews(mon, before), { levelReport: true, contact:'reports' });
   }
   function purchase(save, id, qty) {
     if (!canBuy(save, id) || !Number.isInteger(qty) || qty < 1 || qty > 99) return null;
@@ -61,7 +61,7 @@
   const waterGoals = { old_rod: 1, good_rod: 3, super_rod: 6 };
   const roles = { fisherman: 'Fisherman', bug_catcher: 'Bug Catcher' };
   function countType(save, type) {
-    return Data.SPECIES_LIST.filter(sp => save.pokedex?.[sp.id]?.caught && sp.types.includes(type)).length;
+    return Data.SPECIES_LIST.filter(sp => save.pokedex?.[sp.id]?.caught && !(type === 'Water' && save.pokedex[sp.id].starterOnly) && sp.types.includes(type)).length;
   }
   function addMessage(save, id, sender, title, body, extra) {
     save.pokenavInbox ||= [];
@@ -85,7 +85,7 @@
     const sender = roles[npc.kind] + ' ' + npc.name;
     save.contacts[npc.kind] = sender;
     addMessage(save, 'met_' + npc.kind, sender, 'New contact',
-      npc.kind === 'fisherman' ? 'You can battle, I’ll give you that. But I don’t lend my rods to just anyone. Show me a Water Pokémon in your Pokédex first.'
+      npc.kind === 'fisherman' ? 'You can battle, I’ll give you that! Bring me news of the Water Pokémon you catch. I have a few more tricks to teach you.'
         : 'That was SO close! I almost dropped my net! Wanna go bug hunting with me?', { contact: npc.kind });
     return true;
   }

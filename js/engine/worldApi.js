@@ -8,7 +8,7 @@
   'use strict';
 
   const PokeEco = (global.PokeEco = global.PokeEco || {});
-  const OSM_CACHE_KEY = 'pokemon_eco_osm_cache_v8';
+  const OSM_CACHE_KEY = 'pokemon_eco_osm_cache_v9';
   const WEATHER_CACHE_KEY = 'pokemon_eco_weather_cache_v4';
 
   // Live API & Mobile Data Telemetry
@@ -351,7 +351,7 @@
       'https://api.open-meteo.com/v1/forecast?latitude=' + lat.toFixed(4) +
       '&longitude=' + lon.toFixed(4) +
       '&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m,cloud_cover,rain,snowfall,precipitation' +
-      '&hourly=uv_index,snow_depth,soil_moisture_0_to_1cm' +
+      '&hourly=uv_index,snow_depth,soil_moisture_0_to_1cm,rain' +
       '&daily=sunrise,sunset&timezone=auto&forecast_days=1';
 
     const airUrl =
@@ -391,6 +391,11 @@
         const w = mapWmoToWeather(cur.weather_code || 0, cur.wind_speed_10m || 0);
         const data = {
           weather: w.id,
+          lastRainAt: (() => {
+            const hour = Date.now() - (localInfo.minutes*60000);
+            for (let i=1; i<=2; i++) if (hourly.rain?.[hourIdx-i] > 0) return hour - (i-1)*3600000;
+            return 0;
+          })(),
           weatherLabel: w.label,
           wmoCode: cur.weather_code,
           thunderstorm: w.thunderstorm,
@@ -598,6 +603,7 @@
     let onBridge = false;
     let bridgeName = null;
     const bridgePoints = [];
+    const banks = [];
     const pokeCenterCandidates = [];
     let parkName = null;
     let parkDensity = false;
@@ -672,6 +678,17 @@
 
       // --- Exact Point-in-Polygon Check for Water Bodies (Lakes, Reservoirs, Riverbanks, Bays) ---
       const waterKind = getWaterKindFromTags(t);
+      // Preserve actual bank segments, not a distance from the original cache center.
+      if (hasPoint && (waterKind || t.natural === 'coastline' || ['river','canal','stream'].includes(t.waterway))) {
+        const ways = el.type === 'relation' ? (el.members || []).filter(m=>m.type==='way').map(m=>wayMap[m.ref]) : [el];
+        for (const way of ways) {
+          const ids = way?.nodes || [];
+          for (let i=1; i<ids.length && banks.length<512; i++) {
+            const a = nodeMap[ids[i-1]], b = nodeMap[ids[i]];
+            if (a && b && pointToSegmentMeters(lat,lon,...a,...b) <= 210) banks.push([...a,...b]);
+          }
+        }
+      }
       if (hasPoint && waterKind) {
         if (el.type === 'way' && Array.isArray(el.nodes) && el.nodes.length >= 4 && el.nodes[0] === el.nodes[el.nodes.length - 1]) {
           const pts = [];
@@ -963,7 +980,7 @@
       onWater: onWater,
       onBridge: onBridge,
       bridgeName: bridgeName,
-      bridgePoints: bridgePoints,
+      bridgePoints: bridgePoints, banks,
       pokeCenters: pokeCenters,
       nearWater: nearWater,
       osmTags: Object.keys(osmTags),
@@ -1587,6 +1604,7 @@
     getGridCell: getGridCell,
     getGridCellBounds: getGridCellBounds,
     haversineMeters: haversineMeters,
+    byShore: (lat,lon,banks) => Number.isFinite(lat) && Number.isFinite(lon) && !!banks?.some(b => pointToSegmentMeters(lat,lon,...b) <= 100),
     getTelemetry: getTelemetry,
     getMoonPhase: getMoonPhase,
     getSeason: getSeason,

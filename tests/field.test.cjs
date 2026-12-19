@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 global.window = global;
 for (const moduleName of [
   'data/pokeapi_bundle', 'data/gen1', 'data/combatData', 'data/skyCalendar',
-  'engine/storage', 'engine/combat', 'engine/worldApi', 'engine/ecology', 'engine/distanceService', 'engine/idleModes', 'engine/oak', 'engine/progression', 'engine/landscape', 'ui/inbox'
+  'engine/storage', 'engine/missions', 'engine/combat', 'engine/worldApi', 'engine/ecology', 'engine/distanceService', 'engine/idleModes', 'engine/oak', 'engine/progression', 'engine/landscape', 'ui/inbox'
 ]) require('../js/' + moduleName + '.js');
 
 const { Ecology, Combat, WorldApi, Data, DistanceService } = PokeEco;
@@ -581,7 +581,7 @@ test('level reports include learned and replaced moves, once per level and Poké
 });
 
 test('current capture modifiers still use sleep ×2 and paralysis, burn and poison ×1.5', () => {
-  for (const [status, mult] of Object.entries({SLP:2, PAR:1.5, BRN:1.5, PSN:1.5, FRZ:1})) {
+  for (const [status, mult] of Object.entries({SLP:2, PAR:1.5, BRN:1.5, PSN:1.5, FRZ:2})) {
     assert.equal(Combat.computeWildCatchBonus({combatState:{status}}).mult, mult);
   }
 });
@@ -593,4 +593,117 @@ test('completed mission replies survive normal chat history trimming', () => {
   for (let i=0; i<20; i++) talk(String(i));
   assert.equal(save.pokenavInbox.length, 13);
   assert.equal(save.pokenavInbox.at(-1).completed, 'old_rod');
+});
+
+test('a thread clears only that contact, including older reports sent by Oak', () => {
+  const s = {pokenavInbox:[{sender:'Professor Oak'}, {contact:'oak'}, {sender:'Professor Oak',levelReport:true}, {contact:'chef'}]};
+  assert.ok(PokeEco.Mail.readThread(s,'oak'));
+  assert.deepEqual(s.pokenavInbox.map(m=>!!m.read),[true,true,false,false]);
+  assert.equal(PokeEco.Mail.contactOf(s.pokenavInbox[2]),'reports');
+  assert.ok(PokeEco.Mail.readThread(s,'reports'));
+  assert.ok(!s.pokenavInbox[3].read);
+});
+
+test('friendship is qualitative, ancient lessons have prerequisites and Oak recognizes catches', () => {
+  const s = {};
+  const tips = [5,70,150,210,255].map(friendship=>PokeEco.Oak.friendship({speciesId:1,friendship}).join(' '));
+  assert.equal(new Set(tips).size,5);
+  for (const tip of tips) assert.doesNotMatch(tip,/\d/);
+  for(let i=0;i<5;i++) assert.ok(PokeEco.Mail.fossilLesson(s).length);
+  assert.equal(s.fossilLessons[0],138);
+  assert.equal(new Set(s.fossilLessons).size,5);
+  assert.ok(s.fossilLessons.indexOf(140)<s.fossilLessons.indexOf(141));
+  assert.match(PokeEco.Oak.where(Data.SPECIES_BY_ID[19],[],true)[0],/A Rattata!.*registered/);
+});
+
+test('Oak suggests only weaker ordinary duplicates within active filters, never a tie', () => {
+  const box = Array.from({length:15},(_,i)=>({uid:String(i),speciesId:19,level:i+1}));
+  box[0].favorite=true; box[1].shiny=true; box[2].heldItem='everstone'; box[3].nickname='Scout';
+  box[4].sizeCode='TINY ★'; box[5].isStarter=true; box[6].ivs={hp:31};box[7].level=15;
+  const s = {box,party:[],partnerUid:'8'};
+  const ids = f=>PokeEco.Storage.boxView(s,f).suggestions.map(m=>m.uid);
+  assert.deepEqual(ids({}),['9','10','11','12','13']);
+  assert.deepEqual(ids({query:'#019',max:11,order:'level',type:'Normal',flags:['duplicate']}),['10','9']);
+  assert.deepEqual(ids({type:'Water'}),[]);
+  assert.equal(s.box.length,15);
+});
+
+test('starter, first Water catch and repeated registration paths stay independent', () => {
+  const s=PokeEco.Storage.createDefaultSave();
+  s.started=true;
+  const give=(id,opts)=>PokeEco.Storage.recordDex(s,id,{caught:true,...opts});
+  give(7,{starter:true});
+  assert.ok(!s.firstWaterCatch);
+  PokeEco.Progression.meet(s,{kind:'fisherman',name:'Lee'},true);
+  assert.ok(!PokeEco.Progression.claimRod(s,'old_rod'));
+  give(7,{wild:true});
+  assert.equal(s.firstWaterCatch,7);
+  assert.ok(PokeEco.Progression.claimRod(s,'old_rod'));
+  give(8,{});give(19,{wild:true});
+  assert.deepEqual(s.pendingDiscoveries,[7,8,19]);
+  for(const id of ['antidote','awakening','paralyze_heal','full_heal']) assert.ok(PokeEco.Progression.canBuy(s,id));
+});
+
+test('sleep study advances in order with one reward per save', () => {
+  const s=PokeEco.Storage.createDefaultSave(), m=PokeEco.Missions;
+  const inst=m.startMission(s,m.sleepStudy);
+  const record=(id,night=true,asleep=true)=>m.recordWildCatch(s,{wildBehavior:asleep?'sleeping':'idle'},Data.SPECIES_BY_ID[id],{time:night?'night':'day'});
+  record(19);record(39);
+  assert.deepEqual(inst.progress,{research:1,night:0,sleep:0});
+  record(19);record(19);record(19);
+  assert.ok(!m.claimMissionReward(s,m.sleepStudy));
+  record(19,false,false); record(19);
+  m.recordWildCatch(s,{combatState:{status:'SLP'}},Data.SPECIES_BY_ID[16],{time:'day'});
+  assert.ok(m.claimMissionReward(s,m.sleepStudy));
+  assert.equal(s.bag.poke_flute,1);
+  assert.equal(m.startMission(s,m.sleepStudy),null);
+  assert.equal(m.claimMissionReward(s,m.sleepStudy),null);
+});
+
+test('shoreline checks the catch position against bank segments, even after cache reuse', () => {
+  const {banks} = WorldApi.classifyOsmElements([
+    {type:'node',id:1,lat:0,lon:-.01}, {type:'node',id:2,lat:0,lon:.01},
+    {type:'way',id:3,nodes:[1,2],tags:{natural:'coastline'}}
+  ],0,0);
+  assert.equal(banks.length,1);
+  const find = (m,more={}) => Ecology.computeEcologicalFieldStamps(null,{lat:m/111320,lon:0,banks,nearWater:true,time:'night',moon:'waxing_crescent',weather:'cloudy',biome:'city',...more});
+  assert.ok(find(99).includes('Shoreline Encounter'));
+  assert.ok(!find(101).includes('Shoreline Encounter'));
+  assert.ok(!find(1,{banks:[]}).includes('Shoreline Encounter'));
+  for(const label of ['Night','Waxing Crescent Moon Encounter','Overcast Encounter','City Habitat']) {
+    if(label==='Night') assert.ok(find(1).some(l=>['Night','Midnight'].includes(l)));
+    else assert.ok(find(1).includes(label));
+  }
+});
+
+test('field pairs, evolved wild floors and weather windows', () => {
+  assert.equal(Ecology.companion(79,[],()=>.1),90);
+  assert.equal(Ecology.companion(79,[],()=>.9),null);
+  assert.equal(Ecology.companion(46,[],()=>0),null);
+  assert.equal(Ecology.evolutionFloor(149),55);
+  assert.equal(Ecology.evolutionFloor(65),16);
+  assert.ok(Ecology.createSpecialEncounter(6,{partyLevel:1}).level>=36);
+  const dawn = table('park',[],{time:'dawn'});
+  assert.ok(row(dawn,16).reasons.some(s=>s.includes('Dawn chorus')));
+  const damp = elapsed=>table('forest',[],{lastRainAt:Date.now()-elapsed}).some(r=>r.reasons.some(s=>s.includes('After rain')));
+  assert.ok(damp(3600000));
+  assert.ok(!damp(7300000));
+});
+
+test('paralysis rolls one small-ring hold and Ice Beam freezes non-Ice targets', () => {
+  assert.equal(Combat.ringPause('SLP'),null);
+  assert.equal(Combat.ringPause('PAR',()=>.9),null);
+  assert.deepEqual(Combat.ringPause('PAR',()=>.5),{scale:.35,duration:1500});
+  const unit=id=>Combat.createBattleUnit(Combat.createWildBattleMon({speciesId:id,level:40}),false);
+  const user=unit(131),target=unit(143),immune=unit(87);
+  const rand=Math.random;
+  try {
+    Math.random=()=>.07;
+    Combat.executeSingleAction(user,target,{id:'ice_beam',pp:5});
+    assert.equal(target.mon.status,'FRZ');
+    Combat.executeSingleAction(user,immune,{id:'ice_beam',pp:5});
+    assert.ok(!immune.mon.status);
+    Math.random=()=>.6;
+    assert.match(Combat.executeSingleAction(target,user,{id:'tackle',pp:1})[0],/frozen/);
+  } finally {Math.random=rand;}
 });

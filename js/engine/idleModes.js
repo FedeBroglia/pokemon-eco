@@ -322,6 +322,7 @@
       let totalXp = 0;
       for (let i = 0; i < sim.encounters.length; i++) {
         const enc = sim.encounters[i];
+        if (enc.speciesId === 143) continue; // A flute must be played in person.
         const bid = pickNextAutoCatchBall(state, session.config, spent);
         if (!bid) {
           result.highlights.push('Auto-Catch stopped early: reached Ball cap or ran out of allowed Balls.');
@@ -383,7 +384,8 @@
             note: 'Caught hands-free in Auto-Catch Mode!'
           };
           Storage.addCaughtPokemon(state, mon);
-          Storage.recordDex(state, sp.id, { caught: true, shiny: mon.shiny, heightMeters: mon.heightMeters, fieldStamps: fieldStamps });
+          global.PokeEco.Missions?.recordWildCatch(state, enc, sp, enc.routeEnv || envNow, mon.shiny);
+          Storage.recordDex(state, sp.id, { caught: true, wild:true, shiny: mon.shiny, heightMeters: mon.heightMeters, fieldStamps: fieldStamps });
           state.stats.totalCatches = (state.stats.totalCatches || 0) + 1;
           if (mon.shiny) state.stats.shinyCatches = (state.stats.shinyCatches || 0) + 1;
           result.caughtMons.push({ speciesId: sp.id, name: sp.name, level: mon.level, shiny: mon.shiny, ballId: bid });

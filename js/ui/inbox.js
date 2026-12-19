@@ -4,6 +4,7 @@
   'use strict';
   const { Data, GbaAssets, Progression, Oak, Storage, Missions } = P;
   function contactOf(m) {
+    if (m.levelReport) return 'reports';
     if (m.contact) return m.contact;
     if (/^(birthday_partner_|everstone_gift_)/.test(m.id)) return 'partner';
     if (m.caretakerReturn || m.sender === 'Traveling Caretaker') return 'caretaker';
@@ -26,7 +27,32 @@
       !msg.exchange || msg.completed || msg.contact !== kind || ++count <= 12);
     return m;
   }
-  P.Mail = { contactOf, markRead, recordExchange };
+  function readThread(state, kind) {
+    let changed = false;
+    for (const m of state.pokenavInbox) {
+      if (!m.read && contactOf(m) === kind) { m.read = true; changed = true; }
+    }
+    return changed;
+  }
+  function fossilLesson(state) {
+    const facts = {
+      138: ['Long before our towns were here, Pokémon lived in ancient seas. Sometimes their shells left an imprint in stone. That’s a fossil!', 'See that little spiral in my notebook? It belonged to Omanyte. It could tuck its tentacles inside its shell.'],
+      139: ['Remember little Omanyte? It grew into Omastar!', 'Those tentacles could grip a shell so tightly that Omastar could crack it open with its beak.'],
+      140: ['See that smooth dome? You might walk right past it on a beach. It’s Kabuto!', 'Look underneath and you’ll find its legs. Imagine a whole seabed of little domes scuttling away!'],
+      141: ['Kabuto grew into Kabutops. Look at the shape of those forearms!', 'Imagine finding the imprint of just one of those blades and trying to picture the rest of the Pokémon.'],
+      142: ['Ancient Pokémon flew, too! This one was Aerodactyl.', 'A shell can leave a mark in rock, but a drop of tree resin can harden into amber. What a tiny clue for such enormous wings!']
+    };
+    const pool = Data.SPECIES_LIST.filter(s => s.traits.includes('fossil_revival_only'));
+    let seen = state.fossilLessons || [];
+    if (pool.every(s => seen.includes(s.id))) seen = [];
+    const choices = pool.filter(s => !seen.includes(s.id) && !pool.some(p =>
+      !seen.includes(p.id) && [p.evo].flat().some(e => e?.to === s.id)));
+    const sp = !seen.length ? pool.find(s => s.id === 138) : choices[Math.floor(Math.random()*choices.length)];
+    if (!sp) return ['Let me fetch my field notes!'];
+    state.fossilLessons = [...seen, sp.id];
+    return facts[sp.id] || ['Here’s a sketch of ' + sp.name + '!', sp.apiFlavor || sp.flavor];
+  }
+  P.Mail = { contactOf, markRead, readThread, fossilLesson, recordExchange };
 
   P.createInbox = function ({ getState, getRows, getPartner, trainerFrame, updateBadge, refreshProfile,
       showToast, showIdle, showContacts, renderResearch }) {
@@ -34,7 +60,7 @@
     const grid = $('contact-grid'), thread = $('nav-thread'), log = $('thread-log');
     const search = $('oak-search'), results = $('oak-results');
     const inDex = () => $('dex-detail-modal').contains(thread);
-    const names = { oak: 'Professor Oak', partner: 'Your partner', archive: 'Other messages', caretaker: 'Traveling Caretaker' };
+    const names = { reports: 'PokéNav Reports', oak: 'Professor Oak', partner: 'Your partner', archive: 'Other messages', caretaker: 'Traveling Caretaker' };
     const topics = {
       oak: [
         ['Find a Pokémon', null, 'oak-where'],
@@ -46,10 +72,7 @@
         ['Bluk or Sitrus?', ['Bluk gives you 1.6× catch odds. Sitrus is my specialty! That’s 2.2× and 50% extra catch XP.', 'Bring me five berries and ₽500 for Bluk, or eight berries including both kinds and ₽1,000 for Sitrus.']]
       ],
       caretaker: [
-        ['Friendship', () => {
-          const lines = Oak.friendship(getPartner());
-          return [lines.slice(0, 2).join(' '), lines.slice(2).join(' ')].filter(Boolean);
-        }, 'caretaker-friendship'],
+        ['Friendship', () => Oak.friendship(getPartner()), 'caretaker-friendship'],
         ['A day in care', ['A little play, a little rest, and plenty of attention. I take one Pokémon at a time for 24 hours.', 'It’ll gain two or three levels, up to Lv. 100. I’ll message you when it’s ready to come home.']]
       ],
       fisherman: [
@@ -65,7 +88,7 @@
         ['Healing the team', ['Bring everyone over. I can heal your team and refresh their field skills.', 'If I’m out on my rounds, eight hours of rest will also bring everyone back to full health.']]
       ],
       fossil_maniac: [
-        ['Ancient Pokémon', ['Hold an Omanyte fossil up to the light. See that spiral?', 'Imagine a whole sea full of them, with Kabuto scuttling along the bottom!']],
+        ['Ancient Pokémon', () => fossilLesson(getState())],
         ['Fossil research', ['I check the post every morning for news of a dig. Still waiting!', 'Save your money. You won’t find fossils at the Mart or among your party’s finds.']]
       ]
     };
@@ -101,7 +124,7 @@
       const partner = kind === 'partner' && getPartner();
       const url = kind === 'oak' ? P.RedSpritesBundle?.oak_portrait?.dataUrl
         : kind === 'partner' && partner ? Data.getFallbackSpriteUrl(partner.speciesId, partner.shiny)
-        : kind === 'archive' ? GbaAssets.getItemIconUrl('poke_ball') : null;
+        : kind === 'archive' || kind === 'reports' ? GbaAssets.getItemIconUrl('poke_ball') : null;
       if (url) {
         const image = element('img');
         image.alt = '';
@@ -143,7 +166,7 @@
         if (!msg.read) unread.set(kind, (unread.get(kind) || 0) + 1);
       }
       grid.replaceChildren();
-      for (const kind of new Set([...unread.keys(), ...kinds])) {
+      for (const kind of new Set(['reports', ...unread.keys(), ...kinds])) {
         const tile = button('', () => open(kind), 'contact-tile');
         tile.dataset.contact = kind;
         grid.appendChild(tile);
@@ -264,14 +287,14 @@
         if (delivered < (m.leadReplies?.length || 0)) {
           delivered++;
           renderThread(m);
-          timer = setTimeout(deliver, 1150);
+          timer = setTimeout(deliver, 2050);
         } else {
           endTyping();
           answered = true;
           renderThread(m);
         }
       }
-      timer = setTimeout(deliver, 1500);
+      timer = setTimeout(deliver, 2400);
     }
     function chooseSpecies() {
       previousScroll = log.scrollTop;
@@ -281,12 +304,23 @@
       matches();
       search.focus();
     }
+    const prompts = {
+      'Earning money':'How can I earn more Pokédollars?', 'Wild berries':'Where can I gather berries in the wild?',
+      'Razz or Pinap?':'When should I use a Razz Berry instead of a Pinap Berry?',
+      'Bluk or Sitrus?':'What’s special about Bluk and Sitrus Berries?',
+      'Friendship':'How close are my partner and I?', 'A day in care':'What will my Pokémon do while it’s with you?',
+      'Casting a line':'How do I get started with fishing?', 'Better rods':'How can I earn a better rod?',
+      'Where to look':'Where do you like to look for bugs?', 'Bug survey':'How am I doing with the bug survey?',
+      'A fainted friend':'What should I do if a Pokémon faints?', 'Healing the team':'How can I get my team back to full health?',
+      'Ancient Pokémon':'What are ancient Pokémon?', 'Ask more':'Could you tell me about another ancient Pokémon?',
+      'Fossil research':'Have you heard anything about the next dig?'
+    };
     function renderActions() {
       const lookup = view === 'species';
       const choices = $('thread-actions');
       const options = topics[current] || [];
       $('thread-back').setAttribute('aria-label', view !== 'messages' ? 'Back to chat' : inDex() ? 'Back to entry' : 'Back to contacts');
-      $('thread-missions').hidden = view !== 'messages';
+      $('thread-missions').hidden = view !== 'messages' || current === 'reports';
       $('thread-missions').disabled = !!pending;
       $('thread-composer').hidden = view === 'missions' || !options.length;
       $('thread-topics').hidden = lookup;
@@ -294,7 +328,15 @@
       if (lookup) return;
       choices.replaceChildren();
       for (const [label, reply, id] of options) {
-        const btn = button(label, reply ? () => exchange(label, typeof reply === 'function' ? reply() : reply) : chooseSpecies);
+        const title = label === 'Ancient Pokémon' && getState().fossilLessons?.length ? 'Ask more' : label;
+        const btn = button(title, reply ? () => {
+          if (label === 'Bug survey') {
+            const m = Progression.mission(getState(), current);
+            if (m) return reviewMission(m);
+            if (getState().bugSurveyComplete) return exchange(prompts[label], 'All done! I filled a whole page with your bugs!');
+          }
+          exchange(prompts[title], typeof reply === 'function' ? reply() : reply);
+        } : chooseSpecies);
         if (id) btn.id = id;
         btn.disabled = !!pending;
         choices.appendChild(btn);
@@ -317,7 +359,7 @@
       if (remaining) needs.push(remaining + ' more ' + m.type + ' ' + (remaining === 1 ? 'type' : 'types'));
       if (total) needs.push(total + ' more Pokédex ' + (total === 1 ? 'entry' : 'entries') + ' in total');
       const next = m.ready ? 'You’ve done it! Your reward is ready.' : 'You need ' + needs.join(' and ') + '.';
-      exchange('How am I doing on the ' + (m.id === 'bug_survey' ? 'Bug survey' : m.reward + ' survey') + '?',
+      exchange(m.id === 'bug_survey' ? prompts['Bug survey'] : 'How am I doing on the ' + m.reward + ' survey?',
         (m.id === 'bug_survey' ? 'Lemme count!\n' + m.progress + '\n' + (m.ready ? 'All three! You’re a bug expert!' : 'Just ' + remaining + ' more to go!')
           : 'Let’s check your progress.\n' + m.progress + '\n' + next), { survey: m.id, surveyReady: m.ready });
     }
@@ -399,6 +441,7 @@
       }
       if (!all.length) {
         const greeting = {
+          reports: 'Your team’s level and move updates will appear here.',
           oak: 'Ah, there you are! I’ve just opened my field notebook.',
           chef: 'One moment, I’ve got a pan on the stove! What are we making?',
           caretaker: 'Everyone’s settled in for a nap. How’s your partner?',
@@ -426,7 +469,9 @@
         $('pnav-panel-inbox').classList.add('in-thread');
         $('area-info-popup').scrollTop = 0;
       }
-      renderThread(target || messages(kind).find(m => !m.read));
+      const focus = target || messages(kind).find(m => !m.read);
+      if (readThread(getState(), kind)) save();
+      renderThread(focus);
     }
     function close() {
       if (!current) return;
@@ -458,7 +503,7 @@
     }
     function ask(sp) {
       search.blur();
-      exchange('Where can I find ' + sp.name + '?', Oak.where(sp, getRows()));
+      exchange('Where can I find ' + sp.name + '?', Oak.where(sp, getRows(), getState().pokedex?.[sp.id]?.caught));
     }
     function matches() {
       results.replaceChildren();

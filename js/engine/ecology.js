@@ -238,6 +238,22 @@
     return notes.join(' · ');
   }
 
+  const chorus = new Set([16,17,18,21,22,39,40,83,84,85,124]);
+  const singsAtDawn = sp => chorus.has(sp.id) || sp.types.includes('Flying');
+  const damp = new Set([10,13,43,46,47,48,50,60,61,69,72,98,114]);
+  const companions = {
+    10:[16,23], 13:[14,16,23], 14:[13], 16:[10,13], 19:[20,23], 23:[19],
+    25:[26], 29:[32], 32:[29], 35:[36], 41:[42], 43:[69], 46:[48], 48:[46],
+    54:[60], 58:[77], 60:[54,61], 69:[43], 72:[73], 74:[66], 77:[78], 79:[90],
+    81:[100], 83:[54], 86:[90], 90:[79], 92:[93], 96:[97], 98:[90], 100:[81],
+    102:[103], 104:[105,115], 105:[104], 111:[128], 115:[104], 116:[118], 118:[116], 120:[90], 123:[127], 127:[123]
+  };
+  function companion(id, rows, random = Math.random) {
+    const options = companions[id];
+    if (!options || random() >= (id === 79 ? .35 : .18)) return null;
+    const pool = options.filter(other => (id === 79 && other === 90) || rows.some(row=>row.species.id === other && row.weight > 0));
+    return pool.length ? pool[Math.floor(random()*pool.length)] : null;
+  }
   function computeSpawnTable(env) {
     const speciesList = PokeEco.Data.SPECIES_LIST;
     const weatherId = env.weather || 'partly_cloudy';
@@ -256,6 +272,8 @@
 
     const biome = env.biome || 'park';
     const time = env.time || 'day';
+    const afterRain = weatherId !== 'rain' && !env.thunderstorm && rainMm === 0 && env.lastRainAt &&
+      env.lastRainAt <= Date.now() && Date.now() - env.lastRainAt <= 7200000;
     const moon = env.moon || 'waxing_gibbous';
     const season = env.season || 'Spring';
     const astroEvent = env.astroEvent || null;
@@ -695,6 +713,14 @@
         reasons.push('Daily Walking Incense ×3.5');
       }
 
+      if (time === 'dawn' && singsAtDawn(sp)) {
+        weight *= 2;
+        reasons.push('Dawn chorus ×2');
+      }
+      if (afterRain && damp.has(sp.id)) {
+        weight *= 1.85;
+        reasons.push('After rain ×1.85');
+      }
       if (unchartedRoll) {
         if (sp.stage >= 2 || sp.catchRate <= 75) {
           weight *= 1.55;
@@ -832,6 +858,9 @@
     const movement = (env && env.movement) || 'walking';
     const esc = sp.escapeBehavior || 'standard';
 
+    if (encounter.combatState?.status === 'SLP') {
+      return { chance:0, baseSpeed, behavior:esc, method:'Fast asleep' };
+    }
     if (berryId === 'poffin' && (encounter.calmTurnsLeft || 0) > 0) {
       return { chance: 0, baseSpeed: baseSpeed, behavior: esc, method: 'Calmed by Chef Poffin (0% flee!)' };
     }
@@ -1044,13 +1073,26 @@
     else if (env.weather === 'rain') stamps.push('Caught in Live Rain');
     else if (env.weather === 'snow') stamps.push('Snowfall Find');
     else if (env.weather === 'fog') stamps.push('Misty Fog Catch');
+    else if (env.weather) {
+      const weather = { clear:env.time === 'night' ? 'Clear Night' : 'Sunny', cloudy:'Overcast', partly_cloudy:'Partly Cloudy', windy:'Windy' };
+      stamps.push((weather[env.weather] || env.weather) + ' Encounter');
+    }
+    const title = s => s.replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+    if (env.biome) stamps.push(title(env.biome) + ' Habitat');
+    const hour = PokeEco.WorldApi.getLocalTimeInfo(new Date(), env.utcOffsetSec, env.lon).hours;
+    if (env.time === 'night') {
+      stamps.push(hour === 0 || hour === 23 ? 'Midnight' : 'Night');
+      const phase = env.moon || PokeEco.WorldApi.getMoonPhase(new Date()).id;
+      if (!['full','new'].includes(env.moon)) stamps.push(title(phase) + ' Moon Encounter');
+    } else if (env.time === 'day') stamps.push(hour < 11 ? 'Morning' : hour < 14 ? 'Noon' : hour < 17 ? 'Afternoon' : 'Evening');
+    else if (env.time === 'dawn' || env.time === 'dusk') stamps.push(title(env.time));
     if (env.onBridge) stamps.push('Bridge Encounter');
     if (env.time === 'night' && env.moon === 'full') stamps.push('Full Moon Encounter');
     else if (env.time === 'night' && env.moon === 'new') stamps.push('New Moon Encounter');
     else if (env.time === 'dawn' || env.time === 'dusk') stamps.push('Golden Hour');
     if ((env.elevationM || 0) >= 2000) stamps.push('Alpine Peak');
     else if ((env.elevationM || 0) >= 1000) stamps.push('Highland Catch');
-    if (env.onWater || env.nearWater) stamps.push('Shoreline Encounter');
+    if (PokeEco.WorldApi.byShore(env.lat,env.lon,env.banks)) stamps.push('Shoreline Encounter');
     if (enc && enc.shiny) stamps.push('★ Shiny Discovery');
     if (enc && enc.size && enc.size.code === 'HUGE ★') stamps.push('HUGE ★ Specimen');
     if (enc && enc.size && enc.size.code === 'TINY ★') stamps.push('TINY ★ Specimen');
@@ -1331,6 +1373,15 @@
     return Math.round((levels[(levels.length - 1) >> 1] + levels[levels.length >> 1]) / 2);
   }
 
+  function evolutionFloor(id) {
+    // A stone or trade has no minimum of its own. Inherit earlier level requirements.
+    for (const sp of PokeEco.Data.SPECIES_LIST) {
+      const rule = normalizeEvoRules(sp).find(r=>r.to === id);
+      if (rule) return rule.level || evolutionFloor(sp.id);
+    }
+    return 1;
+  }
+
   function wildLevel(center, boosted, leader, random = Math.random) {
     // Ordinary rolls are triangular (-2 to +2), with occasional exceptional encounters.
     const rare = random() < (leader ? 0.12 : 0.02);
@@ -1344,7 +1395,7 @@
     const hit = rollSampleSpawn(tableResult);
     if (!hit) return null;
     const sp = hit.species;
-    const level = wildLevel(env && env.partyLevel, hit.weatherBoost, leader);
+    const level = Math.max(evolutionFloor(sp.id), wildLevel(env && env.partyLevel, hit.weatherBoost, leader));
 
     // Apply Exact Let's Go Catch Combo shiny rolls & guaranteed max IVs!
     const combo = getCatchComboBonus(catchCombo, sp.id);
@@ -2087,6 +2138,9 @@
     if (weather.length) clues.push('Try looking in ' + listClues(weather) +
       (when[sp.time] ? ', especially ' + when[sp.time] : '') + '.');
     if (sp.types.includes('Ghost')) clues.push('A new moon draws out Ghost Pokémon at night. Watch for them during a Blood Moon, too.');
+    if (singsAtDawn(sp)) clues.push('Listen for it around sunrise.');
+    if (damp.has(sp.id)) clues.push('Try the first couple of hours after rain.');
+    if (sp.id === 79) clues.push('Check its tail for a Shellder!');
     if (sp.moon === 'full' || sp.types.includes('Fairy')) clues.push('It’s especially fond of full moon nights.');
     if (sp.behavior === 'shy' && sp.id !== 63) clues.push('It’s shy. Try standing still by a bench and let it come to you.');
     if (sp.biomes.includes('cave') || sp.types.includes('Rock') || sp.types.includes('Ground'))
@@ -2113,6 +2167,7 @@
   }
 
   PokeEco.Ecology = {
+    companion, evolutionFloor, singsAtDawn,
     canCarryBall, habitatClues,
     describeSpeciesHabitats: describeSpeciesHabitats,
     SHINY_DENOMINATOR: SHINY_DENOMINATOR,

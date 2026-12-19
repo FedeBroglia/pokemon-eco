@@ -167,6 +167,11 @@
 
   // Catch bonus when switching from Combat back to Catching a wild Pokémon:
   // Lower HP (up to 2.5x at red HP) + Status (2.0x Sleep, 1.5x Burn/Poison/Paralysis)!
+  function ringPause(status, random = Math.random) {
+    if (status !== 'PAR' || random() >= 0.8) return null;
+    return { scale:0.20 + random()*0.30, duration:1000 + random()*1000 };
+  }
+
   function computeWildCatchBonus(enc) {
     if (!enc || !enc.combatState) return { mult: 1.0, notes: [] };
     const cs = enc.combatState;
@@ -179,9 +184,9 @@
       mult *= hpBonus;
       notes.push('Weakened HP (' + Math.round(hpFrac * 100) + '%) ×' + hpBonus);
     }
-    if (cs.status === 'SLP') {
+    if (cs.status === 'SLP' || cs.status === 'FRZ') {
       mult *= 2.0;
-      notes.push('Asleep ×2.0');
+      notes.push(cs.status === 'FRZ' ? 'Frozen ×2.0' : 'Asleep ×2.0');
     } else if (cs.status === 'PAR' || cs.status === 'BRN' || cs.status === 'PSN') {
       mult *= 1.5;
       notes.push('Status (' + cs.status + ') ×1.5');
@@ -274,6 +279,11 @@
     const logs = [];
     if (!attacker || !defender || attacker.mon.hp <= 0 || defender.mon.hp <= 0) return logs;
 
+    if (attacker.mon.status === 'FRZ') {
+      if (Math.random() >= 0.2) return [attacker.name + ' is frozen solid!'];
+      attacker.mon.status = null;
+      logs.push(attacker.name + ' thawed out!');
+    }
     // Sleep check
     if (attacker.mon.status === 'SLP') {
       if (attacker.sleepTurns > 0) {
@@ -398,14 +408,18 @@
       logs.push(attacker.name + ' drained ' + drained + ' HP!');
     }
 
+    if (defender.mon.status === 'FRZ' && mv.type === 'Fire' && dmg > 0) {
+      defender.mon.status = null;
+      logs.push(defender.name + ' thawed out!');
+    }
     // Secondary status chance
     if (defender.mon.hp > 0 && mv.status && mv.statusChance && !defender.mon.status && Math.random() * 100 < mv.statusChance) {
       const immuneFire = mv.status === 'BRN' && defender.species.types.indexOf('Fire') !== -1;
       const immunePsn = mv.status === 'PSN' && (defender.species.types.indexOf('Poison') !== -1 || defender.species.types.indexOf('Steel') !== -1);
-      if (!immuneFire && !immunePsn) {
+      if (!immuneFire && !immunePsn && !(mv.status === 'FRZ' && defender.species.types.includes('Ice'))) {
         defender.mon.status = mv.status;
         if (mv.status === 'SLP') defender.sleepTurns = 1 + Math.floor(Math.random() * 2);
-        const sText2 = mv.status === 'PAR' ? 'was paralyzed!' : mv.status === 'BRN' ? 'was burned!' : 'was poisoned!';
+        const sText2 = mv.status === 'FRZ' ? 'was frozen solid!' : mv.status === 'PAR' ? 'was paralyzed!' : mv.status === 'BRN' ? 'was burned!' : 'was poisoned!';
         logs.push(defender.name + ' ' + sText2);
       }
     }
@@ -517,7 +531,7 @@
     healPartyFull: healPartyFull,
     applyPassiveHpRegen: applyPassiveHpRegen,
     getTypeEffectiveness: getTypeEffectiveness,
-    computeWildCatchBonus: computeWildCatchBonus,
+    ringPause, computeWildCatchBonus: computeWildCatchBonus,
     createBattleUnit: createBattleUnit,
     createWildBattleMon: createWildBattleMon,
     pickRandomTrainerName: pickRandomTrainerName,
