@@ -89,7 +89,7 @@
     const flashBonus = isFlashActiveNow()
       ? Math.max(0, Math.round(debugConfig.flashBonusCap || 3))
       : 0;
-    return baseCap + lureBonus + flashBonus;
+    return baseCap + lureBonus + flashBonus + (env.parkDensity ? 2 : 0);
   }
 
   let spawnGraceUntil = Date.now() + Math.max(0, (debugConfig.startupGraceSec || 4) * 1000);
@@ -114,6 +114,7 @@
   let quickBuyBallId = 'poke_ball';
   let activeFossilNpc = null;
 
+  let fieldReady = false;
   const FIELD_DRAWERS = ['play-tools-drawer', 'area-info-popup', 'audio-mixer-popover'];
   function closeDrawers(except) {
     FIELD_DRAWERS.forEach(id => {
@@ -170,6 +171,7 @@
     }
     btn.hidden = !show;
     document.body.classList.toggle('has-universal-back', show);
+    $('btn-toggle-tools').setAttribute('aria-expanded', String(!$('play-tools-drawer').hidden));
     const pnavOpen = $('area-info-popup') && !$('area-info-popup').hidden;
     if ($('btn-fab-pokenav')) {
       $('btn-fab-pokenav').hidden = !!pnavOpen;
@@ -195,7 +197,7 @@
           pendingChallengeNpc = null;
         }
         if (topModal === 'play-tools-drawer' && $('btn-toggle-tools')) {
-          $('btn-toggle-tools').textContent = '☰ Menu';
+          $('btn-toggle-tools').textContent = 'Menu';
         }
         if (topModal === 'music-config-modal') syncActiveMusicContext();
       }
@@ -222,7 +224,10 @@
       }
       if (!top || $(top).contains(event.target) || event.target.closest('#btn-global-back-to-play')) return;
       if (FIELD_DRAWERS.includes(top)) {
-        if (!event.target.closest('#btn-toggle-tools, #btn-audio-menu, #btn-fab-pokenav')) closeDrawers(null);
+        if (event.target.closest('#btn-toggle-tools, #btn-audio-menu, #btn-fab-pokenav')) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        handleUniversalBack();
         return;
       }
       // A tap through a transparent edge must never activate the underlying HUD.
@@ -230,7 +235,7 @@
       event.stopImmediatePropagation();
     }, true);
     document.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape' && !$('egg-hatch-dialog').open && getTopOpenBackModalId()) {
+      if (event.key === 'Escape' && !$('egg-hatch-dialog').open && (getTopOpenBackModalId() || activeTab !== 'play') && !$('btn-global-back-to-play').hidden) {
         event.preventDefault();
         handleUniversalBack();
       }
@@ -263,8 +268,8 @@
   const initialMoon = WorldApi.getMoonPhase(nowInit);
   postEncounterCooldownUntil = Math.min(state.postEncounterCooldownUntil || 0, Date.now() + 25000);
 
-  // Universal Distance Service subscriber: Partner-only walking Friendship (+1 ♥ per 1,600m, ×1.5 in favorite env, ×1.3 with Soothe Bell!)
-  // Slow, rewarding progression so reaching full Friendship (255 ♥) feels genuinely earned!
+  // Universal Distance Service subscriber: Partner-only walking Friendship (+1 friendship per 1,600m, ×1.5 in favorite env, ×1.3 with Soothe Bell!)
+  // Slow, rewarding progression so reaching full Friendship (255 friendship) feels genuinely earned!
   if (DistanceService && typeof DistanceService.subscribe === 'function') {
     DistanceService.subscribe(function (evt, st) {
       if (!st || !st.started) return;
@@ -389,7 +394,7 @@
   let partnerStateChangedAt = Date.now();
   let partnerAnimStartedAt = Date.now();
   let partnerEmoteUntil = 0;
-  let partnerEmoteSymbol = '♥';
+  let partnerEmoteSymbol = 'love_ball';
   let weatherOverlay = null;
 
   // Interactive FireRed GBA World Assets (Trees, Cut Bushes, Rocks, Ripples, Item Balls, Berry Trees, Dig Patches) & Pollen Clouds
@@ -506,21 +511,21 @@
   };
 
   const BIOME_SOUVENIRS = {
-    beach:      { name: 'Frosted Sea Glass', emoji: '🐚', desc: 'Smoothed by ocean waves along the shore.' },
-    saltwater:  { name: 'Iridescent Shell', emoji: '🐚', desc: 'A shimmering shell fished from saltwater.' },
-    freshwater: { name: 'Skip-Stone Pebble', emoji: '🪨', desc: 'A perfectly flat river stone.' },
-    forest:     { name: 'Aromatic Pinecone', emoji: '🌲', desc: 'Smells of deep woodland pine.' },
-    park:       { name: 'Four-Leaf Clover', emoji: '🍀', desc: 'A lucky clover plucked from a park lawn.' },
-    grassland:  { name: 'Pressed Wildflower', emoji: '🌼', desc: 'A bright meadow blossom.' },
-    mountain:   { name: 'Glittering Quartz', emoji: '💎', desc: 'A sharp crystal shard from high rock.' },
-    cave:       { name: 'Glowing Cave Moss', emoji: '✨', desc: 'Softly luminescent underground moss.' },
-    desert:     { name: 'Sun-Baked Sandstone', emoji: '🏜️', desc: 'Warm sand-polished desert stone.' },
-    wetland:    { name: 'Lotus Dewdrop Leaf', emoji: '🪷', desc: 'A water-beaded marsh leaf.' },
-    glacier:    { name: 'Eternal Frost Crystal', emoji: '❄️', desc: 'A delicate ice prism.' },
-    volcanic:   { name: 'Obsidian Bead', emoji: '🌋', desc: 'Smooth glossy volcanic glass.' },
-    farmland:   { name: 'Golden Wheat Stalk', emoji: '🌾', desc: 'Bound neatly from a sunny field.' },
-    industrial: { name: 'Brass Cogwheel', emoji: '⚙️', desc: 'A tidy little vintage gear.' },
-    city:       { name: 'Vintage Bottle Cap', emoji: '🪙', desc: 'A shiny street-corner collectible.' }
+    beach:      { name: 'Frosted Sea Glass', icon: 'seashell', desc: 'Smoothed by ocean waves along the shore.' },
+    saltwater:  { name: 'Iridescent Shell', icon: 'seashell', desc: 'A shimmering shell fished from saltwater.' },
+    freshwater: { name: 'Skip-Stone Pebble', icon: 'mineral', desc: 'A perfectly flat river stone.' },
+    forest:     { name: 'Aromatic Pinecone', icon: 'leaf_stone', desc: 'Smells of deep woodland pine.' },
+    park:       { name: 'Four-Leaf Clover', icon: 'leaf_stone', desc: 'A lucky clover plucked from a park lawn.' },
+    grassland:  { name: 'Pressed Wildflower', icon: 'razz_berry', desc: 'A bright meadow blossom.' },
+    mountain:   { name: 'Glittering Quartz', icon: 'pearl', desc: 'A sharp crystal shard from high rock.' },
+    cave:       { name: 'Glowing Cave Moss', icon: 'stardust', desc: 'Softly luminescent underground moss.' },
+    desert:     { name: 'Sun-Baked Sandstone', icon: 'mineral', desc: 'Warm sand-polished desert stone.' },
+    wetland:    { name: 'Lotus Dewdrop Leaf', icon: 'leaf_stone', desc: 'A water-beaded marsh leaf.' },
+    glacier:    { name: 'Eternal Frost Crystal', icon: 'water_stone', desc: 'A delicate ice prism.' },
+    volcanic:   { name: 'Obsidian Bead', icon: 'fire_stone', desc: 'Smooth glossy volcanic glass.' },
+    farmland:   { name: 'Golden Wheat Stalk', icon: 'pinap_berry', desc: 'Bound neatly from a sunny field.' },
+    industrial: { name: 'Brass Cogwheel', icon: 'linking_cord', desc: 'A tidy little vintage gear.' },
+    city:       { name: 'Vintage Bottle Cap', icon: 'relic_coin', desc: 'A shiny street-corner collectible.' }
   };
 
   function getOverworldElevationMode(sp, onWaterNow) {
@@ -587,7 +592,7 @@
   }
 
   function escapeHtml(s) {
-    return normalizeAccentedUpper(s)
+    return normalizeAccentedUpper(s).replace(/(?![♂♀])\p{Extended_Pictographic}\uFE0F?/gu, '')
       .replace(/&/g, '&amp;').replace(/</g, '&lt;')
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
@@ -653,12 +658,9 @@
       }, 360);
     }
 
-    // Softly dim existing notifications and smoothly fade out oldest when stack grows!
+    // Keep one current field message. The inbox preserves older messages.
     const existing = Array.prototype.slice.call(stack.children).filter(function (c) { return c.dataset.fading !== '1'; });
-    existing.forEach(function (c) { c.classList.add('toast-older'); });
-    while (existing.length >= 3) {
-      fadeRemoveToast(existing.shift());
-    }
+    existing.forEach(fadeRemoveToast);
 
     const el = document.createElement('div');
     el.className = 'toast-msg' + (variant ? ' toast-' + variant : '');
@@ -676,17 +678,17 @@
     }
     el.addEventListener('click', function () { fadeRemoveToast(el); });
     stack.appendChild(el);
-    setTimeout(function () { fadeRemoveToast(el); }, 8500);
+    setTimeout(function () { fadeRemoveToast(el); }, 4200);
   }
 
   function updatePlayHudBadge() {
     const el = $('play-env-badge');
     if (!el) return;
+    if (!fieldReady) { el.textContent = 'Waiting for GPS'; return; }
     const bName = (Ecology.BIOME_META[env.biome] && Ecology.BIOME_META[env.biome].name) || env.biome;
-    const trainerBit = state.started ? ('₽' + state.pokedollars.toLocaleString() + ' · ') : '';
-    const areaBit = env.areaName && env.areaName !== 'Unnamed Area' ? (env.areaName + ' · ') : '';
-    const localClk = WorldApi.getLocalTimeInfo ? WorldApi.getLocalTimeInfo(new Date(), env.utcOffsetSec, env.lon).timeStr + ' ' : '';
-    el.textContent = trainerBit + areaBit + bName + ' · ' + env.weatherLabel + ' ' + env.tempC + '°C · ' + localClk + env.time.toUpperCase() + ' · ' + env.elevationM + 'm';
+    const localClk = WorldApi.getLocalTimeInfo(new Date(), env.utcOffsetSec, env.lon).timeStr;
+    el.textContent = bName + ' · ' + env.weatherLabel + ' ' + env.tempC + '°C · ' + localClk +
+      (env.parkDensity ? ' · More encounters' : '');
   }
 
   function formatDeltaPct(pct) {
@@ -709,7 +711,41 @@
 
   let lastOverlayUpdateTs = 0;
 
+  function applyFieldIcons() {
+    // Use the same local sprite sheets as the field and inventory. Keep text accessible.
+    const icons = {
+      'btn-toggle-tools': 'poke_ball', 'tab-storage-btn': 'great_ball', 'tab-bag-btn': 'razz_berry',
+      'tab-pokedex-btn': 'premier_ball', 'tab-mart-btn': 'relic_coin', 'btn-toggle-area-info': 'safari_ball',
+      'btn-forage-pouch': 'tiny_mushroom', 'btn-use-repel': 'repel', 'btn-audio-menu': 'linking_cord',
+      'btn-live-gps': 'timer_ball', 'btn-open-sign-prefs': 'mineral', 'btn-relock-gps': 'repeat_ball',
+      'btn-fetch-here': 'quick_ball', 'btn-box-transfer-mode': 'luxury_ball',
+      'btn-battle-auto': 'thunder_stone', 'btn-battle-ai-heal': 'heal_ball', 'btn-enc-flee': 'fast_ball',
+      'btn-dev-add-friendship': 'love_ball', 'btn-open-music-config': 'linking_cord',
+      'btn-toggle-dev-mode': 'heavy_ball', 'btn-dev-forage': 'tiny_mushroom'
+    };
+    function apply(id, url) {
+      const el = $(id);
+      if (!el || !url) return;
+      el.classList.add('field-icon');
+      el.style.setProperty('--field-icon', 'url("' + url + '")');
+    }
+    for (const id of Object.keys(icons)) apply(id, GbaAssets.getItemIconUrl(icons[id]));
+    const portraits = PokeEco.RedSpritesBundle || {};
+    apply('tab-trainer-btn', portraits.red_portrait?.dataUrl);
+    apply('btn-dev-oak-intro', portraits.oak_portrait?.dataUrl);
+  }
+
   function init() {
+    applyFieldIcons();
+    // Avoid broken-image placeholders when field sprites are temporarily offline.
+    document.addEventListener('error', function (event) {
+      const img = event.target;
+      if (!(img instanceof HTMLImageElement) || !img.closest('#tab-storage,#area-info-popup,#btn-fab-pokenav,#tab-pokedex')) return;
+      if (img.src.startsWith('https://raw.githubusercontent.com/')) {
+        img.onerror = null;
+        img.src = GbaAssets.getItemIconUrl('poke_ball');
+      }
+    }, true);
     if ($('ctrl-mystery-pins')) $('ctrl-mystery-pins').checked = false;
     buildBiomeOptions();
     buildOsmCheckboxes();
@@ -724,7 +760,6 @@
     initUniversalBackObserver();
     applyDevModeUi();
     processPendingEventsOnOpen();
-    startPeriodicEnvRefresh();
 
     // Auto-detect device battery charging state if browser supports it
     WorldApi.detectDeviceCharging().then(function (bat) {
@@ -859,7 +894,7 @@
   }
 
   function bindEvents() {
-    document.querySelectorAll('#view-tabs .tab-btn[data-tab]').forEach(function (btn) {
+    document.querySelectorAll('#view-tabs .tab-btn[data-tab], #dev-tabs .tab-btn[data-tab]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         const t = btn.getAttribute('data-tab');
         if (t) switchTab(t);
@@ -1013,17 +1048,6 @@
       });
     }
     bindBattleAndTrainerEvents();
-    if ($('btn-dev-give-egg')) {
-      $('btn-dev-give-egg').addEventListener('click', function () {
-        if (!state.started) { showToast('Create your Trainer Profile first!'); return; }
-        const egg = Ecology.createRandomEgg(env);
-        if (!Array.isArray(state.eggs)) state.eggs = [];
-        state.eggs.push(egg);
-        Storage.save(state);
-        if (activeTab === 'storage') renderStorage();
-        showToast('Received a ' + egg.eggSize + ' Mystery Egg (' + egg.totalHours + 'h — walk 100m = -5 min)! Check Storage!', 'partner');
-      });
-    }
     if ($('btn-dev-add-friendship')) {
       $('btn-dev-add-friendship').addEventListener('click', function () {
         const pMon = getLeadPartner();
@@ -1032,9 +1056,9 @@
         const pName = pMon.nickname || (spP ? spP.name : 'Your Partner');
         pMon.friendship = Math.min(255, (pMon.friendship || 70) + 50);
         Storage.save(state);
-        if (activeTab === 'storage') renderStorage();
+        if (activeTab === 'storage' || activeTab === 'bag') renderStorage();
         syncFieldMoveControls();
-        showToast(pName + ' Friendship boosted +50 ♥ (Now ♥' + pMon.friendship + '/255)!', 'partner');
+        showToast(pName + ' gained 50 friendship (' + pMon.friendship + '/255)!', 'partner');
       });
     }
     if ($('btn-idle-finish')) {
@@ -1138,8 +1162,8 @@
       const sSfx = $('ctrl-vol-sfx');
 
       const syncAudioUi = function () {
-        const cfg = SoundFx ? SoundFx.getSettings() : { muted: false, musicVol: 0.35, cryVol: 0.75, sfxVol: 0.75 };
-        aBtn.textContent = cfg.muted ? '🔇 Audio' : '🔊 Audio';
+        const cfg = SoundFx ? SoundFx.getSettings() : { muted: false, musicVol: 0, cryVol: 0.75, sfxVol: 0.75 };
+        aBtn.textContent = cfg.muted ? 'Muted' : 'Audio';
         aBtn.classList.toggle('is-muted', !!cfg.muted);
         if (mBtn) mBtn.textContent = cfg.muted ? 'Unmute All' : 'Mute All';
         if (sMusic) sMusic.value = String(Math.round(cfg.musicVol * 100));
@@ -1443,12 +1467,13 @@
       const d = $('play-tools-drawer');
       if (!d) return;
       d.hidden = !d.hidden;
-      $('btn-toggle-tools').textContent = '☰ Menu';
+      if (!d.hidden) { d.scrollTop = 0; $('tab-storage-btn').focus({ preventScroll: true }); }
+      $('btn-toggle-tools').textContent = 'Menu';
     });
     if ($('btn-close-tools-drawer')) {
       $('btn-close-tools-drawer').addEventListener('click', function () {
         if ($('play-tools-drawer')) $('play-tools-drawer').hidden = true;
-        if ($('btn-toggle-tools')) $('btn-toggle-tools').textContent = '☰ Menu';
+        if ($('btn-toggle-tools')) $('btn-toggle-tools').textContent = 'Menu';
       });
     }
 
@@ -1658,17 +1683,25 @@
     if (activeTab !== tab) closeDrawers();
     activeTab = tab;
     document.body.classList.toggle('play-mode', tab === 'play');
-    document.querySelectorAll('#view-tabs .tab-btn[data-tab]').forEach(function (b) {
+    document.querySelectorAll('#view-tabs .tab-btn[data-tab], #dev-tabs .tab-btn[data-tab]').forEach(function (b) {
       b.classList.toggle('active', b.getAttribute('data-tab') === tab);
     });
     $('tab-play').hidden = tab !== 'play';
     $('tab-ecology').hidden = tab !== 'ecology';
     $('tab-storage').hidden = tab !== 'storage';
+    $('tab-bag').hidden = tab !== 'bag';
+    $('tab-trainer').hidden = tab !== 'trainer';
+    $('screen-title').textContent = {
+      play: 'Pokémon Eco', storage: 'Pokémon', bag: 'Item Bag', trainer: 'Trainer',
+      ecology: 'Ecology', editor: 'Species Editor', mart: 'Poké Mart', pokedex: 'Pokédex'
+    }[tab];
     $('tab-pokedex').hidden = tab !== 'pokedex';
     $('tab-mart').hidden = tab !== 'mart';
     $('tab-editor').hidden = tab !== 'editor';
     if (tab === 'ecology' && lastTableResult) { renderFactorsSummary(lastTableResult.derived); renderSpawnTable(); }
     if (tab === 'storage') renderStorage();
+    if (tab === 'bag') renderItemBag();
+    if (tab === 'trainer') renderTrainerStats();
     if (tab === 'pokedex') renderPokedex();
     if (tab === 'mart') renderMart();
     if (tab === 'editor') {
@@ -1683,6 +1716,8 @@
     syncUniversalBackButton();
     syncActiveMusicContext();
     global.scrollTo(0, 0);
+    if (tab === 'play') $('btn-toggle-tools').focus({ preventScroll: true });
+    else $('btn-global-back-to-play').focus({ preventScroll: true });
   }
 
   // --- Phase 6.1: Full-Screen Interactive Professor Oak Intro (2.5D Camera Stage + Official FireRed Sprites) ---
@@ -1769,7 +1804,7 @@
       btn.type = 'button';
       btn.className = 'oak-ball-slot' + (oakIntroState.inspectedStarterId === spId ? ' is-selected' : '');
       btn.setAttribute('data-starter-id', String(spId));
-      btn.innerHTML = (ballUrl ? ('<img src="' + ballUrl + '" alt="Poké Ball" />') : '<span style="font-size:28px;">🔴</span>') +
+      btn.innerHTML = (ballUrl ? ('<img src="' + ballUrl + '" alt="Poké Ball" />') : '<span style="font-size:28px;"></span>') +
         '<span>Ball #' + (idx + 1) + '</span>';
       btn.addEventListener('click', function () {
         inspectOakPokeball(spId);
@@ -1875,7 +1910,7 @@
     if (starterCard) starterCard.hidden = true;
     if (nextBtn) {
       nextBtn.hidden = false;
-      nextBtn.textContent = 'Next ▶';
+      nextBtn.textContent = 'Next';
     }
 
     if (st === 0) {
@@ -1914,7 +1949,7 @@
         showImg.src = Data.getAnimatedSpriteUrl ? Data.getAnimatedSpriteUrl(spC.id, false) : Data.getFallbackSpriteUrl(spC.id, false);
         showImg.hidden = false;
       }
-      if (nextBtn) nextBtn.textContent = oakIntroState.replayMode ? 'Return to World ▶' : 'Begin Journey! ▶';
+      if (nextBtn) nextBtn.textContent = oakIntroState.replayMode ? 'Return to World' : 'Begin Journey!';
       if (dlg) {
         dlg.textContent = 'Wonderful choice, ' + oakIntroState.name + '! ' + (spC ? spC.name : 'Your partner') + ' already looks excited to travel with you! Take this Pokédex and PokéNav — from now on, I\'ll communicate with you through your PokéNav as you explore the world trying to discover every Pokémon! Let\'s go!';
       }
@@ -2127,11 +2162,11 @@
     $('trainer-bar').hidden = !hasProfile;
 
     const totalStored = state.party.length + state.box.length;
-    $('tab-storage-btn').textContent = '3. Storage (' + totalStored + ')';
-    $('tab-pokedex-btn').textContent = '4. Pokédex (' + getCaughtCount() + '/151)';
-    $('tab-mart-btn').textContent = '5. Online Mart (₽' + state.pokedollars.toLocaleString() + ')';
+    $('tab-storage-btn').textContent = 'Pokémon · ' + totalStored;
+    $('tab-pokedex-btn').textContent = 'Pokédex · ' + getCaughtCount();
+    $('tab-mart-btn').textContent = 'Mart · ₽' + state.pokedollars.toLocaleString();
     const overrideCount = Object.keys(speciesOverrides).length;
-    $('tab-editor-btn').textContent = '6. Species Editor' + (overrideCount ? ' (' + overrideCount + ' edited)' : '');
+    $('tab-editor-btn').textContent = 'Species Editor' + (overrideCount ? ' (' + overrideCount + ' edited)' : '');
 
     // Update Dig button charges
     const maxDigs = Ecology.getMaxDailyDigs(state.party);
@@ -2216,6 +2251,7 @@
       ? 'ON BRIDGE over Water (Manual)'
       : env.onWater ? 'ON WATER (Manual Biome)' : env.nearWater ? 'Near Water (Manual Override)' : 'Dry Inland (Manual Override)';
     env.areaName = 'Manual ' + Ecology.BIOME_META[env.biome].name;
+    env.parkDensity = env.biome === 'park';
     env.parkName = env.biome === 'park' ? 'Manual Test Park' : null;
     env.rawOsmTags = checkedOsm.length
       ? checkedOsm.map(function (id) { return (Ecology.OSM_BY_ID[id] ? Ecology.OSM_BY_ID[id].osm : id) + ' (manual)'; })
@@ -2225,22 +2261,11 @@
   }
 
   // --- Periodic Environment Auto-Refresh (Clock/Moon every 60s offline; Weather every 20m) ---
-  let lastNestWindow = Ecology.nestWindow(Date.now()).index;
   function startPeriodicEnvRefresh() {
     // 1. Offline astronomical/time check every 60 seconds (0 bytes!)
     setInterval(function () {
       if (document.hidden) return;
       const now = new Date();
-      const rotation = Ecology.nestWindow(now);
-      if (lastNestWindow !== rotation.index) {
-        lastNestWindow = rotation.index;
-        if (notifyNestRotation(now)) {
-          Storage.save(state);
-          syncPokenavUnreadBadge();
-          if (activePokenavTab === 'inbox') renderPokenavInbox();
-        }
-        recomputeAndRender();
-      }
       if (env.sourceMode === 'Manual Override') return;
       const nextTime = WorldApi.getTimeOfDay(now, env.sunrise, env.sunset, env.utcOffsetSec, env.lon);
       const nextMoon = WorldApi.getMoonPhase(now);
@@ -2333,18 +2358,14 @@
     if ($('ctrl-joy-speed')) {
       walker.setJoystickSpeed($('ctrl-joy-speed').value);
     }
-    walker.startTickLoop();
-    bindJoystickPad();
-    initMapWindow();
-    startMapSpawner();
-    // Automatically request Live GPS immediately on launch so mobile/desktop players start at their real location!
-    const autoGpsOk = walker.startLiveGps();
-    if (autoGpsOk && $('btn-live-gps')) {
-      $('btn-live-gps').textContent = 'Stop Live GPS';
-      renderWalkerTelemetry(walker.getSnapshot('Requesting live GPS location... allow location access to play where you are!'));
-    } else {
-      renderWalkerTelemetry(walker.getSnapshot('Ready — search a place or drag the Joystick to explore'));
-    }
+    $('retry-location').addEventListener('click', requestLocation);
+    requestLocation();
+  }
+
+  function requestLocation() {
+    $('location-message').textContent = 'Allow location access to explore nearby.';
+    $('retry-location').hidden = true;
+    if (walker.startLiveGps()) $('btn-live-gps').textContent = 'Stop GPS';
   }
 
   // --- Clean Situation > Biome Multi-Track Crossfading BGM Context Resolver ---
@@ -2523,7 +2544,7 @@
     }
     const toggleBtn = $('btn-toggle-dev-mode');
     if (toggleBtn) {
-      toggleBtn.textContent = isDev ? '🎮 Return to Player Mode' : '⚙️ Enable Developer Mode';
+      toggleBtn.textContent = isDev ? 'Return to Player Mode' : 'Enable Developer Mode';
       toggleBtn.classList.toggle('is-dev', isDev);
     }
     if ($('ctrl-allow-teleport')) {
@@ -2552,20 +2573,6 @@
   }
 
   // Pull-Only Delivery: evaluates ready timestamped messages & Birthday gifts ONLY when the player opens the app!
-  function notifyNestRotation(now) {
-    if (!state.started) return false;
-    const rotation = Ecology.nestWindow(now);
-    const id = 'park_nests_' + rotation.index;
-    if (new Date(rotation.start).toDateString() !== new Date(now).toDateString() ||
-        state.pokenavInbox.some(m => m.id === id)) return false;
-    state.pokenavInbox.unshift({
-      id, sender: 'Professor Oak', title: 'New nests in the parks',
-      body: 'You might find different species nesting in nearby parks today. Try revisiting a familiar spot!',
-      date: Storage.getTodayKey(), read: false
-    });
-    return true;
-  }
-
   function processPendingEventsOnOpen() {
     if (!state || !state.started) {
       syncPokenavUnreadBadge();
@@ -2581,7 +2588,7 @@
     if (!Array.isArray(state.pendingEvents)) state.pendingEvents = [];
     if (!Array.isArray(state.pokenavInbox)) state.pokenavInbox = [];
 
-    if (notifyNestRotation(now)) changed = true;
+    state.pokenavInbox = state.pokenavInbox.filter(m => m && !String(m.id).startsWith('park_nests_'));
     const stillPending = [];
     state.pendingEvents.forEach(function (ev) {
       if (ev && (ev.unlockAt || 0) <= now) {
@@ -2713,7 +2720,7 @@
         });
       });
       copy.innerHTML =
-        '<strong>🎒 Party Finds Ready!</strong><br/>' +
+        '<strong>Party Finds Ready!</strong><br/>' +
         'Your Party found <strong>' + pkgs.length + ' package' + (pkgs.length > 1 ? 's' : '') + '</strong> while you were away!' +
         (lines.length ? ('<div class="forage-finds-list">' + lines.join('') + '</div>') : '');
     }
@@ -2745,7 +2752,7 @@
     Storage.save(state);
     syncForagePouchButton();
     renderProfileUI();
-    if (activeTab === 'storage') renderStorage();
+    if (activeTab === 'storage' || activeTab === 'bag') renderStorage();
     if (activeTab === 'mart') renderMart();
     if (SoundFx && SoundFx.playSpawnChime) SoundFx.playSpawnChime({ volume: 0.7 });
   }
@@ -2753,6 +2760,7 @@
   function togglePokenavPopup(forceTab) {
     const pop = $('area-info-popup');
     if (!pop) return;
+    if (!fieldReady) return;
     if (forceTab) {
       pop.hidden = false;
       switchPokenavTab(forceTab);
@@ -2876,7 +2884,7 @@
 
       card.innerHTML =
         '<div class="idle-mode-head">' +
-          '<strong>' + m.icon + ' ' + escapeHtml(m.name) + '</strong>' +
+          '<strong>' + itemIconImg(m.icon, 26) + ' ' + escapeHtml(m.name) + '</strong>' +
         '</div>' +
         '<div class="idle-mode-cost">' + escapeHtml(limitBadge) + '</div>' +
         '<div class="idle-mode-desc">' + escapeHtml(m.desc) + '</div>';
@@ -2958,9 +2966,9 @@
         const hasPinap = (state.bag && state.bag.pinap_berry) || 0;
         const selB = document.createElement('select');
         selB.innerHTML =
-          '<option value="">No Berry (Standard Meal +6 ♥ all)</option>' +
-          (hasRazz > 0 ? ('<option value="razz_berry">Spend 1× Razz Berry (+10 ♥ all · own ' + hasRazz + ')</option>') : '') +
-          (hasPinap > 0 ? ('<option value="pinap_berry">Spend 1× Pinap Berry (+10 ♥ all · own ' + hasPinap + ')</option>') : '');
+          '<option value="">No Berry (Standard Meal +6 friendship each)</option>' +
+          (hasRazz > 0 ? ('<option value="razz_berry">Spend 1× Razz Berry (+10 friendship each · own ' + hasRazz + ')</option>') : '') +
+          (hasPinap > 0 ? ('<option value="pinap_berry">Spend 1× Pinap Berry (+10 friendship each · own ' + hasPinap + ')</option>') : '');
         cfgWrap.appendChild(selB);
         card.appendChild(cfgWrap);
         getConfig = function () { return { usedBerryId: selB.value || null }; };
@@ -3056,7 +3064,7 @@
       return;
     }
     const meta = IdleModes.MODE_META[sess.modeId] || IdleModes.MODE_META.trail_hike;
-    if ($('idle-lock-icon')) $('idle-lock-icon').textContent = meta.icon || '⌚';
+    if ($('idle-lock-icon')) $('idle-lock-icon').innerHTML = itemIconImg(meta.icon, 48);
     if ($('idle-lock-title')) $('idle-lock-title').textContent = meta.name;
 
     function updateTick() {
@@ -3099,7 +3107,7 @@
     Storage.save(state);
     syncIdleLockOverlay();
     renderProfileUI();
-    if (activeTab === 'storage') renderStorage();
+    if (activeTab === 'storage' || activeTab === 'bag') renderStorage();
     if (res.spawnChefNpc) spawnTravelingChef(true);
     openIdleSummaryModal(res);
   }
@@ -3120,7 +3128,7 @@
     const encBox = $('idle-summary-encounters');
     if (!modal || !body || !encBox) return;
 
-    if (title) title.textContent = (res.icon || '✨') + ' ' + res.modeName + ' Complete!';
+    if (title) title.innerHTML = itemIconImg(res.icon, 28) + ' ' + escapeHtml(res.modeName) + ' Complete!';
     const lines = [];
     lines.push('<strong>Session Duration:</strong> ' + res.elapsedMin + ' min');
     if (res.simulatedMeters > 0) {
@@ -3137,7 +3145,7 @@
     if (res.xpSummary && res.xpSummary.length) {
       res.xpSummary.forEach(function (x) { lines.push(escapeHtml(x)); });
     }
-    if (res.friendshipNote) lines.push('<strong>♥ ' + escapeHtml(res.friendshipNote) + '</strong>');
+    if (res.friendshipNote) lines.push('<strong>' + itemIconImg('love_ball', 20) + escapeHtml(res.friendshipNote) + '</strong>');
     if (res.highlights && res.highlights.length) {
       res.highlights.forEach(function (h) { lines.push('• ' + escapeHtml(h)); });
     }
@@ -3271,7 +3279,7 @@
     }
     list.innerHTML = inbox.map(function (m, idx) {
       const hasUnclaimed = !!((m.reward || m.caretakerReturn) && !m.claimed);
-      const claimLabel = m.caretakerReturn ? '🏡 Welcome Pokémon Home' : '🎁 Claim Gift';
+      const claimLabel = m.caretakerReturn ? 'Welcome Pokémon Home' : 'Claim Gift';
       return '<div class="pokenav-msg-card' + (m.read ? '' : ' unread') + '">' +
         '<div class="pokenav-msg-head"><strong>' + escapeHtml(m.sender || 'PokéNav') + '</strong><span class="pokenav-msg-date">' + escapeHtml(m.date || '') + '</span></div>' +
         '<div style="font-weight:700; margin-bottom:2px;">' + escapeHtml(m.title || '') + '</div>' +
@@ -3310,7 +3318,7 @@
             const nm = retMon.nickname || (sp ? sp.name : 'Your Pokémon');
             Storage.save(state);
             renderProfileUI();
-            if (activeTab === 'storage') renderStorage();
+            if (activeTab === 'storage' || activeTab === 'bag') renderStorage();
             syncPokenavUnreadBadge();
             renderPokenavInbox();
             showToast(nm + ' (Lv.' + retMon.level + ') returned safely from the Caretaker to your ' + dest + '!', 'partner');
@@ -3580,7 +3588,7 @@
         const autoOn = !$('ctrl-auto-spawn-map') || $('ctrl-auto-spawn-map').checked;
         if (isGameStarted() && !document.hidden && nowCheck >= spawnGraceUntil && (mapSpawns.length === 0 || nowCheck >= postEncounterCooldownUntil) && !isAnyUiOverlayOpen() && autoOn && mapSpawns.length < cap) {
           // Always spawn when map is empty (0 Pokémon); relaxed 65% pacing once 1+ Pokémon are already present!
-          if (mapSpawns.length < 1 || lureActive || flashBoost || Math.random() < 0.65) {
+          if (mapSpawns.length < 1 || lureActive || flashBoost || Math.random() < (env.parkDensity ? 0.85 : 0.65)) {
             spawnWildOnMap(false);
           }
         }
@@ -3719,7 +3727,7 @@
             alertEl.className = 'wild-alert';
           } else if (s.moveState === 'chasing') {
             alertEl.hidden = false;
-            alertEl.textContent = '💢';
+            alertEl.textContent = '!!';
             alertEl.className = 'wild-alert alert-aggro';
           } else if (s.moveState === 'curious') {
             alertEl.hidden = false;
@@ -4359,6 +4367,7 @@
   }
 
   function spawnWildOnMap(userTriggered, tileBounds, customOpts) {
+    if (!fieldReady) return;
     if (!walker) return null;
     const opts = customOpts || null;
     if (!opts && (!lastTableResult || !lastTableResult.rows.length)) return null;
@@ -4576,7 +4585,7 @@
     const carryingBall = effectiveOverhead && !(opts && opts.isMigration) && !isNaturalOverheadGroup && Math.random() < 0.14;
     // Wild Pokémon Guarding a Poké Ball Item (~12% of grounded non-migration spawns): displayed behind it in catch screen & awarded on catch!
     if (!effectiveOverhead && !effectiveStampede && !(opts && opts.isMigration) && !enc.guardedLoot && Math.random() < 0.12) {
-      enc.guardedLoot = Ecology.rollGroundItemBall(env, worldAssetRates);
+      enc.guardedLoot = Ecology.rollGroundItemBall();
     }
 
     const spawnObj = {
@@ -4818,21 +4827,15 @@
   }
 
   function handleInitialGpsFallback(err) {
-    $('btn-live-gps').textContent = 'Start Adaptive Live GPS';
-    const reason = (err && err.message) ? err.message : 'blocked on file://';
-    setStatus('Browser GPS unavailable (' + reason + ') — locating your city via free IP fallback...');
-    WorldApi.fetchApproxIpLocation()
-      .then(function (loc) {
-        walker.teleportTo(loc.lat, loc.lon, true);
-        loadRealDataForCoords(loc.lat, loc.lon, loc.source + ' (' + loc.label + ')', loc.label);
-        setStatus(
-          'Browser GPS was blocked (' + reason + '), so I centered on ' + loc.label +
-          ' via IP. Click your exact neighborhood on the map or use Place Search to pinpoint!'
-        );
-      })
-      .catch(function () {
-        setStatus('Browser GPS unavailable (' + reason + '). Use "Search Place" or click the map to set your location.');
-      });
+    if (fieldReady) {
+      // Clear the field if the player revokes access during play.
+      if (err && err.code === 1) global.location.reload();
+      return;
+    }
+    $('location-message').textContent = err && err.code === 1
+      ? 'Allow location in your browser settings, then try again.'
+      : 'Waiting for a location fix. Check your GPS and try again.';
+    $('retry-location').hidden = false;
   }
 
   function setFieldLog(msg) {
@@ -4914,18 +4917,18 @@
 
     if ($('hud-field-charges')) {
       $('hud-field-charges').textContent =
-        'Lures:' + lures +
-        ' · Partner ♥' + (partner ? (partner.friendship || 70) : 0) +
-        ' · Cut:' + (cutMo.unlocked ? Math.max(0, 3 - (daily.cutsUsed || 0)) + '/3' : (cutMo.canLearn ? '♥' + cutMo.required : '—')) +
-        ' · Smash:' + (rockMo.unlocked ? Math.max(0, 3 - (daily.rockSmashesUsed || 0)) + '/3' : (rockMo.canLearn ? '♥' + rockMo.required : '—')) +
-        ' · Headbutt:' + (hbMo.unlocked ? Math.max(0, 3 - (daily.headbuttsUsed || 0)) + '/3' : (hbMo.canLearn ? '♥' + hbMo.required : '—'));
+        'Lures ' + lures +
+        ' · Friendship ' + (partner ? (partner.friendship || 70) : 0) +
+        ' · Cut ' + (cutMo.unlocked ? Math.max(0, 3 - (daily.cutsUsed || 0)) + '/3' : (cutMo.canLearn ? 'FP ' + cutMo.required : '—')) +
+        ' · Smash ' + (rockMo.unlocked ? Math.max(0, 3 - (daily.rockSmashesUsed || 0)) + '/3' : (rockMo.canLearn ? 'FP ' + rockMo.required : '—')) +
+        ' · Headbutt ' + (hbMo.unlocked ? Math.max(0, 3 - (daily.headbuttsUsed || 0)) + '/3' : (hbMo.canLearn ? 'FP ' + hbMo.required : '—'));
     }
 
     if ($('btn-sweet-scent')) {
       const scLeft = Math.max(0, 2 - (daily.sweetScentsUsed || 0));
       $('btn-sweet-scent').textContent = scMo.unlocked
         ? ('Sweet Scent (' + scLeft + '/2)')
-        : scMo.canLearn ? ('Sweet Scent (♥' + scMo.required + ')') : 'Sweet Scent (Partner)';
+        : scMo.canLearn ? ('Sweet Scent (FP ' + scMo.required + ')') : 'Sweet Scent (Partner)';
     }
 
     const onWaterDigBlock = !!(env.onWater || env.biome === 'freshwater' || env.biome === 'saltwater');
@@ -4936,7 +4939,7 @@
         ? 'Dig (On Land Only)'
         : (digMo.unlocked
           ? ('Dig (' + digLeft + '/3)')
-          : digMo.canLearn ? ('Dig (♥' + digMo.required + ')') : 'Dig (Partner)');
+          : digMo.canLearn ? ('Dig (FP ' + digMo.required + ')') : 'Dig (Partner)');
     }
 
     if ($('btn-field-flash')) {
@@ -4950,7 +4953,7 @@
         $('btn-field-flash').textContent = 'Flash (' + cdMins + 'm cd)';
         $('btn-field-flash').classList.remove('primary-btn');
       } else {
-        $('btn-field-flash').textContent = flMo.unlocked ? 'Flash (5m)' : (flMo.canLearn ? ('Flash (♥' + flMo.required + ')') : 'Flash (Partner)');
+        $('btn-field-flash').textContent = flMo.unlocked ? 'Flash (5m)' : (flMo.canLearn ? ('Flash (FP ' + flMo.required + ')') : 'Flash (Partner)');
         $('btn-field-flash').classList.remove('primary-btn');
       }
     }
@@ -5126,7 +5129,7 @@
     return '<div class="partner-sprite-pin" title="Click to talk to your Partner Pokémon!">' +
       '<div class="partner-rare-bubble" hidden title="Your Partner spotted something rare!"><img class="partner-rare-bubble-sil" alt="" /></div>' +
       '<button type="button" class="partner-flash-bubble" hidden title="Tap to have your Partner use Flash!">✦ Flash</button>' +
-      '<span class="partner-emote" hidden>♥</span>' +
+      '<span class="partner-emote" hidden></span>' +
       '<canvas class="partner-sprite-canvas wild-sprite-canvas" width="160" height="200"></canvas>' +
       '<div class="sprite-hitbox"></div>' +
     '</div>';
@@ -5147,7 +5150,7 @@
       return { symbol: 'zZz', text: name + ' is fast asleep... It let out a tiny peaceful snore! (Click again to wake it up.)' };
     }
     if ((partner.friendship || 70) >= 160) {
-      pool.push({ symbol: '♥', text: name + ' nudged you affectionately — it looks really happy to travel with you!' });
+      pool.push({ symbol: 'love_ball', text: name + ' nudged you affectionately — it looks really happy to travel with you!' });
     }
     if (walker && (walker.pace === 'running' || walker.pace === 'cycling')) {
       pool.push({ symbol: '♪', text: name + ' is racing happily right behind you with wind in its face!' });
@@ -5160,7 +5163,7 @@
       pool.push({ symbol: '♪', text: name + ' is enjoying the beach and poking curiously at the warm sand!' });
     }
     if ((b === 'freshwater' || b === 'saltwater' || env.nearWater) && types.indexOf('Water') !== -1) {
-      pool.push({ symbol: '♥', text: name + ' is splashing happily near the water!' });
+      pool.push({ symbol: 'love_ball', text: name + ' is splashing happily near the water!' });
     } else if (env.onWater) {
       pool.push({ symbol: '♪', text: name + ' is gazing out across the sparkling ripples!' });
     }
@@ -5168,19 +5171,19 @@
       pool.push({ symbol: '!', text: name + ' is peering excitedly over the edge of the bridge!' });
     }
     if ((b === 'park' || b === 'forest') && (types.indexOf('Grass') !== -1 || types.indexOf('Bug') !== -1)) {
-      pool.push({ symbol: '♥', text: name + ' is happily sniffing the fresh green leaves and flowers!' });
+      pool.push({ symbol: 'love_ball', text: name + ' is happily sniffing the fresh green leaves and flowers!' });
     } else if (b === 'park' || b === 'forest') {
       pool.push({ symbol: '♪', text: name + ' is enjoying the shade and rustling grass!' });
     }
     if (w === 'rain' && types.indexOf('Fire') !== -1) {
       pool.push({ symbol: '!', text: name + ' is huddling close to stay dry in the rain!' });
     } else if (w === 'rain' && types.indexOf('Water') !== -1) {
-      pool.push({ symbol: '♥', text: name + ' is dancing joyfully in the live rainfall!' });
+      pool.push({ symbol: 'love_ball', text: name + ' is dancing joyfully in the live rainfall!' });
     } else if (w === 'rain') {
       pool.push({ symbol: '♪', text: name + ' is catching raindrops and shaking off its head!' });
     }
     if (w === 'clear' && env.time !== 'night') {
-      pool.push({ symbol: '♥', text: name + ' is basking warmly in the bright sunshine!' });
+      pool.push({ symbol: 'love_ball', text: name + ' is basking warmly in the bright sunshine!' });
     }
     if (w === 'snow' || env.tempC < 5) {
       pool.push({ symbol: '♪', text: types.indexOf('Ice') !== -1 ? (name + ' is thrilled by the chilly air!') : (name + ' shivers gently in the cold and leans closer to you.') });
@@ -5198,9 +5201,9 @@
     } else if (['Brave', 'Adamant', 'Bold', 'Impish', 'Naughty'].indexOf(nature) !== -1) {
       pool.push({ symbol: '!', text: name + ' (' + nature + ') puffed out its chest proudly to watch over you!' });
     } else if (['Relaxed', 'Calm', 'Gentle', 'Quiet', 'Sassy'].indexOf(nature) !== -1) {
-      pool.push({ symbol: '♥', text: name + ' (' + nature + ') is taking in the scenery at a calm, content pace.' });
+      pool.push({ symbol: 'love_ball', text: name + ' (' + nature + ') is taking in the scenery at a calm, content pace.' });
     } else {
-      pool.push({ symbol: '♥', text: name + ' (' + nature + ') looked up at you with bright, trusting eyes!' });
+      pool.push({ symbol: 'love_ball', text: name + ' (' + nature + ') looked up at you with bright, trusting eyes!' });
     }
 
     // Stable 15-minute window hash so message stays consistent for ~15 min and rotates naturally!
@@ -5259,7 +5262,7 @@
       showToast(name + ' just woke up and stretched happily!', 'partner');
       return;
     }
-    partnerEmoteSymbol = reaction.symbol || '♥';
+    partnerEmoteSymbol = reaction.symbol || 'love_ball';
     partnerEmoteUntil = now + 2200;
     partnerAnimStartedAt = now;
     showToast(reaction.text, 'partner');
@@ -5327,7 +5330,7 @@
       if (!Array.isArray(state.souvenirs)) state.souvenirs = [];
       state.souvenirs.push({
         name: p.souvenir.name,
-        emoji: p.souvenir.emoji,
+        icon: p.souvenir.icon,
         desc: p.souvenir.desc,
         biome: p.biome,
         area: env.areaName || 'Unknown Area',
@@ -5335,14 +5338,14 @@
         date: today
       });
       state.bag.razz_berry = (state.bag.razz_berry || 0) + 1;
-      msg = p.partnerName + ' brought you ' + p.souvenir.emoji + ' ' + p.souvenir.name + ' & 1× Razz Berry (+3 ♥)!';
+      msg = p.partnerName + ' brought you ' + p.souvenir.name + ' & 1× Razz Berry (+3 friendship)!';
       toastIco = 'razz_berry';
     } else if (roll < 0.88) {
       const singles = ['poke_ball', 'poke_ball', 'razz_berry', 'pinap_berry', 'great_ball', 'fishing_lure'];
       const pickedId = singles[Math.floor(Math.random() * singles.length)];
       state.bag[pickedId] = (state.bag[pickedId] || 0) + 1;
       toastIco = pickedId;
-      msg = p.partnerName + ' found 1× ' + Data.ITEMS[pickedId].name + ' for you (+3 ♥)!';
+      msg = p.partnerName + ' found 1× ' + Data.ITEMS[pickedId].name + ' for you (+3 friendship)!';
     } else {
       const rareBundles = [
         [{ id: 'great_ball', qty: 2 }, { id: 'razz_berry', qty: 1 }],
@@ -5355,15 +5358,15 @@
         return b.qty + '× ' + Data.ITEMS[b.id].name;
       });
       toastIco = chosen[0].id;
-      msg = 'Lucky find! ' + p.partnerName + ' brought a rare bundle: ' + parts.join(' + ') + ' (+3 ♥)!';
+      msg = 'Lucky find! ' + p.partnerName + ' brought a rare bundle: ' + parts.join(' + ') + ' (+3 friendship)!';
     }
 
     Storage.save(state);
     renderProfileUI();
     syncFieldMoveControls();
-    if (activeTab === 'storage') renderStorage();
+    if (activeTab === 'storage' || activeTab === 'bag') renderStorage();
 
-    partnerEmoteSymbol = '♥';
+    partnerEmoteSymbol = 'love_ball';
     partnerEmoteUntil = Date.now() + 2400;
     setStatus(msg);
     showToast(msg, 'partner', toastIco);
@@ -5408,7 +5411,7 @@
       } else if (partnerPickupAnim.phase === 'searching') {
         if (now >= partnerPickupAnim.searchUntil) {
           partnerPickupAnim.phase = 'returning';
-          partnerEmoteSymbol = '🎁';
+          partnerEmoteSymbol = 'premier_ball';
           partnerEmoteUntil = now + 8000;
         }
       } else if (partnerPickupAnim.phase === 'returning') {
@@ -5417,12 +5420,12 @@
         const dRed = WorldApi.haversineMeters(partnerLat, partnerLon, walker.lat, walker.lon);
         if (dRed <= 5.2) {
           partnerPickupAnim.phase = 'waiting_claim';
-          partnerEmoteSymbol = '🎁';
+          partnerEmoteSymbol = 'premier_ball';
           partnerEmoteUntil = now + 60000;
           showToast(partnerPickupAnim.partnerName + ' came back holding something! Click your Partner to retrieve it!', 'partner');
         }
       } else if (partnerPickupAnim.phase === 'waiting_claim') {
-        partnerEmoteSymbol = '🎁';
+        partnerEmoteSymbol = 'premier_ball';
         partnerEmoteUntil = now + 2000;
       }
     }
@@ -5442,7 +5445,7 @@
     }
     const isFullFriendship = (partner.friendship || 0) >= 255;
     if (!partnerPickupAnim && walker && state.started) {
-      // 3a. FULL FRIENDSHIP (255 ♥) ALWAYS picks up nearby Wild Berry Trees & Ground Item Poké Balls automatically!
+      // 3a. FULL FRIENDSHIP (255 friendship) ALWAYS picks up nearby Wild Berry Trees & Ground Item Poké Balls automatically!
       if (isFullFriendship && activeTab === 'play' && !isAnyUiOverlayOpen()) {
         if (partnerAutoGatherTarget) {
           const stillThere = worldAssets.indexOf(partnerAutoGatherTarget) !== -1;
@@ -5495,7 +5498,7 @@
               renderProfileUI();
               syncFieldMoveControls();
               if (SoundFx && SoundFx.playSpawnChime) SoundFx.playSpawnChime({ volume: 0.65 });
-              partnerEmoteSymbol = '♥';
+              partnerEmoteSymbol = 'love_ball';
               partnerEmoteUntil = now + 2200;
               showToast(pNameG + ' ran ahead and picked ' + qty + '× ' + Data.ITEMS[wildBerryId].name + ' for you!', 'partner', wildBerryId);
             } else if (ga.kind === 'item_ball') {
@@ -5508,28 +5511,21 @@
                 removeWorldAsset(ga);
                 let gMsg = '';
                 let gIco = null;
-                if (Math.random() < 0.08 && (!Array.isArray(state.eggs) || state.eggs.length < 6)) {
-                  const egg = Ecology.createRandomEgg(env);
-                  if (!Array.isArray(state.eggs)) state.eggs = [];
-                  state.eggs.push(egg);
-                  gMsg = pNameG + ' opened a Poké Ball on the ground and brought you a ' + egg.eggSize + ' Mystery Egg!';
+                const found = Ecology.rollGroundItemBall();
+                if (found.kind === 'coins') {
+                  state.pokedollars += found.coins;
+                  gMsg = pNameG + ' opened a Poké Ball on the ground and brought you ₽' + found.coins.toLocaleString() + '!';
                 } else {
-                  const found = Ecology.rollGroundItemBall(env, worldAssetRates);
-                  if (found.kind === 'coins') {
-                    state.pokedollars += found.coins;
-                    gMsg = pNameG + ' opened a Poké Ball on the ground and brought you ₽' + found.coins.toLocaleString() + '!';
-                  } else {
-                    state.bag[found.item.id] = (state.bag[found.item.id] || 0) + found.qty;
-                    gMsg = pNameG + ' opened a Poké Ball on the ground and brought you ' + found.qty + '× ' + found.item.name + '!';
-                    gIco = found.item.id;
-                  }
+                  state.bag[found.item.id] = (state.bag[found.item.id] || 0) + found.qty;
+                  gMsg = pNameG + ' opened a Poké Ball on the ground and brought you ' + found.qty + '× ' + found.item.name + '!';
+                  gIco = found.item.id;
                 }
                 Storage.save(state);
                 renderProfileUI();
                 syncFieldMoveControls();
-                if (activeTab === 'storage') renderStorage();
+                if (activeTab === 'storage' || activeTab === 'bag') renderStorage();
                 if (SoundFx && SoundFx.playSpawnChime) SoundFx.playSpawnChime({ volume: 0.65 });
-                partnerEmoteSymbol = '♥';
+                partnerEmoteSymbol = 'love_ball';
                 partnerEmoteUntil = now + 2200;
                 showToast(gMsg, 'partner', gIco);
               }
@@ -5538,7 +5534,7 @@
         }
       } else {
         // 3b. Field Move Objects (Cut / Rock Smash / Headbutt / Dig):
-        // At Full Friendship (255 ♥), Partner OCCASIONALLY (~30%) performs the field move automatically on arrival!
+        // At Full Friendship (255 friendship), Partner OCCASIONALLY (~30%) performs the field move automatically on arrival!
         if (partnerAbilityTarget) {
           const stillExists = worldAssets.indexOf(partnerAbilityTarget.asset) !== -1;
           const dPlayer = stillExists ? WorldApi.haversineMeters(walker.lat, walker.lon, partnerAbilityTarget.asset.lat, partnerAbilityTarget.asset.lon) : 999;
@@ -5660,7 +5656,10 @@
       emoteEl.hidden = !emoteActive;
       emoteEl.classList.remove('ability-prompt');
       if (emoteActive) {
-        emoteEl.textContent = partnerEmoteSymbol;
+        if (emoteEl.dataset.symbol !== partnerEmoteSymbol) {
+          emoteEl.dataset.symbol = partnerEmoteSymbol;
+          emoteEl.innerHTML = itemIconImg(partnerEmoteSymbol, 22) || escapeHtml(partnerEmoteSymbol);
+        }
       }
     }
 
@@ -5772,7 +5771,7 @@
   function buildWorldAssetHtml(asset) {
     if (asset.kind === 'shadow_hide') {
       const tipS = escapeHtml('Eerie Shadow Wisp — Use Flash to flush out what is hiding inside!');
-      return '<div class="world-asset-pin shadow-hide-pin" title="' + tipS + '"><div class="shadow-hide-orb">👻</div></div>';
+      return '<div class="world-asset-pin shadow-hide-pin" title="' + tipS + '"><div class="shadow-hide-orb">' + itemIconImg('dusk_ball', 26) + '</div></div>';
     }
     const url = GbaAssets ? GbaAssets.getWorldAssetUrl(asset.kind, asset.subType, assetAnimFrame) : '';
     const sz = asset.kind === 'item_ball' ? 24
@@ -6113,7 +6112,7 @@
     if ($('ctrl-auto-spawn-map') && !$('ctrl-auto-spawn-map').checked) return;
     const bounds = WorldApi.getGridCellBounds(lat, lon);
     // Guarantee at least 1 spawn when the map is empty (or forceSeed after teleport); ~55% organic chance on subsequent tiles!
-    if (!forceSeed && mapSpawns.length > 0 && Math.random() > 0.55) return;
+    if (!forceSeed && mapSpawns.length > 0 && Math.random() > (env.parkDensity ? 0.75 : 0.55)) return;
     const count = (forceSeed || mapSpawns.length === 0) ? (Math.random() < 0.65 ? 1 : 2) : (Math.random() < 0.72 ? 1 : 2);
     const cap = getEffectiveSpawnCap();
     for (let i = 0; i < count; i++) {
@@ -6379,7 +6378,7 @@
       if (stTxt) stTxt.textContent = 'A bite! Tap screen or REEL IN!';
       if (reelBtn) {
         reelBtn.disabled = false;
-        reelBtn.textContent = '🎣 REEL IN!';
+        reelBtn.textContent = 'REEL IN!';
       }
       session.missTimer = setTimeout(function () {
         if (fishingSession !== session) return;
@@ -6703,19 +6702,7 @@
           return;
         }
       }
-      // 8% chance to discover a Mystery Egg (capped at 6 active Eggs so Bag doesn't overflow!)
-      if (Math.random() < 0.08 && (!Array.isArray(state.eggs) || state.eggs.length < 6)) {
-        const egg = Ecology.createRandomEgg(env);
-        if (!Array.isArray(state.eggs)) state.eggs = [];
-        state.eggs.push(egg);
-        Storage.save(state);
-        if (activeTab === 'storage') renderStorage();
-        const eggMsg = 'Found a ' + egg.eggSize + ' Mystery Egg (' + egg.totalHours + 'h timer — walk 100m = -5 min)! Check Storage!';
-        showToast(eggMsg, 'partner');
-        setStatus(eggMsg);
-        return;
-      }
-      const found = Ecology.rollGroundItemBall(env, worldAssetRates);
+      const found = Ecology.rollGroundItemBall();
       let msg = '';
       let icoId = null;
       if (found.kind === 'coins') {
@@ -7078,7 +7065,7 @@
     if ($('fossil-modal')) $('fossil-modal').hidden = true;
     removeNurseNpc(npcId);
     renderProfileUI();
-    if (activeTab === 'storage') renderStorage();
+    if (activeTab === 'storage' || activeTab === 'bag') renderStorage();
     showToast(
       'Success!! The Fossil Maniac revived your ' + it.name + ' into a Lv.' + mon.level + ' ' + (mon.shiny ? '★ SHINY ' : '') + sp.name + ' (' + dest + ')! He packed up his gear and headed onward.',
       'partner',
@@ -7163,7 +7150,7 @@
     Storage.save(state);
     renderProfileUI();
     syncFieldMoveControls();
-    if (activeTab === 'storage') renderStorage();
+    if (activeTab === 'storage' || activeTab === 'bag') renderStorage();
     if (activePokeCenter) openPokeCenterModal(activePokeCenter);
     showToast('Nurse Joy handed you +3× Poké Ball, +1× Razz Berry, +1× Fishing Lure!', null, 'poke_ball');
   }
@@ -7241,7 +7228,7 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = canCook ? 'primary-btn' : '';
-      btn.textContent = canCook ? ('Cook (' + berriesReq + '🍓 + ₽' + feeCoins + ')') : 'Missing Cost';
+      btn.textContent = canCook ? ('Cook (' + berriesReq + ' berries + ₽' + feeCoins + ')') : 'Missing Cost';
       btn.disabled = !canCook;
       btn.addEventListener('click', function () {
         if (!state.started) return;
@@ -7266,7 +7253,7 @@
         state.bag[outId] = (state.bag[outId] || 0) + (rec.outputQty || 1);
         Storage.save(state);
         renderProfileUI();
-        if (activeTab === 'storage') renderStorage();
+        if (activeTab === 'storage' || activeTab === 'bag') renderStorage();
         if (SoundFx && SoundFx.playSpawnChime) SoundFx.playSpawnChime({ volume: 0.7 });
         showToast('The Traveling Chef cooked 1× ' + outItem.name + '! (-' + berriesReq + ' Berries, -₽' + feeCoins + ')', 'partner', outId);
         openChefModal(npc);
@@ -7393,7 +7380,7 @@
         };
         Storage.save(state);
         renderProfileUI();
-        if (activeTab === 'storage') renderStorage();
+        if (activeTab === 'storage' || activeTab === 'bag') renderStorage();
         modal.hidden = true;
         if (npc && npc.id) removeNurseNpc(npc.id);
         showToast((removed.nickname || (sp ? sp.name : 'Your Pokémon')) + ' boarded with the Caretaker for 24 hours (-₽' + fee + ')!', 'partner');
@@ -7821,6 +7808,9 @@
       if (el.style.zIndex !== z) el.style.zIndex = z;
     }
     if (mapMarker && walker) sortMarker(mapMarker, walker.lon, walker.lat, false, true, false);
+    for (const npc of trainerNpcs) {
+      if (npc && npc.marker) sortMarker(npc.marker, npc.lon, npc.lat, true, false, true);
+    }
     if (partnerMarker && partnerLat !== null && partnerLon !== null) sortMarker(partnerMarker, partnerLon, partnerLat, false, true, false);
     for (let i = 0; i < mapSpawns.length; i++) {
       const s = mapSpawns[i];
@@ -8464,6 +8454,17 @@
   }
 
   function handleWalkerPosition(pos) {
+    if (!fieldReady) {
+      if (pos.source !== 'gps-initial') return;
+      fieldReady = true;
+      document.body.classList.remove('awaiting-location');
+      $('location-gate').hidden = true;
+      initMapWindow();
+      startMapSpawner();
+      startPeriodicEnvRefresh();
+      walker.startTickLoop();
+      bindJoystickPad();
+    }
     const jumpDistM = (prevWalkerLat !== null && prevWalkerLon !== null)
       ? WorldApi.haversineMeters(prevWalkerLat, prevWalkerLon, pos.lat, pos.lon)
       : 99999;
@@ -8656,6 +8657,7 @@
 
   let lastTelemetryPaint = -Infinity;
   function renderWalkerTelemetry(snap) {
+    if (!fieldReady) return;
     if (!state.devMode && activeTab !== 'ecology') return;
     if (performance.now() - lastTelemetryPaint < 350) return;
     lastTelemetryPaint = performance.now();
@@ -8891,6 +8893,7 @@
   }
 
   function loadRealDataForCoords(lat, lon, modeLabel, preferredAreaName) {
+    if (!fieldReady) return;
     clearTimeout(movementRefreshTimer);
     movementRefreshTimer = null;
     const request = ++locationRequest;
@@ -8974,6 +8977,7 @@
           ? (o.onWater ? 'ON WATER (Verified by Map Tile + OSM)' : o.nearWater ? 'Near Water Shoreline (Map Tile / OSM)' : 'Dry Inland (Map Tile + OSM Verified)')
           : (o.onWater ? 'ON WATER (OSM Polygon)' : o.nearWater ? 'Near Water (OSM)' : 'Dry Inland (OSM)');
       env.areaName = preferredAreaName && o.areaName === 'Unnamed Area' ? preferredAreaName : o.areaName;
+      env.parkDensity = !!o.parkDensity;
       env.parkName = o.parkName || (o.biome === 'park' && preferredAreaName ? preferredAreaName : null);
       env.osmTags = o.osmTags;
       env.rawOsmTags = o.rawOsmTags.length ? o.rawOsmTags : ['No matching OSM tags in local radius'];
@@ -9210,7 +9214,7 @@
 
     const notes = [];
     if (d.bridgeSnorlaxActive) notes.push('Bridge Snorlax Surge');
-    if (d.nestSpecies) notes.push('Park Nest: ' + d.nestSpecies.name + ' (×3) · Rotates ' + new Date(Ecology.nestWindow(Date.now()).end).toLocaleDateString());
+    if (d.parkDensity) notes.push('Park · More frequent encounters');
     if (env.onWater) notes.push('On Water (Mostly Water/Flying + Rare Strays)');
     else if (env.nearWater) notes.push('Near Water (Shoreline ×3)');
     if (d.extremeSummit) notes.push('Summit ≥3,000m');
@@ -9356,7 +9360,7 @@
       ['Biome Score Breakdown', biomeScoresText],
       ['Water / Shoreline Detection', env.waterSource || (env.nearWater ? 'Near Water' : 'Dry Inland')],
       ['Biome Habitat Filter', derived.biomeFilterDesc],
-      ['Bi-Weekly Park Nest', derived.nestSpecies ? '#' + derived.nestSpecies.id + ' ' + derived.nestSpecies.name + ' (×3.0 — auto-rotates every 14 days per named park)' : 'None (only active inside named parks)'],
+      ['Park density', derived.parkDensity ? 'More encounters · +2 active slots' : 'Normal'],
       ['Active OSM Spawn Hooks', activeOsmHooks],
       ['Raw OSM Tags Found', env.rawOsmTags.slice(0, 14).join(', ')],
       ['Weather & Boosted Types', env.weatherLabel + (env.wmoCode !== null ? ' [WMO ' + env.wmoCode + ']' : '') + ' → ▲ ' + derived.weatherBoostTypes.join(', ') + ' (×1.85)'],
@@ -10118,7 +10122,7 @@
       if (stage) {
         const pop = document.createElement('div');
         pop.className = 'enc-berry-fed-pop';
-        pop.textContent = berryId === 'poffin' ? '♥ Calm! ✨' : '♥ Yum! ✨';
+        pop.textContent = berryId === 'poffin' ? 'Calm!' : 'Yum!';
         stage.appendChild(pop);
         setTimeout(function () { if (pop.parentNode) pop.parentNode.removeChild(pop); }, 900);
       }
@@ -10829,7 +10833,7 @@
     if ($('btn-toggle-enc-berries')) {
       $('btn-toggle-enc-berries').innerHTML = activeBerry
         ? (itemIconImg(activeBerry, 22) + ' Active')
-        : ('🍓 Berries (' + totalBerries + ')');
+        : ('Berries (' + totalBerries + ')');
     }
     const curBid = ensureValidSelectedBall();
     if ($('btn-toggle-enc-balls')) {
@@ -11251,7 +11255,7 @@
           id: 'everstone_gift_' + leadPartnerNow.uid,
           sender: pName + ' (Your Partner)',
           title: pName + ' Handed You an Everstone!',
-          body: pName + ' is ready to evolve — and nudged a glowing Everstone into your hand! In Storage, you can evolve normally OR perform a "True-to-Self" Stat Evolution so ' + pName + ' gains full evolved stats while staying true to its look!',
+          body: pName + ' is ready to evolve — and nudged a glowing Everstone into your hand! In Menu → Pokémon, you can evolve normally OR perform a "True-to-Self" Stat Evolution so ' + pName + ' gains full evolved stats while staying true to its look!',
           claimed: true,
           date: Storage.getTodayKey(),
           read: false
@@ -11285,7 +11289,7 @@
       msg += '\nLevel Ups: ' + lvEvs.map(function (e) { return e.name + ' → Lv.' + e.level; }).join(', ') + '.';
     }
     if (evoReadyEvs.length) {
-      msg += '\nEVOLUTION READY (check Storage tab!): ' +
+      msg += '\nEVOLUTION READY (Menu → Pokémon): ' +
         evoReadyEvs.map(function (e) { return e.name + ' can evolve into ' + e.toName + '!'; }).join(' ');
     }
 
@@ -11309,7 +11313,7 @@
     $('enc-log').textContent = msg;
     renderProfileUI();
     updatePlayHudBadge();
-    if (activeTab === 'storage') renderStorage();
+    if (activeTab === 'storage' || activeTab === 'bag') renderStorage();
     setStatus(msg.replace(/\n/g, ' '));
     markEncounterFinished();
 
@@ -11601,6 +11605,8 @@
 
   // --- Mainline-Style Visual Grid Pokémon Storage (Grouped by Species + Drag & Drop + Prof. Oak Transfer) ---
   function renderStorage() {
+    if (activeTab === 'bag') return renderItemBag();
+    if (activeTab === 'trainer') return renderTrainerStats();
     $('storage-party-count').textContent = String(state.party.length);
     $('storage-box-count').textContent = String(state.box.length);
 
@@ -11625,7 +11631,7 @@
       wireStorageDropZone(bGrid, 'box');
       if (!state.box.length) {
         if (groupBar) groupBar.hidden = true;
-        bGrid.innerHTML = '<div class="help-text">PC Box is empty. Drag a Party Pokémon here or catch more Pokémon!</div>';
+        bGrid.innerHTML = '<div class="help-text">Your PC Box is empty.</div>';
       } else if (boxViewMode === 'grouped' && !boxExpandedSpeciesId) {
         if (groupBar) groupBar.hidden = true;
         bGrid.innerHTML = '';
@@ -11661,7 +11667,7 @@
             '<span class="storage-group-count">×' + list.length + '</span>' +
             '<img class="storage-card-spr" src="' + sprUrl + '" alt="" draggable="false" loading="lazy" />' +
             '<span class="storage-card-name">' + escapeHtml(sp.name) + '</span>' +
-            '<span class="storage-card-sub">' + (hasShiny ? '★ ' : '') + (hasFav ? '⭐ ' : '') + 'Tap to open</span>';
+            '<span class="storage-card-sub">' + (hasShiny ? '★ ' : '') + (hasFav ? itemIconImg('luxury_ball', 16) : '') + 'Tap to open</span>';
           gCard.addEventListener('click', function () {
             boxExpandedSpeciesId = spId;
             renderStorage();
@@ -11678,7 +11684,7 @@
             groupBar.hidden = false;
             groupBar.innerHTML =
               '<span><strong>#' + String(boxExpandedSpeciesId).padStart(3, '0') + ' ' + escapeHtml(spG ? spG.name : '') + '</strong> (' + listToShow.length + ' stored)</span>' +
-              '<button type="button" id="btn-box-back-groups">◀ All Species Groups</button>';
+              '<button type="button" id="btn-box-back-groups">All Species Groups</button>';
             const backG = $('btn-box-back-groups');
             if (backG) backG.addEventListener('click', function () { boxExpandedSpeciesId = null; renderStorage(); });
           } else {
@@ -11690,9 +11696,23 @@
       }
     }
 
+    renderStorageEggs();
+  }
+
+  function renderTrainerStats() {
+    $('trainer-stats').innerHTML = '<div class="bag-stats-bar">Journey Started: <strong>' + escapeHtml(Storage.getJourneyStats(state).startedDate) + '</strong> (' + escapeHtml(Storage.getJourneyStats(state).milestone) + ') · ' +
+      'Encounters ' + (state.stats.encountersTotal || 0) +
+      ' · Catches ' + (state.stats.totalCatches || 0) +
+      ' · Escapes ' + (state.stats.escapesTotal || 0) +
+      ' · Shinies ' + (state.stats.shinyCatches || 0) +
+      ' · Ditto Reveals ' + (state.stats.dittoCatches || 0) +
+      ' · Ultra-Rare Sizes ' + (state.stats.ultraRareSizeCatches || 0) + '</div>';
+  }
+
+  function renderItemBag() {
     function bagItemTile(id, label, qty) {
-      const zeroClass = qty <= 0 ? ' is-zero' : '';
-      return '<div class="bag-item-tile' + zeroClass + '" title="' + escapeHtml((Data.ITEMS[id] && Data.ITEMS[id].desc) || label) + '">' +
+      if (!qty) return '';
+      return '<div class="bag-item-tile" title="' + escapeHtml((Data.ITEMS[id] && Data.ITEMS[id].desc) || label) + '">' +
         '<div class="bag-item-icon">' + itemIconImg(id, 38) + '</div>' +
         '<div class="bag-item-name">' + escapeHtml(label) + '</div>' +
         '<div class="bag-item-qty">×' + qty + '</div>' +
@@ -11723,8 +11743,9 @@
     const baitIds = ['floral_bait', 'tidal_bait', 'lunar_incense'];
     const baitCards = baitIds.map(function (id) {
       const qty = state.bag[id] || 0;
+      if (!qty) return '';
       const it = Data.ITEMS[id];
-      return '<div class="bag-item-tile' + (qty <= 0 ? ' is-zero' : '') + '" title="' + escapeHtml(it.desc) + '">' +
+      return '<div class="bag-item-tile" title="' + escapeHtml(it.desc) + '">' +
         '<div class="bag-item-icon">' + itemIconImg(id, 36) + '</div>' +
         '<div class="bag-item-name">' + escapeHtml(it.name) + '</div>' +
         '<div class="bag-item-qty">×' + qty + '</div>' +
@@ -11759,23 +11780,21 @@
       bagItemTile('full_heal', 'Full Heal', state.bag.full_heal || 0)
     ].join('');
 
-    const showBagCat = function (cat) { return activeBagCat === 'all' || activeBagCat === cat; };
-    $('bag-summary').innerHTML =
-      (showBagCat('ball') ? '<div class="bag-section"><div class="bag-section-title">Poké Balls (21 types)</div><div class="bag-tiles-row">' + ballCards + '</div></div>' : '') +
-      (showBagCat('berry') ? '<div class="bag-section"><div class="bag-section-title">Berries &amp; Chef Treats</div><div class="bag-tiles-row">' + berryCards + '</div></div>' : '') +
-      (showBagCat('medicine') ? '<div class="bag-section"><div class="bag-section-title">Medicine &amp; Healing (Use in Battle or Storage Summary)</div><div class="bag-tiles-row">' + medCards + '</div></div>' : '') +
-      (showBagCat('field') ? '<div class="bag-section"><div class="bag-section-title">Field Gear &amp; Rods</div><div class="bag-tiles-row">' + gearFieldCards + '</div></div>' : '') +
-      (showBagCat('field') ? '<div class="bag-section"><div class="bag-section-title">Spawn-Attraction Baits (20m · Shown on PokéNav!)</div><div class="bag-tiles-row">' + baitCards + '</div></div>' : '') +
-      (showBagCat('gear') ? '<div class="bag-section"><div class="bag-section-title">Held Items (Equip via Pokémon Summary)</div><div class="bag-tiles-row">' + heldCards + '</div></div>' : '') +
-      (showBagCat('gear') ? '<div class="bag-section"><div class="bag-section-title">Evolution Stones &amp; Items</div><div class="bag-tiles-row">' + evoCards + '</div></div>' : '') +
-      (showBagCat('fossil') ? '<div class="bag-section"><div class="bag-section-title">Ancient Fossils (Bring to Fossil Maniac)</div><div class="bag-tiles-row">' + fossilCards + '</div></div>' : '') +
-      '<div class="bag-stats-bar">Journey Started: <strong>' + escapeHtml(Storage.getJourneyStats(state).startedDate) + '</strong> (' + escapeHtml(Storage.getJourneyStats(state).milestone) + ') · ' +
-      'Encounters ' + (state.stats.encountersTotal || 0) +
-      ' · Catches ' + (state.stats.totalCatches || 0) +
-      ' · Escapes ' + (state.stats.escapesTotal || 0) +
-      ' · Shinies ' + (state.stats.shinyCatches || 0) +
-      ' · Ditto Reveals ' + (state.stats.dittoCatches || 0) +
-      ' · Ultra-Rare Sizes ' + (state.stats.ultraRareSizeCatches || 0) + '</div>';
+    const pockets = [
+      ['ball', 'Poké Balls', ballCards],
+      ['berry', 'Berries & Chef treats', berryCards],
+      ['medicine', 'Medicine', medCards],
+      ['field', 'Field gear & rods', gearFieldCards],
+      ['field', 'Baits', baitCards],
+      ['gear', 'Held items', heldCards],
+      ['gear', 'Evolution items', evoCards],
+      ['fossil', 'Fossils', fossilCards]
+    ];
+    $('bag-summary').innerHTML = pockets
+      .filter(([category, , cards]) => cards && (activeBagCat === 'all' || activeBagCat === category))
+      .map(([, label, cards]) => '<section class="bag-section"><div class="bag-section-title">' +
+        escapeHtml(label) + '</div><div class="bag-tiles-row">' + cards + '</div></section>')
+      .join('') || '<p>This pocket is empty.</p>';
 
     $('bag-summary').querySelectorAll('[data-use-bait]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -11797,18 +11816,17 @@
       });
     });
 
-    renderStorageEggs();
-
     const souvEl = $('souvenirs-summary');
     if (souvEl) {
+      souvEl.hidden = activeBagCat !== 'all';
       const souvs = state.souvenirs || [];
       if (!souvs.length) {
-        souvEl.innerHTML = '<div><strong>Partner Souvenirs (0):</strong> <span class="modifiers-cell">Rarely, your Partner will run off while walking and bring back a biome souvenir!</span></div>';
+        souvEl.hidden = true;
       } else {
         souvEl.innerHTML = '<div><strong>Partner Souvenirs (' + souvs.length + '):</strong></div><div>' +
           souvs.slice().reverse().map(function (s) {
             return '<span class="souvenir-chip" title="' + escapeHtml((s.desc || '') + ' · Found by ' + (s.foundBy || 'Partner') + ' at ' + (s.area || '') + ' (' + (s.date || '') + ')') + '">' +
-              escapeHtml(s.emoji || '🎁') + ' <strong>' + escapeHtml(s.name) + '</strong> <span class="modifiers-cell">(' + escapeHtml(s.biome || '') + ')</span></span>';
+              itemIconImg(s.icon || 'pearl', 22) + ' <strong>' + escapeHtml(s.name) + '</strong> <span class="modifiers-cell">(' + escapeHtml(s.biome || '') + ')</span></span>';
           }).join('') + '</div>';
       }
     }
@@ -11821,8 +11839,9 @@
     if (!grid) return;
     const eggs = (state && Array.isArray(state.eggs)) ? state.eggs : [];
     if (cntEl) cntEl.textContent = String(eggs.length);
+    $('storage-eggs-panel').hidden = !eggs.length;
     if (!eggs.length) {
-      grid.innerHTML = '<div class="help-text">No Mystery Eggs yet! Find Eggs in overworld Item Poké Balls (or test via Dev Menu). Every 100m walked trims 5 minutes off every Egg\'s real-time countdown!</div>';
+      grid.replaceChildren();
       return;
     }
     const now = Date.now();
@@ -11844,7 +11863,7 @@
         const btnH = document.createElement('button');
         btnH.type = 'button';
         btnH.className = 'primary-btn';
-        btnH.textContent = '✨ Hatch Now!';
+        btnH.textContent = 'Hatch Now!';
         btnH.addEventListener('click', function () { hatchEggNow(egg.eggId); });
         card.appendChild(btnH);
       } else if (state.devMode) {
@@ -11902,7 +11921,7 @@
       caughtWeather: env.weatherLabel || 'Clear',
       caughtTempC: env.tempC || 20,
       caughtMoon: env.moonName || '',
-      fieldStamps: ['🥚 Egg-Hatched'],
+      fieldStamps: ['Egg-Hatched'],
       heldItem: null,
       note: 'Hatched from a ' + (egg.eggSize || egg.rarityTier || 'Mystery') + ' Egg!'
     };
@@ -11947,7 +11966,7 @@
       (isSelXfer ? ' is-selected-xfer' : '') +
       (isLockedXfer ? ' is-locked-xfer' : '');
     const sprUrl = Data.getFallbackSpriteUrl(sp.id, !!mon.shiny);
-    const badges = (mon.favorite ? '⭐' : '') + (isPartner ? '♥' : '') + (mon.shiny ? '★' : '') + (hasEvoReady ? '⬆' : '');
+    const badges = (mon.favorite ? itemIconImg('luxury_ball', 17) : '') + (isPartner ? itemIconImg('love_ball', 17) : '') + (mon.shiny ? '★' : '') + (hasEvoReady ? itemIconImg('leaf_stone', 17) : '');
     const nameStr = mon.nickname || sp.name;
 
     card.innerHTML =
@@ -11955,7 +11974,7 @@
       (badges ? '<span class="storage-card-badges">' + badges + '</span>' : '') +
       '<img class="storage-card-spr" src="' + sprUrl + '" alt="" draggable="false" loading="lazy" />' +
       '<span class="storage-card-name">' + escapeHtml(nameStr) + (mon.isStarter ? '<span class="storage-starter-pill">STARTER</span>' : '') + '</span>' +
-      '<span class="storage-card-sub">' + (inParty ? ('♥' + (mon.friendship || 70) + ' · ') : '') + escapeHtml(mon.sizeCode || 'M') + '</span>';
+      '<span class="storage-card-sub">' + (inParty ? (itemIconImg('love_ball', 14) + (mon.friendship || 70) + ' · ') : '') + escapeHtml(mon.sizeCode || 'M') + '</span>';
 
     if (!inParty && boxTransferMode) {
       card.addEventListener('click', function () {
@@ -12091,8 +12110,8 @@
     const monGender = (mon.gender && mon.gender !== 'Genderless') ? (' ' + mon.gender) : '';
     title.innerHTML =
       escapeHtml(
-        (isPartner ? '[Partner ♥] ' : '') +
-        (mon.favorite ? '⭐ ' : '') +
+        (isPartner ? '[Partner] ' : '') +
+        (mon.favorite ? '★ ' : '') +
         (mon.shiny ? '★ ' : '') +
         (mon.nickname ? (mon.nickname + ' (' + sp.name + ')') : sp.name) +
         monGender
@@ -12115,7 +12134,7 @@
     meta.innerHTML =
       '<div><strong>#' + String(sp.id).padStart(3, '0') + ' · Lv.' + mon.level + '</strong> · ' + escapeHtml(sp.types.join(' / ')) +
         (mon.everstoneEvolved ? ' <span class="everstone-badge">True-to-Self ★ (' + escapeHtml(effStatSp ? effStatSp.name : '') + ' stats)</span>' : '') + '</div>' +
-      '<div><strong>HP:</strong> ' + escapeHtml(hpText) + ' · <strong>XP:</strong> ' + (mon.xp || 0) + ' / ' + nextXp + ' · <strong>Friendship:</strong> ♥' + (mon.friendship || 70) + '</div>' +
+      '<div><strong>HP:</strong> ' + escapeHtml(hpText) + ' · <strong>XP:</strong> ' + (mon.xp || 0) + ' / ' + nextXp + ' · <strong>Friendship:</strong> ' + (mon.friendship || 70) + '</div>' +
       '<div><strong>Nature:</strong> ' + escapeHtml(mon.nature || 'Hardy') + ' (' + escapeHtml(mon.natureEffect || 'Neutral') + ') · <strong>Ability:</strong> ' + escapeHtml(mon.ability || '—') + '</div>' +
       (moveNames ? '<div><strong>Moves:</strong> ' + escapeHtml(moveNames) + '</div>' : '') +
       '<div><strong>Held Item:</strong> ' + (heldItemMeta ? (itemIconImg(mon.heldItem, 20) + ' <strong>' + escapeHtml(heldItemMeta.name) + '</strong>') : '<span class="modifiers-cell">None</span>') + '</div>';
@@ -12198,9 +12217,9 @@
       careLbl.innerHTML = '<strong>Partner Care (' + treatsUsed + '/' + treatsLimit + ' today):</strong>';
       careBar.appendChild(careLbl);
       [
-        { id: 'razz_berry', gain: 1, label: 'Razz (+1♥)' },
-        { id: 'pinap_berry', gain: 1, label: 'Pinap (+1♥)' },
-        { id: 'poffin', gain: 4, label: 'Poffin (+4♥)' }
+        { id: 'razz_berry', gain: 1, label: 'Razz (+1 FP)' },
+        { id: 'pinap_berry', gain: 1, label: 'Pinap (+1 FP)' },
+        { id: 'poffin', gain: 4, label: 'Poffin (+4 FP)' }
       ].forEach(function (treat) {
         const qty = (state.bag && state.bag[treat.id]) || 0;
         const b = document.createElement('button');
@@ -12223,7 +12242,7 @@
           renderStorage();
           openStorageMonModal(mon, inParty);
           if (SoundFx) SoundFx.playCry(mon.speciesId, { volume: 0.36, pitchSpread: 0.06 });
-          showToast((mon.nickname || sp.name) + ' happily ate the ' + Data.ITEMS[treat.id].name + '! (+' + add + '♥ Partner Friendship · ' + dc.partnerTreatsUsed + '/' + treatsLimit + ' today)', 'partner', treat.id);
+          showToast((mon.nickname || sp.name) + ' happily ate the ' + Data.ITEMS[treat.id].name + '! (+' + add + ' Partner Friendship · ' + dc.partnerTreatsUsed + '/' + treatsLimit + ' today)', 'partner', treat.id);
         });
         careBar.appendChild(b);
       });
@@ -12285,7 +12304,7 @@
       const btnPartner = document.createElement('button');
       btnPartner.type = 'button';
       btnPartner.className = 'primary-btn';
-      btnPartner.textContent = 'Set as Partner ♥';
+      btnPartner.textContent = 'Set as Partner';
       btnPartner.addEventListener('click', function () {
         state.partnerUid = mon.uid;
         Storage.save(state);
@@ -12352,7 +12371,7 @@
 
     const btnFav = document.createElement('button');
     btnFav.type = 'button';
-    btnFav.textContent = mon.favorite ? '⭐ Starred (Un-star)' : '☆ Star / Protect';
+    btnFav.textContent = mon.favorite ? '★ Starred (Un-star)' : '☆ Star / Protect';
     btnFav.addEventListener('click', function () {
       mon.favorite = !mon.favorite;
       Storage.save(state);
@@ -12394,11 +12413,11 @@
         btnXfer.disabled = true;
         btnXfer.title = 'Your Starter Pokémon can never be transferred!';
       } else if (mon.favorite) {
-        btnXfer.textContent = '⭐ Un-star to Transfer';
+        btnXfer.textContent = '★ Un-star to Transfer';
         btnXfer.disabled = true;
         btnXfer.title = 'Un-star this Pokémon first to send it to Prof. Oak\'s Lab.';
       } else {
-        btnXfer.textContent = '🧪 Send to Prof. Oak';
+        btnXfer.textContent = 'Send to Prof. Oak';
         btnXfer.addEventListener('click', function () {
           if (transferPokemonToOak([mon.uid])) {
             modal.hidden = true;
@@ -13057,6 +13076,7 @@
     const sEl = mEl ? mEl.querySelector('.trainer-npc-sprite') : null;
     if (sEl) renderBugCatcherFrame(sEl, headingRadToDir4(worldHeadingToScreenHeading(npc.lat, npc.lon, faceRad)), 0);
     trainerNpcs.push(npc);
+    updateSpriteDepthSorting();
     if (isManual) {
       showToast('Bug Catcher ' + tName + ' appeared nearby! Walk in front of him or tap him to test Line-of-Sight!', 'partner');
     }
@@ -13075,14 +13095,6 @@
       const mEl = npc.marker && npc.marker.getElement ? npc.marker.getElement() : null;
       const sprEl = mEl ? mEl.querySelector('.trainer-npc-sprite') : null;
       const alertEl = mEl ? mEl.querySelector('.trainer-npc-alert') : null;
-
-      // Distance fade matching world assets & Pokémon
-      if (mEl) {
-        let op = 1.0;
-        if (dist >= fade.fadeEndM) op = 0;
-        else if (dist > fade.fadeStartM) op = Math.max(0, 1 - (dist - fade.fadeStartM) / Math.max(10, fade.fadeEndM - fade.fadeStartM));
-        mEl.style.opacity = op.toFixed(3);
-      }
 
       if (npc.state === 'retreating') {
         if (alertEl) alertEl.hidden = true;
@@ -13164,7 +13176,7 @@
     const btn = $('btn-battle-ai-heal');
     if (!btn) return;
     const isOn = !!(state && state.autoBattleAllowHealing === true);
-    btn.textContent = isOn ? '💊 AI Heal: ON' : '💊 AI Heal: OFF';
+    btn.textContent = isOn ? 'AI Heal: ON' : 'AI Heal: OFF';
     btn.classList.toggle('is-heal-on', isOn);
   }
 
@@ -13172,7 +13184,7 @@
     const btn = $('btn-battle-auto');
     if (!btn) return;
     const isOn = !!(activeBattle && activeBattle.autoMode);
-    btn.textContent = isOn ? '⚡ Auto: ON' : '⚡ Auto: OFF';
+    btn.textContent = isOn ? 'Auto: ON' : 'Auto: OFF';
     btn.classList.toggle('is-auto-on', isOn);
   }
 
@@ -13346,9 +13358,9 @@
       btnCatch.style.borderColor = '#dc2626';
       btnCatch.style.background = '#fef2f2';
       btnCatch.innerHTML =
-        '<span><strong>🔴 Throw Poké Ball (Catch Screen)</strong>' +
+        '<span><strong>' + itemIconImg('poke_ball', 24) + ' Throw Poké Ball (Catch Screen)</strong>' +
         (cb.mult > 1 ? (' <span style="color:#15803d;">(×' + cb.mult + ' Catch Boost!)</span>') : '') + '</span>' +
-        '<span>▶</span>';
+        '<span>›</span>';
       btnCatch.addEventListener('click', returnFromWildBattleToCatch);
       list.appendChild(btnCatch);
     }
@@ -13588,7 +13600,7 @@
     if ($('encounter-box')) $('encounter-box').hidden = true;
     Storage.save(state);
     renderProfileUI();
-    if (activeTab === 'storage') renderStorage();
+    if (activeTab === 'storage' || activeTab === 'bag') renderStorage();
     syncUniversalBackButton();
     syncActiveMusicContext();
   }

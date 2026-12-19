@@ -1,0 +1,134 @@
+/* Handheld field menu and inventory */
+:root {
+  --ink: #18364a;
+  --teal: #086b69;
+  --paper: #fbfffb;
+  --rim: #b7dcd9;
+  --safe-bottom: max(14px, env(safe-area-inset-bottom));
+}
+body { color: var(--ink); background: #e6f4f0; }
+button { touch-action: manipulation; }
+button:focus-visible { outline: 3px solid #efac32; outline-offset: 2px; }
+body.play-mode .page-header {
+  position: absolute; inset: 0 0 auto; height: 0; min-height: 0;
+  padding: 0; border: 0; box-shadow: none; background: none; z-index: 3000;
+}
+body.play-mode .page-header .header-top { height: 0; min-height: 0; }
+body.play-mode #screen-title, body:not(.dev-mode) #status-line { display: none; }
+body:not(.play-mode) .page-header {
+  position: sticky; top: 0; z-index: 50; padding: max(14px, env(safe-area-inset-top)) 64px 12px 18px;
+  background: #104458; border: 0; border-bottom: 4px solid #48bda5;
+}
+#screen-title { margin: 0; font-size: 29px; color: white; }
+#btn-global-back-to-play { width: 44px; height: 44px; background: #135265; top: max(9px, env(safe-area-inset-top)); }
+.awaiting-location #tab-play { background: #eff7f3; }
+.awaiting-location #tab-play > :is(#sky-backdrop,#map-window,#sky-horizon,#elevation-tint-overlay,
+  #weather-palette-shader,#location-signboard,#btn-fab-pokenav,.play-hud-bl,canvas) { display: none !important; }
+#location-gate {
+  position: absolute; top: 46%; left: 50%; transform: translate(-50%,-50%);
+  width: min(300px,85vw); text-align: center; color: #355669; z-index: 100;
+}
+#retry-location { min-height: 44px; color: white; background: var(--teal); border: 0; border-radius: 22px; padding: 6px 20px; }
+.field-icon::before {
+  content: ""; display: inline-block; background: var(--field-icon) center/contain no-repeat;
+  width: 24px; height: 24px; margin-right: 4px; vertical-align: middle; image-rendering: pixelated;
+}
+.play-hud.play-hud-br { bottom: var(--safe-bottom); }
+#btn-toggle-tools, #btn-forage-pouch, #btn-fab-pokenav {
+  min-height: 54px; padding: 5px 13px !important; border-radius: 28px !important;
+  box-shadow: 0 4px 0 #153a5080, 0 6px 14px #11253740 !important;
+}
+#btn-toggle-tools { background: #0a6465 !important; color: #fff; min-width: 105px; }
+#btn-toggle-tools::before { width: 36px; height: 36px; }
+#btn-forage-pouch { position: absolute; bottom: 66px; right: 0; white-space: nowrap; }
+#btn-fab-pokenav { border-color: white !important; background: var(--paper) !important; max-width: calc(100vw - 150px); }
+body:has(#play-tools-drawer:not([hidden])) :is(#btn-fab-pokenav,#btn-forage-pouch,.play-hud-bl),
+body:has(#area-info-popup:not([hidden])) .play-hud,
+body:has(#audio-mixer-popover:not([hidden])) :is(.play-hud,#btn-fab-pokenav) { visibility: hidden; }
+#play-tools-drawer, #audio-mixer-popover, #area-info-popup {
+  position: fixed; left: 50%; right: auto; top: auto; bottom: calc(var(--safe-bottom) + 66px);
+  transform: translateX(-50%); width: min(430px, calc(100vw - 24px)); max-width: none;
+  max-height: calc(100dvh - var(--safe-bottom) - 138px); overflow-y: auto;
+  border: 3px solid #fff !important; border-image: none !important; border-radius: 24px;
+  padding: 16px; color: var(--ink); background: var(--paper) !important;
+  box-shadow: 0 6px 0 #78b2ad, 0 0 0 110vmax #061f3566 !important; overscroll-behavior: contain;
+}
+#area-info-popup, #audio-mixer-popover { bottom: calc(var(--safe-bottom) + 6px); max-height: calc(100dvh - var(--safe-bottom) - 88px); }
+#play-tools-drawer > * { flex: none; }
+#play-tools-drawer .play-menu-head { border: 0; margin: 0; padding: 0; color: var(--teal); font-size: 24px; }
+#view-tabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; margin: 2px 0 6px; }
+#view-tabs button, #play-tools-drawer .play-menu-stack :is(button,select),
+#tab-trainer button, .box-toolbar button, #storage-bag-cats button {
+  min-height: 44px; background: #edf7f5; color: var(--ink); border: 1px solid var(--rim);
+  box-shadow: 0 2px 0 var(--rim); border-radius: 13px; padding: 5px;
+  white-space: normal; line-height: 1.08; font-size: 18px;
+}
+#view-tabs button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 4px; min-height: 88px; font-weight: bold; overflow-wrap: anywhere;
+}
+#view-tabs button::before { width: 42px; height: 42px; margin: 0; }
+#view-tabs button:active, .box-toolbar .primary-btn, #storage-bag-cats .primary-btn {
+  background: var(--teal); color: white; border-color: var(--teal);
+}
+#play-tools-drawer .play-menu-stack { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+#play-tools-drawer .play-menu-section-label { color: #356b74; font-size: 16px; letter-spacing: 1px; }
+#play-env-badge { font-size: 17px; background: #dff1ee; color: #185b62; border: 0; padding: 5px 10px; border-radius: 10px; }
+#play-tools-drawer .play-menu-charges { align-self: center; text-align: center; }
+main:not(.play-screen) { padding: 12px; margin: auto; max-width: 1080px; }
+.storage-layout > .panel, #trainer-bar {
+  min-width: 0; background: var(--paper); border: 2px solid white !important; border-image: none !important;
+  padding: 14px; border-radius: 20px; box-shadow: 0 3px 0 var(--rim); color: var(--ink);
+}
+#trainer-bar { display: flex; flex-direction: column; gap: 14px; }
+.trainer-actions, .box-toolbar { display: flex; gap: 6px; flex-wrap: wrap; }
+.trainer-actions button { flex: 1 1 125px; }
+#tab-trainer #btn-reset-save { color: #a3292a; }
+.storage-layout h2 { border: none; margin: 0; font-size: 23px; color: #0d6264; }
+.storage-card, .bag-item-tile { border-radius: 14px; background: #eff8f6; border-color: #c2dfdc; min-width: 0; }
+.storage-layout .mart-head-bar { flex-wrap: wrap; gap: 10px; }
+#storage-bag-cats { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; gap: 6px; padding: 2px 0 6px; }
+#storage-bag-cats button { flex: none; padding: 5px 12px; }
+.bag-section-title { color: #19656b; }
+#trainer-stats .bag-stats-bar { margin: 0; line-height: 1.6; }
+#btn-battle-auto::before, #btn-battle-ai-heal::before { width: 16px; height: 16px; margin-right: 1px; }
+@media (max-width: 520px) {
+  .storage-grid, .storage-party-grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
+  .storage-card { padding: 6px 2px; }
+  .storage-card-name { max-width: 100%; overflow-wrap: anywhere; }
+  .storage-card-spr { max-width: 100%; }
+  #play-tools-drawer { padding: 12px; }
+  #view-tabs button { font-size: 17px; }
+}
+
+/* Keep touch targets clear of the map and keyboard. */
+body:not(.dev-mode) .maplibregl-ctrl-top-right,
+body.has-universal-back .maplibregl-ctrl-top-right,
+.awaiting-location #play-tools-drawer :is([data-dev-only], .play-menu-stack > :not(#btn-audio-menu), #btn-toggle-area-info) { display: none !important; }
+#box-grid > .help-text, #party-grid > .help-text { grid-column: 1 / -1; }
+#play-tools-drawer, #area-info-popup, .storage-layout > .panel { border-radius: 20px !important; }
+#area-info-popup .pokenav-tab-btn, #audio-mixer-popover button, #egg-grid button {
+  min-height: 44px; border-radius: 12px; border: 1px solid var(--rim); color: var(--ink); background: #e3f1ee;
+}
+#area-info-popup .pokenav-tab-btn.active, #egg-grid .primary-btn { background: var(--teal); color: white; }
+#audio-mixer-popover input { min-height: 34px; accent-color: var(--teal); }
+#play-tools-drawer #hud-field-charges { grid-column: 1 / -1; order: 1; }
+#play-tools-drawer #ctrl-rod { grid-column: 1 / -1; }
+#view-tabs button:focus:not(:focus-visible) { outline: 0; }
+#tab-bag .bag-item-icon:empty { display: none; }
+#tab-bag .bag-item-tile { justify-content: center; }
+#tab-bag .bag-tiles-row { grid-template-columns: repeat(auto-fill,minmax(83px,1fr)); }
+#tab-bag .bag-item-qty { border: none; background: #d4efeb; color: #105451; }
+#tab-bag .bag-item-name { line-height: 1.1; }
+#tab-storage .box-toolbar button { font-size: 17px; }
+@media (max-width: 370px) {
+  .storage-layout > .panel { padding: 9px; }
+  .storage-card-name { font-size: 15px; }
+  .storage-starter-pill { display: block; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #play-tools-drawer, #area-info-popup, #audio-mixer-popover {
+    bottom: 10px; max-height: calc(100dvh - 22px); width: min(480px, calc(100vw - 124px));
+  }
+  body:has(#play-tools-drawer:not([hidden])) #btn-toggle-tools { visibility: hidden; }
+}

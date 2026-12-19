@@ -515,11 +515,7 @@
     razz_berry_tree: 1.3,
     pinap_berry_tree: 1.0,
     dig_patch: 1.4,
-    water_ripple_max: 2,
-    lootBall: 55,
-    lootBerry: 26,
-    lootLure: 11,
-    lootStone: 8
+    water_ripple_max: 2
   };
 
   function loadWorldAssetRates() {

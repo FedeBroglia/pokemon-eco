@@ -600,6 +600,26 @@
     const bridgePoints = [];
     const pokeCenterCandidates = [];
     let parkName = null;
+    let parkDensity = false;
+    function insidePark(el) {
+      if (!hasPoint) return true;
+      if (el.type === 'way' && el.nodes && el.nodes.length >= 4 && el.nodes[0] === el.nodes[el.nodes.length - 1]) {
+        const pts = el.nodes.map(id => nodeMap[id]);
+        if (pts.every(Boolean)) return pointInRing(lat, lon, pts);
+      }
+      if (el.type === 'relation' && el.members) {
+        const rings = inner => stitchWaysToRings(el.members
+          .filter(m => m.type === 'way' && (m.role === 'inner') === inner && wayMap[m.ref])
+          .map(m => wayMap[m.ref].nodes), nodeMap);
+        const outside = rings(false);
+        if (outside.length) return outside.some(p => pointInRing(lat, lon, p)) &&
+          !rings(true).some(p => pointInRing(lat, lon, p));
+      }
+      // The Overpass fallback may return only a bounding box.
+      const b = el.bounds;
+      if (b) return lat >= b.minlat && lat <= b.maxlat && lon >= b.minlon && lon <= b.maxlon;
+      return el.type === 'node' && nearEntrance(el, 45);
+    }
     // The OSM query covers several blocks. Keep the underground effect local.
     function nearEntrance(el, radius) {
       if (!hasPoint) return true;
@@ -634,7 +654,7 @@
     const inspectKeys = [
       'natural', 'leisure', 'landuse', 'waterway', 'water', 'amenity',
       'tourism', 'historic', 'power', 'man_made', 'railway', 'public_transport',
-      'shop', 'aeroway', 'sport', 'barrier', 'bridge', 'tunnel'
+      'shop', 'aeroway', 'sport', 'barrier', 'bridge', 'tunnel', 'boundary'
     ];
 
     (elements || []).forEach(function (el) {
@@ -761,6 +781,14 @@
             }
           }
         }
+      }
+
+      const parkTag = ['park', 'nature_reserve', 'regional_park', 'national_park'].includes(t.leisure) ||
+        ['national_park', 'regional_park', 'nature_reserve'].includes(t.boundary) ||
+        (t.boundary === 'protected_area' && (!t.protect_class || Number(t.protect_class) <= 6));
+      if (parkTag && insidePark(el)) {
+        parkDensity = true;
+        if (t.name) parkName = t.name;
       }
 
       // --- 15 Biome Classifications ---
@@ -940,6 +968,7 @@
       nearWater: nearWater,
       osmTags: Object.keys(osmTags),
       rawOsmTags: rawOsmTags,
+      parkDensity: parkDensity,
       parkName: parkName,
       areaName: areaName || (parkName ? parkName : 'Unnamed Area'),
       source: sourceLabel || 'OpenStreetMap Live'
@@ -986,7 +1015,7 @@
     const keys = Object.keys(cache);
     for (let i = 0; i < keys.length; i++) {
       const entry = cache[keys[i]];
-      if (entry && entry.habitatVersion === 2 && entry.lat !== undefined && entry.lon !== undefined && now - entry.ts < maxAge) {
+      if (entry && entry.habitatVersion === 3 && entry.lat !== undefined && entry.lon !== undefined && now - entry.ts < maxAge) {
         if (haversineMeters(lat, lon, entry.lat, entry.lon) <= 65) {
           telemetry.osmCacheHits += 1;
           const copy = Object.assign({}, entry.data);
@@ -1042,7 +1071,7 @@
       const query =
         '[out:json][timeout:10];(' +
         'nwr["tunnel"="yes"](' + b + ');nwr["waterway"](' + bw + ');nwr["water"](' + bw + ');nwr["natural"](' + bw + ');' +
-        'nwr["leisure"](' + b + ');nwr["landuse"](' + b + ');nwr["amenity"](' + b + ');' +
+        'nwr["boundary"~"^(national_park|nature_reserve|regional_park|protected_area)$"](' + b + ');nwr["leisure"](' + b + ');nwr["landuse"](' + b + ');nwr["amenity"](' + b + ');' +
         'nwr["tourism"](' + b + ');nwr["historic"](' + b + ');nwr["power"](' + b + ');' +
         'nwr["man_made"](' + b + ');nwr["shop"](' + b + ');nwr["railway"](' + b + ');' +
         ');out tags bb;';
@@ -1071,7 +1100,7 @@
       .catch(function () { return tryOverpassFallback(); })
       .then(function (pack) {
         const result = classifyOsmElements(pack.elements, lat, lon, pack.source);
-        cache[cellKey] = { ts: Date.now(), lat: lat, lon: lon, data: result, habitatVersion: 2 };
+        cache[cellKey] = { ts: Date.now(), lat: lat, lon: lon, data: result, habitatVersion: 3 };
         saveOsmCache(cache);
         return result;
       })
@@ -1083,6 +1112,7 @@
           nearWater: false,
           osmTags: ['tree', 'bench'],
           rawOsmTags: ['OSM fetch failed — showing offline fallback park'],
+          parkDensity: false,
           parkName: null,
           areaName: 'Offline Fallback (OSM unreachable)',
           source: 'Offline Fallback (' + err.message + ')'

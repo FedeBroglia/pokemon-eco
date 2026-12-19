@@ -29,31 +29,31 @@
     auto_catch: {
       id: 'auto_catch',
       name: 'Auto-Catch (Field Bracelet)',
-      icon: '⌚',
+      icon: 'timer_ball',
       kind: 'walking',
       minDurationMinutes: 5,
       defaultTargetMinutes: 30,
       maxDurationMinutes: 120,
       dailyLimit: 1,
       costNote: '1×/day · Uses chosen general Poké Balls (Safari Ball gets 1.9× exclusive buff!)',
-      desc: 'Pocket your phone while walking. Simulates your route when you return, auto-catches Pokémon with your selected Balls (Safari Ball boosted 1.9×!), builds Pity on escapes, and accelerates Mystery Eggs!'
+      desc: 'Pocket your phone while walking. Simulates your route when you return, auto-catches Pokémon with your selected Balls (Safari Ball boosted 1.9×!), builds Pity on escapes!'
     },
     trail_hike: {
       id: 'trail_hike',
       name: 'Trail & Hike Mode',
-      icon: '🥾',
+      icon: 'safari_ball',
       kind: 'walking',
       minDurationMinutes: 15,
       defaultTargetMinutes: 45,
       maxDurationMinutes: 120,
       dailyLimit: 0,
       costNote: 'Free · Min 15 min',
-      desc: 'Explore parks, trails, beaches, or hills hands-free. Tracks simulated route distance for Mystery Eggs, gathers trail pickups, and saves the Top 3 Rarest Pokémon along your route as manual catch encounters!'
+      desc: 'Explore parks, trails, beaches, or hills hands-free. Tracks simulated distance, gathers trail pickups, and saves the Top 3 Rarest Pokémon along your route as manual catch encounters!'
     },
     gym_workout: {
       id: 'gym_workout',
       name: 'Gym / Workout Mode',
-      icon: '🏋️',
+      icon: 'heavy_ball',
       kind: 'stationary',
       minDurationMinutes: 15,
       defaultTargetMinutes: 45,
@@ -65,7 +65,7 @@
     study_focus: {
       id: 'study_focus',
       name: 'Study & Focus Mode',
-      icon: '📚',
+      icon: 'premier_ball',
       kind: 'stationary',
       minDurationMinutes: 25,
       defaultTargetMinutes: 25,
@@ -77,7 +77,7 @@
     cafe_meal: {
       id: 'cafe_meal',
       name: 'Café & Meal Mode',
-      icon: '☕',
+      icon: 'razz_berry',
       kind: 'stationary',
       minDurationMinutes: 15,
       defaultTargetMinutes: 30,
@@ -393,19 +393,13 @@
         result.manualEncounters.push(cand);
       }
 
-      // Trail Pickups (Berries, Poké Balls, Lures + small chance of Mystery Egg!)
+      // Trail pickups. Existing eggs still receive the distance bonus.
       const berryQty = 2 + Math.floor(elapsedMin / 20);
       state.bag.razz_berry = (state.bag.razz_berry || 0) + berryQty;
       result.itemsEarned.push({ id: 'razz_berry', name: 'Razz Berry', qty: berryQty });
       const ballQty = 2 + Math.floor(elapsedMin / 25);
       state.bag.poke_ball = (state.bag.poke_ball || 0) + ballQty;
       result.itemsEarned.push({ id: 'poke_ball', name: 'Poké Ball', qty: ballQty });
-      if (elapsedMin >= 25 && Math.random() < 0.30 && (!Array.isArray(state.eggs) || state.eggs.length < 6)) {
-        const egg = Ecology.createRandomEgg(envNow);
-        if (!Array.isArray(state.eggs)) state.eggs = [];
-        state.eggs.push(egg);
-        result.highlights.push('Trail Discovery: Found a ' + egg.eggSize.toUpperCase() + ' Mystery Egg (' + egg.totalHours + 'h)!');
-      }
       return result;
     }
 
@@ -434,7 +428,7 @@
           const fMult = trainee.heldItem === 'soothe_bell' ? 1.3 : 1.0;
           const fGain = Math.round((2 + Math.floor(minsCapped / 30)) * fMult);
           trainee.friendship = Math.min(255, (trainee.friendship || 70) + fGain);
-          result.friendshipNote = tName + ' gained +' + fGain + ' ♥ Partner Friendship from training together!';
+          result.friendshipNote = tName + ' gained +' + fGain + ' Partner Friendship from training together!';
         }
       }
       const dropPool = minsCapped >= 45 ? ['great_ball', 'focus_band', 'poke_ball'] : ['poke_ball', 'razz_berry'];
@@ -454,7 +448,7 @@
         const fMult = partner.heldItem === 'soothe_bell' ? 1.3 : 1.0;
         const fGain = Math.round((1 + Math.floor(minsCapped / 35)) * fMult);
         partner.friendship = Math.min(255, (partner.friendship || 70) + fGain);
-        result.friendshipNote = pName + ' sat quietly by your side (+' + fGain + ' ♥ Partner Friendship).';
+        result.friendshipNote = pName + ' sat quietly by your side (+' + fGain + ' Partner Friendship).';
       }
       const researchBalls = minsCapped >= 50 ? 3 : 2;
       state.bag.poke_ball = (state.bag.poke_ball || 0) + researchBalls;
@@ -479,7 +473,7 @@
         const fMult = mon.heldItem === 'soothe_bell' ? 1.3 : 1.0;
         mon.friendship = Math.min(255, (mon.friendship || 70) + Math.round(baseFriend * fMult));
       });
-      result.friendshipNote = 'All ' + party.length + ' Party Pokémon shared a warm meal (+' + baseFriend + ' ♥ Friendship to EVERY Party member!)';
+      result.friendshipNote = 'All ' + party.length + ' Party Pokémon shared a warm meal (+' + baseFriend + ' Friendship to EVERY Party member!)';
       result.spawnChefNpc = true;
       result.highlights.push('A Traveling Chef noticed your meal and set up nearby on the map!');
       const foodVisId = CAFE_VISITORS[Math.floor(Math.random() * CAFE_VISITORS.length)];

@@ -449,7 +449,7 @@
     master_ball:   { id: 'master_ball',   name: 'Master Ball',   category: 'ball', price: 0,    mult: 255, desc: '100% guaranteed catch without fail!' },
     razz_berry:    { id: 'razz_berry',    name: 'Razz Berry',    category: 'berry', price: 150,  mult: 1.45, pityOnEscape: 2, desc: 'Calms wild Pokémon (×1.45 catch odds, +2% Pity on escape).' },
     pinap_berry:   { id: 'pinap_berry',   name: 'Pinap Berry',   category: 'berry', price: 250,  mult: 1.0, xpMult: 1.5, pityOnEscape: 2, desc: 'Boosts Catch XP by +50% (+2% Pity on escape)!' },
-    poffin:        { id: 'poffin',        name: 'Chef Poffin',   category: 'berry', price: 0,    mult: 1.25, calmTurns: 2, pityOnEscape: 3, desc: 'Chef treat! Prevents wild fleeing for 2 turns (+3% Pity) or feeds Partner for +18 ♥ Friendship.' },
+    poffin:        { id: 'poffin',        name: 'Chef Poffin',   category: 'berry', price: 0,    mult: 1.25, calmTurns: 2, pityOnEscape: 3, desc: 'Chef treat! Prevents wild fleeing for 2 turns (+3% Pity) or feeds Partner for +18 Friendship.' },
     silver_berry:  { id: 'silver_berry',  name: 'Bluk Berry',  category: 'berry', price: 0,    mult: 1.60, pityOnEscape: 3, desc: 'Chef craft! Strong ×1.60 catch boost + adds +3% species Pity on escape.' },
     golden_berry:  { id: 'golden_berry',  name: 'Sitrus Berry',  category: 'berry', price: 0,    mult: 2.20, xpMult: 1.5, pityOnEscape: 3, desc: 'Chef masterpiece! Major ×2.20 catch boost, +50% XP & +3% species Pity on escape.' },
     floral_bait:   { id: 'floral_bait',   name: 'Floral Bait',   category: 'lure',  price: 450,  boostTypes: ['Grass','Bug'], desc: 'Attracts Grass & Bug Pokémon (×2.6 for 20 min) — shown live on PokéNav!' },
@@ -492,7 +492,7 @@
       berriesRequired: 3,
       requireMixed: false,
       costPokedollars: 200,
-      desc: 'Large Partner Friendship (+18 ♥) or prevents wild Pokémon from fleeing for 2 turns (+3% Pity).'
+      desc: 'Large Partner Friendship (+18 friendship) or prevents wild Pokémon from fleeing for 2 turns (+3% Pity).'
     },
     {
       id: 'silver_berry',
@@ -518,14 +518,14 @@
   ];
 
   const TREASURES = [
-    { id: 'seashell',      name: 'Pretty Seashell', sell: 350,  biomes: ['beach','water'], icon: '🐚' },
-    { id: 'pearl',         name: 'Pearl',           sell: 700,  biomes: ['beach','water'], icon: '⚪' },
-    { id: 'big_mushroom',  name: 'Big Mushroom',    sell: 650,  biomes: ['forest','wetland','park'], icon: '🍄' },
-    { id: 'tiny_mushroom', name: 'Tiny Mushroom',   sell: 250,  biomes: ['forest','park','grassland'], icon: '🌱' },
-    { id: 'stardust',      name: 'Stardust',        sell: 1000, biomes: ['mountain','cave','beach'], icon: '✨' },
-    { id: 'mineral',       name: 'Glittering Ore',  sell: 550,  biomes: ['mountain','cave'], icon: '🪨' },
-    { id: 'nugget',        name: 'Gold Nugget',     sell: 2500, biomes: ['mountain','cave','city','park'], icon: '🪙' },
-    { id: 'relic_coin',    name: 'Old Coin',        sell: 400,  biomes: ['city','park','grassland'], icon: '🏅' }
+    { id: 'seashell',      name: 'Pretty Seashell', sell: 350,  biomes: ['beach','water'], icon: 'seashell' },
+    { id: 'pearl',         name: 'Pearl',           sell: 700,  biomes: ['beach','water'], icon: 'pearl' },
+    { id: 'big_mushroom',  name: 'Big Mushroom',    sell: 650,  biomes: ['forest','wetland','park'], icon: 'big_mushroom' },
+    { id: 'tiny_mushroom', name: 'Tiny Mushroom',   sell: 250,  biomes: ['forest','park','grassland'], icon: 'tiny_mushroom' },
+    { id: 'stardust',      name: 'Stardust',        sell: 1000, biomes: ['mountain','cave','beach'], icon: 'stardust' },
+    { id: 'mineral',       name: 'Glittering Ore',  sell: 550,  biomes: ['mountain','cave'], icon: 'mineral' },
+    { id: 'nugget',        name: 'Gold Nugget',     sell: 2500, biomes: ['mountain','cave','city','park'], icon: 'nugget' },
+    { id: 'relic_coin',    name: 'Old Coin',        sell: 400,  biomes: ['city','park','grassland'], icon: 'relic_coin' }
   ];
 
   const TREASURES_BY_ID = {};

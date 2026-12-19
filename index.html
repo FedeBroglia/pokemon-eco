@@ -12,36 +12,28 @@
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="styles/main.css?v=20261219b" />
+  <link rel="stylesheet" href="styles/main.css?v=20261219c" />
+  <link rel="stylesheet" href="styles/mobile.css?v=20261219c" />
 </head>
-<body class="play-mode">
+<body class="play-mode awaiting-location">
   <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
   <!-- UNIVERSAL TOP-RIGHT GO-BACK X BUTTON (Replaces all duplicate modal/page X buttons!) -->
-  <button type="button" id="btn-global-back-to-play" class="global-back-x-btn" title="Go Back" hidden>✕</button>
+  <button type="button" id="btn-global-back-to-play" class="global-back-x-btn" title="Go Back" aria-label="Back" hidden>✕</button>
 
   <header class="page-header">
     <div class="header-top">
-      <h1>Pokémon Eco</h1>
-      <div class="view-tabs" id="view-tabs">
-        <button type="button" class="tab-btn active" data-tab="play">Play</button>
-        <button type="button" class="tab-btn" data-tab="ecology" data-dev-only="1">Ecology &amp; Dev</button>
-        <button type="button" class="tab-btn" data-tab="storage" id="tab-storage-btn">Storage (0)</button>
-        <button type="button" class="tab-btn" data-tab="pokedex" id="tab-pokedex-btn">Pokédex (0/151)</button>
-        <button type="button" class="tab-btn" data-tab="mart" id="tab-mart-btn">Online Mart</button>
-        <button type="button" class="tab-btn" data-tab="editor" id="tab-editor-btn" data-dev-only="1">Species Editor</button>
-      </div>
+      <h1 id="screen-title">Pokémon Eco</h1>
       <div class="audio-menu-wrap">
-        <button type="button" class="header-audio-btn" id="btn-audio-menu" title="Open Audio &amp; Music Volume Mixer">🔊 Audio</button>
         <div id="audio-mixer-popover" class="audio-mixer-popover" hidden>
           <div class="audio-mixer-head">
             <strong>Audio &amp; Music</strong>
             <button type="button" id="btn-toggle-sound">Mute All</button>
           </div>
           <label class="audio-slider-row">
-            <span>Music (Route 101) <strong id="val-vol-music">35%</strong></span>
-            <input type="range" id="ctrl-vol-music" min="0" max="100" step="5" value="35" />
+            <span>Music (Route 101) <strong id="val-vol-music">0%</strong></span>
+            <input type="range" id="ctrl-vol-music" min="0" max="100" step="5" value="0" />
           </label>
           <label class="audio-slider-row">
             <span>Pokémon Cries <strong id="val-vol-cry">75%</strong></span>
@@ -51,11 +43,18 @@
             <span>Game &amp; Move SFX <strong id="val-vol-sfx">75%</strong></span>
             <input type="range" id="ctrl-vol-sfx" min="0" max="100" step="5" value="75" />
           </label>
-          <button type="button" id="btn-open-music-config" class="primary-btn" style="width:100%; margin-top:4px;">🎵 Customize Area &amp; Action Music</button>
+          <button type="button" id="btn-open-music-config" class="primary-btn" style="width:100%; margin-top:4px;">Customize Area &amp; Action Music</button>
         </div>
       </div>
     </div>
 
+    <input type="file" id="file-import-save" accept=".json" hidden />
+    <input type="file" id="file-import-species" accept=".json" hidden />
+
+    <div id="status-line" class="status-line">Ready.</div>
+  </header>
+
+  <main id="tab-trainer" class="storage-layout" hidden>
     <!-- Trainer Profile Bar -->
     <div id="trainer-bar" class="trainer-bar" hidden>
       <span id="trainer-summary"></span>
@@ -68,11 +67,8 @@
         <button type="button" id="btn-reset-save">Reset Save</button>
       </div>
     </div>
-    <input type="file" id="file-import-save" accept=".json" hidden />
-    <input type="file" id="file-import-species" accept=".json" hidden />
-
-    <div id="status-line" class="status-line">Ready.</div>
-  </header>
+    <div id="trainer-stats" class="panel fr-window"></div>
+  </main>
 
   <!-- FULL-SCREEN INTERACTIVE PROFESSOR OAK INTRO (MANDATORY FIRST-RUN STORY + 2.5D PARALLAX STAGE) -->
   <section id="setup-panel" class="oak-intro-overlay" hidden>
@@ -122,7 +118,7 @@
         <div id="oak-identity-hint" class="oak-form-hint">Choose your gender, enter your name, and pick your birthday to continue.</div>
         <div class="oak-card-footer">
           <button type="button" id="btn-setup-import" class="oak-secondary-btn">Or Import Save (.json)</button>
-          <button type="button" id="btn-oak-identity-next" class="primary-btn" disabled>Continue ▶</button>
+          <button type="button" id="btn-oak-identity-next" class="primary-btn" disabled>Continue</button>
         </div>
       </div>
 
@@ -146,7 +142,7 @@
         <div id="oak-dialogue-text" class="oak-dialogue-text">Hello there! Welcome to the world of Pokémon!</div>
         <div class="oak-dialogue-actions">
           <button type="button" id="btn-oak-replay-close" class="oak-secondary-btn" hidden>Exit Preview</button>
-          <button type="button" id="btn-oak-next" class="primary-btn">Next ▶</button>
+          <button type="button" id="btn-oak-next" class="primary-btn">Next</button>
         </div>
       </div>
     </div>
@@ -155,7 +151,11 @@
   <!-- TAB 1: FULL-SCREEN GAMEPLAY WORLD VIEW -->
   <main id="tab-play" class="play-screen view-25d">
     <div id="sky-backdrop" class="sky-backdrop"></div>
-    <div id="map-window" class="map-window map-fullscreen">Loading FireRed Overworld...</div>
+    <div id="map-window" class="map-window map-fullscreen"></div>
+    <div id="location-gate" role="status">
+      <p id="location-message">Allow location access to explore nearby.</p>
+      <button type="button" id="retry-location" hidden>Retry GPS</button>
+    </div>
     <div id="elevation-tint-overlay" class="elevation-tint-overlay"></div>
     <div id="weather-palette-shader" class="weather-palette-shader"></div>
     <div id="flash-light-overlay" class="flash-light-overlay" hidden></div>
@@ -187,7 +187,7 @@
       <div class="forage-center-card fr-window">
         <div id="forage-popup-copy" class="forage-center-copy"></div>
         <div class="forage-center-actions">
-          <button type="button" id="btn-forage-popup-collect" class="primary-btn">🎒 Collect Finds</button>
+          <button type="button" id="btn-forage-popup-collect" class="primary-btn">Collect Finds</button>
         </div>
       </div>
     </div>
@@ -195,7 +195,7 @@
     <!-- Phase 5: Strict Full-Screen Active Idle Session Lock Overlay -->
     <div id="idle-lock-overlay" class="idle-lock-overlay" hidden>
       <div class="idle-lock-card fr-window">
-        <div id="idle-lock-icon" class="idle-lock-icon">⌚</div>
+        <div id="idle-lock-icon" class="idle-lock-icon"></div>
         <h2 id="idle-lock-title">Idle Mode Active</h2>
         <p id="idle-lock-msg" class="idle-lock-msg">You can completely close the app now.</p>
         <div id="idle-lock-timer" class="idle-lock-timer">00:00 elapsed</div>
@@ -248,7 +248,7 @@
     <div id="chef-modal" class="encounter-modal" hidden>
       <div class="pokecenter-card chef-card">
         <div class="encounter-head">
-          <strong id="chef-modal-title">🍳 Traveling Chef</strong>
+          <strong id="chef-modal-title">Traveling Chef</strong>
         </div>
         <div id="chef-modal-body" class="pc-modal-body"></div>
         <div id="chef-recipe-grid" class="chef-recipe-grid"></div>
@@ -259,7 +259,7 @@
     <div id="caretaker-modal" class="encounter-modal" hidden>
       <div class="pokecenter-card caretaker-card">
         <div class="encounter-head">
-          <strong id="caretaker-modal-title">🏡 Traveling Caretaker</strong>
+          <strong id="caretaker-modal-title">Traveling Caretaker</strong>
         </div>
         <div id="caretaker-modal-body" class="pc-modal-body"></div>
         <div id="caretaker-choice-grid" class="caretaker-choice-grid"></div>
@@ -333,7 +333,7 @@
 
       <!-- Consistent Developer Mode Toggle (EXACT same spot in Player Mode & Developer Mode!) -->
       <div class="pokenav-footer">
-        <button type="button" id="btn-toggle-dev-mode" class="pokenav-dev-toggle-btn">⚙️ Enable Developer Mode</button>
+        <button type="button" id="btn-toggle-dev-mode" class="pokenav-dev-toggle-btn">Enable Developer Mode</button>
       </div>
     </div>
 
@@ -362,13 +362,21 @@
     <div class="play-hud play-hud-br">
       <div id="play-tools-drawer" class="play-tools-drawer fr-window" hidden>
         <div class="play-menu-head">
-          <strong>☰ Field Menu</strong>
+          <strong>Field menu</strong>
         </div>
+        <nav class="view-tabs" id="view-tabs" aria-label="Field menu">
+          <button type="button" class="tab-btn" data-tab="storage" id="tab-storage-btn">Pokémon</button>
+          <button type="button" class="tab-btn" data-tab="bag" id="tab-bag-btn">Bag</button>
+          <button type="button" class="tab-btn" data-tab="pokedex" id="tab-pokedex-btn">Pokédex</button>
+          <button type="button" class="tab-btn" data-tab="mart" id="tab-mart-btn">Mart</button>
+          <button type="button" class="tab-btn" data-tab="trainer" id="tab-trainer-btn">Trainer</button>
+          <button type="button" id="btn-toggle-area-info" class="primary-btn" title="Open PokéNav: Nearby Pokémon, Area Info, Inbox &amp; Mode Toggle">PokéNav</button>
+        </nav>
         <div id="play-env-badge" class="play-env-badge">Loading world...</div>
 
-        <div class="play-menu-section-label">Field Gear &amp; GPS</div>
+        <div class="play-menu-section-label">Settings &amp; gear</div>
         <div class="play-menu-stack">
-          <button type="button" id="btn-toggle-area-info" class="primary-btn" title="Open PokéNav: Nearby Pokémon, Area Info, Inbox &amp; Mode Toggle">📟 Open PokéNav</button>
+        <button type="button" class="header-audio-btn" id="btn-audio-menu" title="Open Audio &amp; Music Volume Mixer">Audio</button>
           <button type="button" id="btn-use-repel" title="Lasts 1 hour: walk right through wild Pokémon without triggering collisions">Repel (0)</button>
           <select id="ctrl-rod" title="Active Fishing Rod (uses 1× Fishing Lure per cast)">
             <option value="old_rod">Old Rod</option>
@@ -379,12 +387,16 @@
           <button type="button" id="btn-live-gps">Start GPS</button>
           <button type="button" id="btn-relock-gps" title="Force fresh high-accuracy GPS fix">Re-lock GPS</button>
           <button type="button" id="btn-fetch-here">Refresh Area</button>
-          <button type="button" id="btn-open-sign-prefs" title="Choose which place types show on the top location signboard">🪧 Location Signs</button>
+          <button type="button" id="btn-open-sign-prefs" title="Choose which place types show on the top location signboard">Location Signs</button>
         </div>
 
+        <div data-dev-only="1" class="play-menu-stack" id="dev-tabs">
+          <button type="button" class="tab-btn" data-tab="ecology">Ecology</button>
+          <button type="button" class="tab-btn" data-tab="editor" id="tab-editor-btn">Species Editor</button>
+        </div>
         <div class="play-menu-section-label" data-dev-only="1">Dev Navigation &amp; Map Style</div>
         <div class="play-menu-stack" data-dev-only="1">
-          <button type="button" id="btn-toggle-search" title="Search a place or jump to coordinates">🔍 Search Place / Coords</button>
+          <button type="button" id="btn-toggle-search" title="Search a place or jump to coordinates">Search Place / Coords</button>
           <div id="play-search-drawer" class="play-search-drawer" hidden>
             <div class="place-row" style="margin-bottom:4px;">
               <input type="search" id="input-place" placeholder="Search place..." />
@@ -447,11 +459,11 @@
             <option value="caretaker">NPC: Traveling Caretaker</option>
           </select>
           <button type="button" id="btn-spawn-npc" class="primary-btn">Spawn NPC</button>
-          <button type="button" id="btn-dev-give-egg">🥚 Give Test Egg</button>
-          <button type="button" id="btn-dev-add-friendship">♥ Partner +50 Friendship</button>
-          <button type="button" id="btn-dev-forage">🎒 Trigger Party Forage</button>
-          <button type="button" id="btn-dev-oak-intro">🎓 Replay Oak Intro</button>
-          <button type="button" id="btn-open-debug-menu">🛠️ Debug Tuning</button>
+
+          <button type="button" id="btn-dev-add-friendship">FP  Partner +50 Friendship</button>
+          <button type="button" id="btn-dev-forage">Trigger Party Forage</button>
+          <button type="button" id="btn-dev-oak-intro">Replay Oak Intro</button>
+          <button type="button" id="btn-open-debug-menu">Debug Tuning</button>
           <label class="play-menu-check">
             <input type="checkbox" id="ctrl-auto-spawn-map" checked />
             <span>Auto Spawn (<span id="map-spawn-count">0</span>/<span id="map-spawn-cap">5</span>)</span>
@@ -463,8 +475,8 @@
         </div>
       </div>
       <div class="play-fab-row">
-        <button type="button" id="btn-forage-pouch" class="play-menu-fab play-forage-fab" hidden title="Collect items found by your 6-slot Party while away!">🎒 Party Finds</button>
-        <button type="button" id="btn-toggle-tools" class="primary-btn play-menu-fab">☰ Menu</button>
+        <button type="button" id="btn-forage-pouch" class="play-menu-fab play-forage-fab" hidden title="Collect items found by your 6-slot Party while away!">Party Finds</button>
+        <button type="button" id="btn-toggle-tools" aria-controls="play-tools-drawer" aria-expanded="false" class="primary-btn play-menu-fab">Menu</button>
       </div>
     </div>
 
@@ -688,40 +700,10 @@
   </main>
 
   <!-- TAB 3: MAINLINE-STYLE VISUAL POKÉMON STORAGE (DRAG-AND-DROP PARTY + PC BOX GRID + CLICK ACTION MENU) -->
-  <main id="tab-storage" class="storage-layout" hidden>
-    <section class="panel fr-window" id="party-drop-panel">
-      <h2>Active Party (<span id="storage-party-count">0</span> / 6) — Drag to reorder/swap, or click for Summary</h2>
-      <div id="party-grid" class="storage-grid storage-party-grid" data-drop-zone="party"></div>
-    </section>
-
-    <section class="panel fr-window" id="box-drop-panel">
-      <div class="mart-head-bar">
-        <h2 style="border:none; padding:0; margin:0;">PC Box Storage (<span id="storage-box-count">0</span> stored)</h2>
-        <div class="box-toolbar">
-          <button type="button" id="btn-box-view-grouped" class="primary-btn">Grouped by Species</button>
-          <button type="button" id="btn-box-view-all">All</button>
-          <button type="button" id="btn-box-transfer-mode">🧪 Transfer to Oak</button>
-        </div>
-      </div>
-      <div id="box-group-bar" class="box-group-bar" hidden></div>
-      <div id="box-transfer-bar" class="box-transfer-bar" hidden>
-        <span id="box-transfer-count">0 selected</span>
-        <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button type="button" id="btn-box-transfer-confirm" class="primary-btn" disabled>Send to Prof. Oak's Lab</button>
-          <button type="button" id="btn-box-transfer-cancel">Cancel</button>
-        </div>
-      </div>
-      <div id="box-grid" class="storage-grid" data-drop-zone="box"></div>
-    </section>
-
-    <section class="panel fr-window" id="storage-eggs-panel">
-      <h2>Mystery Eggs (<span id="storage-egg-count">0</span>) — Ticks Down in Real Time · Walk 100m = -5 Min!</h2>
-      <div id="egg-grid" class="egg-grid"></div>
-    </section>
-
+  <main id="tab-bag" class="storage-layout" hidden>
     <section class="panel fr-window">
       <div class="mart-head-bar">
-        <h2 style="border:none; padding:0; margin:0;">Item Bag, Fossils, Held Items &amp; Stats</h2>
+        <h2 style="border:none; padding:0; margin:0;">Pockets</h2>
         <div class="mart-cat-bar" id="storage-bag-cats">
           <button type="button" class="bag-cat-btn primary-btn" data-bag-cat="all">All</button>
           <button type="button" class="bag-cat-btn" data-bag-cat="ball">Poké Balls</button>
@@ -735,8 +717,41 @@
       <div id="bag-summary" class="bag-card-grid"></div>
       <div id="souvenirs-summary" class="souvenirs-summary"></div>
       <div class="toolbar" style="margin-top:10px;">
-        <button type="button" id="btn-restock-test">Dev Refill Supplies (Optional Testing)</button>
+        <button type="button" id="btn-restock-test" data-dev-only="1">Dev Refill Supplies (Optional Testing)</button>
       </div>
+    </section>
+
+  </main>
+
+  <main id="tab-storage" class="storage-layout" hidden>
+    <section class="panel fr-window" id="party-drop-panel">
+      <h2>Active Party (<span id="storage-party-count">0</span> / 6)</h2>
+      <div id="party-grid" class="storage-grid storage-party-grid" data-drop-zone="party"></div>
+    </section>
+
+    <section class="panel fr-window" id="box-drop-panel">
+      <div class="mart-head-bar">
+        <h2 style="border:none; padding:0; margin:0;">PC Box Storage (<span id="storage-box-count">0</span> stored)</h2>
+        <div class="box-toolbar">
+          <button type="button" id="btn-box-view-grouped" class="primary-btn">Grouped by Species</button>
+          <button type="button" id="btn-box-view-all">All</button>
+          <button type="button" id="btn-box-transfer-mode">Transfer to Oak</button>
+        </div>
+      </div>
+      <div id="box-group-bar" class="box-group-bar" hidden></div>
+      <div id="box-transfer-bar" class="box-transfer-bar" hidden>
+        <span id="box-transfer-count">0 selected</span>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" id="btn-box-transfer-confirm" class="primary-btn" disabled>Send to Prof. Oak's Lab</button>
+          <button type="button" id="btn-box-transfer-cancel">Cancel</button>
+        </div>
+      </div>
+      <div id="box-grid" class="storage-grid" data-drop-zone="box"></div>
+    </section>
+
+    <section class="panel fr-window" id="storage-eggs-panel" hidden>
+      <h2>Mystery Eggs (<span id="storage-egg-count">0</span>)</h2>
+      <div id="egg-grid" class="egg-grid"></div>
     </section>
 
     <!-- Mainline-Style Expanding Action & Summary Menu Modal for Clicked Storage Pokémon -->
@@ -947,10 +962,7 @@
         <label>Wild Pinap Berry Tree Weight <input type="number" id="rate-pinap_berry_tree" min="0" max="20" step="0.5" /></label>
         <label>Dig Dirt Patch Weight <input type="number" id="rate-dig_patch" min="0" max="20" step="0.5" /></label>
         <label>Max Dynamic Water Ripples <input type="number" id="rate-water_ripple_max" min="0" max="10" step="1" /></label>
-        <label>Item Ball Loot: Poké Balls <input type="number" id="rate-lootBall" min="0" max="100" step="5" /></label>
-        <label>Item Ball Loot: Berries <input type="number" id="rate-lootBerry" min="0" max="100" step="5" /></label>
-        <label>Item Ball Loot: Honey Lure <input type="number" id="rate-lootLure" min="0" max="100" step="5" /></label>
-        <label>Item Ball Loot: Evo Stones <input type="number" id="rate-lootStone" min="0" max="100" step="1" /></label>
+        <p class="help-text">Ordinary ground loot · 40% Poké Balls, 20% Potions, 20% cash (₽20–80), 20% other.</p>
         <div style="display:flex; align-items:flex-end;">
           <button type="button" id="btn-reset-item-rates">Reset Item Rates</button>
         </div>
@@ -971,11 +983,11 @@
       <div id="enc-stage" class="enc-stage pogo-stage enc-stage-full biome-park">
         <!-- Floating Top Action Bar -->
         <div class="enc-top-bar">
-          <button type="button" id="btn-toggle-enc-details" class="enc-top-pill enc-capture-only" title="Inspect Wild Pokémon Details &amp; Modifiers">ℹ</button>
+          <button type="button" id="btn-toggle-enc-details" class="enc-top-pill enc-capture-only" title="Inspect Wild Pokémon Details &amp; Modifiers">Info</button>
           <div id="battle-top-controls" class="battle-top-controls" hidden>
             <span id="battle-header-badge" class="battle-header-badge">Wild Battle</span>
-            <button type="button" id="btn-battle-auto" class="enc-top-pill bat-mini-pill" title="Toggle full AI Auto-Battle">⚡ Auto: OFF</button>
-            <button type="button" id="btn-battle-ai-heal" class="enc-top-pill bat-mini-pill" title="Allow Auto-Battle AI to use healing items from your Bag">💊 AI Heal: OFF</button>
+            <button type="button" id="btn-battle-auto" class="enc-top-pill bat-mini-pill" title="Toggle full AI Auto-Battle">Auto: OFF</button>
+            <button type="button" id="btn-battle-ai-heal" class="enc-top-pill bat-mini-pill" title="Allow Auto-Battle AI to use healing items from your Bag">AI Heal: OFF</button>
           </div>
           <div class="enc-wild-hud pogo-hud">
             <div class="enc-hud-top">
@@ -990,7 +1002,7 @@
               <div id="bat-foe-meta" class="battle-hp-nums" style="color:#e2e8f0;"></div>
             </div>
           </div>
-          <button type="button" id="btn-enc-flee" class="enc-top-pill enc-flee-corner enc-capture-only" title="Escape">🏃 Run</button>
+          <button type="button" id="btn-enc-flee" class="enc-top-pill enc-flee-corner enc-capture-only" title="Escape">Run</button>
           <span id="enc-title" hidden>Wild Encounter</span>
         </div>
 
@@ -1069,17 +1081,17 @@
 
           <div id="battle-menu-moves" class="battle-submenu" hidden>
             <div id="battle-moves-grid" class="battle-grid-2x2"></div>
-            <button type="button" class="battle-back-btn" data-bat-back="1">◀ Back</button>
+            <button type="button" class="battle-back-btn" data-bat-back="1">Back</button>
           </div>
 
           <div id="battle-menu-bag" class="battle-submenu" hidden>
             <div id="battle-bag-list" class="battle-sub-list"></div>
-            <button type="button" class="battle-back-btn" data-bat-back="1">◀ Back</button>
+            <button type="button" class="battle-back-btn" data-bat-back="1">Back</button>
           </div>
 
           <div id="battle-menu-pkmn" class="battle-submenu" hidden>
             <div id="battle-pkmn-list" class="battle-sub-list"></div>
-            <button type="button" id="btn-bat-pkmn-back" class="battle-back-btn" data-bat-back="1">◀ Back</button>
+            <button type="button" id="btn-bat-pkmn-back" class="battle-back-btn" data-bat-back="1">Back</button>
           </div>
 
           <!-- Post-Battle Victory / Results Summary Panel (XP, Level-Ups, Coins, Poké Balls & Guarded Loot!) -->
@@ -1130,7 +1142,7 @@
   <div id="music-config-modal" class="encounter-modal" hidden>
     <div class="dex-detail-card music-config-card">
       <div class="encounter-head">
-        <strong>🎵 Area, Tag &amp; Action Music Customizer</strong>
+        <strong>Area, Tag &amp; Action Music Customizer</strong>
       </div>
       <p class="help-text" style="margin:6px 0 10px;">
         Drop local <code>.ogg/.mp3</code> files into <code>assets/audio/</code> and assign <strong>one or multiple tracks</strong> per Situation or Biome (comma-separated, e.g. <code>assets/audio/town1.ogg, assets/audio/town2.ogg</code>). Multi-track locations smoothly crossfade from one track to the next!
@@ -1173,7 +1185,7 @@
   <div id="sign-prefs-modal" class="encounter-modal" hidden>
     <div class="dex-detail-card debug-tuning-card" style="width:min(460px, 94vw);">
       <div class="encounter-head">
-        <strong>🪧 Location Signboard Settings</strong>
+        <strong>Location Signboard Settings</strong>
       </div>
       <p class="help-text" style="margin:6px 0 10px;">
         Choose which place categories trigger the top signboard. Unchecking smaller zones (like Parks or Landmarks) falls back cleanly to your Neighborhood or City!
@@ -1190,7 +1202,7 @@
   <div id="debug-tuning-modal" class="encounter-modal" hidden>
     <div class="dex-detail-card debug-tuning-card">
       <div class="encounter-head">
-        <strong>🛠️ Live Debug &amp; Gameplay Tuning</strong>
+        <strong>Live Debug &amp; Gameplay Tuning</strong>
       </div>
       <p class="help-text" style="margin:6px 0 10px;">
         Edit live game parameters without changing code. All changes take effect immediately and persist in local storage!
@@ -1215,7 +1227,7 @@
         <div id="trainer-challenge-meta" class="modifiers-cell"></div>
       </div>
       <div class="toolbar" style="justify-content:center; margin:12px 0 0 0;">
-        <button type="button" id="btn-trainer-accept" class="primary-btn" style="width:100%; padding:11px 16px; font-size:18px;">⚔️ Battle!</button>
+        <button type="button" id="btn-trainer-accept" class="primary-btn" style="width:100%; padding:11px 16px; font-size:18px;">Battle!</button>
       </div>
     </div>
   </div>
@@ -1239,24 +1251,24 @@
   <script defer src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script defer src="js/data/pokeapi_bundle.js"></script>
   <script defer src="js/data/pmd_anims_bundle.js"></script>
-  <script defer src="js/data/red_sprites_bundle.js?v=20261219b"></script>
+  <script defer src="js/data/red_sprites_bundle.js?v=20261219c"></script>
   <script defer src="js/data/firered_assets_bundle.js"></script>
-  <script defer src="js/data/gen1.js?v=20261219b"></script>
-  <script defer src="js/data/combatData.js?v=20261219b"></script>
-  <script defer src="js/engine/storage.js?v=20261219b"></script>
-  <script defer src="js/engine/combat.js?v=20261219b"></script>
-  <script defer src="js/engine/missions.js?v=20261219b"></script>
-  <script defer src="js/engine/distanceService.js?v=20261219b"></script>
-  <script defer src="js/data/skyCalendar.js?v=20261219b"></script>
-  <script defer src="js/engine/worldApi.js?v=20261219b"></script>
-  <script defer src="js/engine/walker.js?v=20261219b"></script>
-  <script defer src="js/engine/gbaAssets.js?v=20261219b"></script>
-  <script defer src="js/engine/weatherFx.js?v=20261219b"></script>
-  <script defer src="js/engine/pmdSprites.js?v=20261219b"></script>
-  <script defer src="js/engine/soundFx.js?v=20261219b"></script>
-  <script defer src="js/engine/ecology.js?v=20261219b"></script>
-  <script defer src="js/engine/idleModes.js?v=20261219b"></script>
-  <script defer src="js/ui/app.js?v=20261219b"></script>
+  <script defer src="js/data/gen1.js?v=20261219c"></script>
+  <script defer src="js/data/combatData.js?v=20261219c"></script>
+  <script defer src="js/engine/storage.js?v=20261219c"></script>
+  <script defer src="js/engine/combat.js?v=20261219c"></script>
+  <script defer src="js/engine/missions.js?v=20261219c"></script>
+  <script defer src="js/engine/distanceService.js?v=20261219c"></script>
+  <script defer src="js/data/skyCalendar.js?v=20261219c"></script>
+  <script defer src="js/engine/worldApi.js?v=20261219c"></script>
+  <script defer src="js/engine/walker.js?v=20261219c"></script>
+  <script defer src="js/engine/gbaAssets.js?v=20261219c"></script>
+  <script defer src="js/engine/weatherFx.js?v=20261219c"></script>
+  <script defer src="js/engine/pmdSprites.js?v=20261219c"></script>
+  <script defer src="js/engine/soundFx.js?v=20261219c"></script>
+  <script defer src="js/engine/ecology.js?v=20261219c"></script>
+  <script defer src="js/engine/idleModes.js?v=20261219c"></script>
+  <script defer src="js/ui/app.js?v=20261219c"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

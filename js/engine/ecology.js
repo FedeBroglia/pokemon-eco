@@ -127,26 +127,6 @@
   ];
 
   const EVOLVED_STARTERS = [2, 5, 8];
-  const NEST_CANDIDATES = [1,4,7,25,27,29,32,37,43,54,56,58,60,63,66,69,77,79,81,84,92,98,100,102,104,111,116,120,123,127,133];
-
-  const NEST_PERIOD = 14 * 86400000;
-  function nestWindow(now) {
-    const index = Math.floor(now / NEST_PERIOD);
-    return { index: index, start: index * NEST_PERIOD, end: (index + 1) * NEST_PERIOD };
-  }
-
-  function getParkNestSpeciesId(parkName) {
-    if (!parkName) return null;
-    const fortnight = nestWindow(Date.now()).index;
-    const seed = parkName + '::' + fortnight;
-    let h = 0;
-    for (let i = 0; i < seed.length; i++) {
-      h = ((h << 5) - h) + seed.charCodeAt(i);
-      h |= 0;
-    }
-    return NEST_CANDIDATES[Math.abs(h) % NEST_CANDIDATES.length];
-  }
-
   function hasBoostedType(sp, weatherId) {
     const wb = WEATHER_BOOSTS[weatherId];
     if (!wb) return false;
@@ -287,7 +267,7 @@
     const movement = env.movement || 'walking';
     const unchartedRoll = !!env.uncharted;
     const incenseActive = !!env.incense;
-    const nestId = biome === 'park' ? getParkNestSpeciesId(env.parkName || (env.areaName !== 'Unnamed Area' && env.areaName)) : null;
+
 
     const isWaterBiome = biome === 'freshwater' || biome === 'saltwater' || biome === 'beach';
     const nearWater = hasNearbyWater(biome, osmTags, !!env.nearWater || !!env.onWater);
@@ -385,7 +365,7 @@
       const chargingUnlock = deviceCharging && hasTrait(sp, 'charging_easter_egg');
       const birthdayUnlock = birthdayActive && [25, 35, 113, 133].indexOf(sp.id) !== -1;
       const anniversaryUnlock = anniversaryActive && [1, 4, 7, 25, 35, 113, 133].indexOf(sp.id) !== -1;
-      const nestMatch = nestId && sp.id === nestId;
+
 
       // Gentle Cross-Biome Land Spillover: regular land species can still appear rarely outside their core biome
       // (NEVER bypasses ocean/lake water locks, swimming-only locks, or ultra-rare/legendary exclusivity!)
@@ -395,7 +375,7 @@
       });
       const gentleLandSpillover = isRegularLandBiome && isLandSpecies && sp.stage <= 2 && sp.rarityTier !== 'ultra_rare' && !sp.moon;
 
-      if (!inBiome && !caveResident && !osmHit && !shorelineWaterUnlock && !openWaterAquaticUnlock && !openWaterFlyerUnlock && !openWaterRareStray && !rainAmphibiousUnlock && !coldIceUnlock && !hotFireUnlock && !altitudeUnlock && !incenseUnlock && !chargingUnlock && !birthdayUnlock && !anniversaryUnlock && !nestMatch && !gentleLandSpillover) {
+      if (!inBiome && !caveResident && !osmHit && !shorelineWaterUnlock && !openWaterAquaticUnlock && !openWaterFlyerUnlock && !openWaterRareStray && !rainAmphibiousUnlock && !coldIceUnlock && !hotFireUnlock && !altitudeUnlock && !incenseUnlock && !chargingUnlock && !birthdayUnlock && !anniversaryUnlock && !gentleLandSpillover) {
         return;
       }
 
@@ -437,7 +417,7 @@
         const rainWalkMult = heavyDownpour ? 2.1 : 1.55;
         weight *= rainWalkMult;
         reasons.push('Rain Amphibious Water ×' + rainWalkMult);
-      } else if (osmHit || coldIceUnlock || hotFireUnlock || altitudeUnlock || incenseUnlock || chargingUnlock || birthdayUnlock || anniversaryUnlock || nestMatch) {
+      } else if (osmHit || coldIceUnlock || hotFireUnlock || altitudeUnlock || incenseUnlock || chargingUnlock || birthdayUnlock || anniversaryUnlock) {
         weight *= 0.45;
         reasons.push('Non-native unlock ×0.45');
       } else if (gentleLandSpillover) {
@@ -468,11 +448,6 @@
         const bridgeMult = env.onBridge ? 1150 : 750;
         weight *= bridgeMult;
         reasons.push((env.onBridge ? 'On Bridge Span · Sleeping Blocker ×' : 'Near Mapped Bridge · Sleeping Blocker ×') + bridgeMult);
-      }
-
-      if (nestMatch) {
-        weight *= 3.0;
-        reasons.push('Bi-Weekly Park Nest ×3.0');
       }
 
       const weatherBoost = hasBoostedType(sp, weatherId);
@@ -795,7 +770,7 @@
         nearWater: nearWater,
         veteranBonusActive: daysPlayed >= 365,
         biomeFilterDesc: getBiomeFilterDescription(biome, osmTags, !!env.nearWater, onOpenWater),
-        nestSpecies: nestId ? PokeEco.Data.SPECIES_BY_ID[nestId] : null
+        parkDensity: !!env.parkDensity
       }
     };
   }
@@ -1125,29 +1100,25 @@
       natures: ['Lonely', 'Brave', 'Adamant', 'Naughty'],
       label: 'Bold Hunter Finds',
       items: [
-        { kind: 'treasure', id: 'nugget', qty: 1 },
-        { kind: 'treasure', id: 'stardust', qty: 1 },
-        { kind: 'treasure', id: 'mineral', qty: 1 },
+        { kind: 'item', id: 'potion', qty: 1 },
         { kind: 'item', id: 'poke_ball', qty: 1 },
-        { kind: 'coins', qty: 180 }
+        { kind: 'coins', qty: 40 }
       ]
     },
     def: {
       natures: ['Bold', 'Relaxed', 'Impish', 'Lax'],
       label: 'Sturdy Gatherer Finds',
       items: [
-        { kind: 'treasure', id: 'big_mushroom', qty: 1 },
-        { kind: 'treasure', id: 'pearl', qty: 1 },
-        { kind: 'treasure', id: 'seashell', qty: 1 },
-        { kind: 'item', id: 'honey_lure', qty: 1 }
+        { kind: 'item', id: 'potion', qty: 1 },
+        { kind: 'item', id: 'razz_berry', qty: 1 }
       ]
     },
     spe: {
       natures: ['Timid', 'Hasty', 'Jolly', 'Naive'],
       label: 'Swift Scout Finds',
       items: [
-        { kind: 'item', id: 'poke_ball', qty: 2 },
-        { kind: 'item', id: 'great_ball', qty: 1 },
+        { kind: 'item', id: 'poke_ball', qty: 1 },
+        { kind: 'item', id: 'pinap_berry', qty: 1 },
         { kind: 'item', id: 'potion', qty: 1 }
       ]
     },
@@ -1155,28 +1126,28 @@
       natures: ['Modest', 'Mild', 'Quiet', 'Rash'],
       label: 'Clever Botanist Finds',
       items: [
-        { kind: 'item', id: 'razz_berry', qty: 2 },
-        { kind: 'item', id: 'pinap_berry', qty: 2 },
-        { kind: 'item', id: 'leaf_stone', qty: 1 },
-        { kind: 'item', id: 'water_stone', qty: 1 }
+        { kind: 'item', id: 'razz_berry', qty: 1 },
+        { kind: 'item', id: 'pinap_berry', qty: 1 },
+        { kind: 'item', id: 'fishing_lure', qty: 1 },
+        { kind: 'item', id: 'potion', qty: 1 }
       ]
     },
     spd: {
       natures: ['Calm', 'Gentle', 'Sassy', 'Careful'],
       label: 'Gentle Caretaker Finds',
       items: [
-        { kind: 'item', id: 'razz_berry', qty: 2 },
-        { kind: 'item', id: 'poffin', qty: 1 },
-        { kind: 'item', id: 'fishing_lure', qty: 2 }
+        { kind: 'item', id: 'razz_berry', qty: 1 },
+        { kind: 'item', id: 'potion', qty: 1 },
+        { kind: 'item', id: 'fishing_lure', qty: 1 }
       ]
     },
     neu: {
       natures: ['Hardy', 'Docile', 'Serious', 'Bashful', 'Quirky'],
       label: 'Curious Keepsake Finds',
       items: [
-        { kind: 'item', id: 'poke_ball', qty: 2 },
-        { kind: 'item', id: 'razz_berry', qty: 2 },
-        { kind: 'treasure', id: 'pretty_feather', qty: 1 },
+        { kind: 'item', id: 'poke_ball', qty: 1 },
+        { kind: 'item', id: 'razz_berry', qty: 1 },
+        { kind: 'coins', qty: 20 },
         { kind: 'item', id: 'pinap_berry', qty: 1 }
       ]
     }
@@ -1200,11 +1171,7 @@
     contributors.forEach(function (mon) {
       const sp = PokeEco.Data.SPECIES_BY_ID[mon.speciesId];
       const pool = getNatureForagePool(mon.nature || 'Hardy');
-      // Evolution stones are rarer than ordinary berry finds.
-      let picked = pool.items[Math.floor(Math.random() * pool.items.length)];
-      if ((picked.id === 'leaf_stone' || picked.id === 'water_stone') && Math.random() < 0.72) {
-        picked = pool.items[0];
-      }
+      const picked = pool.items[Math.floor(Math.random() * pool.items.length)];
       finds.push({
         finderName: mon.nickname || (sp ? sp.name : 'Pokémon'),
         finderNature: mon.nature || 'Hardy',
@@ -1576,7 +1543,7 @@
     party.forEach(function (mon) {
       const isPartner = mon.uid === partnerUid;
       // Global Friendship Rule: catch Friendship goes STRICTLY to the Following Partner (never full party outside Café Mode!)
-      // Paced so full Friendship (255 ♥) takes at least ~1 week of active play!
+      // Paced so full Friendship (255 friendship) takes at least ~1 week of active play!
       if (isPartner) {
         let friendGain = mon.caughtBall === 'luxury_ball' ? 2 : 1;
         if (mon.heldItem === 'soothe_bell') friendGain = Math.round(friendGain * 1.5);
@@ -1665,7 +1632,7 @@
         unlocked: false,
         friendship: friend,
         required: req,
-        reason: pName + ' needs ♥' + req + ' Friendship to unlock ' + moveId.replace('_', ' ') + ' (currently ♥' + friend + ' — walk/run together or visit Nurse Joy!).'
+        reason: pName + ' needs ' + req + ' Friendship to unlock ' + moveId.replace('_', ' ') + ' (currently ' + friend + ' — walk/run together or visit Nurse Joy!).'
       };
     }
     return { canLearn: true, unlocked: true, friendship: friend, required: req, reason: '' };
@@ -1964,23 +1931,16 @@
     return { type: 'encounter', encounter: createSpecialEncounter(sid, env, 'Hooked with ' + rodName + '!') };
   }
 
-  function rollGroundItemBall(env, customRates) {
-    // Ground Poké Ball Economy:
-    // 1. Most common (~50%): Regular Poké Balls (1–3×)
-    // 2. Second most common (~30%): Pokédollars (Coins)
-    // 3. Uncommon (~14%): Berries, Fishing Lure, Repel, Honey Lure, or 1× Great Ball
-    // 4. Rare (~6%): Specialty / Non-regular Poké Balls (1×) or rare Evolution Stone
+  function rollGroundItemBall() {
     const tierRoll = Math.random();
-    if (tierRoll < 0.50) {
-      const qty = Math.random() < 0.55 ? 2 : (Math.random() < 0.75 ? 1 : 3);
-      return { kind: 'item', item: PokeEco.Data.ITEMS.poke_ball, qty: qty };
+    if (tierRoll < 0.40) {
+      return { kind: 'item', item: PokeEco.Data.ITEMS.poke_ball, qty: Math.random() < 0.5 ? 1 : 2 };
+    }
+    if (tierRoll < 0.60) {
+      return { kind: 'item', item: PokeEco.Data.ITEMS.potion, qty: 1 };
     }
     if (tierRoll < 0.80) {
-      const bigStash = Math.random() < 0.12;
-      const coins = bigStash
-        ? (280 + Math.floor(Math.random() * 17) * 10)  // ₽280–₽440 lucky coin stash
-        : (60 + Math.floor(Math.random() * 15) * 10);  // ₽60–₽200 everyday coin pickup
-      return { kind: 'coins', coins: coins };
+      return { kind: 'coins', coins: 20 + Math.floor(Math.random() * 7) * 10 };
     }
     if (tierRoll < 0.94) {
       const sub = Math.random();
@@ -2130,7 +2090,7 @@
     isPartnerInFavoriteEnv: isPartnerInFavoriteEnv,
     rollForagingPackage: rollForagingPackage,
     createRandomEgg: createRandomEgg,
-    partyLevel, wildLevel, nestWindow, getParkNestSpeciesId,
+    partyLevel, wildLevel,
     createEncounterFromTable: createEncounterFromTable,
     createSpecialEncounter: createSpecialEncounter,
     createStarterPokemon: createStarterPokemon,

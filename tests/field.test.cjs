@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 global.window = global;
 for (const moduleName of [
   'data/pokeapi_bundle', 'data/gen1', 'data/combatData', 'data/skyCalendar',
-  'engine/storage', 'engine/combat', 'engine/worldApi', 'engine/ecology', 'engine/distanceService'
+  'engine/storage', 'engine/combat', 'engine/worldApi', 'engine/ecology', 'engine/distanceService', 'engine/idleModes'
 ]) require('../js/' + moduleName + '.js');
 
 const { Ecology, Combat, WorldApi, Data, DistanceService } = PokeEco;
@@ -78,13 +78,24 @@ test('only the partner gets 1 HP, and short rests do not revive others', () => {
   assert.equal(party[0].hp, party[0].maxHp);
 });
 
-test('the 14-day window is stable up to the UTC boundary', () => {
-  const first = Ecology.nestWindow(Date.now());
-  assert.equal(first.end - first.start, 14 * 86400000);
-  assert.equal(Ecology.nestWindow(first.end - 1).index, first.index);
-  assert.equal(Ecology.nestWindow(first.end).index, first.index + 1);
-  assert.equal(Ecology.getParkNestSpeciesId('Park'), Ecology.getParkNestSpeciesId('Park'));
-  assert.equal(Ecology.getParkNestSpeciesId(''), null);
+test('a park changes density without a species boost or rotation', () => {
+  const dry = table('park').map(r => [r.species.id, r.weight]);
+  for (const parkName of ['Central Park', 'Charles Park', '']) {
+    assert.deepEqual(table('park', [], { parkDensity: true, parkName }).map(r => [r.species.id, r.weight]), dry);
+  }
+});
+
+test('park polygons use containment, with reserve, regional and national tags', () => {
+  const nodes = [[0,0],[0,1],[1,1],[1,0]].map(([lat,lon],id) => ({ type: 'node', id:id+1, lat, lon }));
+  const classify = (tags,lat) => WorldApi.classifyOsmElements(
+    [...nodes, {type:'way', id:5, nodes:[1,2,3,4,1], tags}], lat, 0.5).parkDensity;
+  for (const tags of [{leisure:'park'}, {leisure:'nature_reserve'}, {boundary:'national_park'},
+      {boundary:'regional_park'}, {boundary:'protected_area', protect_class:'2'}]) {
+    assert.equal(classify(tags, 0.5), true);
+    assert.equal(classify(tags, -0.00001), false);
+  }
+  assert.equal(classify({leisure:'garden'}, 0.5), false);
+  assert.equal(classify({boundary:'protected_area', protect_class:'22'}, 0.5), false);
 });
 
 test('Blood Moon requires totality and a locally visible Moon', () => {
@@ -102,7 +113,23 @@ test('Blood Moon requires totality and a locally visible Moon', () => {
   assert.equal(ghost(visible).weight, ghost(null).weight * 4);
 });
 
-test('new egg timers, walking bonus, legacy eggs and Chef keys', () => {
+test('Trail rewards leave existing eggs intact and never roll a new egg', () => {
+  const state = PokeEco.Storage.createDefaultSave();
+  const env = {lat: 1, lon: 1, biome: 'park', osmTags: [], time: 'day', weather: 'clear'};
+  const egg = Ecology.createRandomEgg(env);
+  state.eggs = [egg];
+  const originalRandom = Math.random;
+  try {
+    Math.random = () => 0.2; // Previously qualified for the 30% bonus.
+    const result = PokeEco.IdleModes.resolveSession(
+      {modeId: 'trail_hike', simulatedMinOverride: 30}, env, env, state);
+    assert.equal(state.eggs.length, 1);
+    assert.equal(state.eggs[0].eggId, egg.eggId);
+    assert.ok(result.itemsEarned.some(item => item.id === 'poke_ball'));
+  } finally { Math.random = originalRandom; }
+});
+
+test('legacy egg timers, walking bonus and Chef keys', () => {
   const random = Math.random;
   try {
     for (const [roll, size, hours] of [[0.5, 'Small', 4], [0.2, 'Medium', 10], [0.01, 'Large', 24]]) {
@@ -123,16 +150,24 @@ test('new egg timers, walking bonus, legacy eggs and Chef keys', () => {
   assert.equal(Data.ITEMS.golden_berry.name, 'Sitrus Berry');
 });
 
-test('Party Finds cannot roll fossils, including every Attack nature and pool slot', () => {
+test('Party Finds only award small supplies and cash across all nature pools', () => {
   const random = Math.random;
   try {
-    for (const nature of ['Lonely', 'Brave', 'Adamant', 'Naughty', 'Bold', 'Timid', 'Modest', 'Calm', 'Hardy']) {
+    for (const nature of ['Lonely', 'Brave', 'Adamant', 'Naughty', 'Bold', 'Relaxed', 'Impish', 'Lax',
+      'Timid', 'Hasty', 'Jolly', 'Naive', 'Modest', 'Mild', 'Quiet', 'Rash', 'Calm', 'Gentle',
+      'Sassy', 'Careful', 'Hardy', 'Docile', 'Serious', 'Bashful', 'Quirky']) {
       for (let i = 0; i < 20; i++) {
         let calls = 0;
         // Pick a slot, then force any rare find to pass its rarity check.
         Math.random = () => ++calls === 2 ? (i + 0.5) / 20 : 0.95;
         const [find] = Ecology.rollForagingPackage([{ speciesId: 1, nature }]).finds;
-        assert.notEqual(Data.ITEMS[find.id]?.category, 'fossil');
+        if (find.kind === 'coins') assert.ok(find.qty <= 40);
+        else {
+          assert.equal(find.kind, 'item');
+          assert.equal(find.qty, 1);
+          assert.ok(['poke_ball','potion','razz_berry','pinap_berry','fishing_lure'].includes(find.id));
+          assert.ok(Data.ITEMS[find.id]);
+        }
       }
     }
   } finally { Math.random = random; }
@@ -178,18 +213,18 @@ test('unclaimed legacy fossils convert once on load, preserving the bag and othe
   }
 });
 
-test('exact park name and global fortnight reproduce the same nest in any visit order', () => {
-  const now = Date.now;
-  const nest = name => Data.SPECIES_BY_ID[Ecology.getParkNestSpeciesId(name)].name;
+test('ground loot includes potions and small cash awards', () => {
+  const originalRandom = Math.random;
   try {
-    Date.now = () => Date.parse('2026-12-17T00:00:00Z');
-    assert.equal(nest('Central Park'), 'Krabby');
-    assert.equal(nest('Charles Park'), 'Squirtle');
-    Date.now = () => Date.parse('2026-12-30T23:59:59Z');
-    assert.equal(nest('Charles Park'), 'Squirtle');
-    assert.equal(nest('Central Park'), 'Krabby');
-    Date.now = () => Date.parse('2026-12-31T00:00:00Z');
-    assert.equal(nest('Central Park'), 'Voltorb');
-    assert.equal(nest('Charles Park'), 'Pikachu');
-  } finally { Date.now = now; }
+    const roll = (tier, second) => {
+      const rolls = [tier, second];
+      Math.random = () => rolls.shift() ?? 0.5;
+      return Ecology.rollGroundItemBall({});
+    };
+    assert.equal(roll(0.39).item.id, 'poke_ball');
+    assert.equal(roll(0.40).item.id, 'potion');
+    assert.equal(roll(0.599).item.id, 'potion');
+    assert.equal(roll(0.60, 0).coins, 20);
+    assert.equal(roll(0.799, 0.999).coins, 80);
+  } finally { Math.random = originalRandom; }
 });

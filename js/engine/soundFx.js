@@ -58,7 +58,7 @@
     muted: false,
     sfxVol: 0.75,
     cryVol: 0.75,
-    musicVol: 0.35,
+    musicVol: 0,
     playlistRotateSec: 150
   };
 

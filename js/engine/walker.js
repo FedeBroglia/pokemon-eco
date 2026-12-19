@@ -460,9 +460,11 @@
         if (!self.gotFirstGpsFix && err && err.code === 3) {
           navigator.geolocation.getCurrentPosition(
             function (pos2) {
+              if (!self.gpsActive || self.gotFirstGpsFix) return;
               self._handleRawGpsFix(pos2.coords.latitude, pos2.coords.longitude, pos2.coords.accuracy, pos2.coords.speed);
             },
             function (err2) {
+              if (!self.gpsActive || self.gotFirstGpsFix) return;
               self.stopLiveGps(false);
               if (self.cb.onGpsError) self.cb.onGpsError(err2);
             },
@@ -470,7 +472,7 @@
           );
           return;
         }
-        if (!self.gotFirstGpsFix && err && err.code === 1) {
+        if (err && (err.code === 1 || (!self.gotFirstGpsFix && err.code === 2))) {
           self.stopLiveGps(false);
           if (self.cb.onGpsError) self.cb.onGpsError(err);
           return;
