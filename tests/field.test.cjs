@@ -289,7 +289,7 @@ function dexSave(n) {
 
 test('Mart milestones use registered species, regardless of duplicates, seen entries or transfers', () => {
   for (const [id, threshold] of Object.entries(Progression.stock)) {
-    if (threshold === 'battle') continue;
+    if (typeof threshold !== 'number') continue;
     const save = dexSave(threshold);
     assert.equal(Progression.caught(save), threshold);
     assert.ok(Progression.purchase(save, id, 1), id);
@@ -337,14 +337,14 @@ test('Fisherman requires a battle contact, distinct Water species and total entr
   assert.equal(Progression.claimRod(save, 'good_rod'), false);
   for (let id = 1; id <= 25; id++) register(id);
   assert.ok(Progression.claimRod(save, 'good_rod'));
-  assert.equal(save.bag.fishing_lure, lures + 15);
+  assert.equal(save.bag.fishing_lure, lures + 10);
   for (let id = 26; id <= 59; id++) register(id);
   register(63); // 60 total entries, five Water species.
   assert.equal(Progression.claimRod(save, 'super_rod'), false);
   register(61); register(62);
   assert.ok(Progression.claimRod(save, 'super_rod'));
   assert.equal(Progression.nextRod(save), undefined);
-  assert.equal(save.bag.fishing_lure, lures + 20); // three rods and the five-lure Mart unlock
+  assert.equal(save.bag.fishing_lure, lures + 15); // five with each rod
   assert.equal(save.pokedollars, 100000);
 });
 
@@ -369,7 +369,7 @@ test('Oak pays once per unlock across repeat catches, catch-up, inbox cleanup an
   const old = dexSave(80);
   const lures = old.bag.fishing_lure;
   assert.ok(Progression.sync(old));
-  assert.equal(old.bag.fishing_lure, lures + 5);
+  assert.equal(old.bag.fishing_lure, lures);
   assert.equal(old.pokenavInbox.length, Object.values(Progression.stock).filter(n => n > 0).length);
   old.bag.max_potion = 0;
   old.pokenavInbox = [];
@@ -378,8 +378,9 @@ test('Oak pays once per unlock across repeat catches, catch-up, inbox cleanup an
   const loaded = JSON.parse(JSON.stringify(old));
   assert.equal(Progression.sync(loaded), false);
   assert.equal(loaded.pokenavInbox.length, 0);
+  loaded.bag.old_rod = 1;
   assert.equal(Progression.purchase(loaded, 'fishing_lure_pack', 2).cost, 1000);
-  assert.equal(loaded.bag.fishing_lure, lures + 15);
+  assert.equal(loaded.bag.fishing_lure, lures + 10);
   assert.ok(!loaded.bag.fishing_lure_pack);
 });
 
@@ -464,15 +465,19 @@ test('rare species, local rarities, shiny and extreme-size Pokémon cannot carry
   }
 });
 
-test('latitude gently favors hot and cold species symmetrically and keeps habitat gates', () => {
+test('latitude boosts and suppresses warm and cold species symmetrically and keeps habitat gates', () => {
   const weight = (id, biome, lat) => row(table(biome, [], { lat }), id)?.weight;
   for (const [id, biome, hot] of [[37, 'park', true], [124, 'glacier', false]]) {
     const equator = weight(id, biome, 0);
     const pole = weight(id, biome, 90);
     assert.ok(hot ? equator > pole : equator < pole);
     assert.equal(pole, weight(id, biome, -90));
-    assert.equal(Math.min(pole, equator), weight(id, biome, null));
-    assert.ok(Math.max(pole, equator) <= Math.min(pole, equator) * 1.251);
+    const base = weight(id, biome, null);
+    for (const lat of [0, 22.5, 45, 67.5, 90]) {
+      const expected = hot ? 1.25 - lat / 180 : 0.75 + lat / 180;
+      assert.ok(Math.abs(weight(id, biome, lat) / base - expected) < 1e-6);
+      assert.equal(weight(id, biome, lat), weight(id, biome, -lat));
+    }
     assert.match(PokeEco.Oak.where(Data.SPECIES_BY_ID[id], [])[0], hot ? /equator/ : /pole/);
   }
   assert.equal(row(table('city', [], { lat: 90 }), 131), undefined);
@@ -519,4 +524,61 @@ test('individual mail survives reordering, chat trimming and reload with unclaim
   assert.equal(Mail.contactOf({ sender:'Traveling Caretaker' }), 'caretaker');
   assert.equal(Mail.contactOf({ id:'birthday_partner_2026' }), 'partner');
   assert.equal(Mail.contactOf({ sender:'Former NPC' }), 'archive');
+});
+
+test('first rod opens both Mart lure formats and old rod owners keep access', () => {
+  for (const n of [1,12,151]) {
+    const save = dexSave(n);
+    Progression.sync(save);
+    assert.equal(save.bag.fishing_lure, 0);
+    for (const id of ['fishing_lure','fishing_lure_pack']) assert.equal(Progression.purchase(save, id, 1), null);
+    save.bag.good_rod = 1;
+    for (const id of ['fishing_lure','fishing_lure_pack']) assert.ok(Progression.purchase(save, id, 1));
+  }
+  const save = dexSave(0);
+  PokeEco.Storage.recordDex(save, 7, {caught:true});
+  Progression.meet(save, {kind:'fisherman',name:'Lee'},true);
+  assert.ok(Progression.claimRod(save,'old_rod'));
+  assert.ok(Progression.canBuy(save,'fishing_lure_pack'));
+  assert.equal(save.pokenavInbox.filter(m => m.id === 'oak_rod_stock').length, 1);
+});
+
+test('insufficient funds send one Oak tip per day even on repeated quantity edits', () => {
+  const save = dexSave(1);
+  assert.ok(Progression.moneyTip(save));
+  assert.ok(!Progression.moneyTip(save));
+  const tip = save.pokenavInbox[0];
+  tip.read = true;
+  assert.ok(!Progression.moneyTip(save));
+  assert.match(tip.body, /Transfer.*win trainer battles.*sell treasures/);
+});
+
+test('level reports include learned and replaced moves, once per level and Pokémon', () => {
+  const save = dexSave(1);
+  const mon = {uid:'one',speciesId:19,level:20,nickname:'Benny'};
+  assert.ok(Progression.reportLevel(save, mon, 19));
+  assert.ok(!Progression.reportLevel(save, mon, 19));
+  assert.ok(!Progression.reportLevel(save, mon, 20));
+  assert.match(save.pokenavInbox[0].body, /Benny.*20.*Hyper Fang.*Tackle/);
+  assert.ok(Progression.reportLevel(save, {...mon,uid:'two'},19));
+  const trainee = {uid:'gym',speciesId:19,level:19,xp:Ecology.xpForNextLevel(19)-1};
+  save.party = [trainee];
+  PokeEco.IdleModes.resolveSession({modeId:'gym_workout', claimedMs:900000},null,{},save);
+  assert.equal(trainee.level,20);
+  assert.match(save.pokenavInbox[0].body, /Rattata.*Hyper Fang/);
+});
+
+test('current capture modifiers still use sleep ×2 and paralysis, burn and poison ×1.5', () => {
+  for (const [status, mult] of Object.entries({SLP:2, PAR:1.5, BRN:1.5, PSN:1.5, FRZ:1})) {
+    assert.equal(Combat.computeWildCatchBonus({combatState:{status}}).mult, mult);
+  }
+});
+
+test('completed mission replies survive normal chat history trimming', () => {
+  const save = dexSave(1);
+  const talk = (text, extra) => PokeEco.Mail.recordExchange(save, 'fisherman', 'Fisherman Lee', 'Question', text, extra);
+  talk('Take the Old Rod.', { completed:'old_rod' });
+  for (let i=0; i<20; i++) talk(String(i));
+  assert.equal(save.pokenavInbox.length, 13);
+  assert.equal(save.pokenavInbox.at(-1).completed, 'old_rod');
 });

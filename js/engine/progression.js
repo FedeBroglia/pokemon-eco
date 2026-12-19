@@ -11,15 +11,39 @@
     razz_berry: 0, pinap_berry: 0,
     potion: 'battle', antidote: 3, awakening: 5, paralyze_heal: 7, super_potion: 10,
     full_heal: 20, revive: 'battle', hyper_potion: 45, max_potion: 65,
-    fishing_lure: 0, fishing_lure_pack: 12, repel: 0, super_repel: 35, honey_lure: 0
+    fishing_lure: 'rod', fishing_lure_pack: 'rod', repel: 0, super_repel: 35, honey_lure: 0
   };
   const rods = { old_rod: 1, good_rod: 25, super_rod: 60 };
   function caught(save) {
     return Data.SPECIES_LIST.reduce((n, sp) => n + (save.pokedex?.[sp.id]?.caught ? 1 : 0), 0);
   }
   function canBuy(save, id) {
-    return !!save?.started && Object.prototype.hasOwnProperty.call(stock, id) &&
-      (stock[id] === 'battle' ? !!save.battleKit : caught(save) >= stock[id]);
+    if (!save?.started || !Object.prototype.hasOwnProperty.call(stock, id)) return false;
+    if (stock[id] === 'battle') return !!save.battleKit;
+    if (stock[id] === 'rod') return Object.keys(rods).some(key => save.bag[key] > 0);
+    return caught(save) >= stock[id];
+  }
+  const moneyAdvice = 'Short on money? Transfer Pokémon to me, win trainer battles or sell treasures at the Mart.';
+  function moneyTip(save) {
+    if (save.pokenavInbox?.some(m => !m.read && m.id?.startsWith('oak_money_'))) return false;
+    return addMessage(save, 'oak_money_' + global.PokeEco.Storage.getTodayKey(), 'Professor Oak',
+      'Earning Pokédollars', moneyAdvice);
+  }
+  function levelNews(mon, before) {
+    const sp = Data.SPECIES_BY_ID[mon.speciesId];
+    const { getLevelUpMoves, MOVES } = global.PokeEco.CombatData;
+    const ids = lv => getLevelUpMoves(sp, lv).map(move => move.id);
+    const previous = ids(before), current = ids(mon.level);
+    const changes = (a,b) => a.filter(id => !b.includes(id)).map(id => MOVES[id].name).join(', ');
+    const learned = changes(current, previous), lost = changes(previous, current);
+    const name = mon.nickname || sp.name;
+    return name + ' reached Lv. ' + mon.level + '!' +
+      (learned ? ' Learned ' + learned + '.' : '') + (lost ? ' Replaced ' + lost + '.' : '');
+  }
+  function reportLevel(save, mon, before) {
+    if (!mon || !(mon.level > before)) return false;
+    return addMessage(save, 'level_' + mon.uid + '_' + mon.level, 'Professor Oak',
+      'Level up!', levelNews(mon, before), { levelReport: true });
   }
   function purchase(save, id, qty) {
     if (!canBuy(save, id) || !Number.isInteger(qty) || qty < 1 || qty > 99) return null;
@@ -84,8 +108,11 @@
   function claimRod(save, id) {
     const m = mission(save, 'fisherman');
     if (!save.started || !m?.ready || m.id !== id) return false;
+    const first = !canBuy(save, 'fishing_lure');
     save.bag[id] = 1;
     addStock(save, 'fishing_lure', 5);
+    if (first) addMessage(save, 'oak_rod_stock', 'Professor Oak', 'Fishing Lures unlocked',
+      'Your first rod! The Mart now sells Fishing Lures individually and in packs of five. Use one lure per cast at ripples.');
     return true;
   }
   function claimSurvey(save) {
@@ -131,9 +158,9 @@
   function nextUnlock(save) {
     const n = caught(save);
     const next = milestones().find(([,goal]) => goal > n);
-    if (!next) return save.battleKit ? 'All Poké Mart items unlocked' : 'All species milestones reached';
+    if (!next) return save.battleKit && canBuy(save, 'fishing_lure') ? 'All Poké Mart items unlocked' : 'All species milestones reached';
     return (next[1] - n) + ' more ' + (next[1]-n === 1 ? 'entry' : 'entries') + ' for ' + Data.ITEMS[next[0]].name + ' · ' + n + '/' + next[1];
   }
   global.PokeEco.Progression = { pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
-    roles, finishBattle, meet, mission, claimSurvey, nextUnlock, sync, addMessage };
+    roles, finishBattle, meet, mission, claimSurvey, nextUnlock, sync, addMessage, levelNews, reportLevel, moneyAdvice, moneyTip };
 })(window);

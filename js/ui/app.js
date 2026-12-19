@@ -778,7 +778,7 @@
   function applyFieldIcons() {
     // Use the same local sprite sheets as the field and inventory. Keep text accessible.
     const icons = {
-      'btn-toggle-tools': 'poke_ball', 'tab-storage-btn': 'great_ball', 'tab-bag-btn': 'razz_berry',
+      'tab-storage-btn': 'great_ball', 'tab-bag-btn': 'razz_berry',
       'tab-pokedex-btn': 'premier_ball', 'tab-mart-btn': 'relic_coin', 'btn-toggle-area-info': 'safari_ball',
       'btn-forage-pouch': 'tiny_mushroom', 'btn-use-repel': 'repel',
       'btn-live-gps': 'timer_ball', 'btn-open-sign-prefs': 'mineral', 'btn-relock-gps': 'repeat_ball',
@@ -998,6 +998,13 @@
       if (activeTab === 'storage' || activeTab === 'bag') renderStorage();
     },
     showIdle(mode) { switchPokenavTab('idle'); renderPokenavIdleModes(mode); },
+    showContacts() {
+      if (dexDiscoveryTimerId) clearTimeout(dexDiscoveryTimerId);
+      dexReturnToPlayOnClose = false;
+      $('dex-detail-modal').hidden = true;
+      switchTab('play');
+      togglePokenavPopup('inbox');
+    },
     renderResearch: renderResearchCards
   });
 
@@ -1722,6 +1729,7 @@
     // Encounter controls
     $('btn-sim-encounter').addEventListener('click', handleSimulateEncounter);
     $('btn-enc-flee').addEventListener('click', function () {
+      if (encounterLocked && activeEncounter) return;
       stopPogoRingLoop();
       clearCatchShakeTimers();
       pogoThrowing = false;
@@ -2305,6 +2313,7 @@
     const look = state.gender === 'girl' ? ['green_normal', 'leaf_portrait'] : ['normal', 'red_portrait'];
     const sprites = PokeEco.RedSpritesBundle;
     const trainerIcon = $('tab-trainer-btn');
+    trainerIcon.textContent = state.trainerName || 'Trainer';
     if (trainerIcon.dataset.sheet !== look[0] && sprites?.[look[0]] && sprites[look[1]]) {
       trainerIcon.dataset.sheet = look[0];
       trainerIcon.classList.add('field-icon');
@@ -2831,14 +2840,15 @@
       const mon = stay.mon;
       if (mon) {
         const gainLv = stay.gainLevels || 2;
-        mon.level = Math.min(100, (mon.level || 5) + gainLv);
+        const before = mon.level || 5;
+        mon.level = Math.min(100, before + gainLv);
         const sp = Data.SPECIES_BY_ID[mon.speciesId];
         const mName = mon.nickname || (sp ? sp.name : 'Your Pokémon');
         state.pokenavInbox.unshift({
           id: 'caretaker_ret_' + (stay.startedAt || now),
           sender: state.contacts?.caretaker || 'Traveling Caretaker', contact: 'caretaker',
           title: mName + ' is Ready to Come Home!',
-          body: mName + ' had a wonderful 24-hour stay and grew to Lv.' + mon.level + ' (+' + gainLv + ' Lv)! Tap below to welcome ' + mName + ' back to your Party or PC Box.',
+          body: (mon.level > before ? Progression.levelNews(mon, before) + ' ' : '') + 'Your 24-hour stay is over. Welcome ' + mName + ' home!',
           caretakerReturn: true,
           claimed: false,
           date: Storage.getTodayKey(),
@@ -10267,6 +10277,7 @@
       confirmBtn.textContent = 'Buy ×' + qty + ' (₽' + total.toLocaleString() + ')' + premierBonus;
       confirmBtn.disabled = bal < total;
     }
+    if (bal < total) showMoneyTip();
     if (balEl) {
       balEl.textContent = 'Your Balance: ₽' + bal.toLocaleString() + ' · ' + it.name + ' (₽' + price.toLocaleString() + ' each)' +
         (bal < total ? ' — Not enough ₽!' : '');
@@ -10998,6 +11009,7 @@
   }
 
   function clearCatchShakeTimers() {
+    $('enc-stage').classList.remove('catch-focus');
     while (catchShakeTimers.length) {
       clearTimeout(catchShakeTimers.pop());
     }
@@ -11057,20 +11069,23 @@
       flashEl.style.animation = '';
     }
     if (ballStage) ballStage.hidden = false;
+    $('enc-stage').classList.add('catch-focus');
     if (SoundFx) SoundFx.playBallHit();
     $('enc-log').textContent = (bonus.grade ? bonus.grade + ' · ' : '') + 'Threw ' + Data.ITEMS[ballId].name + '! ' + enc.species.name + ' went inside...';
 
     function runShake(stepIdx) {
-      if (!activeEncounter || $('encounter-box').hidden) return;
+      if (activeEncounter !== enc || $('encounter-box').hidden) { clearCatchShakeTimers(); return; }
       if (stepIdx >= shakesToPlay) {
         if (caught) {
           if (ballImg) ballImg.className = 'enc-catch-ball-img ball-locked';
           if (starsEl) starsEl.hidden = false;
           if (SoundFx) SoundFx.playCatchSuccess();
           catchShakeTimers.push(setTimeout(function () {
-            finalizeCaughtOutcome(enc, ballId, bonus, ballInfo, chance);
+            $('enc-stage').classList.remove('catch-focus');
+            if (activeEncounter === enc) finalizeCaughtOutcome(enc, ballId, bonus, ballInfo, chance);
           }, 550));
         } else {
+          $('enc-stage').classList.remove('catch-focus');
           // Break out! Flash red, hide ball, reveal wild Pokémon again, then check escape!
           if (SoundFx) {
             SoundFx.playBallBreakout();
@@ -11342,6 +11357,9 @@
     });
 
     const lvEvs = xpRes.events.filter(function (e) { return e.type === 'levelup'; });
+    for (const uid of new Set(lvEvs.map(e => e.uid))) {
+      Progression.reportLevel(state, state.party.find(p => p.uid === uid), lvEvs.find(e => e.uid === uid).level - 1);
+    }
     const evoReadyEvs = xpRes.events.filter(function (e) { return e.type === 'evo_ready'; });
 
     // Phase 3: Partner Everstone Gift — when your active Partner first reaches evolution threshold, it gifts you an Everstone!
@@ -12731,10 +12749,20 @@
 
   // Bag and Mart share pocket names. The Mart only accepts stock in Progression.
   let martSelection = null;
+  function martPocket(item) {
+    return item.category === 'lure' ? 'field' : item.category;
+  }
+  function showMoneyTip() {
+    if (state?.started && Progression.moneyTip(state)) {
+      Storage.save(state);
+      syncPokenavUnreadBadge();
+    }
+  }
   function bindPockets() {
     for (const kind of ['mart', 'bag']) {
       const bar = $(kind === 'mart' ? 'mart-cat-bar' : 'storage-bag-cats');
       for (const [id, name] of Object.entries(Progression.pockets)) {
+        if (kind === 'mart' && id !== 'all' && !Object.keys(Progression.stock).some(key => martPocket(Data.ITEMS[key]) === id)) continue;
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = kind + '-cat-btn' + (id === 'all' ? ' primary-btn' : '');
@@ -12770,9 +12798,9 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.item = item.id;
-      const locked = required === 'battle' ? !state.battleKit : required > count;
+      const locked = !sell && !Progression.canBuy(state, item.id);
       button.className = 'shop-item' + (locked ? ' locked' : '');
-      const caption = locked ? (required === 'battle' ? 'First battle' : 'Dex ' + count + '/' + required) :
+      const caption = locked ? (required === 'battle' ? 'First battle' : required === 'rod' ? 'First rod' : 'Dex ' + count + '/' + required) :
         (sell ? 'Sell · ' : '') + '₽' + (sell ? item.sell : item.price).toLocaleString();
       button.innerHTML = itemIconImg(item.id, 38) + '<strong>' + escapeHtml(item.name) +
         '</strong><span>' + caption + '</span>';
@@ -12781,15 +12809,14 @@
     }
     for (const [id, required] of Object.entries(Progression.stock)) {
       const item = Data.ITEMS[id];
-      if (show(item.category === 'lure' ? 'field' : item.category)) tile(item, false, required);
+      if (show(martPocket(item))) tile(item, false, required);
     }
-    if (show('treasure')) {
+    if (activeMartCat === 'all') {
       for (const t of Data.TREASURES) if (state.treasures[t.id] > 0) tile(t, true, 0);
     }
     $('treasure-counter').hidden = !counter.childElementCount;
     $('mart-empty').hidden = !!(grid.childElementCount || counter.childElementCount);
-    $('mart-empty').textContent = activeMartCat === 'treasure'
-      ? 'Bring treasures you find on your walks here to sell.' : 'The Mart doesn’t stock this pocket.';
+    $('mart-empty').textContent = 'No items available.';
   }
 
   function openMartItem(item, sell) {
@@ -12819,10 +12846,18 @@
     $('mart-plus').disabled = qty >= Number($('mart-qty').max);
     $('mart-confirm').disabled = !valid || short || $('mart-order').hidden;
     $('mart-confirm').textContent = valid ? (sell ? 'Sell for ₽' : 'Buy for ₽') + price.toLocaleString() : 'Choose quantity';
-    $('mart-note').textContent = $('mart-order').hidden
-      ? (Progression.stock[item.id] === 'battle' ? 'Finish your first wild or trainer battle to unlock this item.' : 'Register ' + Progression.stock[item.id] + ' different species to unlock this item.')
-      : short ? 'You need ₽' + (price - state.pokedollars).toLocaleString() + ' more.'
-      : item.id === 'poke_ball' ? 'One free Premier Ball per 10 Poké Balls in this order.' : '';
+    const note = $('mart-note');
+    if ($('mart-order').hidden) {
+      const gate = Progression.stock[item.id];
+      note.textContent = gate === 'rod' ? 'Earn your first rod from the Fisherman to unlock fishing lures.'
+        : gate === 'battle' ? 'Finish your first wild or trainer battle to unlock this item.'
+        : 'Register ' + gate + ' different species to unlock this item.';
+    } else if (short && valid) {
+      showMoneyTip();
+      note.textContent = 'You need ₽' + (price - state.pokedollars).toLocaleString() + ' more. ' + Progression.moneyAdvice;
+    } else {
+      note.textContent = item.id === 'poke_ball' ? 'One free Premier Ball per 10 Poké Balls in this order.' : '';
+    }
   }
 
   function confirmMartOrder() {
@@ -13106,6 +13141,7 @@
 
   function registerTrainer(npc, won) {
     if (!Progression.meet(state, npc, won)) return false;
+    Progression.sync(state);
     syncPokenavUnreadBadge();
     return true;
   }
@@ -13681,7 +13717,7 @@
   }
 
   function startWildBattleFromCatch() {
-    if (!activeEncounter || !Combat) return;
+    if (!activeEncounter || !Combat || encounterLocked || pogoThrowing) return;
     const healthyIdx = Combat.getFirstHealthyPartyIndex(state.party);
     if (healthyIdx === -1) {
       showToast('All your Pokémon have fainted! Use a Revive or visit a nurse first.', null, null, { allowInEncounter: true });
@@ -13784,6 +13820,7 @@
       lvUps++;
     }
     Combat.ensureCombatState(mon);
+    if (lvUps && Progression.reportLevel(state, mon, mon.level - lvUps)) syncPokenavUnreadBadge();
     activeBattle.playerUnit.level = mon.level;
     activeBattle.playerUnit.stats = Combat.calcStats(mon);
     return (mon.nickname || (sp ? sp.name : 'Pokémon')) + ' gained +' + xp + ' XP' + (lvUps > 0 ? (' and grew to Lv.' + mon.level + '!') : '!');

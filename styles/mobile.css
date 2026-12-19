@@ -39,7 +39,7 @@ body:not(.play-mode) .page-header {
   box-shadow: 0 4px 0 #153a5080, 0 6px 14px #11253740 !important;
 }
 #btn-toggle-tools { background: #0a6465 !important; color: #fff; min-width: 105px; }
-#btn-toggle-tools::before { width: 36px; height: 36px; }
+#view-tabs button { text-transform: uppercase; }
 #btn-forage-pouch { position: absolute; bottom: 66px; right: 0; white-space: nowrap; }
 #btn-fab-pokenav { border-color: white !important; background: var(--paper) !important; max-width: calc(100vw - 150px); }
 body:has(#play-tools-drawer:not([hidden])) :is(#btn-fab-pokenav,#btn-forage-pouch,.play-hud-bl),
@@ -316,7 +316,7 @@ body.has-universal-back .maplibregl-ctrl-top-right,
   padding:6px 9px; font-size:17px; line-height:1.1; white-space:normal; color:#155852; max-width:100%;
 }
 #thread-actions button { flex:1; }
-#nav-thread :is(.primary-btn,#oak-where,#thread-advice) { background:var(--teal); color:white; }
+#nav-thread :is(.primary-btn,#oak-where,#caretaker-friendship) { background:var(--teal); color:white; }
 #thread-log, #oak-results {
   position:relative; display:flex; flex-direction:column; gap:8px; overflow-y:auto;
   overscroll-behavior:contain; overflow-anchor:none; padding:10px 8px; background:#deeeec;
@@ -337,9 +337,63 @@ body.has-universal-back .maplibregl-ctrl-top-right,
 .thread-stamp strong:empty + small { display:none; }
 #thread-log .thread-bubble button { margin:7px 5px 0 0; }
 #oak-species label { font-size:19px; }
-#oak-results { margin-top:6px; height:clamp(135px,30dvh,280px); }
 #nav-thread #oak-results button { text-align:left; }
 @media(max-width:345px) {
   #contact-grid { grid-template-columns:1fr; }
   #nav-thread .thread-head button { font-size:15px; padding:4px; }
+}
+
+/* The whole stage shares the ball's focal point, including its biome backdrop. */
+#enc-stage {
+  transform-origin: 50% 57%;
+  transition: transform 360ms cubic-bezier(.2,.68,.28,1);
+}
+#enc-stage.catch-focus {
+  transform: translateY(-5%) scale(1.65);
+  transition-duration: 490ms;
+  pointer-events: none;
+}
+#enc-stage.catch-focus > :not(#enc-catch-ball-stage),
+body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Search and chat options occupy the same space. The picker opens over the log. */
+#area-info-popup:has(.in-thread) > :is(.area-info-head,.pokenav-tabs) { display:none; }
+#nav-thread { height:clamp(280px,calc(100dvh - var(--safe-bottom) - 152px),650px); }
+#dex-detail-modal .consulting-oak #nav-thread { height:clamp(260px,calc(100dvh - 210px),590px); }
+#nav-thread #thread-back { width:44px; font: bold 24px/1 sans-serif; padding:0; }
+#thread-log { flex:1; min-height:0; }
+#thread-composer { flex:0 0 88px; position:relative; }
+.topic-question, #oak-species label { display:block; color:#285956; font-size:18px; line-height:1.1; }
+#thread-actions { margin-top:7px; align-items:stretch; flex-wrap:nowrap; gap:5px; }
+#thread-actions button { min-width:0; padding:5px 4px; overflow-wrap:anywhere; }
+#thread-actions .thanks { background:#fff5d3; border-color:#d6ae60; color:#6d451c; }
+#thread-actions button:disabled { opacity:.6; }
+#oak-search { box-sizing:border-box; }
+#oak-results {
+  position:absolute; z-index:2; bottom:100%; left:0; right:0;
+  max-height: min(22dvh,164px); height:auto; margin:0 0 6px; padding:5px;
+  border:2px solid #80b5b0; background:var(--paper); box-shadow:0 -5px 12px #0c3c4c22;
+}
+#nav-thread .review-mission {
+  display:grid; gap:10px; text-align:left; padding:12px; background:#fffefa; line-height:1.22;
+}
+.review-mission .mission-cta { text-align:center; color:white; background:var(--teal); border-radius:9px; padding:10px; }
+.thread-caption { color:var(--teal); }
+.my-reply.sending { animation:message-arrive .23s ease-out both; }
+.thread-bubble.typing { display:flex; gap:5px; padding:15px; }
+.typing i {
+  display:block; width:7px; height:7px; border-radius:50%; background:#1b716c;
+  animation:typing-pulse .95s linear infinite both;
+}
+.typing i:nth-child(2) { animation-delay:.18s; }
+.typing i:nth-child(3) { animation-delay:.36s; }
+@keyframes message-arrive { from { opacity:0; transform:translate(10px,9px); } }
+@keyframes typing-pulse { 0%,70%,100% { opacity:.18; } 25%,55% { opacity:1; } }
+@media (prefers-reduced-motion: reduce) {
+  #enc-stage, #enc-stage.catch-focus { transition:none; transform:none; }
+  .my-reply.sending, .typing i { animation:none; }
 }

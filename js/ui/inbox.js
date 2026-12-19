@@ -15,31 +15,54 @@
     message.read = true;
     return true;
   }
-  function recordExchange(save, kind, sender, question, body) {
+  function recordExchange(save, kind, sender, question, body, extra = {}) {
     const m = { id: 'chat_' + kind + '_' + Date.now(), contact: kind, sender, question, body,
-      date: Storage.getTodayKey(), read: true, exchange: true };
+      date: Storage.getTodayKey(), read: true, exchange: true, ...extra };
     save.pokenavInbox.unshift(m);
     let count = 0;
     save.pokenavInbox = save.pokenavInbox.filter(msg =>
-      !msg.exchange || msg.contact !== kind || ++count <= 12);
+      !msg.exchange || msg.completed || msg.contact !== kind || ++count <= 12);
     return m;
   }
   P.Mail = { contactOf, markRead, recordExchange };
 
   P.createInbox = function ({ getState, getRows, getPartner, trainerFrame, updateBadge, refreshProfile,
-      showToast, showIdle, renderResearch }) {
+      showToast, showIdle, showContacts, renderResearch }) {
     const $ = id => document.getElementById(id);
     const grid = $('contact-grid'), thread = $('nav-thread'), log = $('thread-log');
     const search = $('oak-search'), results = $('oak-results');
     const inDex = () => $('dex-detail-modal').contains(thread);
     const names = { oak: 'Professor Oak', partner: 'Your partner', archive: 'Other messages', caretaker: 'Traveling Caretaker' };
-    const advice = {
-      fisherman: 'Watch for ripples on the water. A lure and a little patience go a long way.',
-      bug_catcher: 'Try shaking a tree with Headbutt. You might surprise a Bug Pokémon.',
-      nurse_joy: 'I’m out on my rounds. Bring me your team in the field and I’ll help them recover.',
-      fossil_maniac: 'If you find an ancient fossil, bring it to me in the field. I’d love to take a look!',
-      chef: 'Bring some Razz and Pinap Berries when we meet again. We can make a treat for your partner!',
-      caretaker: 'Make sure you have a friend to travel with before leaving a Pokémon in my care.'
+    const topics = {
+      oak: [
+        ['Find a Pokémon', null, 'oak-where'],
+        ['Earning money', Progression.moneyAdvice]
+      ],
+      chef: [
+        ['Wild berries', 'Watch for berry trees on your walks! Tap one and you’ll pick two or three Razz or Pinap Berries.'],
+        ['Razz or Pinap?', 'If a Pokémon keeps breaking free, try a Razz Berry. It gives your catch odds a 45% boost. A Pinap Berry gives you 50% more catch XP instead.'],
+        ['Bluk or Sitrus?', 'Bluk gives you 1.6× catch odds. Sitrus gives you 2.2× and 50% extra catch XP! Bring me five berries and ₽500 for Bluk, or eight berries including both kinds and ₽1,000 for Sitrus.']
+      ],
+      caretaker: [
+        ['Friendship', () => Oak.friendship(getPartner()).join(' '), 'caretaker-friendship'],
+        ['A day in care', 'I can look after one Pokémon for 24 hours. It’ll gain two or three levels, up to Lv. 100. I’ll message you when it’s ready to come home.']
+      ],
+      fisherman: [
+        ['Casting a line', 'Look for ripples on the water. Each cast uses one lure. Once you earn your first rod, the Mart sells singles and packs of five.'],
+        ['Better rods', 'I like to see a variety of Water Pokémon in your Pokédex. Check Missions and I’ll tell you how close you are. Your best rod is always ready to cast.']
+      ],
+      bug_catcher: [
+        ['Where to look', 'I head for the woods after rain. Bug Pokémon love damp forests. Keep an eye on the trees, too!'],
+        ['Bug survey', 'Three different Bug species will do. Catching the same one twice won’t help, but registering its evolution counts!']
+      ],
+      nurse_joy: [
+        ['A fainted friend', 'A Potion won’t help a fainted Pokémon. Use a Revive to bring it back to half health, then give it a Potion.'],
+        ['Healing the team', 'Come find me on the map. I can heal your party and refresh field skills. Eight hours of rest will also bring your team back to full health.']
+      ],
+      fossil_maniac: [
+        ['Ancient Pokémon', 'Omanyte and Kabuto lived in ancient seas. Even a tiny fossil can tell us a lot about the way they lived!'],
+        ['Fossil research', 'I’m still waiting for news of a dig. You won’t find fossils in the Mart or among the things your party brings home.']
+      ]
     };
     const requests = {
       old_rod: 'My old rod has seen me through a lot. Show me one Water species in your Pokédex and I’ll know you’re serious.',
@@ -158,8 +181,15 @@
       renderThread(m);
       showToast(notice, 'partner');
     }
-    function bubble(m) {
-      if (m.question) log.appendChild(element('div', 'my-reply', m.question));
+    function bubble(m, latestSurvey) {
+      if (m.question) log.appendChild(element('div', m === pending ? 'my-reply sending' : 'my-reply', m.question));
+      if (m === pending) {
+        const dots = element('div', 'thread-bubble typing');
+        dots.setAttribute('aria-label', nameOf(current) + ' is typing');
+        for (let i = 0; i < 3; i++) dots.appendChild(element('i'));
+        log.appendChild(dots);
+        return dots;
+      }
       const card = element('article', 'thread-bubble' + (m.read ? '' : ' unread'));
       const heading = element('div', 'thread-stamp');
       const title = ['archive', 'partner'].includes(current) ? [m.sender, m.title].filter(Boolean).join(' · ') : m.title;
@@ -171,8 +201,21 @@
         .replace('Call me if you’d like to help', 'Message me if you’d like to help') : m.body;
       card.append(heading, element('div', '', body));
       if (m.idleMode) card.appendChild(button('View mode', () => { read(m); showIdle(m.idleMode); }));
-      if (m.contact && !m.exchange && Progression.roles[m.contact])
-        card.appendChild(button('See missions', () => { read(m); showMissions(); }));
+      if (m.completed) card.prepend(element('strong', 'thread-caption', 'Mission complete'));
+      if (m.contact && !m.exchange && Progression.roles[m.contact]) {
+        const job = Progression.mission(getState(), current);
+        const ready = job?.ready && m.id === 'ready_' + job.id;
+        card.appendChild(button(ready ? 'Review reward' : 'See missions', () => {
+          if (pending) return;
+          read(m);
+          if (ready) reviewMission(job);
+          else showMissions();
+        }));
+      }
+      if (m.surveyReady && !pending && m === latestSurvey) {
+        const mission = Progression.mission(getState(), current);
+        if (mission?.id === m.survey && mission.ready) card.appendChild(claimButton(mission));
+      }
       if ((m.reward || m.caretakerReturn) && !m.claimed)
         card.appendChild(button(m.caretakerReturn ? 'Welcome home' : 'Claim gift', () => claim(m), 'primary-btn'));
       if (!m.read) {
@@ -186,13 +229,89 @@
       log.appendChild(card);
       return card;
     }
-    function exchange(question, body) {
-      const m = recordExchange(getState(), current, nameOf(current), question, body);
+    // Save the exchange immediately so navigating away during typing cannot lose a reward.
+    let pending = null, timer = null, answered = false;
+    function endTyping() {
+      clearTimeout(timer);
+      pending = null;
+    }
+    function exchange(question, body, extra = {}) {
+      if (pending) return;
+      search.blur();
+      const m = recordExchange(getState(), current, nameOf(current), question, body, extra);
       save();
       view = 'messages';
+      pending = m;
       renderThread(m);
+      timer = setTimeout(() => {
+        if (pending !== m) return;
+        endTyping();
+        answered = true;
+        renderThread(m);
+      }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1800);
+    }
+    function chooseSpecies() {
+      previousScroll = log.scrollTop;
+      view = 'species';
+      renderActions();
+      search.value = '';
+      matches();
+      search.focus();
+    }
+    function renderActions() {
+      const lookup = view === 'species';
+      const choices = $('thread-actions');
+      const options = topics[current] || [];
+      $('thread-back').setAttribute('aria-label', view !== 'messages' ? 'Back to chat' : inDex() ? 'Back to entry' : 'Back to contacts');
+      $('thread-missions').hidden = view !== 'messages';
+      $('thread-missions').disabled = !!pending;
+      $('thread-composer').hidden = view === 'missions' || !options.length;
+      $('thread-topics').hidden = lookup;
+      $('oak-species').hidden = !lookup;
+      if (lookup) return;
+      choices.replaceChildren();
+      for (const [label, reply, id] of options) {
+        const btn = button(label, reply ? () => exchange(label, typeof reply === 'function' ? reply() : reply) : chooseSpecies);
+        if (id) btn.id = id;
+        btn.disabled = !!pending;
+        choices.appendChild(btn);
+      }
+      if (answered && !pending) {
+        const thanks = button('Thank you', () => {
+          const dex = inDex();
+          close();
+          if (dex) showContacts();
+          else renderGrid();
+        }, 'thanks');
+        choices.appendChild(thanks);
+      }
+    }
+    function reviewMission(m) {
+      if (!m) return;
+      const remaining = Math.max(0, m.need - m.count);
+      const total = Math.max(0, m.total - m.registered);
+      const needs = [];
+      if (remaining) needs.push(remaining + ' more ' + m.type + ' ' + (remaining === 1 ? 'type' : 'types'));
+      if (total) needs.push(total + ' more Pokédex ' + (total === 1 ? 'entry' : 'entries') + ' in total');
+      const next = m.ready ? 'You’ve done it! Your reward is ready.' : 'You need ' + needs.join(' and ') + '.';
+      exchange('How am I doing on the ' + (m.id === 'bug_survey' ? 'Bug survey' : m.reward + ' survey') + '?',
+        'Let’s check your progress.\n' + m.progress + '\n' + next, { survey: m.id, surveyReady: m.ready });
+    }
+    function claimButton(m) {
+      const state = getState(), fishing = current === 'fisherman';
+      const btn = button('Take ' + m.reward + (fishing ? ' + 5 lures' : ''), () => {
+        if (pending || !(fishing ? Progression.claimRod(state, m.id) : Progression.claimSurvey(state))) return;
+        Progression.sync(state);
+        exchange('Here’s my Pokédex!', fishing
+          ? 'You’ve earned my trust. Take the ' + m.reward + ' and these five lures. Let me know what bites!'
+          : 'Thanks for the fieldwork! I’ve put five Poké Balls in your Bag.', { completed: m.id });
+        refreshProfile();
+      }, 'primary-btn');
+      btn.id = 'claim-rod';
+      return btn;
     }
     function showMissions() {
+      if (pending) return;
       if (view === 'messages') previousScroll = log.scrollTop;
       view = 'missions';
       renderThread();
@@ -214,20 +333,9 @@
         const m = t.active[0];
         if (m) {
           const reward = m.reward + (fishing ? ' + 5 lures' : '');
-          const card = element('article', 'thread-bubble');
-          card.append(element('strong', '', reward), element('p', '', requests[m.id]), element('div', '', m.progress));
-          if (m.ready) {
-            const claim = button('Take ' + reward, () => {
-              if (!(fishing ? Progression.claimRod(state, m.id) : Progression.claimSurvey(state))) return;
-              Progression.sync(state);
-              exchange('Here’s my Pokédex!', fishing
-                ? 'You’ve earned my trust. Take the ' + m.reward + ' and these five lures. Let me know what bites!'
-                : 'Thanks for the fieldwork! I’ve put five Poké Balls in your Bag.');
-              refreshProfile();
-            }, 'primary-btn');
-            claim.id = 'claim-rod';
-            card.appendChild(claim);
-          }
+          const card = button('', () => reviewMission(m), 'review-mission');
+          card.append(element('strong', '', reward), element('span', '', requests[m.id]),
+            element('strong', 'mission-cta', m.ready ? 'Review reward' : 'Check progress'));
           log.appendChild(card);
         }
       }
@@ -240,14 +348,8 @@
       const t = tasks(current);
       const mission = view === 'missions', lookup = view === 'species';
       $('thread-name').textContent = nameOf(current);
-      $('thread-back').textContent = view !== 'messages' ? '‹ Chat' : inDex() ? '‹ Entry' : '‹ Contacts';
-      $('thread-missions').hidden = mission || lookup;
       $('thread-missions').textContent = 'Missions' + (t.active.length ? ' (' + t.active.length + ')' : '');
-      $('thread-actions').hidden = mission || lookup || (current !== 'oak' && !advice[current]);
-      $('oak-where').hidden = $('oak-friendship').hidden = current !== 'oak';
-      $('thread-advice').hidden = current === 'oak';
-      $('oak-species').hidden = !lookup;
-      log.hidden = lookup;
+      renderActions();
       if (lookup) return;
       log.replaceChildren();
       if (mission) {
@@ -266,20 +368,23 @@
         }, 'older'));
       }
       let focus;
+      const latestSurvey = all.find(m => m.survey);
       for (const msg of all.slice(0, limit).reverse()) {
-        const card = bubble(msg);
+        const card = bubble(msg, latestSurvey);
         if (msg === target) focus = card;
       }
       if (!all.length) {
-        const greeting = current === 'oak' ? 'Hello! What would you like to know?' : advice[current];
+        const greeting = current === 'oak' ? 'Hello! What would you like to know?' : topics[current] ? 'Good to hear from you! How can I help?' : '';
         log.appendChild(element('div', 'thread-bubble', greeting || 'No messages yet.'));
       }
-      if (focus) {
+      if (focus && !pending) {
         focus.classList.add('opened-message');
-        log.scrollTop = focus.offsetTop - 8;
+        log.scrollTop = Math.min(log.scrollHeight - log.clientHeight, focus.offsetTop - 8);
       } else log.scrollTop = log.scrollHeight;
     }
     function open(kind, target, missions = false) {
+      endTyping();
+      answered = false;
       current = kind;
       limit = 12;
       previousScroll = 0;
@@ -298,6 +403,7 @@
         $('dex-detail-modal').querySelector('.dex-detail-card').classList.remove('consulting-oak');
         $('ask-dex-oak')?.focus({ preventScroll: true });
       }
+      endTyping();
       current = null;
       thread.hidden = true;
       $('oak-species').hidden = true;
@@ -335,15 +441,6 @@
     }
     $('thread-back').onclick = back;
     $('thread-missions').onclick = showMissions;
-    $('thread-advice').onclick = () => exchange('Any advice?', advice[current]);
-    $('oak-where').onclick = () => {
-      previousScroll = log.scrollTop;
-      view = 'species';
-      renderThread();
-      search.value = '';
-      matches();
-      search.focus();
-    };
     search.oninput = matches;
     search.onkeydown = e => {
       if (e.key === 'Enter') {
@@ -351,12 +448,11 @@
         results.querySelector('button')?.click();
       }
     };
-    $('oak-friendship').onclick = () => exchange('How’s my partner doing?', Oak.friendship(getPartner()).join(' '));
     return {
       back, close, inDex,
       render() {
         if (!current) renderGrid();
-        else if (view === 'messages' && !inDex()) {
+        else if (view === 'messages' && !inDex() && !pending) {
           const scroll = log.scrollTop;
           renderThread();
           log.scrollTop = scroll;
@@ -366,7 +462,10 @@
         read(m);
         open(contactOf(m), m);
       },
-      missions(kind) { open(kind, null, true); },
+      missions(kind) {
+        open(kind);
+        reviewMission(Progression.mission(getState(), kind));
+      },
       fromDex(sp) {
         const card = $('dex-detail-modal').querySelector('.dex-detail-card');
         card.classList.add('consulting-oak');

@@ -518,7 +518,7 @@
       const climate = climatePreference(sp);
       if (climate && Number.isFinite(env.lat) && Math.abs(env.lat) <= 90) {
         const polar = Math.abs(env.lat) / 90;
-        const boost = 1 + 0.25 * (climate === 'polar' ? polar : 1 - polar);
+        const boost = 1 + (climate === 'polar' ? 1 : -1) * (polar - 0.5) * 0.5;
         weight *= boost;
         reasons.push((climate === 'polar' ? 'Polar' : 'Equatorial') + ' latitude ×' + boost.toFixed(2));
       }
@@ -2074,8 +2074,8 @@
     const home = checkRegionalHome(sp.id, 0, 0);
     if (home) clues.unshift('It’s native to ' + home.region + '. Sightings elsewhere are very rare.');
     const climate = climatePreference(sp);
-    if (climate === 'tropical') clues.push('It’s more common near the equator.');
-    if (climate === 'polar') clues.push('It’s more common toward either pole.');
+    if (climate === 'tropical') clues.push('It’s more common near the equator and rarer toward the poles.');
+    if (climate === 'polar') clues.push('It’s more common toward either pole and rarer near the equator.');
     const areas = sp.biomes.map(key => habitatNames[key]).filter(Boolean);
     if (areas.length) clues.push('I’d look around ' + listClues(areas) + '.');
     const places = sp.osm.map(key => placeNames[key]).filter(Boolean);

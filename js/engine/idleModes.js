@@ -455,6 +455,7 @@
           trainee.level += 1;
           lvUps++;
         }
+        if (lvUps) PokeEco.Progression.reportLevel(state, trainee, trainee.level - lvUps);
         result.xpSummary.push(tName + ' completed a ' + minsCapped + 'm workout: +' + finalXp + ' XP' + (lvUps > 0 ? (' (Leveled up to Lv.' + trainee.level + '!)') : '') + '.');
         // Partner-only Friendship rule (slow, meaningful multi-week bond)
         if (partner && trainee.uid === partner.uid) {
