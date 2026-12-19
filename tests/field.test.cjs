@@ -65,15 +65,11 @@ test('median scaling, strong encounters and leader bands respect level bounds', 
   assert.ok(special.level >= 58 && special.level <= 71);
 });
 
-test('only the partner gets 1 HP, and short rests do not revive others', () => {
+test('short rests leave fainted party members and their partner at zero HP', () => {
   const party = ['bench', 'partner'].map(uid => ({ uid, hp: 0, speciesId: 1, level: 10, status: 'SLP' }));
   const s = { party, partnerUid: 'partner', started: true, lastHpRegenTs: 1000 };
-  assert.equal(Combat.recoverPartner(s), true);
-  assert.deepEqual(party.map(m => m.hp), [0, 1]);
-  assert.equal(party[1].status, null);
-  assert.equal(Combat.recoverPartner(s), false);
   Combat.applyPassiveHpRegen(s, 3601000);
-  assert.equal(party[0].hp, 0);
+  assert.deepEqual(party.map(m => m.hp), [0, 0]);
   Combat.applyPassiveHpRegen(s, 36001000);
   assert.equal(party[0].hp, party[0].maxHp);
 });
@@ -293,6 +289,7 @@ function dexSave(n) {
 
 test('Mart milestones use registered species, regardless of duplicates, seen entries or transfers', () => {
   for (const [id, threshold] of Object.entries(Progression.stock)) {
+    if (threshold === 'battle') continue;
     const save = dexSave(threshold);
     assert.equal(Progression.caught(save), threshold);
     assert.ok(Progression.purchase(save, id, 1), id);
@@ -325,12 +322,15 @@ test('Fisherman requires a battle contact, distinct Water species and total entr
   register(1);
   assert.equal(Progression.mission(save, 'fisherman'), null);
   assert.equal(Progression.claimRod(save, 'old_rod'), false);
-  assert.ok(Progression.meet(save, npc));
+  assert.equal(Progression.meet(save, npc, false), false);
+  assert.ok(Progression.meet(save, npc, true));
   assert.equal(Progression.meet(save, npc), false);
   assert.equal(Progression.claimRod(save, 'old_rod'), false);
   register(7);
   assert.equal(Progression.claimRod(save, 'good_rod'), false);
+  const lures = save.bag.fishing_lure;
   assert.ok(Progression.claimRod(save, 'old_rod'));
+  assert.equal(save.bag.fishing_lure, lures + 5);
   assert.equal(Progression.claimRod(save, 'old_rod'), false);
   register(7); register(8); register(9);
   assert.equal(Progression.mission(save, 'fisherman').count, 3);
@@ -343,6 +343,7 @@ test('Fisherman requires a battle contact, distinct Water species and total entr
   register(61); register(62);
   assert.ok(Progression.claimRod(save, 'super_rod'));
   assert.equal(Progression.nextRod(save), undefined);
+  assert.equal(save.bag.fishing_lure, lures + 10); // plus the five-lure Mart unlock
   assert.equal(save.pokedollars, 100000);
 });
 
@@ -413,5 +414,51 @@ test('Oak can describe every species with short conversational pages', () => {
     const pages = PokeEco.Oak.where(sp, []);
     assert.ok(pages.length >= 2, sp.name);
     for (const line of pages) assert.doesNotMatch(line, /encounter pool|undefined|NaN/i);
+  }
+});
+test('the first completed wild or trainer battle unlocks both medicines on wins and losses', () => {
+  for (const mode of ['trainer','wild']) for (const result of ['win','loss']) {
+    const save = dexSave(90);
+    Progression.sync(save);
+    for (const id of ['revive','potion']) {
+      assert.equal(save.bag[id], 0);
+      assert.equal(Progression.purchase(save, id, 1), null);
+    }
+    assert.equal(Progression.finishBattle(save, mode, 'forfeit'), false);
+    assert.ok(Progression.finishBattle(save, mode, result));
+    const restored = JSON.parse(JSON.stringify(save));
+    assert.equal(Progression.finishBattle(restored, mode, 'win'), false);
+    for (const id of ['revive','potion']) {
+      assert.equal(restored.bag[id], 6);
+      assert.ok(Progression.purchase(restored, id, 1));
+    }
+    assert.equal(restored.pokenavInbox.filter(m => m.id === 'oak_battle_kit').length, 1);
+  }
+});
+
+test('Oak searches names and dex numbers and gives species-specific field advice', () => {
+  const { Oak } = PokeEco;
+  assert.equal(Oak.search('abRa')[0].id, 63);
+  assert.equal(Oak.search('#063')[0].id, 63);
+  assert.equal(Oak.search('131')[0].name, 'Lapras');
+  assert.equal(Oak.search('mr mime')[0].id, 122);
+  const answer = id => Oak.where(Data.SPECIES_BY_ID[id], []).join(' ');
+  for (const hint of [/Friday/, /rain/, /snow/, /piers/, /coastal waters/]) assert.match(answer(131), hint);
+  for (const hint of [/stand still/i, /libraries/, /windy/]) assert.match(answer(63), hint);
+  assert.match(answer(143), /bridge/);
+  assert.match(answer(92), /Blood Moon/);
+  assert.match(answer(35), /full moon/i);
+  assert.match(answer(132), /disguise|transformation/);
+  assert.doesNotMatch(answer(150), /try|windy/i);
+});
+
+test('rare species, local rarities, shiny and extreme-size Pokémon cannot carry a ball', () => {
+  const normal = { species: Data.SPECIES_BY_ID[19], spawnPercent: 6 };
+  assert.ok(Ecology.canCarryBall(normal));
+  for (const species of Data.SPECIES_LIST.filter(sp => ['rare','ultra_rare'].includes(sp.rarityTier))) {
+    assert.equal(Ecology.canCarryBall({ ...normal, species }), false, species.name);
+  }
+  for (const patch of [{shiny:true}, {size:{isUltraRare:true}}, {spawnPercent:0.4}]) {
+    assert.equal(Ecology.canCarryBall({ ...normal, ...patch }), false);
   }
 });

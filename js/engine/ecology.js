@@ -2019,43 +2019,91 @@
     };
   }
 
-  const HABITAT_DESCRIPTIONS = {
-    park:       'Parks & Gardens (city parks, playgrounds, green spaces)',
-    forest:     'Forests & Woods (woodlands, nature trails, thick trees)',
-    freshwater: 'Freshwater (lakes, rivers, ponds, streams)',
-    saltwater:  'Saltwater & Coasts (oceans, seas, bays, piers)',
-    beach:      'Beaches & Shores (sandy coastlines, seaside boardwalks)',
-    city:       'Urban Cities (streets, plazas, industrial & power areas)',
-    grassland:  'Grasslands & Fields (meadows, open plains, farmlands)',
-    mountain:   'Mountains & Highlands (peaks, hills, high elevation 1,000m+)',
-    cave:       'Caves & Cliffs (quarries, rocky cliffs, tunnels)',
-    wetland:    'Wetlands & Marshes (swamps, bogs, humid riverbeds)',
-    desert:     'Deserts & Drylands (arid zones, dunes, hot plains)',
-    glacier:    'Glaciers & Snowfields (freezing areas, snowy peaks)',
-    volcanic:   'Volcanic & Geothermal (hot springs, volcanic terrain)'
+  const habitatNames = {
+    park:'parks and gardens', forest:'woodlands', freshwater:'ponds and rivers',
+    saltwater:'coastal waters', beach:'sandy beaches', city:'towns and cities',
+    grassland:'open grassland', mountain:'mountain trails', cave:'caves and cliffs',
+    wetland:'marshes', desert:'dry sandy ground', glacier:'snowfields',
+    volcanic:'volcanic ground', farmland:'farms', industrial:'industrial areas'
+  };
+  const placeNames = {
+    garden:'gardens', orchard:'orchards', fire_station:'fire stations', hot_spring:'hot springs',
+    viewpoint:'lookouts', aerodrome:'airfields', fountain:'fountains', pier:'piers',
+    swimming_pool:'swimming pools', pond_river:'ponds and riverbanks', tree:'large trees',
+    school:'schools', hedge_row:'hedges', railway_station:'train stations', place_of_worship:'temples and churches',
+    post_office:'post offices', restaurant:'restaurants', zoo:'zoos', dog_park:'dog parks', playground:'playgrounds',
+    power:'power lines', vending_machine:'vending machines', electronics:'electronics shops', pet_vet:'vets and pet shops',
+    quarry:'quarries', cinema:'cinemas', police:'police stations', tunnel:'tunnel entrances', cave_entrance:'cave mouths',
+    cafe:'cafés', recycling:'recycling centres', pitch:'playing fields', golf_stadium:'sports grounds',
+    library:'libraries', university:'universities', bench:'benches', clock:'public clocks', ruins:'ruins',
+    aquarium:'aquariums', lighthouse:'lighthouses', industrial:'factories', cemetery:'cemeteries',
+    hospital:'hospitals', waterfall:'waterfalls', museum:'museums', bridge:'bridges'
+  };
+  const weatherNames = {
+    clear:'sunshine', rain:'rain', partly_cloudy:'broken cloud', cloudy:'overcast skies',
+    windy:'windy weather', snow:'snow', fog:'fog'
   };
 
+  function listClues(items) {
+    return items.length < 2 ? items.join('') : items.slice(0,-1).join(', ') + ' or ' + items.at(-1);
+  }
+
+  // Build both the field guide and Oak's answer from the current species record.
+  function habitatClues(sp) {
+    if (hasTrait(sp, 'disguise_only')) return ['It hides in plain sight! Catch other Pokémon and watch for a transformation.'];
+    if (hasTrait(sp, 'fossil_revival_only')) return ['It lived long ago. A fossil expert might be able to bring one back.'];
+    const special = {
+      63: 'Abra startles easily. Stand still for about a minute near a park bench. If one appears, approach slowly or it may teleport away.',
+      129: 'Look for little splashes in a pond or a slow river. An Old Rod and a lure should do the trick.',
+      131: 'For a wild Lapras, look along the coast on Friday. If you have a Super Rod, try fishing in ripples, too.',
+      143: 'Snorlax loves a nap on a bridge. Look along the span and near either end.',
+      144: 'Articuno follows deep cold. Look for snow or freezing temperatures together with snowfall or a glacier.',
+      145: 'Zapdos follows thunderstorms, or heavy rain with strong gusts. Keep an eye on the radar from shelter.',
+      146: 'Moltres appears during heatwaves on volcanic ground or high in the mountains, above about 1,000 metres.',
+      150: 'I have no reliable field sightings of Mewtwo yet. I’ll keep looking!',
+      151: 'Keep an eye out on your birthday and on the anniversary of the day you began your journey.'
+    };
+    const clues = special[sp.id] ? [special[sp.id]] : [];
+    if (sp.stage === 0) return clues;
+    const areas = sp.biomes.map(key => habitatNames[key]).filter(Boolean);
+    if (areas.length) clues.push('I’d look around ' + listClues(areas) + '.');
+    const places = sp.osm.map(key => placeNames[key]).filter(Boolean);
+    for (let i = 0; i < places.length; i += 4) {
+      clues.push((i ? 'Other good places include ' : 'Check near ') + listClues(places.slice(i,i+4)) + '.');
+    }
+    const when = { day:'during the day', night:'after dark', dawn:'at dawn', dusk:'at dusk', dawn_dusk:'at dawn or dusk' };
+    const weather = Object.entries(WEATHER_BOOSTS).filter(([,rule]) =>
+      rule.types.some(t => sp.types.includes(t))).map(([id]) => weatherNames[id]);
+    if (weather.length) clues.push('You’ll have better luck in ' + listClues(weather) +
+      (when[sp.time] ? ', especially ' + when[sp.time] : '') + '.');
+    if (sp.types.includes('Ghost')) clues.push('A new moon draws out Ghost Pokémon at night. Watch for them during a Blood Moon, too.');
+    if (sp.moon === 'full' || sp.types.includes('Fairy')) clues.push('It’s especially fond of full moon nights.');
+    if (sp.behavior === 'shy' && sp.id !== 63) clues.push('It’s shy. Try standing still by a bench and let it come to you.');
+    if (sp.biomes.includes('cave') || sp.types.includes('Rock') || sp.types.includes('Ground'))
+      clues.push('Cave mouths and tunnel entrances are good places to watch, even in daylight.');
+    if (hasTrait(sp,'charging_easter_egg')) clues.push('It’s drawn to electricity. Try looking while your phone is charging!');
+    if (hasTrait(sp,'mt_moon_alpine')) clues.push('I’d also check the high mountain slopes.');
+    const likes = { hot:'warm days', cold:'cold days', humid:'humid air' };
+    const conditions = [likes[sp.temp]];
+    const extras = { seasonal_winter:'winter', seasonal_spring:'spring', seasonal_summer:'summer', seasonal_autumn:'autumn',
+      pollen_lover:'high pollen', soil_burrower:'damp soil', basking_uv:'strong sunlight', dust_smog_lover:'dusty air' };
+    for (const trait of sp.traits || []) if (extras[trait]) conditions.push(extras[trait]);
+    const preferences = conditions.filter(Boolean);
+    if (preferences.length) clues.push('I’ve also noticed a link with ' + listClues(preferences) + '.');
+    return clues;
+  }
   function describeSpeciesHabitats(sp) {
-    if (!sp) return 'Unknown';
-    const bList = (sp.biomes || []).map(function (b) {
-      return HABITAT_DESCRIPTIONS[b] || (BIOME_META[b] ? BIOME_META[b].name : b);
-    });
-    const clues = [];
-    if (sp.id === 131) clues.push('Fridays only');
-    if (sp.time === 'night') clues.push('Most active at night');
-    else if (sp.time === 'day') clues.push('Most active during daytime');
-    else if (sp.time === 'dawn_dusk') clues.push('Active at Dawn & Dusk');
-    if (sp.moon === 'full') clues.push('Full Moon nights');
-    if (sp.temp === 'hot') clues.push('Prefers warm/hot days');
-    else if (sp.temp === 'cold') clues.push('Prefers cold weather');
-    if (Array.isArray(sp.osm) && sp.osm.indexOf('bridge') !== -1) clues.push('Often spotted on mapped bridges');
-    if (hasTrait(sp, 'swimming_only')) clues.push('Requires natural water');
-    let out = bList.length ? bList.join('; ') : 'Wandering across habitats';
-    if (clues.length) out += ' [' + clues.join(' · ') + ']';
-    return out;
+    return sp ? habitatClues(sp).join(' ') : 'Unknown';
+  }
+
+  function canCarryBall(enc) {
+    const sp = enc.species || PokeEco.Data.SPECIES_BY_ID[enc.speciesId];
+    return !!sp && sp.stage !== 0 && !['rare','ultra_rare'].includes(sp.rarityTier) &&
+      !enc.shiny && !enc.size?.isUltraRare && !(Number.isFinite(enc.spawnPercent) && enc.spawnPercent < 1.2);
   }
 
   PokeEco.Ecology = {
+    canCarryBall, habitatClues,
     describeSpeciesHabitats: describeSpeciesHabitats,
     SHINY_DENOMINATOR: SHINY_DENOMINATOR,
     DITTO_DISGUISE_DENOMINATOR: DITTO_DISGUISE_DENOMINATOR,

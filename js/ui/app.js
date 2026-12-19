@@ -242,6 +242,7 @@
         return;
       }
       if (topModal === 'dex-detail-modal') {
+        if (endDexConsultation()) return;
         if (dexDiscoveryTimerId) { clearTimeout(dexDiscoveryTimerId); dexDiscoveryTimerId = null; }
         if ($('dex-detail-modal')) $('dex-detail-modal').hidden = true;
         if (dexReturnToPlayOnClose) {
@@ -1010,6 +1011,7 @@
     $('call-options').hidden = stage !== 'options';
     $('oak-species').hidden = stage !== 'species';
     $('claim-rod').hidden = true;
+    $('call-next').hidden = true;
     if (stage === 'options') el.textContent = 'What would you like to know?';
     if (stage === 'species') el.textContent = 'Who are you looking for?';
     el.removeAttribute('aria-label');
@@ -1021,7 +1023,13 @@
     let index = 0;
     function advance() {
       if (reveal(el) || index === pages.length) return;
-      say(el, pages[index++], () => {
+      const page = pages[index++];
+      if (el.id === 'call-text') {
+        $('call-next').textContent = 'Next · ' + index + '/' + pages.length + ' ›';
+        $('call-next').hidden = index === pages.length;
+        $('call-next').onclick = () => { reveal(el); advance(); };
+      }
+      say(el, page, () => {
         if (index === pages.length && done) done();
       });
     }
@@ -1038,10 +1046,63 @@
   function oakAnswer(pages, lookup) {
     startCall('answer', 'Professor Oak', pages, () => {
       callStage = 'options';
-      $('oak-where').textContent = lookup ? 'Ask about another Pokémon' : 'Where can I find a Pokémon?';
       $('call-options').hidden = false;
-      $('call-text').onclick = () => setCallStage('options');
+      $('call-next').hidden = true;
     });
+    // Let the trainer change subjects before the last page of a long answer.
+    $('oak-where').textContent = lookup ? 'Ask about another Pokémon' : 'Where can I find a Pokémon?';
+    $('call-options').hidden = false;
+  }
+
+  function askAbout(sp) {
+    oakAnswer(PokeEco.Oak.where(sp, lastTableResult?.rows || []), true);
+    $('call-speaker').textContent = 'Professor Oak · ' + sp.name;
+    $('call-panel').scrollIntoView({ block: 'nearest' });
+  }
+
+  function renderOakMatches() {
+    const results = $('oak-results');
+    const matches = PokeEco.Oak.search($('oak-search').value);
+    results.replaceChildren();
+    results.scrollTop = 0;
+    if (!matches.length) results.textContent = 'No match. Try a name or Pokédex number.';
+    for (const sp of matches) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.species = sp.id;
+      btn.textContent = '#' + String(sp.id).padStart(3, '0') + ' ' + sp.name;
+      btn.onclick = () => askAbout(sp);
+      results.appendChild(btn);
+    }
+  }
+
+  function chooseOakSpecies() {
+    setCallStage('species');
+    $('call-speaker').textContent = 'Professor Oak';
+    $('oak-search').value = '';
+    renderOakMatches();
+    $('oak-search').focus();
+  }
+
+  // The entry borrows the same conversation so returning preserves the search
+  // filter, scroll position and the undiscovered state of a silhouette.
+  function askFromDex(sp) {
+    const card = $('dex-detail-modal').querySelector('.dex-detail-card');
+    card.classList.add('consulting-oak');
+    card.appendChild($('call-panel'));
+    $('end-call').textContent = 'Back to entry';
+    askAbout(sp);
+    card.scrollTop = 0;
+  }
+
+  function endDexConsultation() {
+    if (!$('dex-detail-modal').contains($('call-panel'))) return false;
+    $('btn-call-contacts').after($('call-panel'));
+    $('dex-detail-modal').querySelector('.dex-detail-card').classList.remove('consulting-oak');
+    $('end-call').textContent = 'Hang up';
+    setCallStage('inbox');
+    $('ask-dex-oak')?.focus({ preventScroll: true });
+    return true;
   }
 
   const services = {
@@ -1071,7 +1132,7 @@
     const m = Progression.mission(state, kind);
     if (!m) {
       const advice = {
-        fisherman: 'You’ve got all three rods! Equip one in Field Gear and cast a line where the water ripples.',
+        fisherman: 'Your Super Rod is ready! Look for ripples and cast a line.',
         bug_catcher: 'Thanks for the survey! Try shaking a tree with Headbutt. You might surprise a Bug Pokémon.',
         nurse_joy: 'I’m out on my rounds. Bring me your team in the field and I’ll help them recover.',
         fossil_maniac: 'If you find an ancient fossil, bring it to me in the field. I’d love to take a look!',
@@ -1091,14 +1152,14 @@
       if (!m.ready) return;
       const btn = $('claim-rod');
       btn.hidden = false;
-      btn.textContent = 'Take ' + m.reward;
+      btn.textContent = 'Take ' + m.reward + (m.id === 'old_rod' ? ' + 5 lures' : '');
       btn.onclick = () => {
         if (!(fishing ? Progression.claimRod(state, m.id) : Progression.claimSurvey(state))) return;
         Progression.sync(state);
         Storage.save(state);
         syncPokenavUnreadBadge();
         const next = Progression.mission(state, kind);
-        startCall('contact', who, [fishing ? 'You can equip your ' + m.reward + ' in Field Gear. Bring a lure, too!' +
+        startCall('contact', who, [fishing ? (m.id === 'old_rod' ? 'I added five lures, too! Look for ripples and cast a line.' : 'Your ' + m.reward + ' is ready for your next cast!') +
           (next ? ' Call me again about the ' + next.reward + '.' : '') : 'Thanks! I’ve put the Poké Balls in your Bag.']);
       };
     });
@@ -1115,30 +1176,32 @@
       }
       box.appendChild(el);
     }
-    if (includeShop) row(Progression.nextUnlock(state));
+    if (includeShop) {
+      row(Progression.nextUnlock(state));
+      if (!state.battleKit) row('First battle · Potions and Revives');
+    }
     for (const kind of Object.keys(Progression.roles)) {
       const m = Progression.mission(state, kind);
-      if (m) row(m.reward + ' · ' + m.progress + (m.ready ? ' · Ready!' : '') +
+      if (m) row(m.reward + (m.id === 'old_rod' ? ' + 5 lures' : '') + ' · ' + m.progress + (m.ready ? ' · Ready!' : '') +
         (includeShop ? '' : ' · Call ' + state.contacts[kind]), includeShop ? null : kind);
     }
-    if (!state.contacts?.fisherman) row('Battle a Fisherman to unlock fishing missions.');
+    if (!state.contacts?.fisherman) row('Beat a Fisherman near water to unlock fishing missions.');
     if (!state.contacts?.bug_catcher && !includeShop) row('Battle a Bug Catcher to join his survey.');
   }
 
   function bindEvents() {
-    const species = $('oak-species');
-    species.add(new Option('Choose a species…', ''));
-    for (const sp of Data.SPECIES_LIST) species.add(new Option(sp.name, sp.id));
     $('btn-call-contacts').onclick = () => setCallStage('contacts');
     $('call-oak').onclick = () => oakAnswer(['Hello, ' + state.trainerName + '! How can I help you today?']);
-    $('end-call').onclick = () => setCallStage('contacts');
-    $('oak-where').onclick = () => {
-      setCallStage('species');
-      species.value = '';
-      species.focus();
+    $('end-call').onclick = () => {
+      if (!endDexConsultation()) setCallStage('contacts');
     };
-    species.onchange = () => {
-      if (species.value) oakAnswer(PokeEco.Oak.where(Data.SPECIES_BY_ID[species.value], lastTableResult?.rows || []), true);
+    $('oak-where').onclick = chooseOakSpecies;
+    $('oak-search').oninput = renderOakMatches;
+    $('oak-search').onkeydown = event => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        $('oak-results').querySelector('button')?.click();
+      }
     };
     $('oak-friendship').onclick = () => oakAnswer(PokeEco.Oak.friendship(getLeadPartner()));
     $('oak-dialogue-text').onclick = () => {
@@ -1607,6 +1670,7 @@
     if ($('btn-pc-supplies')) $('btn-pc-supplies').addEventListener('click', handlePokeCenterSupplies);
     if ($('btn-close-dex-detail')) {
       $('btn-close-dex-detail').addEventListener('click', function () {
+        if (endDexConsultation()) return;
         if (dexDiscoveryTimerId) { clearTimeout(dexDiscoveryTimerId); dexDiscoveryTimerId = null; }
         if ($('dex-detail-modal')) $('dex-detail-modal').hidden = true;
         if (dexReturnToPlayOnClose) {
@@ -3049,13 +3113,7 @@
     }
     pop.hidden = !pop.hidden;
     if (!pop.hidden) {
-      if (openUnreadMessage()) return;
-      setCallStage('inbox');
-      if (activePokenavTab === 'inbox') renderPokenavInbox();
-      else if (activePokenavTab === 'idle') renderPokenavIdleModes();
-      else if (activePokenavTab === 'missions') renderPokenavMissions();
-      else if (activePokenavTab === 'journal') renderPokenavJournal();
-      else renderAreaInfoPopup();
+      if (!openUnreadMessage()) switchPokenavTab('radar');
     }
   }
 
@@ -3740,6 +3798,7 @@
       const sp = Data.SPECIES_BY_ID[ps.encounter.speciesId];
       if (!sp) return;
       const enc = Object.assign({}, ps.encounter, { species: sp });
+      if (!Ecology.canCarryBall(enc)) delete enc.guardedLoot;
       const sizeScale = (enc.size && enc.size.code === 'HUGE ★') ? 1.24
         : (enc.size && enc.size.code === 'XXL') ? 1.12
         : (enc.size && enc.size.code === 'TINY ★') ? 0.78
@@ -4004,6 +4063,17 @@
         const isCrabWalking = CRAB_SIDEWAYS_IDS.indexOf(s.encounter.speciesId) !== -1 &&
           (s.moveState === 'moving' || s.moveState === 'fleeing' || s.moveState === 'departing' || s.moveState === 'chasing' || s.moveState === 'curious');
         let sprScreenHead = worldHeadingToScreenHeading(s.lat, s.lon, s.headingRad);
+        if (s.encounter.guardedLoot && !s.isOverheadFlock) {
+          const ball = el.querySelector('.wild-carried-ball');
+          if (ball) {
+            // Screen heading includes map rotation and the pitch of the camera.
+            const x = Math.round(-23 * Math.sin(sprScreenHead));
+            const y = Math.round(14 * Math.cos(sprScreenHead));
+            ball.style.setProperty('--trail-x', x + 'px');
+            ball.style.setProperty('--trail-y', y + 'px');
+            ball.style.zIndex = y < 0 ? '0' : '2';
+          }
+        }
         if (isCrabWalking) sprScreenHead += Math.PI / 2;
 
         PmdSprites.drawSpriteFrame(canvas, {
@@ -4879,9 +4949,11 @@
     const stayMinMs = Math.max(30000, Math.round((debugConfig.stayMinMin || 5) * 60000));
     const stayMaxMs = Math.max(stayMinMs + 15000, Math.round((debugConfig.stayMaxMin || 8) * 60000));
     // Rare Overhead Flyer Carrying a Poké Ball (~14% of solo overhead flyers): tap once to make it drop the ball, tap again to catch!
-    const carryingBall = effectiveOverhead && !(opts && opts.isMigration) && !isNaturalOverheadGroup && Math.random() < 0.14;
+    const mayCarry = !isRareDiscovery && Ecology.canCarryBall(enc);
+    if (!mayCarry) delete enc.guardedLoot;
+    const carryingBall = mayCarry && effectiveOverhead && !(opts && opts.isMigration) && !isNaturalOverheadGroup && Math.random() < 0.14;
     // Wild Pokémon Guarding a Poké Ball Item (~12% of grounded non-migration spawns): displayed behind it in catch screen & awarded on catch!
-    if (!effectiveOverhead && !effectiveStampede && !(opts && opts.isMigration) && !enc.guardedLoot && Math.random() < 0.12) {
+    if (mayCarry && !effectiveOverhead && !effectiveStampede && !(opts && opts.isMigration) && !enc.guardedLoot && Math.random() < 0.12) {
       enc.guardedLoot = Ecology.rollGroundItemBall();
     }
 
@@ -5168,8 +5240,7 @@
 
   const RODS = ['old_rod', 'good_rod', 'super_rod'];
   function equippedRod() {
-    return RODS.includes(state.equippedRod) && state.bag[state.equippedRod] > 0
-      ? state.equippedRod : RODS.find(id => state.bag[id] > 0);
+    return RODS.slice().reverse().find(id => state.bag[id] > 0);
   }
 
   function syncFieldMoveControls() {
@@ -5886,7 +5957,7 @@
           partnerLon += (partnerTargetLon - partnerLon) * frac;
           isGliding = true;
         }
-        placePartner(walker.lat, walker.lon);
+        partnerMarker.setLngLat([partnerLon, partnerLat]);
       }
     }
 
@@ -5985,24 +6056,6 @@
     });
   }
 
-  // Keep logical movement for pickups separate from the rendered position.
-  // A metre gap alone collapses at high pitch, so enforce screen spacing too.
-  function placePartner(lat, lon) {
-    if (!map || !partnerMarker || partnerLat === null) return;
-    const player = map.project([lon, lat]);
-    const pet = map.project([partnerLon, partnerLat]);
-    const dx = pet.x - player.x, dy = pet.y - player.y;
-    const radius = 40 * Math.max(0.75, Math.pow(2, (map.getZoom() - 17.5) * 0.72));
-    let point = { lng: partnerLon, lat: partnerLat };
-    if (dx * dx + dy * dy < radius * radius) {
-      const side = dx > 2 ? 1 : dx < -2 ? -1 : partnerSide;
-      partnerSide = side;
-      point = map.unproject([player.x + side * Math.sqrt(radius * radius - dy * dy), pet.y]);
-    }
-    const last = partnerMarker.getLngLat();
-    if (point.lng !== last.lng || point.lat !== last.lat) partnerMarker.setLngLat(point);
-  }
-  let partnerSide = -1;
   function updatePartnerFollow(lat, lon, snapNow) {
     if (!partnerMarker) return;
     const partner = getLeadPartner();
@@ -6016,11 +6069,10 @@
       partnerTargetLon = partnerLon;
       partnerHeadingRad = 0;
       partnerState = 'idle';
-      placePartner(lat, lon);
+      partnerMarker.setLngLat([partnerLon, partnerLat]);
       return;
     }
 
-    placePartner(lat, lon);
     // Partner always keeps a comfortable personal buffer (~11m behind Red — never crowds on top of Red!)
     if (partnerPickupAnim || partnerAbilityTarget || partnerAutoGatherTarget) return;
     const dist = WorldApi.haversineMeters(partnerTargetLat, partnerTargetLon, lat, lon);
@@ -6974,7 +7026,7 @@
     if (asset.kind === 'water_ripple') {
       const rodId = equippedRod();
       if (!rodId) {
-        setFieldLog('Meet the Fisherman in battle, then call him from your PokéNav for a rod.');
+        setFieldLog('Beat a Fisherman near water, then contact him through PokéNav for a rod.');
         return;
       }
       if ((state.bag.fishing_lure || 0) <= 0) {
@@ -8101,11 +8153,7 @@
     for (const npc of trainerNpcs) {
       if (npc && npc.marker) sortMarker(npc.marker, npc.lon, npc.lat, true, false, true);
     }
-    if (partnerMarker && partnerLat !== null && partnerLon !== null) {
-      if (walker) placePartner(walker.lat, walker.lon);
-      const position = partnerMarker.getLngLat();
-      sortMarker(partnerMarker, position.lng, position.lat, false, true, false);
-    }
+    if (partnerMarker && partnerLat !== null && partnerLon !== null) sortMarker(partnerMarker, partnerLon, partnerLat, false, true, false);
     for (let i = 0; i < mapSpawns.length; i++) {
       const s = mapSpawns[i];
       if (s && s.marker) sortMarker(s.marker, s.lon, s.lat, true, !!s.isOverheadFlock, true);
@@ -9328,7 +9376,8 @@
           (env.osmTags || []).some(tag => ['pier','pond_river','waterfall','bridge'].includes(tag));
         const trainerChance = shore ? 0.24 : nearWalkPath ? 0.16 : 0.08;
         if (Math.random() < trainerChance && trainerNpcs.length < 1) {
-          spawnTrainerNpc(false, Math.random() < (shore ? 0.85 : 0.35) ? 'fisherman' : 'bug_catcher');
+          const fishing = shore && Math.random() < 0.85;
+          if (!fishing || !spawnTrainerNpc(false, 'fisherman')) spawnTrainerNpc(false, 'bug_catcher');
         }
         const npcRoll = Math.random();
         if (npcRoll < 0.015) {
@@ -12035,9 +12084,8 @@
         (Date.now() < state.lureUntil ? 'Active' : 'Use · 10 min') + '</strong></button>' : '',
       ...RODS.filter(id => state.bag[id] > 0).map(id => {
         const active = id === equippedRod();
-        return '<button type="button" class="bag-item-tile rod-slot" data-rod="' + id +
-          '" aria-pressed="' + active + '">' + itemIconImg(id, 38) + '<span>' + Data.ITEMS[id].name +
-          '</span><strong>' + (active ? 'Equipped' : 'Equip') + '</strong></button>';
+        return '<div class="bag-item-tile rod-slot">' + itemIconImg(id, 38) + '<span>' + Data.ITEMS[id].name +
+          '</span>' + (active ? '<strong>In use</strong>' : '') + '</div>';
       })
     ].join('');
 
@@ -12096,7 +12144,7 @@
 
     if (!equippedRod() && activeBagCat === 'field') {
       const hint = document.createElement('p');
-      hint.textContent = 'Battle the Fisherman and call him from your PokéNav to earn a rod.';
+      hint.textContent = 'Beat a Fisherman near water and contact him through PokéNav to earn a rod.';
       $('bag-summary').prepend(hint);
     }
     $('bag-summary').querySelectorAll('[data-repel]').forEach(btn => {
@@ -12112,16 +12160,6 @@
       renderItemBag();
       showToast('Honey Lure active for 10 minutes.');
     };
-    $('bag-summary').querySelectorAll('[data-rod]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const id = btn.dataset.rod;
-        if (!RODS.includes(id) || !state.bag[id] || id === equippedRod()) return;
-        state.equippedRod = id;
-        Storage.save(state);
-        renderItemBag();
-        $('bag-summary').querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
-      });
-    });
     $('bag-summary').querySelectorAll('[data-use-bait]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         const bid = btn.getAttribute('data-use-bait');
@@ -12855,7 +12893,8 @@
       '<div><strong>Status:</strong> ' + escapeHtml(statusText) + '</div>' +
       '<div><strong>Types:</strong> ' + (d.caught ? escapeHtml(sp.types.join(' / ')) : '???') + '</div>' +
       '<div><strong>Size Record:</strong> ' + escapeHtml(sizeRec) + '</div>' +
-      '<div><strong>Habitats:</strong> ' + (d.caught ? escapeHtml(Ecology.describeSpeciesHabitats ? Ecology.describeSpeciesHabitats(sp) : sp.biomes.join(', ')) : '???') + '</div>';
+      '<button type="button" class="primary-btn" id="ask-dex-oak">Ask Professor Oak</button>';
+    $('ask-dex-oak').onclick = () => askFromDex(sp);
 
     const dexStamps = (Array.isArray(d.fieldStamps) && d.fieldStamps.length)
       ? ('<div style="margin-top:8px;"><strong>Ecological Field Research Stamps:</strong> ' +
@@ -12865,7 +12904,7 @@
     body.innerHTML = d.caught
       ? '<p style="margin:0 0 8px 0;"><strong>' + escapeHtml(sp.genus || '') + '</strong>' + (sp.genus ? ' — ' : '') + escapeHtml(sp.apiFlavor || sp.flavor) + '</p>' +
         '<div><strong>Evolution:</strong> ' + escapeHtml(Ecology.describeSpeciesEvolutions(sp)) + '</div>' + dexStamps
-      : '<p class="modifiers-cell" style="margin:0;">Catch this Pokémon in the wild to reveal its full Pokédex research entry, habitats, and height records.</p>';
+      : '<p class="modifiers-cell" style="margin:0;">Catch this Pokémon in the wild to reveal its full Pokédex research entry and height records.</p>';
 
     meta.className = 'dex-detail-meta' + (isNewDiscovery ? ' dex-reveal-hidden' : '');
     body.className = 'dex-detail-body' + (isNewDiscovery ? ' dex-reveal-hidden' : '');
@@ -12911,7 +12950,7 @@
       if (dexFilter === 'shiny' && !d.shinyCaught) return;
 
       const displayName = d.seen ? sp.name : '???';
-      const hay = ('#' + sp.id + ' ' + displayName + ' ' + (d.caught ? sp.types.join(' ') + ' ' + (sp.genus || '') : '')).toLowerCase();
+      const hay = ('#' + sp.id + ' #' + String(sp.id).padStart(3, '0') + ' ' + sp.name + ' ' + (d.caught ? sp.types.join(' ') + ' ' + (sp.genus || '') : '')).toLowerCase();
       if (q && hay.indexOf(q) === -1) return;
 
       shown++;
@@ -12974,9 +13013,9 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.item = item.id;
-      const locked = required > count;
+      const locked = required === 'battle' ? !state.battleKit : required > count;
       button.className = 'shop-item' + (locked ? ' locked' : '');
-      const caption = locked ? 'Dex ' + count + '/' + required :
+      const caption = locked ? (required === 'battle' ? 'First battle' : 'Dex ' + count + '/' + required) :
         (sell ? 'Sell · ' : '') + '₽' + (sell ? item.sell : item.price).toLocaleString();
       button.innerHTML = itemIconImg(item.id, 38) + '<strong>' + escapeHtml(item.name) +
         '</strong><span>' + caption + '</span>';
@@ -13024,7 +13063,7 @@
     $('mart-confirm').disabled = !valid || short || $('mart-order').hidden;
     $('mart-confirm').textContent = valid ? (sell ? 'Sell for ₽' : 'Buy for ₽') + price.toLocaleString() : 'Choose quantity';
     $('mart-note').textContent = $('mart-order').hidden
-      ? 'Catch ' + Progression.stock[item.id] + ' different species to unlock this item.'
+      ? (Progression.stock[item.id] === 'battle' ? 'Finish your first wild or trainer battle to unlock this item.' : 'Register ' + Progression.stock[item.id] + ' different species to unlock this item.')
       : short ? 'You need ₽' + (price - state.pokedollars).toLocaleString() + ' more.'
       : item.id === 'poke_ball' ? 'One free Premier Ball per 10 Poké Balls in this order.' : '';
   }
@@ -13308,8 +13347,8 @@
     return (Progression.roles[npc.kind] || 'Bug Catcher') + ' ' + npc.name;
   }
 
-  function registerTrainer(npc) {
-    if (!Progression.meet(state, npc)) return false;
+  function registerTrainer(npc, won) {
+    if (!Progression.meet(state, npc, won)) return false;
     syncPokenavUnreadBadge();
     return true;
   }
@@ -13358,23 +13397,53 @@
 
   function openTrainerChallengeModal(npc) {
     const fishing = npc.kind === 'fisherman';
-    const lines = fishing ? ['The line’s gone quiet. How about a battle while we wait?',
-      'I’m looking for Water Pokémon. After our battle, give me a call and I’ll tell you about my rods.']
-      : ['Did you hear that rustle in the grass? My Bug Pokémon are itching for a battle!',
-         'Let’s swap PokéNav numbers afterward. I could use some help with my survey.'];
-    if (state.contacts?.[npc.kind]) lines.pop();
+    const lines = fishing ? ['The line’s gone quiet. How about a battle while we wait?']
+      : ['Did you hear that rustle in the grass? My Bug Pokémon are itching for a battle!'];
     fieldDialogue(npc, trainerLabel(npc), lines, 'Battle', () => openBattleSession({ mode: 'trainer', trainerNpc: npc }));
+  }
+
+  // Only accept a dry point beside water actually present in the loaded map.
+  // Area tags alone can describe a pond several blocks away.
+  function fishermanPoint() {
+    if (!walker || env.onWater) return null;
+    const water = p => isPointOnRenderedWater(p.lat, p.lon, false) ?? WorldApi.isPointOnWaterSync(p.lat, p.lon);
+    const cos = Math.max(0.2, Math.cos(walker.lat * Math.PI / 180));
+    const first = Math.random() * Math.PI * 2;
+    for (let i = 0; i < 12; i++) {
+      const angle = first + i * Math.PI / 6;
+      const at = metres => ({
+        lat: walker.lat + metres * Math.cos(angle) / 111320,
+        lon: walker.lon + metres * Math.sin(angle) / (111320 * cos)
+      });
+      let prev = at(12);
+      let wasWater = water(prev);
+      for (const distance of [25, 40, 55, 70]) {
+        const next = at(distance);
+        const wet = water(next);
+        if (wet != null && wasWater != null && wet !== wasWater) {
+          const bank = wet ? prev : next;
+          if (!isPointOnBuilding(bank.lat, bank.lon) && isPointVisibleInMapViewport(bank.lat, bank.lon)) return bank;
+        }
+        prev = next;
+        wasWater = wet;
+      }
+    }
+    return null;
   }
 
   function spawnTrainerNpc(isManual, kind = 'bug_catcher') {
     if (!walker || !map || !Combat || !CombatData) return null;
     if (!isManual && (env.onWater || trainerNpcs.length >= 1)) return null;
+    const pt = kind === 'fisherman' ? fishermanPoint()
+      : randomPointAround(walker.lat, walker.lon, isManual ? 18 : 26, isManual ? 28 : 52, true);
+    if (!pt) {
+      if (isManual && kind === 'fisherman') showToast('Find a shoreline first.');
+      return null;
+    }
     // Keep only one challenge active during manual testing.
     if (isManual) {
       trainerNpcs.slice().forEach(function (n) { removeTrainerNpc(n.id); });
     }
-    const pt = randomPointAround(walker.lat, walker.lon, isManual ? 18 : 26, isManual ? 28 : 52, true);
-    if (!pt) return null;
     const cosL = Math.max(0.2, Math.cos((walker.lat * Math.PI) / 180));
     // Face directly toward the walking path / player!
     const faceRad = Math.atan2((walker.lon - pt.lon) * cosL, walker.lat - pt.lat);
@@ -13558,6 +13627,12 @@
 
   function showBattleSummaryScreen(title, lines, onContinue) {
     if (!activeBattle) return;
+    const outcome = activeBattle.foeUnit.mon.hp <= 0 ? 'win' : 'loss';
+    if (Progression.finishBattle(state, activeBattle.mode, outcome)) {
+      Storage.save(state);
+      syncPokenavUnreadBadge();
+      lines.push('Oak sent 6 Potions and 6 Revives! Both are now at the Mart.');
+    }
     activeBattle.autoMode = false;
     activeBattle.onSummaryContinue = onContinue || null;
     syncAutoBattleButton();
@@ -13741,7 +13816,7 @@
     if (!Combat || !CombatData || !state || !state.started) return;
     const healthyIdx = Combat.getFirstHealthyPartyIndex(state.party);
     if (healthyIdx === -1) {
-      showToast('All your Pokémon have fainted! Heal them with Potions, Nurse Joy, or rest.', 'partner');
+      showToast('All your Pokémon have fainted! Use a Revive, visit Nurse Joy or rest.', 'partner');
       return;
     }
     const isTrainer = cfg.mode === 'trainer';
@@ -13843,7 +13918,7 @@
     if (!activeEncounter || !Combat) return;
     const healthyIdx = Combat.getFirstHealthyPartyIndex(state.party);
     if (healthyIdx === -1) {
-      showToast('All your Pokémon have fainted! Heal with Potions or Nurse Joy first.', null, null, { allowInEncounter: true });
+      showToast('All your Pokémon have fainted! Use a Revive or visit Nurse Joy first.', null, null, { allowInEncounter: true });
       return;
     }
     // Seamless in-place transition inside the single unified #encounter-box stage (zero modal jump!)
@@ -13854,7 +13929,6 @@
     if (activeBattle && (activeBattle.busy || activeBattle.ended || activeBattle.forcedSwitch)) return;
     if (!activeBattle || activeBattle.mode !== 'wild' || !activeBattle.wildEncounter) return;
     const enc = activeBattle.wildEncounter;
-    Combat.recoverPartner(state);
     activeBattle = null;
     Storage.save(state);
 
@@ -13907,7 +13981,6 @@
   }
 
   function closeBattleCleanly() {
-    Combat.recoverPartner(state);
     if (partnerSlideOutTimerId) {
       clearTimeout(partnerSlideOutTimerId);
       partnerSlideOutTimerId = null;
@@ -13980,7 +14053,7 @@
         const prizeBalls = avgLv >= 16 ? 4 : (avgLv >= 10 ? 3 : 2);
         state.pokedollars = (state.pokedollars || 0) + prizeCoins;
         state.bag.poke_ball = (state.bag.poke_ball || 0) + prizeBalls;
-        const newContact = registerTrainer(b.trainerNpc);
+        const newContact = registerTrainer(b.trainerNpc, true);
         Storage.save(state);
         setBattleLog('You defeated ' + b.trainerName + '!');
         if (SoundFx && SoundFx.playCatchSuccess) SoundFx.playCatchSuccess();
@@ -13998,6 +14071,12 @@
             npcRef.state = 'retreating';
             npcRef.retreatStartedAt = Date.now();
             npcRef.facingRad = Math.atan2((npcRef.lon - walker.lon) * cosR, npcRef.lat - walker.lat);
+          }
+          if (newContact && npcRef.kind === 'fisherman') {
+            fieldDialogue({}, b.trainerName, [
+              'You got me! Here’s my PokéNav number.',
+              'I study Water Pokémon. Call me when you’ve registered one. I’ve got an Old Rod and five lures for you!'
+            ], 'See you!', () => {});
           }
         });
         return;
@@ -14040,18 +14119,15 @@
         maybeScheduleAutoBattleTurn();
         return;
       }
-      // Save the recovery before showing the summary in case the tab closes.
       b.ended = true;
-      Combat.recoverPartner(state);
       if (b.mode === 'trainer') {
         b.trainerNpc.declined = true;
-        registerTrainer(b.trainerNpc);
+        registerTrainer(b.trainerNpc, false);
       }
       Storage.save(state);
-      setBattleLog('Your partner got back up with 1 HP.');
+      setBattleLog('Your team needs rest.');
       showBattleSummaryScreen('Your Team Needs Rest', [
-        'Your partner recovered 1 HP. The rest of your party is still fainted.',
-        'Use medicine, visit Nurse Joy or rest for 8 hours to heal your team.'
+        'Your team fainted. Use a Revive from Pokémon, visit Nurse Joy or rest for 8 hours.'
       ], function () {
         if (b.mode === 'wild') {
           activeEncounter = null;

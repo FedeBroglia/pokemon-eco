@@ -492,16 +492,6 @@
     return -1;
   }
 
-  // Resolve only after the fight so a downed partner cannot switch back in indefinitely.
-  function recoverPartner(state) {
-    const party = state.party || [];
-    const partner = party.find(m => m.uid === state.partnerUid) || party[0];
-    if (!partner || partner.hp !== 0) return false;
-    partner.hp = 1;
-    partner.status = null;
-    return true;
-  }
-
   function canUseMedicine(mon, item) {
     if (!mon || !item || item.category !== 'medicine') return false;
     if (item.revive) return mon.hp === 0 && mon.maxHp > 0;
@@ -521,7 +511,6 @@
 
   PokeEco.Combat = {
     canUseMedicine, useMedicine,
-    recoverPartner,
     calcStats: calcStats,
     ensureCombatState: ensureCombatState,
     healPokemonFull: healPokemonFull,

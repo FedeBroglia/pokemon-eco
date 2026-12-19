@@ -39,20 +39,18 @@
     return true;
   }
 
-  const habitats = {
-    forest: 'the edge of a forest', park: 'a shady park', city: 'a quiet street in town',
-    freshwater: 'the banks of a river', saltwater: 'the coast', water: 'the water’s edge',
-    mountain: 'a trail higher up the mountain', grassland: 'a patch of tall grass', cave: 'a cave entrance',
-    beach: 'a stretch of sandy beach', wetland: 'the reeds in a marsh', desert: 'a dry, sandy trail',
-    volcanic: 'warm volcanic ground', glacier: 'a snowy mountainside', farmland: 'the edge of a field'
-  };
+  function search(query) {
+    const normalize = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9♀♂]/g, '');
+    const q = normalize(query).replace(/^0+(?=\d)/, '');
+    return Data.SPECIES_LIST.filter(sp => !q || normalize(sp.name).includes(q) || String(sp.id) === q);
+  }
 
   function where(sp, rows) {
     const name = sp.name;
-    if (sp.traits?.includes('fossil_revival_only')) return [
-      'Ah, ' + name + '! My oldest field notes won’t help us with this one.',
-      'It lived long ago. A fossil expert might be able to bring one back.'
-    ];
+    const hints = Ecology.habitatClues(sp);
+    if (sp.stage === 0 || sp.traits.some(t => ['disguise_only','fossil_revival_only'].includes(t))) {
+      return ['Ah, ' + name + '! Let me check my research notes.', ...hints];
+    }
     const odds = rows.find(r => r.species.id === sp.id)?.percent || 0;
     const opening = !odds ? 'I haven’t spotted ' + name + ' around here in these conditions. Let’s think about where it feels at home.'
       : odds < 0.5 ? 'A ' + name + ' here? You’d be very lucky to see one. Still, I’d keep my eyes open!'
@@ -60,27 +58,7 @@
       : odds < 5 ? 'I’ve seen ' + name + ' nearby from time to time. Be patient and watch for movement.'
       : odds <= 12 ? 'This is a good place to look for ' + name + '. Take your time and you may spot one.'
       : 'You’ve picked a fine spot! I see ' + name + ' around here quite often.';
-    const pages = [opening];
-    if (sp.id === 129) pages.push('Look for little splashes in a pond or a slow river. An Old Rod and a lure should do the trick.');
-    else {
-      const places = sp.biomes.map(id => habitats[id]).filter(Boolean);
-      if (places.length) pages.push('I’d start near ' + places.slice(0, 2).join(' or ') + '.');
-      const clue = { bridge:'the shade below a bridge', pier:'a pier', waterfall:'the spray of a waterfall',
-        tunnel:'a tunnel entrance', pond_river:'the bank of a pond', power:'power lines', garden:'a flower garden' };
-      const place = sp.osm.map(id => clue[id]).find(Boolean);
-      if (place) pages.push('While you’re out, pay special attention to ' + place + '.');
-    }
-    const times = { night:'after dark', day:'in daylight', dawn:'at sunrise', dusk:'at dusk', dawn_dusk:'just after sunrise or near sunset' };
-    if (sp.id === 131) pages.push('Circle Friday on your calendar. That’s when I’d go looking.');
-    else if (sp.moon === 'full') pages.push('Try coming back when the full moon is high.');
-    else if (times[sp.time]) pages.push('You’ll have a better chance ' + times[sp.time] + '.');
-    const weather = Object.keys(Ecology.WEATHER_BOOSTS).find(id =>
-      Ecology.WEATHER_BOOSTS[id].types.some(type => sp.types.includes(type)));
-    const advice = { clear:'a clear day', rain:'a rainy day', partly_cloudy:'a day with scattered clouds',
-      cloudy:'an overcast day', windy:'a breezy day', snow:'a snowy day', fog:'a misty morning' };
-    if (['cold','hot'].includes(sp.temp)) pages.push('It seems happiest when the weather turns ' + sp.temp + '.');
-    else if (advice[weather]) pages.push('If you don’t see one today, give it another try on ' + advice[weather] + '.');
-    return pages;
+    return [opening, ...hints];
   }
 
   function friendship(mon) {
@@ -100,5 +78,5 @@
     ].filter(Boolean);
   }
 
-  global.PokeEco.Oak = { ensureBriefing, where, friendship };
+  global.PokeEco.Oak = { ensureBriefing, search, where, friendship };
 })(window);

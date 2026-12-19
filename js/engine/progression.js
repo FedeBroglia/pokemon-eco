@@ -9,8 +9,8 @@
   const stock = {
     poke_ball: 0, great_ball: 15, ultra_ball: 50,
     razz_berry: 0, pinap_berry: 0,
-    potion: 0, antidote: 3, awakening: 5, paralyze_heal: 7, super_potion: 10,
-    full_heal: 20, revive: 30, hyper_potion: 45, max_potion: 65,
+    potion: 'battle', antidote: 3, awakening: 5, paralyze_heal: 7, super_potion: 10,
+    full_heal: 20, revive: 'battle', hyper_potion: 45, max_potion: 65,
     fishing_lure: 0, fishing_lure_pack: 12, repel: 0, super_repel: 35, honey_lure: 0
   };
   const rods = { old_rod: 1, good_rod: 25, super_rod: 60 };
@@ -18,7 +18,8 @@
     return Data.SPECIES_LIST.reduce((n, sp) => n + (save.pokedex?.[sp.id]?.caught ? 1 : 0), 0);
   }
   function canBuy(save, id) {
-    return !!save?.started && Object.prototype.hasOwnProperty.call(stock, id) && caught(save) >= stock[id];
+    return !!save?.started && Object.prototype.hasOwnProperty.call(stock, id) &&
+      (stock[id] === 'battle' ? !!save.battleKit : caught(save) >= stock[id]);
   }
   function purchase(save, id, qty) {
     if (!canBuy(save, id) || !Number.isInteger(qty) || qty < 1 || qty > 99) return null;
@@ -44,7 +45,17 @@
     save.pokenavInbox.unshift({ id, sender, title, body, date: global.PokeEco.Storage.getTodayKey(), read: false, ...extra });
     return true;
   }
-  function meet(save, npc) {
+  function finishBattle(save, mode, outcome) {
+    if (!save.started || save.battleKit || !['wild','trainer'].includes(mode) || !['win','loss'].includes(outcome)) return false;
+    save.battleKit = true;
+    addStock(save, 'potion', 6);
+    addStock(save, 'revive', 6);
+    addMessage(save, 'oak_battle_kit', 'Professor Oak', 'Your first battle',
+      'How did it go? I’ve sent six Potions and six Revives. A Revive brings a fainted Pokémon back to half health. A Potion restores 20 HP. You can buy both at the Mart now.');
+    return true;
+  }
+  function meet(save, npc, won) {
+    if (npc?.kind === 'fisherman' && !won) return false;
     if (!npc || !roles[npc.kind] || save.contacts?.[npc.kind]) return false;
     save.contacts ||= {};
     const sender = roles[npc.kind] + ' ' + npc.name;
@@ -74,6 +85,7 @@
     const m = mission(save, 'fisherman');
     if (!save.started || !m?.ready || m.id !== id) return false;
     save.bag[id] = 1;
+    if (id === 'old_rod') addStock(save, 'fishing_lure', 5);
     return true;
   }
   function claimSurvey(save) {
@@ -87,7 +99,7 @@
     save.bag[key] = (save.bag[key] || 0) + qty * (key === id ? 1 : 5);
   }
   function milestones() {
-    return Object.entries(stock).filter(([,n]) => n > 0).sort((a,b) => a[1]-b[1]);
+    return Object.entries(stock).filter(([,n]) => typeof n === 'number' && n > 0).sort((a,b) => a[1]-b[1]);
   }
   // Permanent receipts are independent of inbox retention and current inventory.
   function sync(save) {
@@ -119,9 +131,9 @@
   function nextUnlock(save) {
     const n = caught(save);
     const next = milestones().find(([,goal]) => goal > n);
-    if (!next) return 'All Poké Mart items unlocked';
+    if (!next) return save.battleKit ? 'All Poké Mart items unlocked' : 'All species milestones reached';
     return (next[1] - n) + ' more ' + (next[1]-n === 1 ? 'entry' : 'entries') + ' for ' + Data.ITEMS[next[0]].name + ' · ' + n + '/' + next[1];
   }
   global.PokeEco.Progression = { pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
-    roles, meet, mission, claimSurvey, nextUnlock, sync, addMessage };
+    roles, finishBattle, meet, mission, claimSurvey, nextUnlock, sync, addMessage };
 })(window);

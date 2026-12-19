@@ -136,7 +136,7 @@
         honey_lure: 0,
         fishing_lure: 0,
         repel: 0,
-        potion: 3,
+        potion: 0,
         super_potion: 0,
         antidote: 0,
         awakening: 0,
@@ -153,7 +153,7 @@
         dome_fossil: 0,
         old_amber: 0
       },
-      equippedRod: null,
+      battleKit: false,
       treasures: {},
       souvenirs: [],
       plantedBerries: [],

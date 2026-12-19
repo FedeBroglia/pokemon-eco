@@ -4727,7 +4727,7 @@ body.has-universal-back .header-top {
   cursor: pointer;
   image-rendering: pixelated;
   transform-origin: left bottom;
-  transform: scale(var(--map-zoom-scale,1)) translate(10px,-5px);
+  transform: scale(var(--map-zoom-scale,1)) translate(calc(-12px + var(--trail-x, 0px)), calc(-8px + var(--trail-y, 14px)));
   filter: drop-shadow(0 2px 2px #13223466);
 }
 .wild-carried-ball.airborne {
