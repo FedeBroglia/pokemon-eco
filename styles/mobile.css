@@ -155,6 +155,9 @@ body.has-universal-back .maplibregl-ctrl-top-right,
 .field-left #btn-fab-pokenav, .field-left .play-hud-bl {
   position: static; max-width: 100%; pointer-events: auto;
 }
+/* Anchor the badge to its own button even when the joystick is wider. */
+.field-left #btn-fab-pokenav { position: relative; inset: auto; }
+.field-left #pokenav-unread-dot { top: 1px; right: 3px; pointer-events: none; }
 .field-left .play-hud-row { flex-wrap: wrap; }
 .field-left #ctrl-joy-speed { max-width: 100%; min-width: 0; }
 .awaiting-location .field-left { display: none; }

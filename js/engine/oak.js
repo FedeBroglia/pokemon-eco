@@ -62,10 +62,16 @@
         : odds <= 12 ? 'This is a good spot for ' + name + '.'
         : 'I see ' + name + ' around here quite often!';
     }
-    // One reply per question, keeping all field clues available without paging.
+    // Keep the initial sighting and habitat together. Follow up with field clues.
     const [first, ...details] = hints;
     const intro = [opening, first].filter(Boolean).join(' ');
-    return [[intro, details.join(' ')].filter(Boolean).join('\n')];
+    const replies = [intro];
+    for (const clue of details) {
+      const last = replies.length - 1;
+      if (last === 0 || (last === 1 && replies[last].length + clue.length > 205)) replies.push(clue);
+      else replies[last] += ' ' + clue;
+    }
+    return replies;
   }
 
   function friendship(mon) {
@@ -77,7 +83,7 @@
     const next = moves.find(m => !m.unlocked);
     const ready = moves.filter(m => m.unlocked).map(m => m.name);
     return [
-      'How’s ' + who + ' doing? Let me take a look… Your friendship is at ' + (mon.friendship ?? 70) + ' out of 255.',
+      'I’ve been watching how ' + who + ' looks at you. Your friendship is at ' + (mon.friendship ?? 70) + ' out of 255.',
       'Take walks together and share a berry now and then. Those little moments help ' + who + ' learn to trust you.',
       ready.length && 'You can already count on ' + who + ' to help with ' + ready.join(', ') + '!',
       next && 'When your friendship reaches ' + next.required + ', try using ' + next.name + ' together.',

@@ -543,7 +543,7 @@
     }
 
     if (this.weather === 'snow') {
-      ctx.fillStyle = 'rgba(220, 240, 255, 0.10)';
+      ctx.fillStyle = 'rgba(220, 240, 255, 0.025)';
       ctx.fillRect(0, 0, w, h);
       for (let i = 0; i < this.particles.length; i++) {
         const p = this.particles[i];

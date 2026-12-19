@@ -86,7 +86,7 @@
     save.contacts[npc.kind] = sender;
     addMessage(save, 'met_' + npc.kind, sender, 'New contact',
       npc.kind === 'fisherman' ? 'You can battle, I’ll give you that. But I don’t lend my rods to just anyone. Show me a Water Pokémon in your Pokédex first.'
-        : 'That was fun! Want to help me survey Bug Pokémon?', { contact: npc.kind });
+        : 'That was SO close! I almost dropped my net! Wanna go bug hunting with me?', { contact: npc.kind });
     return true;
   }
   function mission(save, kind) {
@@ -150,7 +150,8 @@
       if (!m?.ready || save.dexGifts[m.id]) continue;
       save.dexGifts[m.id] = true;
       addMessage(save, 'ready_' + m.id, save.contacts[kind], 'Survey complete',
-        'Looks like you’ve found the ' + m.type + ' Pokémon I was after! Check Missions for your reward.', { contact: kind });
+        kind === 'bug_catcher' ? 'THREE kinds of bugs?! You did it! Come get your Poké Balls!'
+          : 'Now that’s a fine haul. I’ve set the ' + m.reward + ' aside for you.', { contact: kind });
       changed = true;
     }
     return changed;

@@ -16,7 +16,9 @@
     return true;
   }
   function recordExchange(save, kind, sender, question, body, extra = {}) {
-    const m = { id: 'chat_' + kind + '_' + Date.now(), contact: kind, sender, question, body,
+    const replies = Array.isArray(body) ? body : [body];
+    const m = { id: 'chat_' + kind + '_' + Date.now(), contact: kind, sender, question, body: replies[replies.length - 1],
+      leadReplies: replies.length > 1 ? replies.slice(0, -1) : undefined,
       date: Storage.getTodayKey(), read: true, exchange: true, ...extra };
     save.pokenavInbox.unshift(m);
     let count = 0;
@@ -39,36 +41,39 @@
         ['Earning money', Progression.moneyAdvice]
       ],
       chef: [
-        ['Wild berries', 'Watch for berry trees on your walks! Tap one and you’ll pick two or three Razz or Pinap Berries.'],
-        ['Razz or Pinap?', 'If a Pokémon keeps breaking free, try a Razz Berry. It gives your catch odds a 45% boost. A Pinap Berry gives you 50% more catch XP instead.'],
-        ['Bluk or Sitrus?', 'Bluk gives you 1.6× catch odds. Sitrus gives you 2.2× and 50% extra catch XP! Bring me five berries and ₽500 for Bluk, or eight berries including both kinds and ₽1,000 for Sitrus.']
+        ['Wild berries', ['I never head out with a full basket. Leave room for the berries!', 'Tap a wild berry tree and you’ll pick two or three Razz or Pinap Berries.']],
+        ['Razz or Pinap?', ['For a tricky catch, I’d serve a Razz Berry. It gives your catch odds a 45% boost.', 'Training your team? Pick Pinap for 50% more catch XP.']],
+        ['Bluk or Sitrus?', ['Bluk gives you 1.6× catch odds. Sitrus is my specialty! That’s 2.2× and 50% extra catch XP.', 'Bring me five berries and ₽500 for Bluk, or eight berries including both kinds and ₽1,000 for Sitrus.']]
       ],
       caretaker: [
-        ['Friendship', () => Oak.friendship(getPartner()).join(' '), 'caretaker-friendship'],
-        ['A day in care', 'I can look after one Pokémon for 24 hours. It’ll gain two or three levels, up to Lv. 100. I’ll message you when it’s ready to come home.']
+        ['Friendship', () => {
+          const lines = Oak.friendship(getPartner());
+          return [lines.slice(0, 2).join(' '), lines.slice(2).join(' ')].filter(Boolean);
+        }, 'caretaker-friendship'],
+        ['A day in care', ['A little play, a little rest, and plenty of attention. I take one Pokémon at a time for 24 hours.', 'It’ll gain two or three levels, up to Lv. 100. I’ll message you when it’s ready to come home.']]
       ],
       fisherman: [
-        ['Casting a line', 'Look for ripples on the water. Each cast uses one lure. Once you earn your first rod, the Mart sells singles and packs of five.'],
-        ['Better rods', 'I like to see a variety of Water Pokémon in your Pokédex. Check Missions and I’ll tell you how close you are. Your best rod is always ready to cast.']
+        ['Casting a line', ['Watch the water. See those little rings? That’s where I’d cast.', 'One lure per cast. The Mart sells them singly or in packs of five once you’ve earned a rod.']],
+        ['Better rods', ['A better rod won’t teach you to read the water. Show me a few different Water types first.', 'Check Missions and I’ll tell you how close you are. Your best rod is always ready to cast.']]
       ],
       bug_catcher: [
-        ['Where to look', 'I head for the woods after rain. Bug Pokémon love damp forests. Keep an eye on the trees, too!'],
-        ['Bug survey', 'Three different Bug species will do. Catching the same one twice won’t help, but registering its evolution counts!']
+        ['Where to look', ['I found a Caterpie on my SOCK once!', 'Try the woods after rain. Check under the leaves, too. That’s where the really tiny ones hide!']],
+        ['Bug survey', ['I’m trying to draw three different Bug Pokémon in my notebook.', 'Three Caterpie would be cute, but I’d have to draw the same picture three times! Evolutions count, too.']]
       ],
       nurse_joy: [
-        ['A fainted friend', 'A Potion won’t help a fainted Pokémon. Use a Revive to bring it back to half health, then give it a Potion.'],
-        ['Healing the team', 'Come find me on the map. I can heal your party and refresh field skills. Eight hours of rest will also bring your team back to full health.']
+        ['A fainted friend', ['First things first. Let your little friend catch its breath.', 'A Revive restores half its health. Then you can use a Potion.']],
+        ['Healing the team', ['Bring everyone over. I can heal your team and refresh their field skills.', 'If I’m out on my rounds, eight hours of rest will also bring everyone back to full health.']]
       ],
       fossil_maniac: [
-        ['Ancient Pokémon', 'Omanyte and Kabuto lived in ancient seas. Even a tiny fossil can tell us a lot about the way they lived!'],
-        ['Fossil research', 'I’m still waiting for news of a dig. You won’t find fossils in the Mart or among the things your party brings home.']
+        ['Ancient Pokémon', ['Hold an Omanyte fossil up to the light. See that spiral?', 'Imagine a whole sea full of them, with Kabuto scuttling along the bottom!']],
+        ['Fossil research', ['I check the post every morning for news of a dig. Still waiting!', 'Save your money. You won’t find fossils at the Mart or among your party’s finds.']]
       ]
     };
     const requests = {
       old_rod: 'My old rod has seen me through a lot. Show me one Water species in your Pokédex and I’ll know you’re serious.',
       good_rod: 'Ready to try deeper water? I’ll trust you with my Good Rod once you’ve registered 25 species, including 3 different Water types.',
       super_rod: 'This is my finest rod. Show me 60 species, including 6 different Water types, and it’s yours.',
-      bug_survey: 'I’m surveying Bug Pokémon! Show me three different Bug species in your Pokédex.'
+      bug_survey: 'Can I peek at your Pokédex? I need three different Bug Pokémon for my notebook!'
     };
     let current = null, view = 'messages', limit = 12, previousScroll = 0;
     const nameOf = kind => getState().contacts?.[kind] || names[kind] || 'PokéNav';
@@ -182,7 +187,12 @@
       showToast(notice, 'partner');
     }
     function bubble(m, latestSurvey) {
-      if (m.question) log.appendChild(element('div', m === pending ? 'my-reply sending' : 'my-reply', m.question));
+      const replies = m.leadReplies || [];
+      const sent = m === pending ? delivered : replies.length;
+      if (m.question) log.appendChild(element('div', m === pending && !sent ? 'my-reply sending' : 'my-reply', m.question));
+      for (let i = 0; i < sent; i++) {
+        log.appendChild(element('article', 'thread-bubble reply-part', replies[i]));
+      }
       if (m === pending) {
         const dots = element('div', 'thread-bubble typing');
         dots.setAttribute('aria-label', nameOf(current) + ' is typing');
@@ -230,7 +240,7 @@
       return card;
     }
     // Save the exchange immediately so navigating away during typing cannot lose a reward.
-    let pending = null, timer = null, answered = false;
+    let pending = null, timer = null, answered = false, delivered = 0;
     function endTyping() {
       clearTimeout(timer);
       pending = null;
@@ -241,14 +251,27 @@
       const m = recordExchange(getState(), current, nameOf(current), question, body, extra);
       save();
       view = 'messages';
-      pending = m;
-      renderThread(m);
-      timer = setTimeout(() => {
-        if (pending !== m) return;
-        endTyping();
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         answered = true;
         renderThread(m);
-      }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1800);
+        return;
+      }
+      pending = m;
+      delivered = 0;
+      renderThread(m);
+      function deliver() {
+        if (pending !== m) return;
+        if (delivered < (m.leadReplies?.length || 0)) {
+          delivered++;
+          renderThread(m);
+          timer = setTimeout(deliver, 1150);
+        } else {
+          endTyping();
+          answered = true;
+          renderThread(m);
+        }
+      }
+      timer = setTimeout(deliver, 1500);
     }
     function chooseSpecies() {
       previousScroll = log.scrollTop;
@@ -295,7 +318,8 @@
       if (total) needs.push(total + ' more Pokédex ' + (total === 1 ? 'entry' : 'entries') + ' in total');
       const next = m.ready ? 'You’ve done it! Your reward is ready.' : 'You need ' + needs.join(' and ') + '.';
       exchange('How am I doing on the ' + (m.id === 'bug_survey' ? 'Bug survey' : m.reward + ' survey') + '?',
-        'Let’s check your progress.\n' + m.progress + '\n' + next, { survey: m.id, surveyReady: m.ready });
+        (m.id === 'bug_survey' ? 'Lemme count!\n' + m.progress + '\n' + (m.ready ? 'All three! You’re a bug expert!' : 'Just ' + remaining + ' more to go!')
+          : 'Let’s check your progress.\n' + m.progress + '\n' + next), { survey: m.id, surveyReady: m.ready });
     }
     function claimButton(m) {
       const state = getState(), fishing = current === 'fisherman';
@@ -304,7 +328,7 @@
         Progression.sync(state);
         exchange('Here’s my Pokédex!', fishing
           ? 'You’ve earned my trust. Take the ' + m.reward + ' and these five lures. Let me know what bites!'
-          : 'Thanks for the fieldwork! I’ve put five Poké Balls in your Bag.', { completed: m.id });
+          : 'WHOA! Look at all those bugs! Here, take five Poké Balls. Race you to the next one!', { completed: m.id });
         refreshProfile();
       }, 'primary-btn');
       btn.id = 'claim-rod';
@@ -374,7 +398,15 @@
         if (msg === target) focus = card;
       }
       if (!all.length) {
-        const greeting = current === 'oak' ? 'Hello! What would you like to know?' : topics[current] ? 'Good to hear from you! How can I help?' : '';
+        const greeting = {
+          oak: 'Ah, there you are! I’ve just opened my field notebook.',
+          chef: 'One moment, I’ve got a pan on the stove! What are we making?',
+          caretaker: 'Everyone’s settled in for a nap. How’s your partner?',
+          nurse_joy: 'How’s the team feeling today?',
+          fossil_maniac: 'Sorry, just brushing the dust off my notes!',
+          fisherman: 'Line’s in the water. I’ve got a minute.',
+          bug_catcher: 'Hi hi! Guess what I found in the grass!'
+        }[current];
         log.appendChild(element('div', 'thread-bubble', greeting || 'No messages yet.'));
       }
       if (focus && !pending) {
@@ -426,7 +458,7 @@
     }
     function ask(sp) {
       search.blur();
-      exchange('Where can I find ' + sp.name + '?', Oak.where(sp, getRows()).join(' '));
+      exchange('Where can I find ' + sp.name + '?', Oak.where(sp, getRows()));
     }
     function matches() {
       results.replaceChildren();

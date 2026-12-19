@@ -411,10 +411,10 @@ test('new biome finds are sell-only and no treasure sells for over 900', () => {
   }
 });
 
-test('Oak describes each species in a single reply', () => {
+test('Oak groups each species into at most three short messages', () => {
   for (const sp of Data.SPECIES_LIST) {
     const pages = PokeEco.Oak.where(sp, []);
-    assert.equal(pages.length, 1, sp.name);
+    assert.ok(pages.length >= 1 && pages.length <= 3, sp.name);
     for (const line of pages) assert.doesNotMatch(line, /encounter pool|undefined|NaN/i);
   }
 });
@@ -504,6 +504,18 @@ test('returning from a wild battle to catch gives just one first battle kit', ()
   assert.equal(Progression.finishBattle(save, 'trainer', 'win'), false);
   assert.equal(save.bag.potion, 6);
   assert.equal(save.bag.revive, 6);
+});
+
+test('Oak sends habitat first and keeps all follow-ups with one saved question', () => {
+  const sp = PokeEco.Data.SPECIES_BY_ID[16];
+  const replies = PokeEco.Oak.where(sp, [{species:sp, percent:1}]);
+  assert.match(replies[0], /Pidgey.*parks/);
+  assert.match(replies[1], /lookouts/);
+  const save = { pokenavInbox:[] };
+  PokeEco.Mail.recordExchange(save, 'oak', 'Professor Oak', 'Where?', replies);
+  const mail = JSON.parse(JSON.stringify(save)).pokenavInbox;
+  assert.equal(mail.length, 1);
+  assert.deepEqual([...mail[0].leadReplies, mail[0].body], replies);
 });
 
 test('individual mail survives reordering, chat trimming and reload with unclaimed gifts', () => {

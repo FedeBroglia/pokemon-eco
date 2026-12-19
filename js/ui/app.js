@@ -1022,10 +1022,10 @@
   }
 
   const services = {
-    nurse_joy: ['Nurse Joy', 'Your team has been working hard. Shall I help them rest and refresh their field skills?', 'Check party', openPokeCenterModal],
-    fossil_maniac: ['Fossil Maniac', 'A fossil tells a story millions of years old. Have you found one I can examine?', 'Show fossils', openFossilManiacModal],
-    chef: ['Traveling Chef', 'I can smell berries in your Bag! Shall we cook something for your team?', 'See recipes', openChefModal],
-    caretaker: ['Traveling Caretaker', 'Going on a long walk? I can look after one of your Pokémon for you.', 'See care options', openCaretakerModal]
+    nurse_joy: ['Nurse Joy', 'Let me guess. Long walk? Bring everyone over and I’ll get those tired little feet moving again.', 'Check party', openPokeCenterModal],
+    fossil_maniac: ['Fossil Maniac', 'See these little ridges? That’s how you spot a shell in the rock. Have you got a fossil I could look at?', 'Show fossils', openFossilManiacModal],
+    chef: ['Traveling Chef', 'Just in time! My pan’s hot. Got any berries we can turn into a treat?', 'See recipes', openChefModal],
+    caretaker: ['Traveling Caretaker', 'I’ve got a sunny patch of grass and a spare day. Would one of your friends like to stay with me?', 'See care options', openCaretakerModal]
   };
 
   function showProgress(box, includeShop) {
@@ -13199,8 +13199,8 @@
 
   function openTrainerChallengeModal(npc) {
     const fishing = npc.kind === 'fisherman';
-    const lines = fishing ? ['The line’s gone quiet. How about a battle while we wait?']
-      : ['Did you hear that rustle in the grass? My Bug Pokémon are itching for a battle!'];
+    const lines = fishing ? ['No bites all morning. Reckon you can give me more of a fight than the fish?']
+      : ['Shhh! Hear that? That’s my team in the grass! Wanna see how fast they are?'];
     fieldDialogue(npc, trainerLabel(npc), lines, 'Battle', () => openBattleSession({ mode: 'trainer', trainerNpc: npc }));
   }
 
