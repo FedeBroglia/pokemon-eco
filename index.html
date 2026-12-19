@@ -12,8 +12,8 @@
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="styles/main.css?v=20261219e" />
-  <link rel="stylesheet" href="styles/mobile.css?v=20261219e" />
+  <link rel="stylesheet" href="styles/main.css?v=20261219f" />
+  <link rel="stylesheet" href="styles/mobile.css?v=20261219f" />
 </head>
 <body class="play-mode awaiting-location">
   <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
@@ -174,15 +174,6 @@
     <!-- Weather-Triggered Common Migration Alert Banner -->
     <div id="migration-banner" class="migration-banner" hidden></div>
 
-    <!-- Gentle In-App Smart Idle Mode Context Suggestion (Zero OS Push Notifications) -->
-    <div id="idle-suggest-banner" class="idle-suggest-banner fr-window" hidden>
-      <div id="idle-suggest-copy" class="idle-suggest-copy"></div>
-      <div class="idle-suggest-actions">
-        <button type="button" id="btn-open-suggested-idle" class="primary-btn">Open Idle Modes</button>
-        <button type="button" id="btn-dismiss-idle-suggest" title="Dismiss">✕</button>
-      </div>
-    </div>
-
     <!-- Centered Party Finds Modal (Must tap Collect Finds to dismiss!) -->
     <div id="forage-popup-banner" class="forage-center-modal" hidden>
       <div class="forage-center-card fr-window">
@@ -313,7 +304,7 @@
         <div id="call-panel" hidden>
           <div id="call-contacts">
             <button type="button" id="call-oak"><img id="oak-call-photo" width="32" height="48" alt="" /> Professor Oak</button>
-            <button type="button" id="call-fisherman">Fisherman</button>
+            <div id="field-contacts"></div>
           </div>
           <div id="call-conversation" hidden>
             <strong id="call-speaker"></strong>
@@ -407,7 +398,6 @@
           <span id="hud-field-charges" class="play-menu-charges">Lures: 0</span>
           <button type="button" id="btn-live-gps">Start GPS</button>
           <button type="button" id="btn-relock-gps">Refresh Map</button>
-          <button type="button" id="btn-distant-terrain" aria-pressed="false">Distant Terrain: OFF</button>
           <button type="button" id="btn-open-sign-prefs" title="Choose which place types show on the top location signboard">Location Signs</button>
         </div>
 
@@ -473,6 +463,7 @@
           <button type="button" id="btn-trigger-pickup">Partner Pickup</button>
           <button type="button" id="btn-trigger-migration">Migration</button>
           <select id="ctrl-spawn-npc">
+            <option value="fisherman">NPC: Fisherman (Battle)</option>
             <option value="bug_catcher">NPC: Bug Catcher (Battle)</option>
             <option value="nurse_joy">NPC: Nurse Joy</option>
             <option value="fossil_maniac">NPC: Fossil Maniac</option>
@@ -782,6 +773,7 @@
   <main id="tab-pokedex" class="storage-layout" hidden>
     <section class="panel">
       <h2>Kanto Ecology Pokédex — <span id="dex-summary">0 Caught · 0 Seen · 0 Shinies</span></h2>
+      <div id="dex-progress" class="fr-window"></div>
       <div class="spawn-toolbar">
         <div class="toolbar" style="margin:0;">
           <button type="button" class="dex-filter-btn primary-btn" data-dex-filter="all">All (151)</button>
@@ -1240,7 +1232,7 @@
       </div>
       <div class="trainer-challenge-body">
         <div id="trainer-challenge-sprite" class="trainer-challenge-sprite"></div>
-        <p id="trainer-challenge-quote" class="trainer-challenge-quote">"Hey! Our eyes met! I want to fight!"</p>
+        <button type="button" id="trainer-challenge-quote" class="trainer-challenge-quote"></button>
         <div id="trainer-challenge-meta" class="modifiers-cell"></div>
       </div>
       <div class="toolbar" style="justify-content:center; margin:12px 0 0 0;">
@@ -1268,27 +1260,27 @@
   <script defer src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script defer src="js/data/pokeapi_bundle.js"></script>
   <script defer src="js/data/pmd_anims_bundle.js"></script>
-  <script defer src="js/data/red_sprites_bundle.js?v=20261219e"></script>
+  <script defer src="js/data/red_sprites_bundle.js?v=20261219f"></script>
   <script defer src="js/data/firered_assets_bundle.js"></script>
-  <script defer src="js/data/gen1.js?v=20261219e"></script>
-  <script defer src="js/data/combatData.js?v=20261219e"></script>
-  <script defer src="js/engine/storage.js?v=20261219e"></script>
-  <script defer src="js/engine/combat.js?v=20261219e"></script>
-  <script defer src="js/engine/missions.js?v=20261219e"></script>
-  <script defer src="js/engine/distanceService.js?v=20261219e"></script>
-  <script defer src="js/data/skyCalendar.js?v=20261219e"></script>
-  <script defer src="js/engine/worldApi.js?v=20261219e"></script>
-  <script defer src="js/engine/walker.js?v=20261219e"></script>
-  <script defer src="js/engine/gbaAssets.js?v=20261219e"></script>
-  <script defer src="js/engine/weatherFx.js?v=20261219e"></script>
-  <script defer src="js/engine/pmdSprites.js?v=20261219e"></script>
-  <script defer src="js/engine/soundFx.js?v=20261219e"></script>
-  <script defer src="js/engine/ecology.js?v=20261219e"></script>
-  <script defer src="js/engine/idleModes.js?v=20261219e"></script>
-  <script defer src="js/engine/oak.js?v=20261219e"></script>
-  <script defer src="js/engine/progression.js?v=20261219e"></script>
-  <script defer src="js/engine/landscape.js?v=20261219e"></script>
-  <script defer src="js/ui/app.js?v=20261219e"></script>
+  <script defer src="js/data/gen1.js?v=20261219f"></script>
+  <script defer src="js/data/combatData.js?v=20261219f"></script>
+  <script defer src="js/engine/storage.js?v=20261219f"></script>
+  <script defer src="js/engine/combat.js?v=20261219f"></script>
+  <script defer src="js/engine/missions.js?v=20261219f"></script>
+  <script defer src="js/engine/distanceService.js?v=20261219f"></script>
+  <script defer src="js/data/skyCalendar.js?v=20261219f"></script>
+  <script defer src="js/engine/worldApi.js?v=20261219f"></script>
+  <script defer src="js/engine/walker.js?v=20261219f"></script>
+  <script defer src="js/engine/gbaAssets.js?v=20261219f"></script>
+  <script defer src="js/engine/weatherFx.js?v=20261219f"></script>
+  <script defer src="js/engine/pmdSprites.js?v=20261219f"></script>
+  <script defer src="js/engine/soundFx.js?v=20261219f"></script>
+  <script defer src="js/engine/ecology.js?v=20261219f"></script>
+  <script defer src="js/engine/idleModes.js?v=20261219f"></script>
+  <script defer src="js/engine/oak.js?v=20261219f"></script>
+  <script defer src="js/engine/progression.js?v=20261219f"></script>
+  <script defer src="js/engine/landscape.js?v=20261219f"></script>
+  <script defer src="js/ui/app.js?v=20261219f"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

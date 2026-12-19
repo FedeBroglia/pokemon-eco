@@ -138,6 +138,11 @@
         repel: 0,
         potion: 3,
         super_potion: 0,
+        antidote: 0,
+        awakening: 0,
+        paralyze_heal: 0,
+        super_repel: 0,
+        max_potion: 0,
         hyper_potion: 0,
         full_heal: 0,
         revive: 0,
@@ -192,6 +197,9 @@
       },
       eggs: [],
       pokenavInbox: [],
+      contacts: {},
+      dexGifts: {},
+      bugSurveyComplete: false,
       notificationHistory: [],
       pendingEvents: [],
       persistedSpawns: [],
@@ -431,6 +439,7 @@
       }
     }
     state.pokedex[speciesId] = entry;
+    if (o.caught && entry.count === 1) PokeEco.Progression?.sync(state);
   }
 
   function addCaughtPokemon(state, mon) {

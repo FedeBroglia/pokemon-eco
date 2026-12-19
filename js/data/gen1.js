@@ -475,6 +475,12 @@
     repel:         { id: 'repel',         name: 'Repel',         category: 'field',    price: 350,  desc: 'Lasts 1 hour: walk right through wild Pokémon on the map without triggering collisions.' },
     potion:        { id: 'potion',        name: 'Potion',        category: 'medicine', price: 200,  healHp: 20,  desc: 'Restores 20 HP to a single Pokémon in battle or Storage.' },
     super_potion:  { id: 'super_potion',  name: 'Super Potion',  category: 'medicine', price: 600,  healHp: 50,  desc: 'Restores 50 HP to a single Pokémon in battle or Storage.' },
+    antidote: { id: 'antidote', name: 'Antidote', category: 'medicine', price: 100, cureStatus: 'PSN', desc: 'Cures poison in one Pokémon.' },
+    awakening: { id: 'awakening', name: 'Awakening', category: 'medicine', price: 150, cureStatus: 'SLP', desc: 'Wakes a sleeping Pokémon.' },
+    paralyze_heal: { id: 'paralyze_heal', name: 'Paralyze Heal', category: 'medicine', price: 150, cureStatus: 'PAR', desc: 'Cures paralysis in one Pokémon.' },
+    max_potion: { id: 'max_potion', name: 'Max Potion', category: 'medicine', price: 2200, healFull: true, desc: 'Fully restores the HP of one conscious Pokémon.' },
+    super_repel: { id: 'super_repel', name: 'Super Repel', category: 'field', price: 600, desc: 'Prevents automatic encounters for two hours. Use it from Field Gear.' },
+    fishing_lure_pack: { id: 'fishing_lure_pack', name: 'Fishing Lure Pack', category: 'field', price: 500, desc: 'Adds five Fishing Lures to Field Gear. Use one per cast at ripples.' },
     hyper_potion:  { id: 'hyper_potion',  name: 'Hyper Potion',  category: 'medicine', price: 1200, healHp: 120, desc: 'Restores 120 HP to a single Pokémon in battle or Storage.' },
     full_heal:     { id: 'full_heal',     name: 'Full Heal',     category: 'medicine', price: 400,  cureStatus: true, desc: 'Cures Burn, Paralysis, Poison, or Sleep on a single Pokémon.' },
     revive:        { id: 'revive', name: 'Revive', category: 'medicine', price: 1500, revive: true, desc: 'Restores a fainted Pokémon to half HP.' },
@@ -519,13 +525,17 @@
   ];
 
   const TREASURES = [
+    { id: 'heart_scale', name: 'Heart Scale', sell: 300, biomes: ['water','beach'], icon: 'heart_scale' },
+    { id: 'shoal_salt', name: 'Shoal Salt', sell: 200, biomes: ['cave','beach'], icon: 'shoal_salt' },
+    { id: 'pretty_wing', name: 'Pretty Wing', sell: 180, biomes: ['park','forest','grassland'], icon: 'pretty_wing' },
+    { id: 'red_shard', name: 'Red Shard', sell: 350, biomes: ['mountain','cave','city'], icon: 'red_shard' },
     { id: 'seashell',      name: 'Pretty Seashell', sell: 350,  biomes: ['beach','water'], icon: 'seashell' },
     { id: 'pearl',         name: 'Pearl',           sell: 700,  biomes: ['beach','water'], icon: 'pearl' },
     { id: 'big_mushroom',  name: 'Big Mushroom',    sell: 650,  biomes: ['forest','wetland','park'], icon: 'big_mushroom' },
     { id: 'tiny_mushroom', name: 'Tiny Mushroom',   sell: 250,  biomes: ['forest','park','grassland'], icon: 'tiny_mushroom' },
-    { id: 'stardust',      name: 'Stardust',        sell: 1000, biomes: ['mountain','cave','beach'], icon: 'stardust' },
+    { id: 'stardust',      name: 'Stardust',        sell: 500, biomes: ['mountain','cave','beach'], icon: 'stardust' },
     { id: 'mineral',       name: 'Glittering Ore',  sell: 550,  biomes: ['mountain','cave'], icon: 'mineral' },
-    { id: 'nugget',        name: 'Gold Nugget',     sell: 2500, biomes: ['mountain','cave','city','park'], icon: 'nugget' },
+    { id: 'nugget',        name: 'Gold Nugget',     sell: 900, biomes: ['mountain','cave','city','park'], icon: 'nugget' },
     { id: 'relic_coin',    name: 'Old Coin',        sell: 400,  biomes: ['city','park','grassland'], icon: 'relic_coin' }
   ];
 

@@ -1105,7 +1105,7 @@ main:not(.play-screen) {
   cursor: pointer;
   transform-origin: 50% 92%;
   /* Matches Red's exact visual height & proportion on the map! */
-  transform: scale(calc(var(--map-zoom-scale, 1) * 0.86));
+  transform: scale(var(--map-zoom-scale, 1));
   pointer-events: auto;
 }
 
@@ -4134,45 +4134,6 @@ body:not(.dev-mode) [data-dev-only="1"] {
   height: 44px;
   image-rendering: pixelated;
 }
-.idle-suggest-banner {
-  position: absolute;
-  left: 50%;
-  top: 56px;
-  transform: translateX(-50%);
-  z-index: 640;
-  width: min(380px, calc(100vw - 20px));
-  padding: 8px 10px !important;
-  background: rgba(255, 255, 255, 0.96) !important;
-  border: 2px solid #1d4ed8 !important;
-  border-radius: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
-  pointer-events: auto;
-  opacity: 1;
-  transition: opacity 0.75s ease, transform 0.75s ease;
-}
-.idle-suggest-banner.is-fading {
-  opacity: 0;
-  transform: translate(-50%, -8px);
-  pointer-events: none;
-}
-.idle-suggest-banner[hidden] {
-  display: none !important;
-}
-.idle-suggest-copy {
-  font-size: 14px;
-  color: #0f172a;
-  line-height: 1.25;
-}
-.idle-suggest-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-/* Classic FireRed / Gen 3 Pure-CSS Location Signboard (Prominent Top-Center Nameplate Notification!) */
 .location-signboard {
   position: absolute;
   left: 50%;
@@ -4759,33 +4720,18 @@ body.has-universal-back .header-top {
 .wild-carried-ball {
   position: absolute;
   left: 50%;
-  bottom: 70px;
-  width: 17px;
-  height: 17px;
-  transform: translateX(-50%);
-  image-rendering: pixelated;
-  pointer-events: none;
-  z-index: 6;
-  filter: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.55));
-  animation: carriedBallSwing 1.4s ease-in-out infinite alternate;
-}
-@keyframes carriedBallSwing {
-  0%   { transform: translateX(-50%) rotate(-10deg) translateY(0px); }
-  100% { transform: translateX(-50%) rotate(10deg) translateY(2px); }
-}
-.guarded-ground-ball-pin {
-  cursor: pointer;
+  bottom: 0;
+  width: 24px;
+  height: auto;
   pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  filter: drop-shadow(0 2px 2px rgba(15, 23, 42, 0.45));
-}
-.guarded-ground-ball-pin img {
-  width: 20px;
-  height: 20px;
+  cursor: pointer;
   image-rendering: pixelated;
-  display: block;
+  transform-origin: left bottom;
+  transform: scale(var(--map-zoom-scale,1)) translate(10px,-5px);
+  filter: drop-shadow(0 2px 2px #13223466);
+}
+.wild-carried-ball.airborne {
+  transform: scale(var(--map-zoom-scale,1)) translate(-12px,-52px);
 }
 .enc-guarded-ball {
   position: absolute;
@@ -4923,8 +4869,8 @@ body.dev-mode .pokenav-nearby-pill {
 /* Bug Catcher Overworld NPC Marker (Official FireRed 16x32 4-Dir Sheet) */
 .trainer-npc-pin {
   position: relative;
-  width: 34px;
-  height: 54px;
+  width: 52px;
+  height: 72px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -4932,14 +4878,14 @@ body.dev-mode .pokenav-nearby-pill {
   cursor: pointer;
   pointer-events: auto;
   transform-origin: 50% 92%;
-  transform: scale(calc(var(--map-zoom-scale, 1) * 0.96));
+  transform: scale(var(--map-zoom-scale, 1));
 }
 .trainer-npc-sprite {
-  width: 24px;
-  height: 48px;
+  width: 32px;
+  height: 64px;
   image-rendering: pixelated;
   background-repeat: no-repeat;
-  background-size: 240px 48px;
+  background-size: 320px 64px;
   filter: drop-shadow(0 3px 3px rgba(15, 23, 42, 0.45));
 }
 .trainer-npc-alert {

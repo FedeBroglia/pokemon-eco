@@ -196,14 +196,14 @@ body.has-universal-back .maplibregl-ctrl-top-right,
 #mart-cat-bar { flex-basis: 100%; }
 #tab-mart .mart-head-bar { align-items: center; justify-content: space-between; }
 #mart-balance { font-size: 21px; background: #e0f2ee; color: var(--teal); }
-.distant-relief, .distance-haze {
+.distance-haze {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
 }
-.distant-relief { image-rendering: pixelated; }
+
 
 .shop-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(96px, 30%),1fr)); gap: 9px; margin-top: 12px; }
 .shop-item, .shop-sheet button {
@@ -244,4 +244,20 @@ body.has-universal-back .maplibregl-ctrl-top-right,
 #call-panel #call-text { min-height: 6em; padding: 10px; border: 2px solid #549995; background: #fffef6; }
 #call-text::after, #oak-dialogue-text::after { content: " ▾"; color: #b33d39; }
 #call-panel #end-call { color: #913a36; }
-#play-tools-drawer #btn-distant-terrain[aria-pressed=true] { color: white; background: var(--teal); }
+
+#dex-progress, .contact-missions { display: grid; gap: 7px; margin: 8px 0 14px; padding: 10px; }
+#dex-progress strong, .contact-missions strong { font-size: 18px; font-weight: normal; color: #245b66; }
+#dex-progress strong:first-child { font-weight: bold; color: var(--teal); }
+.contact-missions button, #field-contacts button { width: 100%; min-height: 44px; }
+#pokenav-nearby-preview { font-weight: bold; letter-spacing: 1px; }
+#pokenav-inbox-list .opened-message { border: 2px solid var(--teal); background: #e2faf3; }
+#trainer-challenge-quote {
+  display: block; width: 100%; min-height: 104px; padding: 12px; text-align: left;
+  font: inherit; font-size: 21px; line-height: 1.18; background: #fffef6;
+  color: var(--ink); border: 2px solid #549995; border-radius: 12px; white-space: normal;
+}
+#trainer-challenge-quote::after { content: ' ▾'; color: #b33d39; }
+.trainer-npc-sprite[data-kind=fisherman], #trainer-challenge-sprite[data-kind=fisherman] {
+  display: flex; justify-content: center; align-items: flex-end;
+}
+.trainer-npc-sprite canvas, #trainer-challenge-sprite canvas { image-rendering: pixelated; flex-shrink: 0; }

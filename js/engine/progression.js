@@ -9,8 +9,9 @@
   const stock = {
     poke_ball: 0, great_ball: 15, ultra_ball: 50,
     razz_berry: 0, pinap_berry: 0,
-    potion: 0, super_potion: 10, full_heal: 20, revive: 30, hyper_potion: 45,
-    fishing_lure: 0, repel: 0, honey_lure: 0
+    potion: 0, antidote: 3, awakening: 5, paralyze_heal: 7, super_potion: 10,
+    full_heal: 20, revive: 30, hyper_potion: 45, max_potion: 65,
+    fishing_lure: 0, fishing_lure_pack: 12, repel: 0, super_repel: 35, honey_lure: 0
   };
   const rods = { old_rod: 1, good_rod: 25, super_rod: 60 };
   function caught(save) {
@@ -24,7 +25,7 @@
     const cost = Data.ITEMS[id].price * qty;
     if (!(cost > 0 && save.pokedollars >= cost)) return null;
     save.pokedollars -= cost;
-    save.bag[id] = (save.bag[id] || 0) + qty;
+    addStock(save, id, qty);
     const bonus = id === 'poke_ball' ? Math.floor(qty / 10) : 0;
     if (bonus) save.bag.premier_ball = (save.bag.premier_ball || 0) + bonus;
     return { cost, bonus };
@@ -32,10 +33,95 @@
   function nextRod(save) {
     return Object.keys(rods).find(id => !(save.bag[id] > 0));
   }
+  const waterGoals = { old_rod: 1, good_rod: 3, super_rod: 6 };
+  const roles = { fisherman: 'Fisherman', bug_catcher: 'Bug Catcher' };
+  function countType(save, type) {
+    return Data.SPECIES_LIST.filter(sp => save.pokedex?.[sp.id]?.caught && sp.types.includes(type)).length;
+  }
+  function addMessage(save, id, sender, title, body, extra) {
+    save.pokenavInbox ||= [];
+    if (save.pokenavInbox.some(m => m.id === id)) return false;
+    save.pokenavInbox.unshift({ id, sender, title, body, date: global.PokeEco.Storage.getTodayKey(), read: false, ...extra });
+    return true;
+  }
+  function meet(save, npc) {
+    if (!npc || !roles[npc.kind] || save.contacts?.[npc.kind]) return false;
+    save.contacts ||= {};
+    const sender = roles[npc.kind] + ' ' + npc.name;
+    save.contacts[npc.kind] = sender;
+    addMessage(save, 'met_' + npc.kind, sender, 'New contact',
+      npc.kind === 'fisherman' ? 'That was quite a battle! I’m looking for Water-type Pokémon. Call me and show me your Pokédex.'
+        : 'That was fun! Call me if you’d like to help with my Bug-type survey.', { contact: npc.kind });
+    return true;
+  }
+  function mission(save, kind) {
+    if (!roles[kind] || !save.contacts?.[kind]) return null;
+    const fishing = kind === 'fisherman';
+    const id = fishing ? nextRod(save) : !save.bugSurveyComplete && 'bug_survey';
+    if (!id) return null;
+    const type = fishing ? 'Water' : 'Bug';
+    const need = fishing ? waterGoals[id] : 3;
+    const total = fishing ? rods[id] : 0;
+    const count = countType(save, type);
+    const registered = caught(save);
+    const reward = fishing ? Data.ITEMS[id].name : '5 Poké Balls';
+    const ready = count >= need && registered >= total;
+    const progress = type + ' species ' + Math.min(count, need) + '/' + need +
+      (total ? ' · Pokédex ' + Math.min(registered, total) + '/' + total : '');
+    return { id, type, need, total, count, registered, reward, ready, progress };
+  }
   function claimRod(save, id) {
-    if (!save.started || !id || nextRod(save) !== id || caught(save) < rods[id]) return false;
+    const m = mission(save, 'fisherman');
+    if (!save.started || !m?.ready || m.id !== id) return false;
     save.bag[id] = 1;
     return true;
   }
-  global.PokeEco.Progression = { pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod };
+  function claimSurvey(save) {
+    if (!save.started || !mission(save, 'bug_catcher')?.ready) return false;
+    save.bugSurveyComplete = true;
+    save.bag.poke_ball = (save.bag.poke_ball || 0) + 5;
+    return true;
+  }
+  function addStock(save, id, qty) {
+    const key = id === 'fishing_lure_pack' ? 'fishing_lure' : id;
+    save.bag[key] = (save.bag[key] || 0) + qty * (key === id ? 1 : 5);
+  }
+  function milestones() {
+    return Object.entries(stock).filter(([,n]) => n > 0).sort((a,b) => a[1]-b[1]);
+  }
+  // Permanent receipts are independent of inbox retention and current inventory.
+  function sync(save) {
+    if (!save?.started) return false;
+    const registered = caught(save);
+    let changed = false;
+    save.dexGifts ||= {};
+    for (const [id, n] of milestones()) {
+      if (n > registered || save.dexGifts[id]) continue;
+      const item = Data.ITEMS[id];
+      save.dexGifts[id] = true;
+      addStock(save, id, 1);
+      const explanation = { great_ball: 'It catches Pokémon more reliably than a Poké Ball.',
+        ultra_ball: 'It’s even stronger than a Great Ball. Save one for a difficult catch!' }[id] || item.desc;
+      addMessage(save, 'gift_' + id, 'Professor Oak', item.name + ' unlocked',
+        'You’ve registered ' + n + ' species! The Mart now stocks ' + item.name + '. I’ve put one in your Bag. ' + explanation);
+      changed = true;
+    }
+    for (const kind of Object.keys(roles)) {
+      const m = mission(save, kind);
+      if (!m?.ready || save.dexGifts[m.id]) continue;
+      save.dexGifts[m.id] = true;
+      addMessage(save, 'ready_' + m.id, save.contacts[kind], 'Survey complete',
+        'Looks like you’ve found the ' + m.type + ' Pokémon I was after! Give me a call for your reward.', { contact: kind });
+      changed = true;
+    }
+    return changed;
+  }
+  function nextUnlock(save) {
+    const n = caught(save);
+    const next = milestones().find(([,goal]) => goal > n);
+    if (!next) return 'All Poké Mart items unlocked';
+    return (next[1] - n) + ' more ' + (next[1]-n === 1 ? 'entry' : 'entries') + ' for ' + Data.ITEMS[next[0]].name + ' · ' + n + '/' + next[1];
+  }
+  global.PokeEco.Progression = { pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
+    roles, meet, mission, claimSurvey, nextUnlock, sync, addMessage };
 })(window);

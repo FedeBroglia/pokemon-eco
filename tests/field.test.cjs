@@ -281,7 +281,7 @@ test('Revive targets a fainted teammate once and potions heal conscious teammate
   assert.deepEqual(bag, {revive:1,potion:1});
 });
 
-const { Progression, Landscape } = PokeEco;
+const { Progression } = PokeEco;
 function dexSave(n) {
   const save = PokeEco.Storage.createDefaultSave();
   save.started = true;
@@ -318,29 +318,94 @@ test('Premier Balls are one per ten regular balls per order, with no invalid cha
   assert.equal(save.pokedollars, 88000);
 });
 
-test('Fisherman offers rods in order, once, while preserving existing gear', () => {
-  const save = dexSave(60);
+test('Fisherman requires a battle contact, distinct Water species and total entries for each rod', () => {
+  const save = dexSave(0);
+  const register = id => PokeEco.Storage.recordDex(save, id, { caught: true });
+  const npc = { kind: 'fisherman', name: 'Sam' };
+  register(1);
+  assert.equal(Progression.mission(save, 'fisherman'), null);
+  assert.equal(Progression.claimRod(save, 'old_rod'), false);
+  assert.ok(Progression.meet(save, npc));
+  assert.equal(Progression.meet(save, npc), false);
+  assert.equal(Progression.claimRod(save, 'old_rod'), false);
+  register(7);
   assert.equal(Progression.claimRod(save, 'good_rod'), false);
-  for (const [id, threshold] of Object.entries(Progression.rods)) {
-    const early = dexSave(threshold - 1);
-    Object.assign(early.bag, save.bag);
-    assert.equal(Progression.claimRod(early, id), false);
-    assert.equal(Progression.claimRod(save, id), true);
-    assert.equal(Progression.claimRod(save, id), false);
-    assert.equal(save.bag[id], 1);
-  }
+  assert.ok(Progression.claimRod(save, 'old_rod'));
+  assert.equal(Progression.claimRod(save, 'old_rod'), false);
+  register(7); register(8); register(9);
+  assert.equal(Progression.mission(save, 'fisherman').count, 3);
+  assert.equal(Progression.claimRod(save, 'good_rod'), false);
+  for (let id = 1; id <= 25; id++) register(id);
+  assert.ok(Progression.claimRod(save, 'good_rod'));
+  for (let id = 26; id <= 59; id++) register(id);
+  register(63); // 60 total entries, five Water species.
+  assert.equal(Progression.claimRod(save, 'super_rod'), false);
+  register(61); register(62);
+  assert.ok(Progression.claimRod(save, 'super_rod'));
   assert.equal(Progression.nextRod(save), undefined);
   assert.equal(save.pokedollars, 100000);
 });
 
-test('terrain decoding, near field protection and capped distant relief', () => {
-  assert.deepEqual([...Landscape.heights([128,0,128,255,127,255,0,255])], [0.5,-1]);
-  assert.equal(Landscape.origin(0, 0).x, 262144);
-  assert.equal(Landscape.origin(0, 0).y, 262144);
-  assert.equal(Landscape.rise(200, 3000), 0);
-  assert.ok(Landscape.rise(420, 80) < 40);
-  assert.equal(Landscape.rise(1000, 3000), 160);
-  assert.equal(Landscape.rise(1000, -3000), -80);
+test('Bug survey is gated and cannot be collected twice', () => {
+  const save = dexSave(12);
+  const balls = save.bag.poke_ball;
+  assert.equal(Progression.claimSurvey(save), false);
+  Progression.meet(save, {kind:'bug_catcher', name:'Ali'});
+  assert.ok(Progression.claimSurvey(save));
+  assert.equal(Progression.claimSurvey(save), false);
+  assert.equal(save.bag.poke_ball, balls + 5);
+});
+
+test('Oak pays once per unlock across repeat catches, catch-up, inbox cleanup and reload', () => {
+  const save = dexSave(2);
+  const register = (id, caught) => PokeEco.Storage.recordDex(save, id, { caught });
+  register(3, false);
+  assert.ok(!save.bag.antidote);
+  register(3, true); register(3, true);
+  assert.equal(save.bag.antidote, 1);
+  assert.equal(save.pokenavInbox.filter(m => m.id === 'gift_antidote').length, 1);
+  const old = dexSave(80);
+  const lures = old.bag.fishing_lure;
+  assert.ok(Progression.sync(old));
+  assert.equal(old.bag.fishing_lure, lures + 5);
+  assert.equal(old.pokenavInbox.length, Object.values(Progression.stock).filter(n => n > 0).length);
+  old.bag.max_potion = 0;
+  old.pokenavInbox = [];
+  assert.equal(Progression.sync(old), false);
+  assert.equal(old.bag.max_potion, 0);
+  const loaded = JSON.parse(JSON.stringify(old));
+  assert.equal(Progression.sync(loaded), false);
+  assert.equal(loaded.pokenavInbox.length, 0);
+  assert.equal(Progression.purchase(loaded, 'fishing_lure_pack', 2).cost, 1000);
+  assert.equal(loaded.bag.fishing_lure, lures + 15);
+  assert.ok(!loaded.bag.fishing_lure_pack);
+});
+
+test('specialized cures require the right status and Max Potion never revives', () => {
+  for (const [id, status] of Object.entries({ antidote: 'PSN', awakening: 'SLP', paralyze_heal: 'PAR' })) {
+    const mon = { hp: 10, maxHp: 40, status: 'BRN' }, bag = { [id]: 1 };
+    assert.equal(Combat.useMedicine(mon, Data.ITEMS[id], bag), false);
+    mon.status = status;
+    assert.ok(Combat.useMedicine(mon, Data.ITEMS[id], bag));
+    assert.equal(mon.status, null);
+    assert.equal(bag[id], 0);
+  }
+  const mon = {hp:0,maxHp:230,status:'PAR'}, bag = {max_potion:1};
+  assert.equal(Combat.useMedicine(mon, Data.ITEMS.max_potion, bag), false);
+  mon.hp = 1;
+  assert.ok(Combat.useMedicine(mon, Data.ITEMS.max_potion, bag));
+  assert.equal(mon.hp, 230);
+  assert.equal(mon.status, 'PAR');
+});
+
+test('new biome finds are sell-only and no treasure sells for over 900', () => {
+  const save = dexSave(151);
+  assert.equal(Data.TREASURES.length, 12);
+  for (const item of Data.TREASURES) {
+    assert.ok(item.sell > 0 && item.sell <= 900);
+    assert.ok(item.biomes.length);
+    assert.equal(Progression.canBuy(save, item.id), false);
+  }
 });
 
 test('Oak can describe every species with short conversational pages', () => {

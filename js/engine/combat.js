@@ -231,8 +231,8 @@
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
-  // Generate a fun, level-appropriate Bug Catcher team scaled around player's Party average level!
-  function createBugCatcherTeam(party) {
+  // Field trainers use a roster scaled to the party average.
+  function createTrainerTeam(party, kind) {
     let avgLv = 6;
     if (Array.isArray(party) && party.length) {
       const sum = party.reduce(function (acc, m) { return acc + (m.level || 5); }, 0);
@@ -242,7 +242,7 @@
     const lowPool = [10, 13, 11, 14, 46];
     const midPool = [10, 13, 12, 15, 46, 48];
     const highPool = [12, 15, 47, 49, 123, 127];
-    const pool = avgLv >= 22 ? highPool : (avgLv >= 11 ? midPool : lowPool);
+    const pool = kind === 'fisherman' ? (avgLv >= 22 ? [61, 73, 117, 119] : [60, 72, 98, 118]) : avgLv >= 22 ? highPool : (avgLv >= 11 ? midPool : lowPool);
     const team = [];
     for (let i = 0; i < count; i++) {
       const spId = pool[Math.floor(Math.random() * pool.length)];
@@ -458,15 +458,19 @@
 
   function chooseAiHealingItem(mon, bag) {
     if (!mon || !bag || mon.hp <= 0) return null;
+    const cure = { PSN: 'antidote', SLP: 'awakening', PAR: 'paralyze_heal' }[mon.status];
+    if (cure && bag[cure] > 0) return cure;
     if (mon.status && (bag.full_heal || 0) > 0) return 'full_heal';
     const hpFrac = mon.maxHp > 0 ? (mon.hp / mon.maxHp) : 1;
     if (hpFrac > 0.35) return null;
     const missing = mon.maxHp - mon.hp;
+    if (missing > 120 && bag.max_potion > 0) return 'max_potion';
     if (missing >= 85 && (bag.hyper_potion || 0) > 0) return 'hyper_potion';
     if (missing >= 38 && (bag.super_potion || 0) > 0) return 'super_potion';
     if ((bag.potion || 0) > 0) return 'potion';
     if ((bag.super_potion || 0) > 0) return 'super_potion';
     if ((bag.hyper_potion || 0) > 0) return 'hyper_potion';
+    if (bag.max_potion > 0) return 'max_potion';
     return null;
   }
 
@@ -501,12 +505,14 @@
   function canUseMedicine(mon, item) {
     if (!mon || !item || item.category !== 'medicine') return false;
     if (item.revive) return mon.hp === 0 && mon.maxHp > 0;
-    return mon.hp > 0 && !!((item.healHp && mon.hp < mon.maxHp) || (item.cureStatus && mon.status));
+    const treats = item.cureStatus === true || item.cureStatus === mon.status;
+    return mon.hp > 0 && !!(((item.healHp || item.healFull) && mon.hp < mon.maxHp) || (treats && mon.status));
   }
 
   function useMedicine(mon, item, bag) {
     if (!canUseMedicine(mon, item) || !(bag[item.id] > 0)) return false;
     if (item.revive) mon.hp = Math.max(1, Math.floor(mon.maxHp / 2));
+    if (item.healFull) mon.hp = mon.maxHp;
     if (item.healHp) mon.hp = Math.min(mon.maxHp, mon.hp + item.healHp);
     if (item.cureStatus || item.revive) mon.status = null;
     bag[item.id] -= 1;
@@ -526,7 +532,7 @@
     createBattleUnit: createBattleUnit,
     createWildBattleMon: createWildBattleMon,
     pickRandomTrainerName: pickRandomTrainerName,
-    createBugCatcherTeam: createBugCatcherTeam,
+    createTrainerTeam, createBugCatcherTeam: createTrainerTeam,
     getEffectiveSpeed: getEffectiveSpeed,
     executeSingleAction: executeSingleAction,
     applyEndOfTurnStatus: applyEndOfTurnStatus,
