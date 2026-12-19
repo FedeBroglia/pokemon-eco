@@ -48,17 +48,24 @@
   function where(sp, rows) {
     const name = sp.name;
     const hints = Ecology.habitatClues(sp);
-    if (sp.stage === 0 || sp.traits.some(t => ['disguise_only','fossil_revival_only'].includes(t))) {
-      return ['Ah, ' + name + '! Let me check my research notes.', ...hints];
+    let opening;
+    if (sp.stage === 0) {
+      opening = name + ' is a ' + (sp.id === 151 ? 'Mythical' : 'Legendary') + ' Pokémon.';
+    } else if (sp.traits.some(t => ['disguise_only','fossil_revival_only'].includes(t))) {
+      opening = 'Ah, ' + name + '!';
+    } else {
+      const odds = rows.find(r => r.species.id === sp.id)?.percent || 0;
+      opening = !odds ? 'I wouldn’t expect to see ' + name + ' here right now.'
+        : odds < 0.5 ? 'You’d be very lucky to see ' + name + ' here!'
+        : odds < 2 ? name + ' is a rare visitor here.'
+        : odds < 5 ? 'I’ve spotted ' + name + ' nearby now and then.'
+        : odds <= 12 ? 'This is a good spot for ' + name + '.'
+        : 'I see ' + name + ' around here quite often!';
     }
-    const odds = rows.find(r => r.species.id === sp.id)?.percent || 0;
-    const opening = !odds ? 'I haven’t spotted ' + name + ' around here in these conditions. Let’s think about where it feels at home.'
-      : odds < 0.5 ? 'A ' + name + ' here? You’d be very lucky to see one. Still, I’d keep my eyes open!'
-      : odds < 2 ? name + ' does visit this area, but sightings are few and far between.'
-      : odds < 5 ? 'I’ve seen ' + name + ' nearby from time to time. Be patient and watch for movement.'
-      : odds <= 12 ? 'This is a good place to look for ' + name + '. Take your time and you may spot one.'
-      : 'You’ve picked a fine spot! I see ' + name + ' around here quite often.';
-    return [opening, ...hints];
+    // One reply per question, keeping all field clues available without paging.
+    const [first, ...details] = hints;
+    const intro = [opening, first].filter(Boolean).join(' ');
+    return [[intro, details.join(' ')].filter(Boolean).join('\n')];
   }
 
   function friendship(mon) {

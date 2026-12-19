@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 global.window = global;
 for (const moduleName of [
   'data/pokeapi_bundle', 'data/gen1', 'data/combatData', 'data/skyCalendar',
-  'engine/storage', 'engine/combat', 'engine/worldApi', 'engine/ecology', 'engine/distanceService', 'engine/idleModes', 'engine/oak', 'engine/progression', 'engine/landscape'
+  'engine/storage', 'engine/combat', 'engine/worldApi', 'engine/ecology', 'engine/distanceService', 'engine/idleModes', 'engine/oak', 'engine/progression', 'engine/landscape', 'ui/inbox'
 ]) require('../js/' + moduleName + '.js');
 
 const { Ecology, Combat, WorldApi, Data, DistanceService } = PokeEco;
@@ -261,7 +261,7 @@ test('Oak keeps one briefing on repeated visits and leaves rewards untouched', (
   assert.match(save.pokenavInbox[0].body, /Water/);
   assert.ok(save.pokenavInbox[1].reward);
   for (const sp of Data.SPECIES_LIST) assert.ok(oak.where(sp, []).join(' ').includes(sp.name));
-  assert.match(oak.where(Data.SPECIES_BY_ID[129], [{species:{id:129},percent:1}])[0], /few and far between/);
+  assert.match(oak.where(Data.SPECIES_BY_ID[129], [{species:{id:129},percent:1}])[0], /rare visitor/);
 });
 
 test('Revive targets a fainted teammate once and potions heal conscious teammates', () => {
@@ -337,13 +337,14 @@ test('Fisherman requires a battle contact, distinct Water species and total entr
   assert.equal(Progression.claimRod(save, 'good_rod'), false);
   for (let id = 1; id <= 25; id++) register(id);
   assert.ok(Progression.claimRod(save, 'good_rod'));
+  assert.equal(save.bag.fishing_lure, lures + 15);
   for (let id = 26; id <= 59; id++) register(id);
   register(63); // 60 total entries, five Water species.
   assert.equal(Progression.claimRod(save, 'super_rod'), false);
   register(61); register(62);
   assert.ok(Progression.claimRod(save, 'super_rod'));
   assert.equal(Progression.nextRod(save), undefined);
-  assert.equal(save.bag.fishing_lure, lures + 10); // plus the five-lure Mart unlock
+  assert.equal(save.bag.fishing_lure, lures + 20); // three rods and the five-lure Mart unlock
   assert.equal(save.pokedollars, 100000);
 });
 
@@ -409,10 +410,10 @@ test('new biome finds are sell-only and no treasure sells for over 900', () => {
   }
 });
 
-test('Oak can describe every species with short conversational pages', () => {
+test('Oak describes each species in a single reply', () => {
   for (const sp of Data.SPECIES_LIST) {
     const pages = PokeEco.Oak.where(sp, []);
-    assert.ok(pages.length >= 2, sp.name);
+    assert.equal(pages.length, 1, sp.name);
     for (const line of pages) assert.doesNotMatch(line, /encounter pool|undefined|NaN/i);
   }
 });
@@ -461,4 +462,61 @@ test('rare species, local rarities, shiny and extreme-size Pokémon cannot carry
   for (const patch of [{shiny:true}, {size:{isUltraRare:true}}, {spawnPercent:0.4}]) {
     assert.equal(Ecology.canCarryBall({ ...normal, ...patch }), false);
   }
+});
+
+test('latitude gently favors hot and cold species symmetrically and keeps habitat gates', () => {
+  const weight = (id, biome, lat) => row(table(biome, [], { lat }), id)?.weight;
+  for (const [id, biome, hot] of [[37, 'park', true], [124, 'glacier', false]]) {
+    const equator = weight(id, biome, 0);
+    const pole = weight(id, biome, 90);
+    assert.ok(hot ? equator > pole : equator < pole);
+    assert.equal(pole, weight(id, biome, -90));
+    assert.equal(Math.min(pole, equator), weight(id, biome, null));
+    assert.ok(Math.max(pole, equator) <= Math.min(pole, equator) * 1.251);
+    assert.match(PokeEco.Oak.where(Data.SPECIES_BY_ID[id], [])[0], hot ? /equator/ : /pole/);
+  }
+  assert.equal(row(table('city', [], { lat: 90 }), 131), undefined);
+});
+
+test('Oak knows all four regional homes and distinguishes Legendary and Mythical species', () => {
+  const answer = id => PokeEco.Oak.where(Data.SPECIES_BY_ID[id], [])[0];
+  for (const id of [83,115,122,128]) {
+    assert.ok(answer(id).includes(Ecology.checkRegionalHome(id, 0, 0).region));
+    assert.match(answer(id), /elsewhere/);
+  }
+  for (const id of [144,145,146,150]) assert.match(answer(id), /Legendary/);
+  assert.match(answer(151), /Mythical/);
+  assert.doesNotMatch(answer(151), /birthday|anniversary/i);
+  for (const birthdayActive of [true, false]) for (const anniversaryActive of [true, false])
+    assert.equal(row(table('park', [], { birthdayActive, anniversaryActive }), 151), undefined);
+});
+
+test('returning from a wild battle to catch gives just one first battle kit', () => {
+  const save = dexSave(1);
+  assert.equal(Progression.finishBattle(save, 'trainer', 'caught'), false);
+  assert.ok(Progression.finishBattle(save, 'wild', 'caught'));
+  assert.equal(Progression.finishBattle(save, 'wild', 'caught'), false);
+  assert.equal(Progression.finishBattle(save, 'trainer', 'win'), false);
+  assert.equal(save.bag.potion, 6);
+  assert.equal(save.bag.revive, 6);
+});
+
+test('individual mail survives reordering, chat trimming and reload with unclaimed gifts', () => {
+  const { Mail } = PokeEco;
+  const gift = { sender:'Professor Oak', reward:{ potion:1 }, read:false };
+  const other = { contact:'fisherman', read:false };
+  const selected = { sender:'Professor Oak', read:false };
+  const save = { pokenavInbox:[selected, gift] };
+  save.pokenavInbox.unshift(other);
+  assert.ok(Mail.markRead(save, selected));
+  assert.equal(Mail.markRead(save, selected), false);
+  assert.equal(Mail.markRead(save, { ...gift }), false);
+  for (let i=0; i<20; i++) Mail.recordExchange(save, 'oak', 'Professor Oak', 'Question', String(i));
+  const mail = JSON.parse(JSON.stringify(save)).pokenavInbox;
+  assert.equal(mail.length, 15);
+  assert.deepEqual(mail.filter(m => !m.read).map(Mail.contactOf), ['fisherman','oak']);
+  assert.equal(mail.at(-1).reward.potion, 1);
+  assert.equal(Mail.contactOf({ sender:'Traveling Caretaker' }), 'caretaker');
+  assert.equal(Mail.contactOf({ id:'birthday_partner_2026' }), 'partner');
+  assert.equal(Mail.contactOf({ sender:'Former NPC' }), 'archive');
 });

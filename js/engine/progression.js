@@ -46,7 +46,7 @@
     return true;
   }
   function finishBattle(save, mode, outcome) {
-    if (!save.started || save.battleKit || !['wild','trainer'].includes(mode) || !['win','loss'].includes(outcome)) return false;
+    if (!save.started || save.battleKit || !['wild','trainer'].includes(mode) || !(['win','loss'].includes(outcome) || (mode === 'wild' && outcome === 'caught'))) return false;
     save.battleKit = true;
     addStock(save, 'potion', 6);
     addStock(save, 'revive', 6);
@@ -61,8 +61,8 @@
     const sender = roles[npc.kind] + ' ' + npc.name;
     save.contacts[npc.kind] = sender;
     addMessage(save, 'met_' + npc.kind, sender, 'New contact',
-      npc.kind === 'fisherman' ? 'That was quite a battle! I’m looking for Water-type Pokémon. Call me and show me your Pokédex.'
-        : 'That was fun! Call me if you’d like to help with my Bug-type survey.', { contact: npc.kind });
+      npc.kind === 'fisherman' ? 'You can battle, I’ll give you that. But I don’t lend my rods to just anyone. Show me a Water Pokémon in your Pokédex first.'
+        : 'That was fun! Want to help me survey Bug Pokémon?', { contact: npc.kind });
     return true;
   }
   function mission(save, kind) {
@@ -85,7 +85,7 @@
     const m = mission(save, 'fisherman');
     if (!save.started || !m?.ready || m.id !== id) return false;
     save.bag[id] = 1;
-    if (id === 'old_rod') addStock(save, 'fishing_lure', 5);
+    addStock(save, 'fishing_lure', 5);
     return true;
   }
   function claimSurvey(save) {
@@ -123,7 +123,7 @@
       if (!m?.ready || save.dexGifts[m.id]) continue;
       save.dexGifts[m.id] = true;
       addMessage(save, 'ready_' + m.id, save.contacts[kind], 'Survey complete',
-        'Looks like you’ve found the ' + m.type + ' Pokémon I was after! Give me a call for your reward.', { contact: kind });
+        'Looks like you’ve found the ' + m.type + ' Pokémon I was after! Check Missions for your reward.', { contact: kind });
       changed = true;
     }
     return changed;

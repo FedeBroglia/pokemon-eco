@@ -318,13 +318,6 @@
           rows.push({ species: sp, weight: 0.35, weatherBoost: true, reasons: ['Deep Freeze / Glacier Legendary Trigger (0.35)'] });
         } else if (sp.id === 146 && (heatwave && (highAltitude || biome === 'volcanic'))) {
           rows.push({ species: sp, weight: 0.35, weatherBoost: true, reasons: ['Heatwave Summit / Volcanic Trigger (0.35)'] });
-        } else if (sp.id === 151 && (birthdayActive || anniversaryActive)) {
-          rows.push({
-            species: sp,
-            weight: anniversaryActive ? 0.55 : 0.30,
-            weatherBoost: false,
-            reasons: [anniversaryActive ? '1-Year+ Journey Anniversary Mythical Encounter (0.55)' : 'Player Birthday Mythical Cameo (0.30)']
-          });
         }
         return;
       }
@@ -522,7 +515,13 @@
           reasons.push('Your ' + attr.name + ' ×2.6');
         }
       }
-      // Real-World Regional Exclusives (inspired by Pokémon GO — applies cleanly on live coords, stays testable in Manual Override!)
+      const climate = climatePreference(sp);
+      if (climate && Number.isFinite(env.lat) && Math.abs(env.lat) <= 90) {
+        const polar = Math.abs(env.lat) / 90;
+        const boost = 1 + 0.25 * (climate === 'polar' ? polar : 1 - polar);
+        weight *= boost;
+        reasons.push((climate === 'polar' ? 'Polar' : 'Equatorial') + ' latitude ×' + boost.toFixed(2));
+      }
       if (env.sourceMode !== 'Manual Override' && typeof env.lat === 'number' && typeof env.lon === 'number') {
         const regCheck = checkRegionalHome(sp.id, env.lat, env.lon);
         if (regCheck) {
@@ -988,7 +987,14 @@
     };
   }
 
-  // --- Real-World Regional Exclusives (Pokémon GO-style) ---
+  // A preference changes weight only after all habitat gates have passed.
+  function climatePreference(sp) {
+    if (sp.temp === 'cold' || sp.types.includes('Ice')) return 'polar';
+    if (sp.temp === 'hot' || sp.types.includes('Fire')) return 'tropical';
+    return null;
+  }
+
+  // Regional homes are preferences, not hard encounter boundaries.
   function checkRegionalHome(speciesId, lat, lon) {
     if (speciesId === 128) {
       return { region: 'North America', inHome: lat >= 14 && lat <= 72 && lon >= -170 && lon <= -52 };
@@ -2061,20 +2067,24 @@
       145: 'Zapdos follows thunderstorms, or heavy rain with strong gusts. Keep an eye on the radar from shelter.',
       146: 'Moltres appears during heatwaves on volcanic ground or high in the mountains, above about 1,000 metres.',
       150: 'I have no reliable field sightings of Mewtwo yet. I’ll keep looking!',
-      151: 'Keep an eye out on your birthday and on the anniversary of the day you began your journey.'
+      151: 'Even after years of research, I can’t tell you where to find one.'
     };
     const clues = special[sp.id] ? [special[sp.id]] : [];
     if (sp.stage === 0) return clues;
+    const home = checkRegionalHome(sp.id, 0, 0);
+    if (home) clues.unshift('It’s native to ' + home.region + '. Sightings elsewhere are very rare.');
+    const climate = climatePreference(sp);
+    if (climate === 'tropical') clues.push('It’s more common near the equator.');
+    if (climate === 'polar') clues.push('It’s more common toward either pole.');
     const areas = sp.biomes.map(key => habitatNames[key]).filter(Boolean);
     if (areas.length) clues.push('I’d look around ' + listClues(areas) + '.');
     const places = sp.osm.map(key => placeNames[key]).filter(Boolean);
-    for (let i = 0; i < places.length; i += 4) {
-      clues.push((i ? 'Other good places include ' : 'Check near ') + listClues(places.slice(i,i+4)) + '.');
-    }
+    if (places.length) clues.push('Check near ' + listClues(places) + '.');
     const when = { day:'during the day', night:'after dark', dawn:'at dawn', dusk:'at dusk', dawn_dusk:'at dawn or dusk' };
     const weather = Object.entries(WEATHER_BOOSTS).filter(([,rule]) =>
       rule.types.some(t => sp.types.includes(t))).map(([id]) => weatherNames[id]);
-    if (weather.length) clues.push('You’ll have better luck in ' + listClues(weather) +
+    if (!weather.length && when[sp.time]) clues.push('Look ' + when[sp.time] + '.');
+    if (weather.length) clues.push('Try looking in ' + listClues(weather) +
       (when[sp.time] ? ', especially ' + when[sp.time] : '') + '.');
     if (sp.types.includes('Ghost')) clues.push('A new moon draws out Ghost Pokémon at night. Watch for them during a Blood Moon, too.');
     if (sp.moon === 'full' || sp.types.includes('Fairy')) clues.push('It’s especially fond of full moon nights.');
@@ -2089,7 +2099,7 @@
       pollen_lover:'high pollen', soil_burrower:'damp soil', basking_uv:'strong sunlight', dust_smog_lover:'dusty air' };
     for (const trait of sp.traits || []) if (extras[trait]) conditions.push(extras[trait]);
     const preferences = conditions.filter(Boolean);
-    if (preferences.length) clues.push('I’ve also noticed a link with ' + listClues(preferences) + '.');
+    if (preferences.length) clues.push('It also likes ' + listClues(preferences) + '.');
     return clues;
   }
   function describeSpeciesHabitats(sp) {
