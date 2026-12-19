@@ -58,7 +58,7 @@ body:has(#audio-mixer-popover:not([hidden])) :is(.play-hud,#btn-fab-pokenav) { v
 #play-tools-drawer .play-menu-head { border: 0; margin: 0; padding: 0; color: var(--teal); font-size: 24px; }
 #view-tabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; margin: 2px 0 6px; }
 #view-tabs button, #play-tools-drawer .play-menu-stack :is(button,select),
-#tab-trainer button, .box-toolbar button, #storage-bag-cats button {
+#tab-trainer button, .box-toolbar button, :is(#storage-bag-cats,#mart-cat-bar) button {
   min-height: 44px; background: #edf7f5; color: var(--ink); border: 1px solid var(--rim);
   box-shadow: 0 2px 0 var(--rim); border-radius: 13px; padding: 5px;
   white-space: normal; line-height: 1.08; font-size: 18px;
@@ -68,7 +68,7 @@ body:has(#audio-mixer-popover:not([hidden])) :is(.play-hud,#btn-fab-pokenav) { v
   gap: 4px; min-height: 88px; font-weight: bold; overflow-wrap: anywhere;
 }
 #view-tabs button::before { width: 42px; height: 42px; margin: 0; }
-#view-tabs button:active, .box-toolbar .primary-btn, #storage-bag-cats .primary-btn {
+#view-tabs button:active, .box-toolbar .primary-btn, :is(#storage-bag-cats,#mart-cat-bar) .primary-btn {
   background: var(--teal); color: white; border-color: var(--teal);
 }
 #play-tools-drawer .play-menu-stack { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
@@ -87,8 +87,8 @@ main:not(.play-screen) { padding: 12px; margin: auto; max-width: 1080px; }
 .storage-layout h2 { border: none; margin: 0; font-size: 23px; color: #0d6264; }
 .storage-card, .bag-item-tile { border-radius: 14px; background: #eff8f6; border-color: #c2dfdc; min-width: 0; }
 .storage-layout .mart-head-bar { flex-wrap: wrap; gap: 10px; }
-#storage-bag-cats { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; gap: 6px; padding: 2px 0 6px; }
-#storage-bag-cats button { flex: none; padding: 5px 12px; }
+:is(#storage-bag-cats,#mart-cat-bar) { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; gap: 6px; padding: 2px 0 6px; }
+:is(#storage-bag-cats,#mart-cat-bar) button { flex: none; padding: 5px 12px; }
 .bag-section-title { color: #19656b; }
 #trainer-stats .bag-stats-bar { margin: 0; line-height: 1.6; }
 #btn-battle-auto::before, #btn-battle-ai-heal::before { width: 16px; height: 16px; margin-right: 1px; }
@@ -168,15 +168,12 @@ body.has-universal-back .maplibregl-ctrl-top-right,
 #tab-bag .rod-slot { padding: 6px 4px; font-size: 17px; cursor: pointer; }
 #tab-bag .rod-slot[aria-pressed=true] { border-color: var(--teal); background: #d4efeb; }
 .rod-slot strong { color: var(--teal); }
-#oak-call { padding: 8px; margin-bottom: 10px; border-radius: 14px; background: #e4f3ef; }
-#oak-call summary { cursor: pointer; font-weight: bold; }
 #oak-call-photo { vertical-align: middle; object-fit: contain; image-rendering: pixelated; margin-right: 6px; }
-#oak-call :is(button,select), #pokenav-idle-list :is(button,select) {
+#call-panel :is(button,select), #btn-call-contacts, #pokenav-idle-list :is(button,select) {
   background: var(--paper); color: var(--ink); border: 1px solid var(--rim); border-radius: 12px;
   min-height: 44px; max-width: 100%; padding: 6px; font-size: 19px;
 }
-#oak-call :is(button,select) { width: 100%; margin-top: 6px; }
-#oak-response { margin: 8px 4px; line-height: 1.18; font-size: 19px; }
+#call-panel :is(button,select), #btn-call-contacts { width: 100%; margin-top: 6px; }
 #pokenav-idle-list { max-height: none; overflow: visible; }
 #pokenav-idle-list.mode-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
 #pokenav-idle-list.mode-grid button {
@@ -194,3 +191,57 @@ body.has-universal-back .maplibregl-ctrl-top-right,
 @media (max-height: 420px) {
   .field-left { flex-direction: row-reverse; align-items: flex-end; }
 }
+
+/* Mart pockets share the Bag's category strip. */
+#mart-cat-bar { flex-basis: 100%; }
+#tab-mart .mart-head-bar { align-items: center; justify-content: space-between; }
+#mart-balance { font-size: 21px; background: #e0f2ee; color: var(--teal); }
+.distant-relief, .distance-haze {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.distant-relief { image-rendering: pixelated; }
+
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(96px, 30%),1fr)); gap: 9px; margin-top: 12px; }
+.shop-item, .shop-sheet button {
+  background: #edf7f5; color: var(--ink); border-radius: 14px; border: 1px solid var(--rim);
+  box-shadow: 0 2px 0 var(--rim); display: flex; align-items: center; justify-content: center;
+  min-height: 44px; padding: 6px; font-size: 19px; line-height: 1.04;
+}
+.shop-item { flex-direction: column; gap: 6px; min-height: 106px; overflow-wrap: anywhere; }
+.shop-item img { image-rendering: pixelated; }
+.shop-item span { font-size: 17px; color: #07584d; border-radius: 16px; background: #cfece2; padding: 3px 9px; }
+.shop-item.locked { color: #506171; background: #f4f7fa; border-style: dashed; }
+.shop-item.locked span { background: #dfe6ec; color: #42596d; }
+.shop-item:active { background: #c9ece1; transform: translateY(1px); }
+#mart-detail { align-items: flex-end; z-index: 3100; background: #092d4399; padding: 12px 12px var(--safe-bottom); }
+.shop-sheet {
+  background: var(--paper); color: var(--ink); border-radius: 22px; padding: 18px;
+  width: min(400px,100%); text-align: center; box-shadow: 0 5px 0 #79acab;
+  max-height: calc(100dvh - var(--safe-bottom) - 70px); overflow: auto; overscroll-behavior: contain;
+}
+#mart-item-name { font-size: 28px; }
+.shop-sheet p { font-size: 20px; margin: 5px 0; line-height: 1.14; }
+#mart-owned, #mart-note { color: #33596b; font-size: 18px; }
+.shop-quantity { display: grid; grid-template-columns: 1fr 1.2fr 1fr 1fr; gap: 8px; margin: 15px auto; }
+.shop-quantity input { width: 100%; min-width: 0; text-align: center; font-size: 22px; border: 1px solid var(--rim); border-radius: 10px; }
+#mart-confirm { font-size: 22px; background: var(--teal); color: white; width: 100%; margin: 10px auto; }
+.shop-sheet button:disabled { opacity: .48; }
+#btn-call-contacts, #call-panel #claim-rod { background: var(--teal); color: white; margin-bottom: 8px; }
+#pnav-panel-inbox.calling > :not(#call-panel) { display: none !important; }
+#call-contacts button { display: flex; gap: 8px; align-items: center; justify-content: flex-start; text-align: left; }
+#call-contacts button::after { content: "›"; margin-left: auto; }
+#call-contacts #call-fisherman::before { width: 32px; height: 44px; }
+#call-speaker { display: block; font-size: 22px; color: var(--teal); }
+#oak-dialogue-text, #call-panel #call-text {
+  display: block; text-align: left; width: 100%; background: transparent;
+  font-size: 20px; line-height: 1.18; padding: 0; min-height: 3.55em; color: var(--ink);
+  border: none; white-space: normal; overflow-wrap: anywhere; box-shadow: none;
+}
+#call-panel #call-text { min-height: 6em; padding: 10px; border: 2px solid #549995; background: #fffef6; }
+#call-text::after, #oak-dialogue-text::after { content: " ▾"; color: #b33d39; }
+#call-panel #end-call { color: #913a36; }
+#play-tools-drawer #btn-distant-terrain[aria-pressed=true] { color: white; background: var(--teal); }

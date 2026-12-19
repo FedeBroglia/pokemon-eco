@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 global.window = global;
 for (const moduleName of [
   'data/pokeapi_bundle', 'data/gen1', 'data/combatData', 'data/skyCalendar',
-  'engine/storage', 'engine/combat', 'engine/worldApi', 'engine/ecology', 'engine/distanceService', 'engine/idleModes', 'engine/oak'
+  'engine/storage', 'engine/combat', 'engine/worldApi', 'engine/ecology', 'engine/distanceService', 'engine/idleModes', 'engine/oak', 'engine/progression', 'engine/landscape'
 ]) require('../js/' + moduleName + '.js');
 
 const { Ecology, Combat, WorldApi, Data, DistanceService } = PokeEco;
@@ -264,8 +264,8 @@ test('Oak keeps one briefing on repeated visits and leaves rewards untouched', (
   assert.ok(save.pokenavInbox[0].read);
   assert.match(save.pokenavInbox[0].body, /Water/);
   assert.ok(save.pokenavInbox[1].reward);
-  for (const sp of Data.SPECIES_LIST) assert.ok(oak.where(sp, []).includes(sp.name));
-  assert.match(oak.where(Data.SPECIES_BY_ID[129], [{species:{id:129},percent:1}]), /very rare/);
+  for (const sp of Data.SPECIES_LIST) assert.ok(oak.where(sp, []).join(' ').includes(sp.name));
+  assert.match(oak.where(Data.SPECIES_BY_ID[129], [{species:{id:129},percent:1}])[0], /few and far between/);
 });
 
 test('Revive targets a fainted teammate once and potions heal conscious teammates', () => {
@@ -279,4 +279,74 @@ test('Revive targets a fainted teammate once and potions heal conscious teammate
   assert.ok(Combat.useMedicine(mon, Data.ITEMS.potion, bag));
   assert.equal(mon.hp,45);
   assert.deepEqual(bag, {revive:1,potion:1});
+});
+
+const { Progression, Landscape } = PokeEco;
+function dexSave(n) {
+  const save = PokeEco.Storage.createDefaultSave();
+  save.started = true;
+  save.pokedollars = 100000;
+  for (let id = 1; id <= n; id++) save.pokedex[id] = { seen: true, caught: true, count: 9 };
+  save.pokedex[n + 1] = { seen: true, caught: false };
+  return save;
+}
+
+test('Mart milestones use registered species, regardless of duplicates, seen entries or transfers', () => {
+  for (const [id, threshold] of Object.entries(Progression.stock)) {
+    const save = dexSave(threshold);
+    assert.equal(Progression.caught(save), threshold);
+    assert.ok(Progression.purchase(save, id, 1), id);
+    if (threshold) assert.equal(Progression.purchase(dexSave(threshold - 1), id, 1), null, id);
+  }
+  const full = dexSave(151);
+  for (const id of [...Data.POKE_BALL_IDS.slice(3), ...Object.keys(Progression.rods),
+    'linking_cord', 'fire_stone', 'dome_fossil', 'lucky_egg', ...Data.TREASURES.map(t => t.id)]) {
+    assert.equal(Progression.purchase(full, id, 1), null, id);
+  }
+  assert.equal(full.pokedollars, 100000);
+});
+
+test('Premier Balls are one per ten regular balls per order, with no invalid charges', () => {
+  const save = dexSave(60);
+  for (const qty of [0, 1.5, -1, NaN, 100]) assert.equal(Progression.purchase(save, 'poke_ball', qty), null);
+  assert.equal(Progression.purchase(save, 'poke_ball', 9).bonus, 0);
+  assert.equal(Progression.purchase(save, 'poke_ball', 21).bonus, 2);
+  assert.equal(Progression.purchase(save, 'great_ball', 10).bonus, 0);
+  assert.equal(save.bag.premier_ball, 2);
+  assert.equal(save.pokedollars, 88000);
+  assert.equal(Progression.purchase(save, 'ultra_ball', 99), null);
+  assert.equal(save.pokedollars, 88000);
+});
+
+test('Fisherman offers rods in order, once, while preserving existing gear', () => {
+  const save = dexSave(60);
+  assert.equal(Progression.claimRod(save, 'good_rod'), false);
+  for (const [id, threshold] of Object.entries(Progression.rods)) {
+    const early = dexSave(threshold - 1);
+    Object.assign(early.bag, save.bag);
+    assert.equal(Progression.claimRod(early, id), false);
+    assert.equal(Progression.claimRod(save, id), true);
+    assert.equal(Progression.claimRod(save, id), false);
+    assert.equal(save.bag[id], 1);
+  }
+  assert.equal(Progression.nextRod(save), undefined);
+  assert.equal(save.pokedollars, 100000);
+});
+
+test('terrain decoding, near field protection and capped distant relief', () => {
+  assert.deepEqual([...Landscape.heights([128,0,128,255,127,255,0,255])], [0.5,-1]);
+  assert.equal(Landscape.origin(0, 0).x, 262144);
+  assert.equal(Landscape.origin(0, 0).y, 262144);
+  assert.equal(Landscape.rise(200, 3000), 0);
+  assert.ok(Landscape.rise(420, 80) < 40);
+  assert.equal(Landscape.rise(1000, 3000), 160);
+  assert.equal(Landscape.rise(1000, -3000), -80);
+});
+
+test('Oak can describe every species with short conversational pages', () => {
+  for (const sp of Data.SPECIES_LIST) {
+    const pages = PokeEco.Oak.where(sp, []);
+    assert.ok(pages.length >= 2, sp.name);
+    for (const line of pages) assert.doesNotMatch(line, /encounter pool|undefined|NaN/i);
+  }
 });

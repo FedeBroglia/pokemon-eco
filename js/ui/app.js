@@ -102,6 +102,7 @@
   let lastMusicSyncTs = 0;
   let stillnessAccumSec = 0;
   let lastStillnessSpawnAt = 0;
+  const Progression = PokeEco.Progression;
   let activeMartCat = 'all';
   let activeBagCat = 'all';
   let boxViewMode = 'grouped'; // 'grouped' | 'all'
@@ -125,6 +126,7 @@
 
   const UNIVERSAL_BACK_MODAL_IDS = [
     'quick-buy-ball-modal',
+    'mart-detail',
     'trainer-challenge-modal',
     'dex-detail-modal',
     'storage-mon-modal',
@@ -150,7 +152,54 @@
     return null;
   }
 
+  const encounterSheets = ['enc-berries-drawer','enc-balls-drawer','enc-details-drawer'];
+  const battleSheets = ['battle-menu-moves','battle-menu-bag','battle-menu-pkmn'];
+  let backListening = false;
+  let unwinding = false;
+
+  function canStepBack() {
+    if (getTopOpenBackModalId()) return true;
+    if (!$('encounter-box').hidden) {
+      return activeBattle ? !activeBattle.forcedSwitch && battleSheets.some(id => !$(id).hidden)
+        : encounterSheets.some(id => !$(id).hidden);
+    }
+    return activeTab !== 'play' && $('setup-panel').hidden && $('evo-modal').hidden;
+  }
+
+  // A single transient entry protects nested views. The map itself never traps Back.
+  function syncPhoneBack() {
+    if (!backListening || unwinding) return;
+    try {
+      const guarded = history.state?.ecoMenu === true;
+      if (canStepBack() && !guarded) history.pushState({ ecoMenu: true }, '');
+      else if (!canStepBack() && guarded) {
+        unwinding = true;
+        history.back();
+      }
+    } catch (err) {
+      unwinding = false;
+      backListening = false;
+    }
+  }
+
+  function initPhoneBack() {
+    if (!global.history?.pushState) return;
+    backListening = true;
+    global.addEventListener('popstate', () => {
+      if (!backListening) return;
+      if (!unwinding && !history.state?.ecoMenu && canStepBack()) handleUniversalBack();
+      unwinding = false;
+      syncPhoneBack();
+    });
+    const sync = new MutationObserver(syncPhoneBack);
+    for (const id of [...encounterSheets, ...battleSheets]) {
+      sync.observe($(id), { attributes: true, attributeFilter: ['hidden'] });
+    }
+    syncPhoneBack();
+  }
+
   function syncUniversalBackButton() {
+    syncPhoneBack();
     const btn = $('btn-global-back-to-play');
     if (!btn) return;
     const oakOpen = $('setup-panel') && !$('setup-panel').hidden;
@@ -181,6 +230,12 @@
   function handleUniversalBack() {
     const topModal = getTopOpenBackModalId();
     if (topModal) {
+      if (topModal === 'area-info-popup' && activePokenavTab === 'inbox' && callStage !== 'inbox') {
+        if (callStage === 'contacts') setCallStage('inbox');
+        else if (callStage === 'species' || callStage === 'answer') setCallStage('options');
+        else setCallStage('contacts');
+        return;
+      }
       if (topModal === 'area-info-popup' && activePokenavTab === 'idle' &&
           $('pokenav-idle-list').querySelector('.idle-mode-card')) {
         renderPokenavIdleModes();
@@ -207,6 +262,16 @@
         if (topModal === 'music-config-modal') syncActiveMusicContext();
       }
       syncUniversalBackButton();
+      return;
+    }
+    if (!$('encounter-box').hidden) {
+      if (activeBattle && !activeBattle.forcedSwitch && !activeBattle.ended) showBattleSubmenu('main');
+      else if (!activeBattle) encounterSheets.forEach(id => { $(id).hidden = true; });
+      return;
+    }
+    if (activeTab === 'storage' && boxExpandedSpeciesId && boxViewMode === 'grouped') {
+      boxExpandedSpeciesId = null;
+      renderStorage();
       return;
     }
     if (activeTab !== 'play') {
@@ -240,7 +305,7 @@
       event.stopImmediatePropagation();
     }, true);
     document.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape' && !$('egg-hatch-dialog').open && (getTopOpenBackModalId() || activeTab !== 'play') && !$('btn-global-back-to-play').hidden) {
+      if (event.key === 'Escape' && !$('egg-hatch-dialog').open && canStepBack()) {
         event.preventDefault();
         handleUniversalBack();
       }
@@ -369,6 +434,7 @@
   // Walker Engine & Leaflet Map Window state
   let walker = null;
   let map = null;
+  let landscape;
   let mapTileLayer = null;
   let mapMarker = null;
   let partnerMarker = null;
@@ -421,6 +487,7 @@
     locked: true,
     pixelMap: true,
     terrain3d: false,
+    distantTerrain: false,
     pitch: 60,
     horizonPct: 24,
     fogDistM: 210
@@ -708,11 +775,7 @@
     return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
-  function getCaughtCount() {
-    return Object.keys(state.pokedex).filter(function (k) {
-      return state.pokedex[k] && state.pokedex[k].caught;
-    }).length;
-  }
+  function getCaughtCount() { return Progression.caught(state); }
 
   let lastOverlayUpdateTs = 0;
 
@@ -723,7 +786,7 @@
       'tab-pokedex-btn': 'premier_ball', 'tab-mart-btn': 'relic_coin', 'btn-toggle-area-info': 'safari_ball',
       'btn-forage-pouch': 'tiny_mushroom', 'btn-use-repel': 'repel',
       'btn-live-gps': 'timer_ball', 'btn-open-sign-prefs': 'mineral', 'btn-relock-gps': 'repeat_ball',
-      'btn-box-transfer-mode': 'luxury_ball',
+      'btn-box-transfer-mode': 'luxury_ball', 'call-fisherman': 'old_rod',
       'btn-battle-auto': 'thunder_stone', 'btn-battle-ai-heal': 'heal_ball', 'btn-enc-flee': 'fast_ball',
       'btn-dev-add-friendship': 'love_ball', 'btn-open-music-config': 'linking_cord',
       'btn-toggle-dev-mode': 'heavy_ball', 'btn-dev-forage': 'tiny_mushroom'
@@ -742,6 +805,7 @@
 
   function init() {
     applyFieldIcons();
+    bindPockets();
     // Avoid broken-image placeholders when field sprites are temporarily offline.
     document.addEventListener('error', function (event) {
       const img = event.target;
@@ -763,6 +827,7 @@
     loadSpeciesIntoEditor(selectedEditorId);
     initWalkerAndMap();
     initUniversalBackObserver();
+    initPhoneBack();
     applyDevModeUi();
     processPendingEventsOnOpen();
 
@@ -898,26 +963,136 @@
     });
   }
 
+  // Both conversations and the opening sequence share a single cancellable text reveal.
+  const dialogue = new WeakMap();
+  function say(el, text, done) {
+    const old = dialogue.get(el);
+    if (old) clearTimeout(old.timer);
+    const chars = Array.from(text);
+    const reducedMotion = global.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let cursor = 0;
+    const line = { timer: 0, finish() {
+      if (dialogue.get(el) !== line) return;
+      clearTimeout(line.timer);
+      dialogue.delete(el);
+      el.textContent = text;
+      if (done) done();
+    }};
+    el.setAttribute('aria-label', text);
+    dialogue.set(el, line);
+    function tick() {
+      if (cursor >= chars.length || reducedMotion) return line.finish();
+      el.textContent = chars.slice(0, ++cursor).join('');
+      line.timer = setTimeout(tick, 22);
+    }
+    tick();
+  }
+
+  function reveal(el) {
+    const line = dialogue.get(el);
+    if (!line) return false;
+    line.finish();
+    return true;
+  }
+
+  let callStage = 'inbox';
+  let callPages = [];
+  let callEnd = null;
+  function setCallStage(stage) {
+    callStage = stage;
+    const el = $('call-text');
+    clearTimeout(dialogue.get(el)?.timer);
+    dialogue.delete(el);
+    callPages = [];
+    callEnd = null;
+    $('pnav-panel-inbox').classList.toggle('calling', stage !== 'inbox');
+    $('call-panel').hidden = stage === 'inbox';
+    $('call-contacts').hidden = stage !== 'contacts';
+    $('call-conversation').hidden = stage === 'contacts' || stage === 'inbox';
+    $('call-options').hidden = stage !== 'options';
+    $('oak-species').hidden = stage !== 'species';
+    $('claim-rod').hidden = true;
+    if (stage === 'options') el.textContent = 'What would you like to know?';
+    if (stage === 'species') el.textContent = 'Who are you looking for?';
+    el.removeAttribute('aria-label');
+    if (stage === 'contacts' || stage === 'inbox') $('area-info-popup').scrollTop = 0;
+  }
+
+  function advanceCall() {
+    if (reveal($('call-text'))) return;
+    if (callPages.length) {
+      const line = callPages.shift();
+      say($('call-text'), line, () => {
+        if (!callPages.length && callEnd) {
+          const end = callEnd;
+          callEnd = null;
+          end();
+        }
+      });
+    }
+  }
+
+  function startCall(stage, who, pages, done) {
+    setCallStage(stage);
+    $('call-speaker').textContent = who;
+    callPages = pages.slice();
+    callEnd = done;
+    advanceCall();
+  }
+
+  function oakAnswer(pages) {
+    startCall('answer', 'Professor Oak', pages, () => {
+      callStage = 'options';
+      $('call-options').hidden = false;
+    });
+  }
+
+  function callFisherman() {
+    const id = Progression.nextRod(state);
+    const count = Progression.caught(state);
+    const ready = id && count >= Progression.rods[id];
+    const text = !id ? 'You’ve got all three rods! Try the Super Rod wherever you see ripples.'
+      : ready ? 'I’ve been looking at your Pokédex. I think you’re ready for the ' + Data.ITEMS[id].name + '!'
+      : 'Show me ' + Progression.rods[id] + ' different species in your Pokédex and the ' +
+          Data.ITEMS[id].name + ' is yours. You’ve caught ' + count + ' so far.';
+    startCall('fisherman', 'Fisherman', [text], () => {
+      if (!ready) return;
+      const btn = $('claim-rod');
+      btn.hidden = false;
+      btn.textContent = 'Take the ' + Data.ITEMS[id].name;
+      btn.onclick = () => {
+        if (!Progression.claimRod(state, id)) return;
+        Storage.save(state);
+        const next = Progression.nextRod(state);
+        startCall('fisherman', 'Fisherman', ['You can equip your ' + Data.ITEMS[id].name +
+          ' in Field Gear. Bring a lure, too!', !next ? 'Now let’s see what’s making those ripples!'
+            : count >= Progression.rods[next] ? 'Give me another call. I’ve got something else for you!'
+            : 'Show me ' + Progression.rods[next] + ' species next time and I’ll have a ' + Data.ITEMS[next].name + ' for you.']);
+      };
+    });
+  }
+
   function bindEvents() {
     const species = $('oak-species');
     species.add(new Option('Choose a species…', ''));
     for (const sp of Data.SPECIES_LIST) species.add(new Option(sp.name, sp.id));
-    const reply = $('oak-response');
-    $('oak-where').addEventListener('click', () => {
-      species.hidden = false;
+    $('btn-call-contacts').onclick = () => setCallStage('contacts');
+    $('call-oak').onclick = () => oakAnswer(['Hello, ' + state.trainerName + '! How can I help you today?']);
+    $('call-fisherman').onclick = callFisherman;
+    $('call-text').onclick = advanceCall;
+    $('end-call').onclick = () => setCallStage('contacts');
+    $('oak-where').onclick = () => {
+      setCallStage('species');
       species.value = '';
-      reply.hidden = true;
       species.focus();
-    });
-    species.addEventListener('change', () => {
-      reply.hidden = !species.value;
-      if (species.value) reply.textContent = PokeEco.Oak.where(Data.SPECIES_BY_ID[species.value], lastTableResult?.rows || []);
-    });
-    $('oak-friendship').addEventListener('click', () => {
-      species.hidden = true;
-      reply.hidden = false;
-      reply.textContent = PokeEco.Oak.friendship(getLeadPartner());
-    });
+    };
+    species.onchange = () => {
+      if (species.value) oakAnswer(PokeEco.Oak.where(Data.SPECIES_BY_ID[species.value], lastTableResult?.rows || []));
+    };
+    $('oak-friendship').onclick = () => oakAnswer(PokeEco.Oak.friendship(getLeadPartner()));
+    $('oak-dialogue-text').onclick = () => {
+      if (!reveal($('oak-dialogue-text')) && !$('btn-oak-next').hidden) advanceOakIntroStep();
+    };
     document.querySelectorAll('#view-tabs .tab-btn[data-tab], #dev-tabs .tab-btn[data-tab]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         const t = btn.getAttribute('data-tab');
@@ -926,7 +1101,7 @@
     });
 
     // Setup, Professor Oak Interactive Intro & Profile
-    if ($('btn-oak-next')) $('btn-oak-next').addEventListener('click', advanceOakIntroStep);
+    $('btn-oak-next').onclick = $('oak-dialogue-text').onclick;
     if ($('btn-oak-identity-next')) $('btn-oak-identity-next').addEventListener('click', advanceOakIntroStep);
     if ($('btn-oak-confirm-starter')) $('btn-oak-confirm-starter').addEventListener('click', confirmOakStarterChoice);
     if ($('btn-oak-replay-close')) {
@@ -1043,18 +1218,24 @@
         applyPixelMapFilter();
       });
     }
-    if ($('btn-toggle-terrain')) {
-      $('btn-toggle-terrain').addEventListener('click', function () {
-        camConfig.terrain3d = !camConfig.terrain3d;
-        const btn = $('btn-toggle-terrain');
-        if (btn) {
-          btn.textContent = camConfig.terrain3d ? '3D Hills: ON' : '3D Hills: OFF';
-          btn.classList.toggle('primary-btn', camConfig.terrain3d);
+    const terrainModes = [
+      ['btn-distant-terrain', 'distantTerrain', 'Distant Terrain'],
+      ['btn-toggle-terrain', 'terrain3d', '3D Hills']
+    ];
+    for (const [id, mode] of terrainModes) {
+      $(id).onclick = () => {
+        const was3d = camConfig.terrain3d;
+        const enabled = !camConfig[mode];
+        for (const [button, key, label] of terrainModes) {
+          const on = camConfig[key] = enabled && mode === key;
+          $(button).textContent = label + (on ? ': ON' : ': OFF');
+          $(button).setAttribute('aria-pressed', String(on));
+          $(button).classList.toggle('primary-btn', on);
         }
-        const curProvider = ($('ctrl-map-tiles') && $('ctrl-map-tiles').value) || 'firered_osm';
-        setMapTileLayer(curProvider);
-        showToast(camConfig.terrain3d ? '3D Terrain Elevation enabled (AWS Terrarium — pitch auto-adjusts on steep peaks)!' : '3D Terrain Elevation turned off.');
-      });
+        if (was3d !== camConfig.terrain3d) setMapTileLayer($('ctrl-map-tiles')?.value || 'firered_osm');
+        landscape?.update();
+        if (enabled && !camConfig.tilt25d) showToast('Tilt the map to see hills.');
+      };
     }
     if ($('btn-trigger-pickup')) {
       $('btn-trigger-pickup').addEventListener('click', function () { startPartnerSouvenirPickup(true); });
@@ -1704,6 +1885,7 @@
     }
     if (activeTab !== tab) closeDrawers();
     activeTab = tab;
+    landscape?.update();
     document.body.classList.toggle('play-mode', tab === 'play');
     document.querySelectorAll('#view-tabs .tab-btn[data-tab], #dev-tabs .tab-btn[data-tab]').forEach(function (b) {
       b.classList.toggle('active', b.getAttribute('data-tab') === tab);
@@ -1857,7 +2039,7 @@
     }
     if (SoundFx) SoundFx.playCry(sp.id, { volume: 0.42, pitchSpread: 0.04 });
     if ($('oak-dialogue-text')) {
-      $('oak-dialogue-text').textContent = 'Ah! You\'re looking at ' + sp.name + ', the ' + sp.types.join('/') + '-type Pokémon! Would you like to start your journey with ' + sp.name + '?';
+      say($('oak-dialogue-text'), 'Ah, ' + sp.name + '! Would you like to take ' + sp.name + ' along as your partner?');
     }
   }
 
@@ -1936,7 +2118,7 @@
     }
 
     if (st === 0) {
-      if (dlg) dlg.textContent = 'Hello there! Welcome to the world of Pokémon! My name is Oak! People affectionately refer to me as the Pokémon Professor.';
+      if (dlg) say(dlg, 'Welcome! I’m Professor Oak. I study the Pokémon that live all around us.');
     } else if (st === 1) {
       const spS = Data.SPECIES_BY_ID[oakIntroState.showcaseId] || Data.SPECIES_BY_ID[25];
       if (showImg && spS) {
@@ -1946,18 +2128,18 @@
         if (SoundFx) SoundFx.playCry(spS.id, { volume: 0.44, pitchSpread: 0.04 });
       }
       if (dlg) {
-        dlg.textContent = 'This world is inhabited far and wide by creatures called Pokémon! Here — this is a ' + (spS ? spS.name : 'Pokémon') + '! For some people, Pokémon are pets. Others use them for battles. Myself… I study Pokémon out in the real world as a profession!';
+        say(dlg, 'Look, a ' + spS.name + '! I wonder what other Pokémon live near your home.');
       }
     } else if (st === 2) {
       if (idCard) idCard.hidden = false;
       if (nextBtn) nextBtn.hidden = true;
-      if (dlg) dlg.textContent = 'First, tell me a little about yourself! Are you a boy or a girl? What is your name, and when is your birthday?';
+      if (dlg) say(dlg, 'Tell me a little about yourself. What’s your name, and when’s your birthday?');
       syncOakIdentityValidation();
     } else if (st === 3) {
       if (starterCard) starterCard.hidden = false;
       if (nextBtn) nextBtn.hidden = true;
       buildOakPokeballTable();
-      if (dlg) dlg.textContent = 'Before your journey starts, ' + oakIntroState.name + ', you must choose a partner Pokémon! Tap one of the four Poké Balls on the table to see who is inside.';
+      if (dlg) say(dlg, 'Time to meet your partner, ' + oakIntroState.name + '! Tap a Poké Ball to see who’s inside.');
     } else if (st === 4) {
       const spC = Data.SPECIES_BY_ID[oakIntroState.chosenStarterId || 1];
       if (playerImg) {
@@ -1973,7 +2155,7 @@
       }
       if (nextBtn) nextBtn.textContent = oakIntroState.replayMode ? 'Return to World' : 'Begin Journey!';
       if (dlg) {
-        dlg.textContent = 'Wonderful choice, ' + oakIntroState.name + '! ' + (spC ? spC.name : 'Your partner') + ' already looks excited to travel with you! Take this Pokédex and PokéNav — from now on, I\'ll communicate with you through your PokéNav as you explore the world trying to discover every Pokémon! Let\'s go!';
+        say(dlg, 'You and ' + spC.name + ' are ready! Take this Pokédex and PokéNav. Give me a call if you need a hand.');
       }
     }
   }
@@ -2808,6 +2990,7 @@
     }
     pop.hidden = !pop.hidden;
     if (!pop.hidden) {
+      setCallStage('inbox');
       if (activePokenavTab === 'inbox') renderPokenavInbox();
       else if (activePokenavTab === 'idle') renderPokenavIdleModes();
       else if (activePokenavTab === 'missions') renderPokenavMissions();
@@ -2869,6 +3052,7 @@
   }
 
   function switchPokenavTab(tab) {
+    if (callStage !== 'inbox') setCallStage('inbox');
     activePokenavTab = tab || 'radar';
     if ($('pokenav-tabs')) {
       $('pokenav-tabs').querySelectorAll('.pokenav-tab-btn').forEach(function (b) {
@@ -3061,7 +3245,7 @@
     const timed = modeId === 'auto_catch' && !state.devMode;
     const remaining = timed ? IdleModes.braceletRemaining(daily) : null;
     if (timed && remaining <= 0) {
-      showToast('Bracelet time resets at midnight.');
+      showToast('Auto-Catch time resets at midnight.');
       return;
     }
     if (modeId === 'cafe_meal' && (daily.cafeModesUsed || 0) >= 2) {
@@ -6752,7 +6936,7 @@
     if (asset.kind === 'water_ripple') {
       const rodId = equippedRod();
       if (!rodId) {
-        setFieldLog('You need a fishing rod. Visit the Mart to buy one.');
+        setFieldLog('Call the Fisherman in your PokéNav Inbox for a rod.');
         return;
       }
       if ((state.bag.fishing_lure || 0) <= 0) {
@@ -7941,6 +8125,7 @@
   }
 
   function updateMapSkyAndFog() {
+    landscape?.update();
     updateLiveHorizonForPitch();
     if (!map) return;
     if (weatherOverlay && typeof weatherOverlay.setCamera === 'function') {
@@ -8056,11 +8241,8 @@
 
   function setMapTileLayer(providerId) {
     if (!map || !GbaAssets) return;
+    // initMapWindow already restores overlays and camera on every style.load.
     map.setStyle(buildStyleForProvider(providerId));
-    map.once('style.load', function () {
-      ensureMapOverlays();
-      applyCameraPerspective(false);
-    });
   }
 
   function initMapWindow() {
@@ -8090,6 +8272,10 @@
       antialias: !camConfig.pixelMap,
       attributionControl: false
     });
+    landscape = PokeEco.Landscape.attach(map, () => ({
+      visible: activeTab === 'play', enabled: camConfig.distantTerrain,
+      time: env.time, fog: env.weather === 'fog'
+    }), message => showToast(message));
     updateMapBoundsAround(walker.lat, walker.lon, true);
     applyPixelMapFilter();
 
@@ -10244,13 +10430,10 @@
   function openQuickBuyBallModal(ballId) {
     const modal = $('quick-buy-ball-modal');
     if (!modal) return;
-    const candidate = Data.ITEMS[ballId];
-    quickBuyBallId = (candidate && candidate.category === 'ball' && candidate.price && ballId !== 'master_ball')
-      ? ballId
-      : 'poke_ball';
+    quickBuyBallId = Progression.canBuy(state, ballId) && Data.ITEMS[ballId].category === 'ball' ? ballId : 'poke_ball';
     const it = Data.ITEMS[quickBuyBallId] || Data.ITEMS.poke_ball;
     if ($('qb-prompt-text')) {
-      $('qb-prompt-text').textContent = 'You\'re out of ' + it.name + 's — do you want to purchase more?';
+      $('qb-prompt-text').textContent = 'Buy more ' + it.name + 's?';
     }
     if ($('qb-qty-input')) $('qb-qty-input').value = '5';
     syncQuickBuyBallUi();
@@ -10267,12 +10450,9 @@
       syncQuickBuyBallUi();
       return;
     }
-    state.pokedollars -= total;
-    state.bag[quickBuyBallId] = (state.bag[quickBuyBallId] || 0) + qty;
-    const bonusPremier = quickBuyBallId === 'poke_ball' ? Math.floor(qty / 10) : 0;
-    if (bonusPremier > 0) {
-      state.bag.premier_ball = (state.bag.premier_ball || 0) + bonusPremier;
-    }
+    const receipt = Progression.purchase(state, quickBuyBallId, qty);
+    if (!receipt) return;
+    const bonusPremier = receipt.bonus;
     selectedBallId = quickBuyBallId;
     Storage.save(state);
     if ($('quick-buy-ball-modal')) $('quick-buy-ball-modal').hidden = true;
@@ -11805,7 +11985,9 @@
     const gearFieldCards = [
       bagItemTile('fishing_lure', 'Fishing Lure', state.bag.fishing_lure || 0),
       bagItemTile('repel', 'Repel', state.bag.repel || 0),
-      bagItemTile('honey_lure', 'Honey Lure', state.bag.honey_lure || 0),
+      state.bag.honey_lure > 0 ? '<button type="button" class="bag-item-tile" id="use-honey-lure">' +
+        itemIconImg('honey_lure', 38) + 'Honey Lure ×' + state.bag.honey_lure + '<strong>' +
+        (Date.now() < state.lureUntil ? 'Active' : 'Use · 10 min') + '</strong></button>' : '',
       ...RODS.filter(id => state.bag[id] > 0).map(id => {
         const active = id === equippedRod();
         return '<button type="button" class="bag-item-tile rod-slot" data-rod="' + id +
@@ -11857,13 +12039,14 @@
 
     const pockets = [
       ['ball', 'Poké Balls', ballCards],
-      ['berry', 'Berries & Chef treats', berryCards],
+      ['berry', Progression.pockets.berry, berryCards],
       ['medicine', 'Medicine', medCards],
-      ['field', 'Field gear & rods', gearFieldCards],
+      ['field', 'Field Gear', gearFieldCards],
       ['field', 'Baits', baitCards],
       ['gear', 'Held items', heldCards],
       ['gear', 'Evolution items', evoCards],
-      ['fossil', 'Fossils', fossilCards]
+      ['fossil', 'Fossils', fossilCards],
+      ['treasure', 'Treasures', Data.TREASURES.map(t => bagItemTile(t.id, t.name, state.treasures[t.id])).join('')]
     ];
     $('bag-summary').innerHTML = pockets
       .filter(([category, , cards]) => cards && (activeBagCat === 'all' || activeBagCat === category))
@@ -11873,9 +12056,19 @@
 
     if (!equippedRod() && activeBagCat === 'field') {
       const hint = document.createElement('p');
-      hint.textContent = 'Pick up your free Old Rod at the Mart.';
+      hint.textContent = 'Call the Fisherman from the PokéNav Inbox for your first rod.';
       $('bag-summary').prepend(hint);
     }
+    if ($('use-honey-lure')) $('use-honey-lure').onclick = () => {
+      if (!state.bag.honey_lure || Date.now() < state.lureUntil || !fieldReady) return;
+      state.bag.honey_lure--;
+      state.lureUntil = Date.now() + 600000;
+      Storage.save(state);
+      spawnWildOnMap(false);
+      spawnWildOnMap(false);
+      renderItemBag();
+      showToast('Honey Lure active for 10 minutes.');
+    };
     $('bag-summary').querySelectorAll('[data-rod]').forEach(btn => {
       btn.addEventListener('click', () => {
         const id = btn.dataset.rod;
@@ -12696,172 +12889,125 @@
     }
   }
 
-  // --- TAB 5 (NAV): Friendlier Visual Card Online Poké Mart & Biome Treasures ---
-  function renderMart() {
-    $('mart-balance').textContent = '₽' + state.pokedollars.toLocaleString();
-    const martOrder = Data.POKE_BALL_IDS.filter(function (id) { return id !== 'master_ball'; }).concat([
-      'razz_berry', 'pinap_berry',
-      'potion', 'super_potion', 'hyper_potion', 'full_heal', 'revive',
-      'fishing_lure', 'repel', 'honey_lure',
-      'old_rod', 'good_rod', 'super_rod',
-      'fire_stone', 'water_stone', 'thunder_stone', 'leaf_stone', 'moon_stone', 'linking_cord'
-    ]);
-
-    const grid = $('mart-grid');
-    if (grid) {
-      grid.innerHTML = '';
-      martOrder.forEach(function (id) {
-        const it = Data.ITEMS[id];
-        if (!it || (!it.price && id !== 'old_rod')) return;
-        if (activeMartCat === 'ball' && it.category !== 'ball') return;
-        if (activeMartCat === 'berry' && it.category !== 'berry') return;
-        if (activeMartCat === 'medicine' && it.category !== 'medicine') return;
-        if (activeMartCat === 'field' && !(it.category === 'lure' || it.category === 'field')) return;
-        if (activeMartCat === 'stone' && !(it.category === 'stone' || it.category === 'trade' || it.category === 'rod')) return;
-
-        const owned = state.bag[id] || 0;
-        const canBuy1 = state.started && state.pokedollars >= it.price && !(owned && it.category === 'rod');
-        const canBuy10 = state.started && state.pokedollars >= it.price * 10;
-        const isBallOrBerry = it.category === 'ball' || it.category === 'berry' || it.category === 'field' || it.category === 'medicine';
-
-        const card = document.createElement('div');
-        card.className = 'mart-card';
-        card.innerHTML =
-          '<div class="mart-card-top">' +
-            '<div class="mart-card-icon">' + itemIconImg(id, 48) + '</div>' +
-            '<div class="mart-card-head">' +
-              '<div class="mart-card-name">' + escapeHtml(it.name) + '</div>' +
-              '<div class="mart-card-badges">' +
-                '<span class="mart-price-pill">₽' + it.price.toLocaleString() + '</span>' +
-                '<span class="mart-owned-pill">Owned: <strong>' + owned + '</strong></span>' +
-              '</div>' +
-            '</div>' +
-          '</div>' +
-          '<div class="mart-card-desc">' + escapeHtml(it.desc) + '</div>' +
-          '<div class="mart-card-actions"></div>';
-
-        const act = card.querySelector('.mart-card-actions');
-        const b1 = document.createElement('button');
-        b1.type = 'button';
-        b1.className = 'primary-btn';
-        b1.textContent = it.category === 'rod' && owned ? 'Owned' : it.price ? 'Buy ×1' : 'Collect';
-        b1.disabled = !canBuy1;
-        b1.addEventListener('click', function () { buyMartItem(id, 1); });
-        act.appendChild(b1);
-
-        if (isBallOrBerry) {
-          const b10 = document.createElement('button');
-          b10.type = 'button';
-          b10.textContent = id === 'poke_ball' ? 'Buy ×10 (+1 Premier)' : 'Buy ×10';
-          b10.disabled = !canBuy10;
-          b10.addEventListener('click', function () { buyMartItem(id, 10); });
-          act.appendChild(b10);
-        }
-
-        if (id === 'honey_lure') {
-          const bUse = document.createElement('button');
-          bUse.type = 'button';
-          bUse.className = 'primary-btn';
-          const minsLeft = Date.now() < (state.lureUntil || 0) ? Math.ceil((state.lureUntil - Date.now()) / 60000) : 0;
-          bUse.textContent = minsLeft ? ('Active (' + minsLeft + 'm)') : 'Use Lure (10m)';
-          bUse.disabled = !state.started || owned <= 0 || minsLeft > 0;
-          bUse.addEventListener('click', function () {
-            state.bag.honey_lure -= 1;
-            state.lureUntil = Date.now() + 10 * 60 * 1000;
-            Storage.save(state);
-            spawnWildOnMap(false);
-            spawnWildOnMap(false);
-            renderMart();
-            setStatus('Honey Lure deployed for 10 minutes! Faster spawns and up to 8 Pokémon on the map!');
-          });
-          act.appendChild(bUse);
-        }
-
-        grid.appendChild(card);
-      });
-    }
-
-    // Biome Treasures visual card grid
-    const tGrid = $('treasure-grid');
-    if (!tGrid) return;
-    const ownedTreasures = Data.TREASURES.filter(function (t) { return (state.treasures[t.id] || 0) > 0; });
-    if (!ownedTreasures.length) {
-      tGrid.innerHTML = '<div class="help-text">No Biome Treasures yet. Use <strong>Dig</strong>, <strong>Rock Smash</strong>, or <strong>Fishing</strong> to unearth valuable treasures!</div>';
-      return;
-    }
-
-    tGrid.innerHTML = '';
-    ownedTreasures.forEach(function (t) {
-      const qty = state.treasures[t.id];
-      const card = document.createElement('div');
-      card.className = 'mart-card';
-      card.innerHTML =
-        '<div class="mart-card-top">' +
-          '<div class="mart-card-icon">' + itemIconImg(t.id, 48) + '</div>' +
-          '<div class="mart-card-head">' +
-            '<div class="mart-card-name">' + escapeHtml(t.name) + '</div>' +
-            '<div class="mart-card-badges">' +
-              '<span class="mart-price-pill">₽' + t.sell.toLocaleString() + '</span>' +
-              '<span class="mart-owned-pill">Qty: <strong>' + qty + '</strong></span>' +
-            '</div>' +
-          '</div>' +
-        '</div>' +
-        '<div class="mart-card-desc">Biomes: ' + escapeHtml(t.biomes.join(', ')) + '</div>' +
-        '<div class="mart-card-actions"></div>';
-
-      const act = card.querySelector('.mart-card-actions');
-      const s1 = document.createElement('button');
-      s1.type = 'button';
-      s1.className = 'primary-btn';
-      s1.textContent = 'Sell ×1';
-      s1.addEventListener('click', function () { sellTreasure(t.id, 1); });
-      act.appendChild(s1);
-
-      if (qty > 1) {
-        const sAll = document.createElement('button');
-        sAll.type = 'button';
-        sAll.textContent = 'Sell All (+₽' + (t.sell * qty).toLocaleString() + ')';
-        sAll.addEventListener('click', function () { sellTreasure(t.id, qty); });
-        act.appendChild(sAll);
+  // Bag and Mart share pocket names. The Mart only accepts stock in Progression.
+  let martSelection = null;
+  function bindPockets() {
+    for (const kind of ['mart', 'bag']) {
+      const bar = $(kind === 'mart' ? 'mart-cat-bar' : 'storage-bag-cats');
+      for (const [id, name] of Object.entries(Progression.pockets)) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = kind + '-cat-btn' + (id === 'all' ? ' primary-btn' : '');
+        btn.setAttribute('data-' + kind + '-cat', id);
+        btn.textContent = name;
+        bar.appendChild(btn);
       }
-      tGrid.appendChild(card);
-    });
-  }
-
-  function buyMartItem(itemId, qty) {
-    const it = Data.ITEMS[itemId];
-    if (!it || !state.started) return;
-    if (it.category === 'rod' && (state.bag[itemId] || qty !== 1)) return;
-    const cost = it.price * qty;
-    if (state.pokedollars < cost) return;
-    state.pokedollars -= cost;
-    state.bag[itemId] = (state.bag[itemId] || 0) + qty;
-
-    let bonusNote = '';
-    if (itemId === 'poke_ball' && qty >= 10) {
-      const bonus = Math.floor(qty / 10);
-      state.bag.premier_ball = (state.bag.premier_ball || 0) + bonus;
-      bonusNote = ' (+ ' + bonus + ' bonus Premier Ball!)';
     }
-
-    Storage.save(state);
-    renderProfileUI();
-    syncFieldMoveControls();
-    renderMart();
-    setStatus('Bought ' + qty + '× ' + it.name + ' for ₽' + cost.toLocaleString() + bonusNote);
+    $('mart-qty').addEventListener('input', updateMartOrder);
+    for (const delta of [-1, 1]) {
+      $(delta === 1 ? 'mart-plus' : 'mart-minus').onclick = function () {
+        const input = $('mart-qty');
+        input.value = Math.min(Number(input.max), Math.max(1, Math.floor(Number(input.value)) + delta));
+        updateMartOrder();
+      };
+    }
+    $('mart-bulk').onclick = function () {
+      $('mart-qty').value = martSelection.sell ? $('mart-qty').max : 10;
+      updateMartOrder();
+    };
+    $('mart-confirm').onclick = confirmMartOrder;
   }
 
-  function sellTreasure(treasureId, qty) {
-    const t = Data.TREASURES_BY_ID[treasureId];
-    if (!t || (state.treasures[treasureId] || 0) < qty) return;
-    state.treasures[treasureId] -= qty;
-    const earned = t.sell * qty;
-    state.pokedollars += earned;
+  function renderMart() {
+    const count = Progression.caught(state);
+    $('mart-balance').textContent = '₽' + state.pokedollars.toLocaleString();
+    const grid = $('mart-grid');
+    const counter = $('treasure-grid');
+    grid.replaceChildren();
+    counter.replaceChildren();
+    const show = pocket => activeMartCat === 'all' || activeMartCat === pocket;
+    function tile(item, sell, required) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.item = item.id;
+      const locked = required > count;
+      button.className = 'shop-item' + (locked ? ' locked' : '');
+      const caption = locked ? 'Dex ' + count + '/' + required :
+        (sell ? 'Sell · ' : '') + '₽' + (sell ? item.sell : item.price).toLocaleString();
+      button.innerHTML = itemIconImg(item.id, 38) + '<strong>' + escapeHtml(item.name) +
+        '</strong><span>' + caption + '</span>';
+      button.onclick = () => openMartItem(item, sell);
+      (sell ? counter : grid).appendChild(button);
+    }
+    for (const [id, required] of Object.entries(Progression.stock)) {
+      const item = Data.ITEMS[id];
+      if (show(item.category === 'lure' ? 'field' : item.category)) tile(item, false, required);
+    }
+    if (show('treasure')) {
+      for (const t of Data.TREASURES) if (state.treasures[t.id] > 0) tile(t, true, 0);
+    }
+    $('treasure-counter').hidden = !counter.childElementCount;
+    $('mart-empty').hidden = !!(grid.childElementCount || counter.childElementCount);
+    $('mart-empty').textContent = activeMartCat === 'treasure'
+      ? 'Bring treasures you find on your walks here to sell.' : 'The Mart doesn’t stock this pocket.';
+  }
+
+  function openMartItem(item, sell) {
+    martSelection = { item, sell };
+    $('mart-item-icon').innerHTML = itemIconImg(item.id, 58);
+    $('mart-item-name').textContent = item.name;
+    $('mart-item-info').textContent = sell ? 'Found in ' + item.biomes.join(', ') + '.' : item.desc;
+    const owned = (sell ? state.treasures : state.bag)[item.id] || 0;
+    $('mart-owned').textContent = 'Owned ×' + owned + '  ·  ₽' + (sell ? item.sell : item.price).toLocaleString() + ' each';
+    $('mart-qty').max = sell ? owned : 99;
+    $('mart-qty').value = 1;
+    $('mart-bulk').textContent = sell ? 'All' : '×10';
+    $('mart-order').hidden = !sell && !Progression.canBuy(state, item.id);
+    $('mart-detail').hidden = false;
+    updateMartOrder();
+    $('mart-detail').querySelector('h2').setAttribute('tabindex', '-1');
+    $('mart-item-name').focus({ preventScroll: true });
+  }
+
+  function updateMartOrder() {
+    const { item, sell } = martSelection;
+    const qty = Number($('mart-qty').value);
+    const valid = Number.isInteger(qty) && qty >= 1 && qty <= Number($('mart-qty').max);
+    const price = (sell ? item.sell : item.price) * qty;
+    const short = !sell && state.pokedollars < price;
+    $('mart-minus').disabled = qty <= 1;
+    $('mart-plus').disabled = qty >= Number($('mart-qty').max);
+    $('mart-confirm').disabled = !valid || short || $('mart-order').hidden;
+    $('mart-confirm').textContent = valid ? (sell ? 'Sell for ₽' : 'Buy for ₽') + price.toLocaleString() : 'Choose quantity';
+    $('mart-note').textContent = $('mart-order').hidden
+      ? 'Catch ' + Progression.stock[item.id] + ' different species to unlock this item.'
+      : short ? 'You need ₽' + (price - state.pokedollars).toLocaleString() + ' more.'
+      : item.id === 'poke_ball' ? 'One free Premier Ball per 10 Poké Balls in this order.' : '';
+  }
+
+  function confirmMartOrder() {
+    if (!martSelection || $('mart-detail').hidden) return;
+    const { item, sell } = martSelection;
+    const qty = Number($('mart-qty').value);
+    if (!Number.isInteger(qty) || qty < 1) return;
+    let message;
+    if (sell) {
+      if (!Data.TREASURES.includes(item) || !(state.treasures[item.id] >= qty)) return;
+      state.treasures[item.id] -= qty;
+      state.pokedollars += item.sell * qty;
+      message = 'Sold ' + qty + '× ' + item.name + ' for ₽' + (item.sell * qty).toLocaleString();
+    } else {
+      const receipt = Progression.purchase(state, item.id, qty);
+      if (!receipt) return;
+      message = 'Bought ' + qty + '× ' + item.name + (receipt.bonus ? ' · Bonus Premier Ball ×' + receipt.bonus : '');
+    }
+    $('mart-detail').hidden = true;
+    martSelection = null;
     Storage.save(state);
     renderProfileUI();
     syncFieldMoveControls();
     renderMart();
-    setStatus('Sold ' + qty + '× ' + t.name + ' for +₽' + earned.toLocaleString() + '.');
+    showToast(message, null, item.id);
   }
 
   // --- TAB 5: Species & Spawn Tag Editor (with Rarity Tier, Escape Behavior & 16 Traits) ---

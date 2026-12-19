@@ -1964,7 +1964,7 @@
     }
     const specialBallPool = [
       'ultra_ball', 'ultra_ball', 'quick_ball', 'dusk_ball', 'dive_ball',
-      'net_ball', 'nest_ball', 'timer_ball', 'repeat_ball', 'luxury_ball', 'premier_ball'
+      'net_ball', 'nest_ball', 'timer_ball', 'repeat_ball', 'luxury_ball'
     ];
     const bid = specialBallPool[Math.floor(Math.random() * specialBallPool.length)];
     return { kind: 'item', item: PokeEco.Data.ITEMS[bid], qty: 1 };
@@ -2006,7 +2006,7 @@
       const tr = PokeEco.Data.TREASURES[Math.floor(((u3 - 0.16) / 0.29) * PokeEco.Data.TREASURES.length) % PokeEco.Data.TREASURES.length];
       reward = { kind: 'treasure', treasure: tr, coins: 200 };
     } else {
-      const balls = ['ultra_ball', 'quick_ball', 'heavy_ball', 'moon_ball', 'lure_ball', 'fast_ball', 'luxury_ball', 'premier_ball', 'great_ball'];
+      const balls = ['ultra_ball', 'quick_ball', 'heavy_ball', 'moon_ball', 'lure_ball', 'fast_ball', 'luxury_ball', 'great_ball'];
       const b = balls[Math.floor(((u3 - 0.45) / 0.55) * balls.length) % balls.length];
       reward = { kind: 'item', item: PokeEco.Data.ITEMS[b], qty: 2 };
     }

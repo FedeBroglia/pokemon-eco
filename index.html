@@ -12,8 +12,8 @@
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="styles/main.css?v=20261219d" />
-  <link rel="stylesheet" href="styles/mobile.css?v=20261219d" />
+  <link rel="stylesheet" href="styles/main.css?v=20261219e" />
+  <link rel="stylesheet" href="styles/mobile.css?v=20261219e" />
 </head>
 <body class="play-mode awaiting-location">
   <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
@@ -140,7 +140,7 @@
       <!-- Classic FireRed Bottom Dialogue Box -->
       <div class="oak-dialogue-box fr-window">
         <div class="oak-speaker-tag" id="oak-speaker-tag">PROF. OAK</div>
-        <div id="oak-dialogue-text" class="oak-dialogue-text">Hello there! Welcome to the world of Pokémon!</div>
+        <button type="button" id="oak-dialogue-text" class="oak-dialogue-text"></button>
         <div class="oak-dialogue-actions">
           <button type="button" id="btn-oak-replay-close" class="oak-secondary-btn" hidden>Exit Preview</button>
           <button type="button" id="btn-oak-next" class="primary-btn">Next</button>
@@ -309,13 +309,24 @@
 
       <!-- PokéNav Tab 2: Pull-Only Inbox + Notification History -->
       <div id="pnav-panel-inbox" class="pnav-panel" hidden>
-        <details id="oak-call">
-          <summary><img id="oak-call-photo" width="32" height="48" alt="" /> Talk to Professor Oak</summary>
-          <button type="button" id="oak-where">Where can I find a Pokémon?</button>
-          <select id="oak-species" aria-label="Choose a Pokémon" hidden></select>
-          <button type="button" id="oak-friendship">How does friendship work?</button>
-          <p id="oak-response" aria-live="polite" hidden></p>
-        </details>
+        <button type="button" id="btn-call-contacts">Call a contact</button>
+        <div id="call-panel" hidden>
+          <div id="call-contacts">
+            <button type="button" id="call-oak"><img id="oak-call-photo" width="32" height="48" alt="" /> Professor Oak</button>
+            <button type="button" id="call-fisherman">Fisherman</button>
+          </div>
+          <div id="call-conversation" hidden>
+            <strong id="call-speaker"></strong>
+            <button type="button" id="call-text"></button>
+            <div id="call-options" hidden>
+              <button type="button" id="oak-where">Where can I find a Pokémon?</button>
+              <button type="button" id="oak-friendship">How does friendship work?</button>
+            </div>
+            <select id="oak-species" aria-label="Choose a Pokémon" hidden></select>
+            <button type="button" id="claim-rod" hidden></button>
+            <button type="button" id="end-call">Hang up</button>
+          </div>
+        </div>
         <div id="pokenav-inbox-list" class="pokenav-inbox-list"></div>
         <div class="notif-history-head">
           <strong>Notification History</strong>
@@ -395,7 +406,8 @@
           <button type="button" id="btn-use-repel" title="Lasts 1 hour: walk right through wild Pokémon without triggering collisions">Repel (0)</button>
           <span id="hud-field-charges" class="play-menu-charges">Lures: 0</span>
           <button type="button" id="btn-live-gps">Start GPS</button>
-          <button type="button" id="btn-relock-gps">Re-lock GPS &amp; refresh</button>
+          <button type="button" id="btn-relock-gps">Refresh Map</button>
+          <button type="button" id="btn-distant-terrain" aria-pressed="false">Distant Terrain: OFF</button>
           <button type="button" id="btn-open-sign-prefs" title="Choose which place types show on the top location signboard">Location Signs</button>
         </div>
 
@@ -708,15 +720,7 @@
     <section class="panel fr-window">
       <div class="mart-head-bar">
         <h2 style="border:none; padding:0; margin:0;">Pockets</h2>
-        <div class="mart-cat-bar" id="storage-bag-cats">
-          <button type="button" class="bag-cat-btn primary-btn" data-bag-cat="all">All</button>
-          <button type="button" class="bag-cat-btn" data-bag-cat="ball">Poké Balls</button>
-          <button type="button" class="bag-cat-btn" data-bag-cat="berry">Berries &amp; Treats</button>
-          <button type="button" class="bag-cat-btn" data-bag-cat="medicine">Medicine</button>
-          <button type="button" class="bag-cat-btn" data-bag-cat="field">Field &amp; Baits</button>
-          <button type="button" class="bag-cat-btn" data-bag-cat="gear">Held &amp; Stones</button>
-          <button type="button" class="bag-cat-btn" data-bag-cat="fossil">Fossils</button>
-        </div>
+        <div class="mart-cat-bar" id="storage-bag-cats"></div>
       </div>
       <div id="bag-summary" class="bag-card-grid"></div>
       <div id="souvenirs-summary" class="souvenirs-summary"></div>
@@ -810,29 +814,35 @@
   <main id="tab-mart" class="storage-layout" hidden>
     <section class="panel fr-window">
       <div class="mart-head-bar">
-        <h2 style="border:none; padding:0; margin:0;">Online Poké Mart — Balance: <span id="mart-balance" class="mart-balance-pill">₽0</span></h2>
-        <div class="mart-cat-bar" id="mart-cat-bar">
-          <button type="button" class="mart-cat-btn primary-btn" data-mart-cat="all">All Items</button>
-          <button type="button" class="mart-cat-btn" data-mart-cat="ball">Poké Balls</button>
-          <button type="button" class="mart-cat-btn" data-mart-cat="berry">Berries</button>
-          <button type="button" class="mart-cat-btn" data-mart-cat="medicine">Medicine</button>
-          <button type="button" class="mart-cat-btn" data-mart-cat="field">Field &amp; Lures</button>
-          <button type="button" class="mart-cat-btn" data-mart-cat="stone">Evolution &amp; Gear</button>
-        </div>
+        <h2>Poké Mart</h2>
+        <strong id="mart-balance" class="mart-balance-pill">₽0</strong>
+        <div class="mart-cat-bar" id="mart-cat-bar"></div>
       </div>
-      <p class="help-text">
-        Always accessible from the menu. Buying <strong>×10 Poké Balls</strong> awards <strong>+1 free Premier Ball</strong> (classic mainline rule).
-      </p>
-      <div id="mart-grid" class="mart-card-grid"></div>
+      <div id="mart-grid" class="shop-grid"></div>
+      <p id="mart-empty" hidden></p>
     </section>
-
-    <section class="panel fr-window">
-      <h2>Biome Treasures (Unearthed via Dig, Rock Smash &amp; Fishing)</h2>
-      <p class="help-text">
-        Sell your unearthed Biome Treasures here for Pokédollars!
-      </p>
-      <div id="treasure-grid" class="mart-card-grid treasure-card-grid"></div>
+    <section id="treasure-counter" class="panel fr-window" hidden>
+      <h2>Sell treasures</h2>
+      <div id="treasure-grid" class="shop-grid"></div>
     </section>
+    <div id="mart-detail" class="encounter-modal" role="dialog" aria-modal="true" aria-labelledby="mart-item-name" hidden>
+      <div class="shop-sheet">
+        <div id="mart-item-icon"></div>
+        <h2 id="mart-item-name"></h2>
+        <p id="mart-item-info"></p>
+        <p id="mart-owned"></p>
+        <div id="mart-order">
+          <div class="shop-quantity">
+            <button type="button" id="mart-minus" aria-label="Decrease quantity">−</button>
+            <input type="number" id="mart-qty" min="1" max="99" value="1" inputmode="numeric" aria-label="Quantity" />
+            <button type="button" id="mart-plus" aria-label="Increase quantity">+</button>
+            <button type="button" id="mart-bulk">×10</button>
+          </div>
+          <button type="button" id="mart-confirm"></button>
+        </div>
+        <div id="mart-note" role="status"></div>
+      </div>
+    </div>
   </main>
 
   <!-- TAB 5: SPECIES & SPAWN TAG EDITOR (ALL 151 POKÉMON, ZERO JSON EDITING) -->
@@ -1258,25 +1268,27 @@
   <script defer src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script defer src="js/data/pokeapi_bundle.js"></script>
   <script defer src="js/data/pmd_anims_bundle.js"></script>
-  <script defer src="js/data/red_sprites_bundle.js?v=20261219d"></script>
+  <script defer src="js/data/red_sprites_bundle.js?v=20261219e"></script>
   <script defer src="js/data/firered_assets_bundle.js"></script>
-  <script defer src="js/data/gen1.js?v=20261219d"></script>
-  <script defer src="js/data/combatData.js?v=20261219d"></script>
-  <script defer src="js/engine/storage.js?v=20261219d"></script>
-  <script defer src="js/engine/combat.js?v=20261219d"></script>
-  <script defer src="js/engine/missions.js?v=20261219d"></script>
-  <script defer src="js/engine/distanceService.js?v=20261219d"></script>
-  <script defer src="js/data/skyCalendar.js?v=20261219d"></script>
-  <script defer src="js/engine/worldApi.js?v=20261219d"></script>
-  <script defer src="js/engine/walker.js?v=20261219d"></script>
-  <script defer src="js/engine/gbaAssets.js?v=20261219d"></script>
-  <script defer src="js/engine/weatherFx.js?v=20261219d"></script>
-  <script defer src="js/engine/pmdSprites.js?v=20261219d"></script>
-  <script defer src="js/engine/soundFx.js?v=20261219d"></script>
-  <script defer src="js/engine/ecology.js?v=20261219d"></script>
-  <script defer src="js/engine/idleModes.js?v=20261219d"></script>
-  <script defer src="js/engine/oak.js?v=20261219d"></script>
-  <script defer src="js/ui/app.js?v=20261219d"></script>
+  <script defer src="js/data/gen1.js?v=20261219e"></script>
+  <script defer src="js/data/combatData.js?v=20261219e"></script>
+  <script defer src="js/engine/storage.js?v=20261219e"></script>
+  <script defer src="js/engine/combat.js?v=20261219e"></script>
+  <script defer src="js/engine/missions.js?v=20261219e"></script>
+  <script defer src="js/engine/distanceService.js?v=20261219e"></script>
+  <script defer src="js/data/skyCalendar.js?v=20261219e"></script>
+  <script defer src="js/engine/worldApi.js?v=20261219e"></script>
+  <script defer src="js/engine/walker.js?v=20261219e"></script>
+  <script defer src="js/engine/gbaAssets.js?v=20261219e"></script>
+  <script defer src="js/engine/weatherFx.js?v=20261219e"></script>
+  <script defer src="js/engine/pmdSprites.js?v=20261219e"></script>
+  <script defer src="js/engine/soundFx.js?v=20261219e"></script>
+  <script defer src="js/engine/ecology.js?v=20261219e"></script>
+  <script defer src="js/engine/idleModes.js?v=20261219e"></script>
+  <script defer src="js/engine/oak.js?v=20261219e"></script>
+  <script defer src="js/engine/progression.js?v=20261219e"></script>
+  <script defer src="js/engine/landscape.js?v=20261219e"></script>
+  <script defer src="js/ui/app.js?v=20261219e"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

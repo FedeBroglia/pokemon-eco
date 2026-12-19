@@ -39,40 +39,65 @@
     return true;
   }
 
+  const habitats = {
+    forest: 'the edge of a forest', park: 'a shady park', city: 'a quiet street in town',
+    freshwater: 'the banks of a river', saltwater: 'the coast', water: 'the water’s edge',
+    mountain: 'a trail higher up the mountain', grassland: 'a patch of tall grass', cave: 'a cave entrance',
+    beach: 'a stretch of sandy beach', wetland: 'the reeds in a marsh', desert: 'a dry, sandy trail',
+    volcanic: 'warm volcanic ground', glacier: 'a snowy mountainside', farmland: 'the edge of a field'
+  };
+
   function where(sp, rows) {
-    const row = rows.find(r => r.species.id === sp.id);
-    const odds = row?.percent || 0;
-    const rating = !row ? 'outside the current encounter pool' : odds < 0.5 ? 'almost unheard of here'
-      : odds < 2 ? 'very rare here' : odds < 5 ? 'unusual here' : odds <= 12 ? 'fairly common here' : 'very common here';
-    if ((sp.traits || []).includes('fossil_revival_only')) return sp.name + ' comes from a fossil. No new fossils are available right now.';
-    const tips = [sp.name + ' is ' + rating + '.'];
-    const habitats = (sp.biomes || []).slice(0, 3).map(id => Ecology.BIOME_META[id]?.name || id);
-    if (habitats.length) tips.push('Try ' + habitats.join(' or ') + '.');
-    const places = (sp.osm || []).map(id => Ecology.OSM_BY_ID[id]?.desc).filter(Boolean);
-    if (places.length) tips.push('Look near ' + places[0].split(' (')[0].toLowerCase() + '.');
-    const time = { night: 'at night', day: 'in daylight', dawn: 'at dawn', dusk: 'at dusk', dawn_dusk: 'around sunrise or sunset' };
-    if (sp.id === 131) tips.push('Visit on Friday.');
-    if (sp.moon === 'full') tips.push('Try a full moon night.');
-    else if (time[sp.time]) tips.push('Go ' + time[sp.time] + '.');
-    const weather = Object.values(Ecology.WEATHER_BOOSTS).find(w => w.types.some(type => sp.types.includes(type)));
-    if (sp.temp === 'cold' || sp.temp === 'hot') tips.push('It prefers ' + sp.temp + ' weather.');
-    else if (weather) tips.push(weather.label + ' weather can help.');
-    if (sp.biomes?.includes('mountain')) tips.push('Head for higher ground.');
-    return tips.join(' ');
+    const name = sp.name;
+    if (sp.traits?.includes('fossil_revival_only')) return [
+      'Ah, ' + name + '! My oldest field notes won’t help us with this one.',
+      'It lived long ago. A fossil expert might be able to bring one back.'
+    ];
+    const odds = rows.find(r => r.species.id === sp.id)?.percent || 0;
+    const opening = !odds ? 'I haven’t spotted ' + name + ' around here in these conditions. Let’s think about where it feels at home.'
+      : odds < 0.5 ? 'A ' + name + ' here? You’d be very lucky to see one. Still, I’d keep my eyes open!'
+      : odds < 2 ? name + ' does visit this area, but sightings are few and far between.'
+      : odds < 5 ? 'I’ve seen ' + name + ' nearby from time to time. Be patient and watch for movement.'
+      : odds <= 12 ? 'This is a good place to look for ' + name + '. Take your time and you may spot one.'
+      : 'You’ve picked a fine spot! I see ' + name + ' around here quite often.';
+    const pages = [opening];
+    if (sp.id === 129) pages.push('Look for little splashes in a pond or a slow river. An Old Rod and a lure should do the trick.');
+    else {
+      const places = sp.biomes.map(id => habitats[id]).filter(Boolean);
+      if (places.length) pages.push('I’d start near ' + places.slice(0, 2).join(' or ') + '.');
+      const clue = { bridge:'the shade below a bridge', pier:'a pier', waterfall:'the spray of a waterfall',
+        tunnel:'a tunnel entrance', pond_river:'the bank of a pond', power:'power lines', garden:'a flower garden' };
+      const place = sp.osm.map(id => clue[id]).find(Boolean);
+      if (place) pages.push('While you’re out, pay special attention to ' + place + '.');
+    }
+    const times = { night:'after dark', day:'in daylight', dawn:'at sunrise', dusk:'at dusk', dawn_dusk:'just after sunrise or near sunset' };
+    if (sp.id === 131) pages.push('Circle Friday on your calendar. That’s when I’d go looking.');
+    else if (sp.moon === 'full') pages.push('Try coming back when the full moon is high.');
+    else if (times[sp.time]) pages.push('You’ll have a better chance ' + times[sp.time] + '.');
+    const weather = Object.keys(Ecology.WEATHER_BOOSTS).find(id =>
+      Ecology.WEATHER_BOOSTS[id].types.some(type => sp.types.includes(type)));
+    const advice = { clear:'a clear day', rain:'a rainy day', partly_cloudy:'a day with scattered clouds',
+      cloudy:'an overcast day', windy:'a breezy day', snow:'a snowy day', fog:'a misty morning' };
+    if (['cold','hot'].includes(sp.temp)) pages.push('It seems happiest when the weather turns ' + sp.temp + '.');
+    else if (advice[weather]) pages.push('If you don’t see one today, give it another try on ' + advice[weather] + '.');
+    return pages;
   }
 
   function friendship(mon) {
-    if (!mon) return 'Choose a partner from your party first.';
+    if (!mon) return ['Let’s find you a partner first. Choose a Pokémon from your party.'];
     const who = mon.nickname || Data.SPECIES_BY_ID[mon.speciesId].name;
     const moves = ['cut','rock_smash','headbutt','flash','dig','sweet_scent']
-      .map(id => ({ name: id.replace('_', ' '), ...Ecology.getPartnerMoStatus(mon, id) }))
+      .map(id => ({ name: id.replace('_', ' ').replace(/\b\w/g, c => c.toUpperCase()), ...Ecology.getPartnerMoStatus(mon, id) }))
       .filter(m => m.canLearn).sort((a,b) => a.required - b.required);
     const next = moves.find(m => !m.unlocked);
     const ready = moves.filter(m => m.unlocked).map(m => m.name);
-    return who + ' has ' + (mon.friendship ?? 70) + '/255 friendship. Walk together and share berries to grow closer. ' +
-      (ready.length ? 'Ready now: ' + ready.join(', ') + '. ' : '') +
-      (next ? 'At ' + next.required + ', you can use ' + next.name + '. ' : '') +
-      'At 255 your partner can gather nearby berries and items.';
+    return [
+      'How’s ' + who + ' doing? Let me take a look… Your friendship is at ' + (mon.friendship ?? 70) + ' out of 255.',
+      'Take walks together and share a berry now and then. Those little moments help ' + who + ' learn to trust you.',
+      ready.length && 'You can already count on ' + who + ' to help with ' + ready.join(', ') + '!',
+      next && 'When your friendship reaches ' + next.required + ', try using ' + next.name + ' together.',
+      'At 255, your partner can even run ahead to pick up berries and items for you!'
+    ].filter(Boolean);
   }
 
   global.PokeEco.Oak = { ensureBriefing, where, friendship };

@@ -3,7 +3,7 @@
  * Zero background GPS polling, zero server required, zero OS push alerts!
  *
  * Modes (only 1 active at a time with strict active-session locking):
- *  1. auto_catch  — Field Bracelet (shared daily timer, custom ball caps, Safari Ball 1.9× buff, escapes add Pity)
+ *  1. auto_catch  — Auto-Catch (shared daily timer, custom ball caps, Safari Ball 1.9× buff, escapes add Pity)
  *  2. trail_hike  — Trail & Hike Mode (Free, min 15m, Top 3 Rarest manual "Trail Discoveries" + pickups)
  *  3. gym_workout — Gym / Workout Mode (Free, 15–90m, 1-Pokémon concentrated XP + physical item)
  *  4. study_focus — Study & Focus Mode (Free, 25/50/90m, Field Research + Partner Friendship + quiet visitor)
@@ -14,7 +14,7 @@
 
   const PokeEco = (global.PokeEco = global.PokeEco || {});
 
-  // Allowed general Poké Balls inside Auto-Catch Field Bracelet (NO conditional/type balls & NO Master Ball!)
+  // Allowed general Poké Balls inside Auto-Catch (NO conditional/type balls & NO Master Ball!)
   const AUTO_CATCH_ALLOWED_BALLS = [
     'poke_ball',
     'great_ball',
@@ -28,7 +28,7 @@
   const MODE_META = {
     auto_catch: {
       id: 'auto_catch',
-      name: 'Field Bracelet',
+      name: 'Auto-Catch',
       icon: 'timer_ball',
       kind: 'walking',
       minDurationMinutes: 5,
@@ -338,7 +338,7 @@
           pityPct: pityPct,
           catchCombo: state.catchCombo
         });
-        // Exclusive Field Bracelet Safari Ball 1.9× Catch Buff!
+        // Exclusive Auto-Catch Safari Ball 1.9× Catch Buff!
         let chance = info.chance;
         if (bid === 'safari_ball') {
           chance = Math.min(0.95, chance * 1.9);
@@ -372,7 +372,7 @@
             caughtAt: new Date().toLocaleDateString(),
             caughtArea: (enc.routeEnv && enc.routeEnv.areaName) || envNow.areaName || 'Auto-Catch Route',
             caughtPlaceName: (enc.routeEnv && enc.routeEnv.areaName) || envNow.areaName || 'the wild',
-            caughtBehavior: 'caught via Field Bracelet',
+            caughtBehavior: 'caught via Auto-Catch',
             caughtBiome: (enc.routeEnv && enc.routeEnv.biome) || envNow.biome,
             caughtWeather: envNow.weatherLabel,
             caughtTempC: envNow.tempC,
