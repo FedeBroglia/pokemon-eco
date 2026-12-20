@@ -30,7 +30,7 @@
     const keep = new Set(recentMessages(state.pokenavInbox, kind));
     // Durable mission receipts and once-only reward IDs live independently of the viewport.
     state.pokenavInbox = state.pokenavInbox.filter(m => contactOf(m)!==kind || keep.has(m) ||
-      m.completed || (!m.exchange && !m.levelReport && !m.id?.startsWith('oak_money_')));
+      m.completed || (!m.exchange && !m.levelReport && !m.evolutionReport && !m.id?.startsWith('oak_money_')));
   }
   function recordExchange(save, kind, sender, question, body, extra = {}) {
     const replies = Array.isArray(body) ? body : [body];
@@ -81,7 +81,7 @@
   P.Mail = { canReviewMoves, specimen, recentMessages, trimHistory, contactOf, markRead, readThread, fossilLesson, recordExchange };
 
   P.createInbox = function ({ getState, getRows, getPartner, trainerFrame, updateBadge, refreshProfile,
-      showToast, showIdle, showContacts, openMoves, finishResearch, openInbox }) {
+      showToast, showIdle, showContacts, openMoves, openEvolution, finishResearch, openInbox }) {
     const $ = id => document.getElementById(id);
     const grid = $('contact-grid'), thread = $('nav-thread'), log = $('thread-log');
     const search = $('oak-search'), results = $('oak-results');
@@ -295,6 +295,8 @@
       heading.append(element('strong','',staleRod ? 'Fishing survey' : title), element('small','',m.date));
       card.append(heading, P.TypeIcons.inText(element('div', '', body)));
       photo(card,m.attachment);
+      if (m.evolutionReport && [...getState().party,...getState().box].some(p=>p.uid===m.monUid && p.evolutionNotice?.length))
+        card.appendChild(button('View evolution',()=>openEvolution(m.monUid),'primary-btn'));
       if (canReviewMoves(m) && [...getState().party,...getState().box].some(p=>p.uid===m.monUid))
         card.appendChild(button('Review moves',()=>openMoves(m.monUid),'primary-btn'));
       if ((m.missionId || m.id==='sleep_ready') && !pending) {
@@ -623,7 +625,7 @@
       }
       if (!all.length) {
         const greeting = {
-          reports: 'Your team’s level and move updates will appear here.',
+          reports: 'Level, move and evolution updates will appear here.',
           oak: 'Ah, there you are! I’ve just opened my field notebook.',
           chef: 'One moment, I’ve got a pan on the stove! What are we making?',
           caretaker: 'Everyone’s settled in for a nap. How’s your partner?',

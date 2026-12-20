@@ -426,8 +426,6 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
  .box-tools [name=query] { grid-column:auto; }
  .box-tools small { grid-column:1/-1; max-width:none; }
 }
-.battle-sleep { z-index:12; top:24%; bottom:auto; right:23%; pointer-events:none; }
-#enc-player-sleep { top:20%; right:15%; }
 #medicine-picker { z-index:3200; }
 #medicine-picker .encounter-head { display:flex; align-items:center; gap:12px; }
 #medicine-picker button { min-height:44px; }
@@ -591,3 +589,14 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
 .status-badge img { display:block; width:36px; height:12px; image-rendering:pixelated; }
 .field-indicator { image-rendering:pixelated; vertical-align:middle; }
 .partner-emote:has(.field-indicator) { padding:0; background:none; border:none; box-shadow:none; }
+
+#bat-ply-types { display:flex; gap:3px; margin:2px 0; }
+#bat-ply-types .type-icon { width:36px; height:18px; }
+#enc-stage.in-battle-mode :is(#enc-wild-center,#enc-partner-observer).knocked-out {
+  pointer-events:none;
+  animation:enc-faint 260ms ease-out forwards;
+}
+@keyframes enc-faint { from {opacity:1; translate:0 0} to {opacity:0; translate:0 20px} }
+@media (prefers-reduced-motion:reduce) {
+  #enc-stage.in-battle-mode :is(#enc-wild-center,#enc-partner-observer).knocked-out { animation:none; opacity:0; }
+}

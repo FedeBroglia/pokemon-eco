@@ -65,6 +65,9 @@ Start with a short record in the change description. Include the stable ID, name
 
 - [ ] For new type or status badges, check the battle HUD, move editor, Pokédex, storage, starter selection, ecology table, mission cards and message text. Keep searches, native options and screen reader labels readable. For the supplied Ruby/Sapphire set use `./tools/import-ruby-ui.ps1 -Graphics "<path to graphics>"`. Check transparency and contrast on both daylight and night backgrounds.
 
+- [ ] For new evolutions, test Party and PC readiness after leveling up, gaining and using an item, moving between boxes and reloading. Open the exact individual from PokéNav Reports and verify no item is spent until the player chooses an evolution. Check split evolutions and duplicate species.
+- [ ] For new encounter sprites, check feet against the shadow with transparent margins and status slowdown. Test the player’s type badges after a switch, the slide and fade on knockout, and the next opponent. Keep sleep Zs on the map only. Check that fed berries shrink away before the ball returns and that fishing faces the chosen ripple on a rotated map.
+
 ## Before release
 
 Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `git diff --check`. Exercise a phone-sized layout with simulated GPS, an old save and a new save. Test back navigation, reduced motion and missing network data. Update changed script and stylesheet versions in `index.html`. For an approved release verify that Pages serves the tested files.

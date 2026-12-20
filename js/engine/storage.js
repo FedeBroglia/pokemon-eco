@@ -403,6 +403,9 @@
   }
 
   function save(state) {
+    // A notification error must never prevent a player's progress from saving.
+    try { PokeEco.Storage.beforeSave?.(state); }
+    catch (error) { console.warn('Could not update evolution reports',error); }
     try {
       global.localStorage.setItem(SAVE_KEY, JSON.stringify(state));
       return true;

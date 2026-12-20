@@ -821,6 +821,12 @@
   }
 
   function init() {
+    Storage.beforeSave = save => {
+      if (save === state && Progression.reportEvolutions(save,env)) queueMicrotask(syncPokenavUnreadBadge);
+    };
+    for (const id of ['enc-wild-sprite','enc-partner-back']) {
+      $(id).addEventListener('load',e=>alignFeet(e.target));
+    }
     applyFieldIcons();
     bindPockets();
     $('party-exp-share').onclick = () => {
@@ -1031,6 +1037,19 @@
       $('dex-detail-modal').hidden = true;
       switchTab('play');
       togglePokenavPopup('inbox');
+    },
+    openEvolution(uid) {
+      const mon = [...state.party,...state.box].find(m => m.uid===uid);
+      if (!mon || activeBattle || !Ecology.getEvolutionOptions(mon,state.bag,env).some(o=>o.ready)) {
+        showToast('This evolution is no longer available.');
+        return;
+      }
+      inboxUI.close();
+      closeDrawers();
+      switchTab('storage');
+      openStorageMonModal(mon,state.party.includes(mon));
+      const target = $('st-modal-actions').querySelector('[data-evolve]');
+      target?.scrollIntoView({block:'center'});
     },
     openMoves(uid) {
       const mon = [...state.party,...state.box].find(m => m.uid === uid);
@@ -2842,6 +2861,7 @@
     state.pokenavInbox = state.pokenavInbox.filter(m => m && !String(m.id).startsWith('park_nests_') &&
       (!m.idleMode || m.date === Storage.getTodayKey()));
     if (Progression.sync(state)) changed = true;
+    if (Progression.reportEvolutions(state,env)) changed = true;
     refreshOakBriefing();
     const stillPending = [];
     state.pendingEvents.forEach(function (ev) {
@@ -5339,7 +5359,14 @@
     return 'normal';
   }
 
+  function faceFishingSpot(asset) {
+    if (!walker || !asset || !Number.isFinite(asset.lat) || !Number.isFinite(asset.lon)) return;
+    const bearing = Math.atan2((asset.lon-walker.lon)*Math.cos(walker.lat*Math.PI/180), asset.lat-walker.lat);
+    redDir = headingRadToDir4(worldHeadingToScreenHeading(walker.lat,walker.lon,bearing));
+  }
+
   function updateRedSpriteDom(nowMs) {
+    if (redIsFishing && fishingSession) faceFishingSpot(fishingSession.asset);
     if (!mapMarker || !GbaAssets) return;
     const el = mapMarker.getElement();
     if (!el) return;
@@ -6576,6 +6603,7 @@
 
   function startFishingMinigame(asset, rodId) {
     if (fishingSession) return;
+    faceFishingSpot(asset);
     redIsFishing = true;
     setRedFishingExclam(false);
     updateRedSpriteDom(Date.now());
@@ -6906,6 +6934,9 @@
     }
 
     if (asset.kind === 'water_ripple') {
+      if (fishingSession) return;
+      faceFishingSpot(asset);
+      updateRedSpriteDom(Date.now());
       const rodId = equippedRod();
       if (!rodId) {
         setFieldLog('Catch a wild Water type, then beat the Fisherman to earn a rod.');
@@ -9811,7 +9842,32 @@
       TRUE_HOVER_SPRITE_IDS.indexOf(sp.id) !== -1;
   }
 
-  // Pixel-art animated encounter shadow matching the exact pixel grid & size of the Gen 5 sprite!
+  // GIF frames have different amounts of transparent space below the feet.
+  // Measure once per local image and leave the catch target and shadow in place.
+  const footPadding = new Map();
+  function alignFeet(img) {
+    if (!img.complete || !img.naturalWidth || !img.offsetHeight) return;
+    const back = img.id === 'enc-partner-back';
+    const url = img.currentSrc || img.src;
+    if (!footPadding.has(url)) {
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img,0,0);
+      const pixels = ctx.getImageData(0,0,canvas.width,canvas.height).data;
+      let last = pixels.length-1;
+      while (last >= 0 && pixels[last] < 80) last-=4;
+      const rows = last<0 ? 0 : canvas.height - 1 - Math.floor(last/(4*canvas.width));
+      footPadding.set(url,rows);
+    }
+    const fit = Math.min(img.offsetWidth/img.naturalWidth,img.offsetHeight/img.naturalHeight);
+    const gap = (img.offsetHeight-img.naturalHeight*fit)/2 + footPadding.get(url)*fit;
+    const scale = back ? 1.75 : Number(img.style.getPropertyValue('--spr-scale') || 1);
+    // The rear shadow is inset from the bottom of its holder.
+    img.style.top = Math.round(Math.max(0,gap*scale - (back ? 14 : 0))) + 'px';
+  }
+
   function drawEncounterPixelShadow(nowMs) {
     const canvas = $('enc-wild-shadow');
     const wildImg = $('enc-wild-sprite');
@@ -9896,9 +9952,7 @@
   function immobile() {
     return ['SLP','FRZ'].includes(activeEncounter?.combatState?.status);
   }
-  function showConditions(foe, player) {
-    $('enc-foe-sleep').hidden = !!activeBattle || foe !== 'SLP';
-    $('enc-player-sleep').hidden = true;
+  function showConditions(foe) {
     if (!activeBattle) PokeEco.battleMotion.clear();
     $('enc-stage').dataset.condition = foe || '';
   }
@@ -10358,7 +10412,8 @@
     selectedThrowBerryId = null; // Clear immediately so rapid double-taps cannot double-fire or lock the slot!
     const ballEl = $('enc-throw-ball');
     const ballImg = $('enc-throw-ball-img');
-    const ringOuter = $('enc-target-outer');
+    const encounter = activeEncounter;
+    const target = $('enc-wild-sprite');
 
     if (ballEl) {
       ballEl.classList.remove('is-dragging');
@@ -10367,34 +10422,25 @@
     }
     if (SoundFx) SoundFx.playBallThrow();
 
-    let restX = global.innerWidth / 2;
-    let restY = global.innerHeight - 64;
-    if (ballEl && ballEl.parentElement) {
-      const bp = ballEl.parentElement.getBoundingClientRect();
-      if (bp.width > 0) {
-        restX = bp.left + bp.width / 2;
-        restY = bp.top + 34;
-      }
-    }
-
+    // Measure after releasing the drag so the arc ends at the sprite, not the pointer.
+    ballEl.style.transform = 'none';
+    const origin = ballEl.getBoundingClientRect();
+    const restX = origin.left + origin.width/2, restY = origin.top + origin.height/2;
     const durMs = 390;
     const startT = performance.now();
     function stepBerryArc(now) {
-      const t = Math.min(1, (now - startT) / durMs);
-      let tx = 0;
-      let ty = -250;
-      if (ringOuter) {
-        const rr = ringOuter.getBoundingClientRect();
-        if (rr.width > 0) {
-          tx = (rr.left + rr.width / 2) - restX;
-          ty = (rr.top + rr.height / 2) - restY;
-        }
-      }
+      if (activeEncounter !== encounter || !pogoThrowing || activeBattle) return;
+      const t = Math.max(0,Math.min(1, (now-startT)/durMs));
+      const rect = target.getBoundingClientRect();
+      const tx = rect.left + rect.width*.5 - restX;
+      const ty = rect.top + rect.height*.40 - restY;
       const easeT = 1 - Math.pow(1 - t, 1.45);
       const x = tx * easeT;
       const arcLift = Math.sin(t * Math.PI) * 105;
       const y = ty * easeT - arcLift;
-      const scale = Math.max(0.45, 1.0 - 0.48 * easeT);
+      const remaining = Math.min(1,(1-t)/.21);
+      const scale = (1-.48*easeT)*remaining;
+      ballEl.style.opacity = String(remaining);
       const rot = t * 420;
       if (ballEl) {
         ballEl.style.transform = 'translate3d(' + x.toFixed(1) + 'px, ' + y.toFixed(1) + 'px, 0) scale(' + scale.toFixed(3) + ')';
@@ -10433,9 +10479,15 @@
         setTimeout(function () { wc.classList.remove('enc-wild-happy'); }, 520);
       }
 
+      // Swap in the next ball at rest without animating the berry back down.
       resetThrowBallElement();
+      ballEl.style.transition = 'none';
+      ballEl.style.visibility = 'hidden';
       renderEncounterControls();
       updatePogoBallCircle();
+      void ballEl.offsetWidth;
+      ballEl.style.visibility = '';
+      ballEl.style.transition = '';
       if ($('enc-log')) {
         $('enc-log').textContent = 'Fed ' + Data.ITEMS[berryId].name + ' to ' + (activeEncounter ? activeEncounter.species.name : 'the Pokémon') + '! ' + Data.ITEMS[berryId].desc;
       }
@@ -10906,6 +10958,8 @@
     const sp = enc.species;
     const sz = enc.size;
 
+    $('enc-wild-center').classList.remove('knocked-out');
+    $('enc-partner-observer').classList.remove('knocked-out');
     // Reset catch-stage, drawers & Poké Ball completely so every encounter opens clean & full-screen!
     clearCatchShakeTimers();
     if (catchCloseTimerId) {
@@ -10985,6 +11039,7 @@
       const fallbackUrl = Data.getFallbackSpriteUrl(sp.id, enc.shiny);
       if (wildImg.dataset.loadedKey === (sp.id + '_' + (enc.shiny ? 1 : 0)) && wildImg.complete && wildImg.naturalWidth > 0) {
         wildImg.classList.remove('is-loading');
+        alignFeet(wildImg);
         if (loadBadge) loadBadge.hidden = true;
         drawEncounterPixelShadow(performance.now());
       } else {
@@ -12653,6 +12708,7 @@
       if (!opt.ready) return;
       const btnEvo = document.createElement('button');
       btnEvo.type = 'button';
+      btnEvo.dataset.evolve = opt.toId;
       btnEvo.className = 'primary-btn';
       btnEvo.textContent = (opt.consumeItemId ? 'Use ' + Data.ITEMS[opt.consumeItemId].name : 'Evolve') + ' → ' + opt.toName;
       btnEvo.addEventListener('click', function () {
@@ -13770,7 +13826,10 @@
     if (!activeBattle) return;
     const p = activeBattle.playerUnit;
     const f = activeBattle.foeUnit;
-    showConditions(f?.mon.status, p?.mon.status);
+    showConditions(f?.mon.status);
+    $('enc-wild-center').classList.toggle('knocked-out',f.mon.hp<=0);
+    $('enc-partner-observer').classList.toggle('knocked-out',p.mon.hp<=0);
+    $('bat-ply-types').innerHTML = TypeIcons.html(p.species.types);
 
     if ($('battle-header-badge')) {
       if (activeBattle.mode === 'trainer') {
@@ -14020,6 +14079,8 @@
 
     if (encBox) encBox.hidden = false;
     if (isTrainer) encounterScene.enter(cfg.trainerNpc,env.biome,true);
+    alignFeet($('enc-wild-sprite'));
+    alignFeet($('enc-partner-back'));
     // Trigger smooth CSS transition: deck slides UP, wild mon shrinks & glides slightly up-right, partner slides in slowly (0.72s)!
     if (stage) {
       if (wasHidden) {

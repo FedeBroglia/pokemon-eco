@@ -49,6 +49,48 @@
     return addMessage(save, 'level_' + mon.uid + '_' + mon.level, 'PokéNav Reports',
       'Level up!', levelNews(mon, before, newMoveIds), { levelReport: true, newMoveIds, monUid:mon.uid, contact:'reports' });
   }
+  // The regular evolution picker remains the authority. A save may be triggered
+  // by a GPS update, so only rebuild options when relevant inputs change.
+  const checkedEvolution = new WeakMap();
+  function reportEvolutions(save, env) {
+    if (!save?.started || !save.bag) return false;
+    const inventory = Object.keys(save.bag).filter(id => (id.endsWith('_stone') || id === 'linking_cord') && save.bag[id]>0).sort().join(',');
+    const conditions = inventory + '/' + env?.time;
+    const removed = new Set((save.pokenavInbox || []).filter(m=>m.evolutionReport).map(m=>m.monUid));
+    let changed = false;
+    for (const group of [save.party,save.box]) for (const mon of group || []) {
+      if (!mon?.uid) continue;
+      removed.delete(mon.uid);
+      const stage = mon.everstoneEvolved && mon.statOverrideSpeciesId || mon.speciesId;
+      if (!Data.SPECIES_BY_ID[stage]?.evo && !mon.evolutionNotice) continue;
+      const inputs = [stage,mon.level,mon.friendship,conditions].join(':');
+      if (checkedEvolution.get(mon) === inputs) continue;
+      checkedEvolution.set(mon,inputs);
+      const ready = global.PokeEco.Ecology.getEvolutionOptions(mon,save.bag,env).filter(o=>o.ready);
+      const previous = mon.evolutionNotice || [];
+      const available = ready.map(o=>o.toId);
+      const newlyReady = ready.some(o=>!previous.includes(o.toId));
+      if (!newlyReady && previous.length === available.length) continue;
+      changed = true;
+      mon.evolutionNotice = available;
+      // Keep a single actionable report per individual, including split evolutions.
+      const id = 'evolution_' + mon.uid;
+      save.pokenavInbox = (save.pokenavInbox || []).filter(m => m.id !== id);
+      if (!available.length) continue;
+      const name = mon.nickname || Data.SPECIES_BY_ID[mon.speciesId].name;
+      addMessage(save,id,'PokéNav Reports','Ready to evolve!',
+        name + ' (Lv. ' + mon.level + ') can evolve into ' + ready.map(o=>o.toName).join(' or ') + '!',
+        {contact:'reports',evolutionReport:true,monUid:mon.uid,read:!newlyReady});
+    }
+    removed.delete(save.caretakerStay?.mon?.uid);
+    if (removed.size) {
+      save.pokenavInbox = save.pokenavInbox.filter(m=>!m.evolutionReport || !removed.has(m.monUid));
+      changed = true;
+    }
+    if (changed) global.PokeEco.Mail?.trimHistory(save,'reports');
+    return changed;
+  }
+
   function purchase(save, id, qty) {
     if (!canBuy(save, id) || !Number.isInteger(qty) || qty < 1 || qty > 99) return null;
     const cost = Data.ITEMS[id].price * qty;
@@ -169,5 +211,5 @@
     return (next[1] - n) + ' more ' + (next[1]-n === 1 ? 'entry' : 'entries') + ' for ' + names.join(', ') + ' · ' + n + '/' + next[1];
   }
   global.PokeEco.Progression = { pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
-    waterGoals, roles, finishBattle, meet, mission, claimSurvey, nextUnlock, sync, addMessage, levelNews, reportLevel, moneyAdvice, moneyTip };
+    waterGoals, roles, finishBattle, meet, mission, claimSurvey, nextUnlock, sync, addMessage, levelNews, reportLevel, reportEvolutions, moneyAdvice, moneyTip };
 })(window);
