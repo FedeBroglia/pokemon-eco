@@ -11,7 +11,7 @@
     razz_berry: 0, pinap_berry: 0,
     potion: 'battle', antidote: 3, awakening: 3, paralyze_heal: 3, super_potion: 10,
     full_heal: 40, revive: 'battle', hyper_potion: 45, max_potion: 65,
-    fishing_lure: 'rod', fishing_lure_pack: 'rod', repel: 0, super_repel: 35, honey_lure: 15
+    fishing_lure: 'rod', fishing_lure_pack: 'rod', repel: 0, super_repel: 35, honey_lure: 40
   };
   const rods = { old_rod: 1, good_rod: 30, super_rod: 75 };
   function caught(save) {
@@ -29,11 +29,15 @@
     return addMessage(save, 'oak_money_' + global.PokeEco.Storage.getTodayKey(), 'Professor Oak',
       'Earning Pokédollars', moneyAdvice);
   }
-  function levelNews(mon, before) {
+  function movesUnlocked(mon, before) {
     const sp = Data.SPECIES_BY_ID[mon.speciesId];
-    const { getMoveLibrary, MOVES } = global.PokeEco.CombatData;
+    const { getMoveLibrary } = global.PokeEco.CombatData;
     const old = new Set(getMoveLibrary(sp,before).map(m=>m.id));
-    const unlocked = getMoveLibrary(sp,mon.level).filter(m=>!old.has(m.id)).map(m=>MOVES[m.id].name);
+    return getMoveLibrary(sp,mon.level).filter(m=>!old.has(m.id)).map(m=>m.id);
+  }
+  function levelNews(mon, before, ids=movesUnlocked(mon,before)) {
+    const sp = Data.SPECIES_BY_ID[mon.speciesId];
+    const unlocked = ids.map(id=>global.PokeEco.CombatData.MOVES[id].name);
     return (mon.nickname || sp.name) + ' reached Lv. ' + mon.level + '!' +
       (unlocked.length ? ' New moves available — ' + unlocked.join(', ') + '.' : '');
   }
@@ -41,8 +45,9 @@
     if (!mon || !(mon.level > before)) return false;
     if (!mon.moves?.length) mon.moves=global.PokeEco.CombatData.getLevelUpMoves(Data.SPECIES_BY_ID[mon.speciesId],before);
     global.PokeEco.Combat.ensureCombatState(mon);
+    const newMoveIds = movesUnlocked(mon,before);
     return addMessage(save, 'level_' + mon.uid + '_' + mon.level, 'PokéNav Reports',
-      'Level up!', levelNews(mon, before), { levelReport: true, monUid:mon.uid, contact:'reports' });
+      'Level up!', levelNews(mon, before, newMoveIds), { levelReport: true, newMoveIds, monUid:mon.uid, contact:'reports' });
   }
   function purchase(save, id, qty) {
     if (!canBuy(save, id) || !Number.isInteger(qty) || qty < 1 || qty > 99) return null;

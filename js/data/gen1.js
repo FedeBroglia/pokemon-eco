@@ -488,9 +488,9 @@
     old_rod:       { id: 'old_rod',       name: 'Old Rod',       category: 'rod',   price: 0,    desc: 'Basic fishing rod for Water Ripples (Magikarp, Poliwag, Goldeen).' },
     good_rod:      { id: 'good_rod',      name: 'Good Rod',      category: 'rod',   price: 1500, desc: 'Upgraded fishing rod for Water Ripples (Psyduck, Krabby, Horsea, Staryu, Tentacool).' },
     super_rod:     { id: 'super_rod',     name: 'Super Rod',     category: 'rod',   price: 3500, desc: 'Master fishing rod for Water Ripples (Gyarados, Dratini, Lapras, Seadra, Slowbro).' },
-    helix_fossil:  { id: 'helix_fossil',  name: 'Helix Fossil',  category: 'fossil', price: 0, revivesTo: 138, desc: 'An ancient spiral fossil. Give to the traveling Fossil Maniac to revive Omanyte!' },
-    dome_fossil:   { id: 'dome_fossil',   name: 'Dome Fossil',   category: 'fossil', price: 0, revivesTo: 140, desc: 'An ancient shell fossil. Give to the traveling Fossil Maniac to revive Kabuto!' },
-    old_amber:     { id: 'old_amber',     name: 'Old Amber',     category: 'fossil', price: 0, revivesTo: 142, desc: 'Translucent stone containing ancient DNA. Give to the traveling Fossil Maniac to revive Aerodactyl!' }
+    helix_fossil:  { id: 'helix_fossil',  name: 'Helix Fossil',  category: 'fossil', price: 0, revivesTo: 138, art: 'assets/fossils/helix-fossil.png', desc: 'A fossil of an ancient Pokémon that lived in the sea. Its shell coils into a tight spiral.' },
+    dome_fossil:   { id: 'dome_fossil',   name: 'Dome Fossil',   category: 'fossil', price: 0, revivesTo: 140, art: 'assets/fossils/dome-fossil.png', desc: 'A fossil of an ancient Pokémon that lived on the seabed. Its hard shell is shaped like a dome.' },
+    old_amber:     { id: 'old_amber',     name: 'Old Amber',     category: 'fossil', price: 0, revivesTo: 142, art: 'assets/fossils/old-amber.png', desc: 'A piece of amber formed from ancient tree resin. Traces of a Pokémon’s DNA are preserved inside.' }
   };
 
   const CHEF_RECIPES = [
@@ -580,6 +580,7 @@
   };
 
   PokeEco.Data = {
+    FOSSILS: Object.values(ITEMS).filter(item => item.category === 'fossil'),
     SPECIES_LIST: SPECIES_LIST,
     SPECIES_BY_ID: SPECIES_BY_ID,
     SPECIES_DEFAULTS_BY_ID: SPECIES_DEFAULTS_BY_ID,

@@ -3908,7 +3908,13 @@
         if (!nel || nel.style.display === 'none') continue;
         const nc = nel.querySelector('.nurse-npc-canvas');
         if (nc && GbaAssets && GbaAssets.drawOfficialNpcSprite) {
-          GbaAssets.drawOfficialNpcSprite(nc, (npc.data && npc.data.spriteKey) || 'nurse', Math.floor(now / 700) % 2);
+          const key = npc.data?.spriteKey || 'nurse';
+          // The two front frames on these sheets are walking steps, not idle poses.
+          if (key === 'chef' || key === 'caretaker') {
+            if (nc.dataset.restPose !== key && GbaAssets.drawOfficialNpcSprite(nc,key,0)) nc.dataset.restPose=key;
+          } else {
+            GbaAssets.drawOfficialNpcSprite(nc,key,Math.floor(now / 700) % 2);
+          }
         }
       }
 
@@ -7311,8 +7317,7 @@
     const grid = $('fossil-choice-grid');
     if (!modal || !body || !grid) return;
 
-    const fossilIds = ['helix_fossil', 'dome_fossil', 'old_amber'];
-    const totalFossils = fossilIds.reduce(function (acc, fid) { return acc + ((state.bag && state.bag[fid]) || 0); }, 0);
+    const totalFossils = Data.FOSSILS.reduce((sum,item)=>sum+(state.bag[item.id] || 0),0);
 
     body.innerHTML =
       (totalFossils > 0
@@ -7320,22 +7325,16 @@
         : 'No fossils in your Bag yet.');
 
     grid.innerHTML = '';
-    fossilIds.forEach(function (fid) {
-      const it = Data.ITEMS[fid];
-      const sp = Data.SPECIES_BY_ID[it.revivesTo];
+    Data.FOSSILS.forEach(function (it) {
+      const fid = it.id;
       const qty = (state.bag && state.bag[fid]) || 0;
       const card = document.createElement('div');
       card.className = 'fossil-choice-card' + (qty <= 0 ? ' is-empty' : '');
-      card.innerHTML =
-        '<div class="fossil-choice-icon">' + itemIconImg(fid, 44) + '</div>' +
-        '<div class="fossil-choice-info">' +
-          '<strong>' + escapeHtml(it.name) + '</strong>' +
-          '<div class="modifiers-cell">Revives into <strong>' + escapeHtml(sp ? sp.name : 'Ancient Pokémon') + '</strong> · Owned: <strong>' + qty + '</strong></div>' +
-        '</div>';
+      card.innerHTML = fossilDetails(it,qty);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = qty > 0 ? 'primary-btn' : '';
-      btn.textContent = qty > 0 ? ('Revive ' + (sp ? sp.name : '')) : 'None Owned';
+      btn.textContent = qty > 0 ? 'Revive' : 'None owned';
       btn.disabled = !state.started || qty <= 0 || !!npc.revived;
       btn.addEventListener('click', function () { handleReviveFossil(fid); });
       card.appendChild(btn);
@@ -12112,6 +12111,12 @@
     (targets.firstElementChild || $('medicine-back')).focus();
   }
 
+  function fossilDetails(it,qty) {
+    return '<div class="fossil-choice-icon"><img src="'+escapeHtml(it.art)+'" alt="" width="54" height="54"></div>'+
+      '<div class="fossil-choice-info"><strong>'+escapeHtml(it.name)+' ×'+qty+'</strong>'+
+      '<div class="fossil-desc">'+escapeHtml(it.desc)+'</div></div>';
+  }
+
   function renderItemBag() {
     function bagItemTile(id, label, qty) {
       if (!qty) return '';
@@ -12179,11 +12184,8 @@
       bagItemTile('linking_cord', 'Linking Cord', state.bag.linking_cord || 0)
     ].join('');
 
-    const fossilCards = [
-      bagItemTile('helix_fossil', 'Helix Fossil', state.bag.helix_fossil || 0),
-      bagItemTile('dome_fossil', 'Dome Fossil', state.bag.dome_fossil || 0),
-      bagItemTile('old_amber', 'Old Amber', state.bag.old_amber || 0)
-    ].join('');
+    const fossilCards = Data.FOSSILS.filter(it=>state.bag[it.id]>0)
+      .map(it=>'<div class="fossil-choice-card bag-fossil">'+fossilDetails(it,state.bag[it.id])+'</div>').join('');
 
     const medCards = Object.values(Data.ITEMS).filter(item => item.category === 'medicine')
       .map(it => bagItemTile(it.id, it.name, state.bag[it.id])).join('');

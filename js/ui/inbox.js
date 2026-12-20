@@ -67,19 +67,18 @@
     return facts[sp.id] || ['Here’s a sketch of ' + sp.name + '!', sp.apiFlavor || sp.flavor];
   }
   function specimen(state) {
-    const entries = [
-      [138,'helix_fossil','See that spiral? The shell curled around Omanyte as it grew.'],
-      [140,'dome_fossil','See the smooth dome? That was the hard shell on Kabuto’s back.'],
-      [142,'old_amber','A drop of sticky tree resin can harden into amber. This one holds a clue to Aerodactyl!']
-    ].filter(([id,item])=>Data.SPECIES_BY_ID[id] && Data.ITEMS[item]);
-    const i = (state.fossilIndex || 0) % entries.length;
+    const entries=Data.FOSSILS;
+    const i=(state.fossilIndex || 0)%entries.length;
     state.fossilIndex = i+1;
-    const [species,item,detail] = entries[i];
-    const name=Data.ITEMS[item].name;
-    return {species,item,lines:['Here’s a close look at '+name+'. '+detail,
-      'If you ever find one like this, bring it to me!']};
+    const item=entries[i];
+    return {item:item.id,lines:[item.desc]};
   }
-  P.Mail = { specimen, recentMessages, trimHistory, contactOf, markRead, readThread, fossilLesson, recordExchange };
+  function canReviewMoves(m) {
+    // Older reports stored the list only in their sentence.
+    return !!(m.levelReport && m.monUid && (Array.isArray(m.newMoveIds)
+      ? m.newMoveIds.length : m.body?.includes('New moves available — ')));
+  }
+  P.Mail = { canReviewMoves, specimen, recentMessages, trimHistory, contactOf, markRead, readThread, fossilLesson, recordExchange };
 
   P.createInbox = function ({ getState, getRows, getPartner, trainerFrame, updateBadge, refreshProfile,
       showToast, showIdle, showContacts, openMoves, finishResearch, renderResearch }) {
@@ -241,17 +240,26 @@
     function photo(card, attachment) {
       if (!attachment) return;
       const sp = Data.SPECIES_BY_ID[attachment.species];
-      if (!sp) return;
+      const specimen = Data.ITEMS[attachment.item];
+      if (!sp && !specimen) return;
       const image = element('img','field-photo' + (attachment.silhouette ? ' mystery-photo' : ''));
-      const item = attachment.item && GbaAssets.getItemIconUrl(attachment.item);
+      const item = specimen && (specimen.art || GbaAssets.getItemIconUrl(specimen.id));
       image.alt = item ? Data.ITEMS[attachment.item].name : attachment.silhouette ? 'Pokémon silhouette' : sp.name;
       image.src = item || Data.getFallbackSpriteUrl(sp.id,false);
       image.loading = 'lazy';
-      image.onerror = () => image.remove();
+      image.onerror = () => {
+        if (specimen?.art) {
+          image.onerror=()=>image.remove();
+          image.src=GbaAssets.getItemIconUrl(specimen.id);
+        } else image.remove();
+      };
       card.appendChild(image);
     }
     function bubble(m, latestSurvey) {
-      const replies = m.leadReplies || [];
+      // Resolve earlier specimen cards from the same item record as new messages.
+      const fossil = current==='fossil_maniac' && Data.ITEMS[m.attachment?.item]?.category==='fossil'
+        ? Data.ITEMS[m.attachment.item] : null;
+      const replies = fossil ? [] : m.leadReplies || [];
       const sent = m === pending ? delivered : replies.length;
       if (m.question) log.appendChild(element('div', m === pending && !sent ? 'my-reply sending' : 'my-reply', m.question));
       for (let i = 0; i < sent; i++) {
@@ -266,12 +274,12 @@
       }
       const card = element('article', 'thread-bubble' + (m.read ? '' : ' unread'));
       const heading = element('div', 'thread-stamp');
-      const title = ['archive', 'partner'].includes(current) ? [m.sender, m.title].filter(Boolean).join(' · ') : m.title;
+      const title = fossil ? fossil.name : ['archive', 'partner'].includes(current) ? [m.sender, m.title].filter(Boolean).join(' · ') : m.title;
 
       // Early trainer messages pointed at a call button that has since moved.
       const staleRod = m.contact==='fisherman' && m.id?.startsWith('ready_') &&
         Progression.mission(getState(),'fisherman')?.id === m.id.slice(6) && !Progression.mission(getState(),'fisherman').ready;
-      const body = staleRod ? 'Bring your Pokédex down to the pier. Let’s see how many kinds of Water Pokémon you’ve found!' :
+      const body = fossil ? fossil.desc : staleRod ? 'Bring your Pokédex down to the pier. Let’s see how many kinds of Water Pokémon you’ve found!' :
         m.id === 'sleep_ready' && !getState().bag.poke_flute ?
         'I think I’ve found a melody that might wake our friend. Open Missions to finish our research.' :
         m.contact && !m.exchange ? String(m.body || '')
@@ -281,7 +289,7 @@
       heading.append(element('strong','',staleRod ? 'Fishing survey' : title), element('small','',m.date));
       card.append(heading, element('div', '', body));
       photo(card,m.attachment);
-      if (m.levelReport && m.monUid && [...getState().party,...getState().box].some(p=>p.uid===m.monUid))
+      if (canReviewMoves(m) && [...getState().party,...getState().box].some(p=>p.uid===m.monUid))
         card.appendChild(button('Review moves',()=>openMoves(m.monUid),'primary-btn'));
       if ((m.missionId || m.id==='sleep_ready') && !pending) {
         const inst = getState().missions?.active?.find(a=>a.id===(m.missionId || Missions.sleepStudy));
@@ -430,9 +438,9 @@
             return exchange(title===label ? prompts[label] : prompts['Ask more'], [...lines,caption], {attachment:{species}});
           }
           if (label === 'Fossils') {
-            const {species,item}=lines;
+            const {item}=lines;
             return exchange(title===label ? 'What does a fossil look like?' : 'Could I see another fossil?',
-              lines.lines,{attachment:{species,item}});
+              lines.lines,{attachment:{item}});
           }
           exchange(prompts[title], lines);
         } : chooseSpecies);

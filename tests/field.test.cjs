@@ -801,11 +801,20 @@ test('moves never auto-replace a full set, preserve benched PP, and survive relo
   Combat.healPokemonFull(mon);
   assert.equal(mon.moves[3].pp,mon.moves[3].maxPp);
 });
-test('legacy IV fields are inert and Honey Lure unlocks at 15',()=>{
+test('legacy IV fields are inert and Honey Lure unlocks at 40',()=>{
   const mon={speciesId:25,level:80};
   assert.deepEqual(Combat.calcStats(mon),Combat.calcStats({...mon,ivs:{hp:31,atk:1,def:31}}));
-  assert.equal(PokeEco.Progression.canBuy(dexSave(14),'honey_lure'),false);
-  assert.ok(PokeEco.Progression.canBuy(dexSave(15),'honey_lure'));
+  const p=PokeEco.Progression;
+  for(const n of [14,15,30,39,40,41]) assert.equal(p.canBuy(dexSave(n),'honey_lure'),n>=40);
+  const s=dexSave(40);
+  p.sync(s);
+  p.sync(s);
+  assert.equal(s.pokenavInbox.filter(m=>m.id==='gift_honey_lure').length,1);
+  const previous=dexSave(39);
+  previous.bag.honey_lure=2;
+  p.sync(previous);
+  assert.equal(previous.bag.honey_lure,2);
+  assert.equal(p.purchase(previous,'honey_lure',1),null);
 });
 test('caretaker grants the same XP for equal distance, honors old bookings and stops on time',()=>{
   for(const level of [3,50]){
@@ -837,4 +846,38 @@ test('fossil specimens cycle independently from the ancient species notebook',()
   const items=Array.from({length:4},()=>PokeEco.Mail.specimen(s).item);
   assert.deepEqual(items,['helix_fossil','dome_fossil','old_amber','helix_fossil']);
   assert.equal(s.fossilLessons,undefined);
+});
+
+test('only a move unlock adds the Review moves action to level reports',()=>{
+  const {Progression,Mail}=PokeEco;
+  const s=dexSave(1);
+  const m={speciesId:19,uid:'party-member',level:19};
+  Combat.ensureCombatState(m);
+  for (const level of [20,21]) {
+    m.level=level;
+    Progression.reportLevel(s,m,level-1);
+  }
+  const [ordinary,unlocked]=s.pokenavInbox;
+  assert.equal(Mail.canReviewMoves(ordinary),false);
+  assert.match(ordinary.body,/Lv. 21!/);
+  assert.equal(Mail.canReviewMoves(unlocked),true);
+  assert.deepEqual(unlocked.newMoveIds,['hyper_fang']);
+  for (const old of [ordinary,unlocked]) {
+    const legacy={...old};delete legacy.newMoveIds;
+    assert.equal(Mail.canReviewMoves(legacy),old===unlocked);
+  }
+  m.uid='second-member';
+  Progression.reportLevel(s,m,18);
+  assert.equal(Mail.canReviewMoves(s.pokenavInbox[0]),true);
+});
+test('fossil specimens use shared item text and leave the species a mystery',()=>{
+  const state={};
+  for(const item of Data.FOSSILS) {
+    const specimen=PokeEco.Mail.specimen(state);
+    assert.equal(specimen.item,item.id);
+    assert.deepEqual(specimen.lines,[item.desc]);
+    assert.doesNotMatch(item.desc,/Omanyte|Kabuto|Aerodactyl/);
+    assert.ok(Data.SPECIES_BY_ID[item.revivesTo]);
+    assert.ok(require('node:fs').existsSync(require('node:path').join(__dirname,'..',item.art)));
+  }
 });

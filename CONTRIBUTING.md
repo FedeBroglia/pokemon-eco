@@ -40,6 +40,10 @@ Start with a short record in the change description. Include the stable ID, name
 - [ ] For a new field character, cache the greeting per spawn and verify retaps, contact details and the farewell. Confirm the sprite sheet has real moving frames for each travel mode. Test a missing visual or audio asset through the full interaction.
 - [ ] For a new ecology modifier, test 0°, 20°, 37.5°, 55° and both poles. Verify both local seasons, habitat exclusions and the related Oak tip.
 
+- [ ] Keep specimen descriptions in the item registry. Check the Bag, NPC menu, new messages and old attachments for the same text and no premature species reveal. Keep named Pokémon lessons separate. Use supplied artwork and verify it loads locally.
+- [ ] Test consecutive levels with and without a new move, a multi-level gain, and old reports. A level-up still gets an entry. Only a new move unlock offers Review moves.
+- [ ] For stationary NPCs, identify a resting frame and check that it stays put through several walk cycles. When directional sheets are available, test facing toward the player after walking and rotating the map.
+
 ## Before release
 
 Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `git diff --check`. Exercise a phone-sized layout with simulated GPS, an old save and a new save. Test back navigation, reduced motion and missing network data. Update changed script and stylesheet versions in `index.html`. For an approved release verify that Pages serves the tested files.
