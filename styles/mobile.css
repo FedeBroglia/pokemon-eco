@@ -498,6 +498,11 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
 }
 .field-encounter #enc-stage::before { display:none; }
 .field-encounter #enc-wild-center { --foot-offset:20px; }
+.field-encounter #enc-catch-ball-stage {
+  left:0 !important;
+  top:0 !important;
+  transform:translate3d(var(--ball-ground, 50vw, 56dvh), 0) translate(-50%,-82%);
+}
 .field-encounter #enc-wild-shadow { bottom:var(--foot-offset); transform:translate(-50%,50%); }
 .field-encounter #tab-play > :not(#map-window,#sky-backdrop,#sky-horizon,#weather-palette-shader,#elevation-tint-overlay,.sky-celestial-canvas,.cloud-shadow-canvas,.weather-fx-canvas),
 .field-encounter #map-window .maplibregl-control-container,
@@ -539,7 +544,7 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
   100% {transform:translate3d(68%,22%,0) scale(-1.6,1.6)}
 }
 @media (prefers-reduced-motion:reduce) {
-  .field-encounter #tab-play { transform:none; transition:none; }
+  .field-encounter #tab-play, .field-encounter.enc-throw-focus #tab-play { transform:none; transition:none; }
 }
 
 /* Cover the entire viewport, including gaps between foreground tiles. */

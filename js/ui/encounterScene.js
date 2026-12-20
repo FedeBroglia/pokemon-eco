@@ -72,6 +72,7 @@
   function create({getMap, getReturnPoint, onRestore}) {
     const box = document.getElementById('encounter-box');
     const stage = document.getElementById('enc-stage');
+    const ball = document.getElementById('enc-catch-ball-stage');
     const field = document.getElementById('tab-play');
     let current = null;
     function mask(s) {
@@ -104,6 +105,13 @@
         frame(s, 5100 + Math.random()*2600, true);
       }, delay);
     }
+    // The ball and map share the throw zoom. Project the encounter's ground
+    // point in unscaled map pixels and let the image wobble around its foot.
+    function pinBall(s) {
+      if (s !== current || s.leaving || ball.hidden) return;
+      const {x,y} = s.map.project(s.point);
+      ball.style.setProperty('--ball-ground', x + 'px, ' + y + 'px');
+    }
     function frame(s, duration, drift = false) {
       const {map, battle} = s;
       const pin = document.getElementById('enc-wild-center');
@@ -111,7 +119,11 @@
       // Match the encounter's ground contact, including the existing CSS
       // shift into the upper-right battle position. Never move the hit zones.
       const h = stage.clientHeight;
-      const base = pin.offsetHeight/2 - parseFloat(getComputedStyle(pin).getPropertyValue('--foot-offset'));
+      // The sprite is hidden during shakes and the result. Its zero layout
+      // height must never pull the camera away from the landing spot.
+      const pinHeight = pin.offsetHeight || s.pinHeight || parseFloat(getComputedStyle(pin).height);
+      s.pinHeight = pinHeight;
+      const base = pinHeight/2 - parseFloat(getComputedStyle(pin).getPropertyValue('--foot-offset'));
       const x = battle ? 56 : 0;
       const y = h*0.04 + (battle ? base*0.84 - 68 : base);
       const padding = {top:Math.max(0,2*y),bottom:Math.max(0,-2*y),left:2*x,right:0};
@@ -142,6 +154,8 @@
       field.classList.remove('enc-returning');
       s.map.off('moveend',s.done);
       s.map.off('resize',s.resize);
+      s.map.off('move',s.pinBall);
+      ball.style.removeProperty('--ball-ground');
       finishIntro(s);
       for (const undo of s.undo) {
         try { undo(); } catch (_) { /* The map style was replaced. */ }
@@ -173,6 +187,17 @@
       if (box.hidden) return leave();
       const focus = stage.classList.contains('catch-focus');
       document.body.classList.toggle('enc-throw-focus',focus);
+      const pinned = !ball.hidden;
+      if (s.pinned !== pinned) {
+        s.pinned = pinned;
+        if (s.pinned) {
+          s.map.on('move',s.pinBall);
+          pinBall(s);
+        } else {
+          s.map.off('move',s.pinBall);
+          ball.style.removeProperty('--ball-ground');
+        }
+      }
       if (focus !== s.focus) {
         s.focus = focus;
         if (focus) {
@@ -195,6 +220,7 @@
     });
     const observer = new MutationObserver(sync);
     observer.observe(box,{attributes:true,attributeFilter:['hidden']});
+    observer.observe(ball,{attributes:true,attributeFilter:['hidden']});
     observer.observe(stage,{attributes:true,attributeFilter:['class']});
 
     function enter(target, biome, battle = false) {
@@ -211,8 +237,9 @@
       map.stop();
       const home = {center:map.getCenter(),zoom:map.getZoom(),pitch:map.getPitch(),
         bearing:map.getBearing(),padding:map.getPadding()};
-      const s = current = {map,point,home,battle,focus:false,maxZoom:map.getMaxZoom(),undo:[],marker:target.marker?.getElement()};
+      const s = current = {map,point,home,battle,focus:false,pinned:false,maxZoom:map.getMaxZoom(),undo:[],marker:target.marker?.getElement()};
       s.done = () => restore(s);
+      s.pinBall = () => pinBall(s);
       s.resize = () => { if (current === s && !s.leaving) frame(s,0); };
       try {
         const name = terrainAt(map,point,biome);
