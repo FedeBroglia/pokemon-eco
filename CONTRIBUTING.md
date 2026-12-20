@@ -49,6 +49,8 @@ Start with a short record in the change description. Include the stable ID, name
 - [ ] Test timed training without walking, across a reload and after repeated return checks. Keep any higher legacy reward. Recheck the XP cap and carryover.
 - [ ] Check ground-ball odds across manual, partner and guarded pickups. Stones share 1 in 800 and Linking Cords retain 1 in 400. Test Dig, Rock Smash and Itemfinder separately.
 
+- [ ] Render new missions with the shared list in `js/ui/inbox.js`. Compare each card in PokéNav and the giver’s thread at phone and desktop widths. Test progress, stage transitions and a single reward claim from either entry point. Confirm completed cards are disabled and sorted last.
+
 ## Before release
 
 Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `git diff --check`. Exercise a phone-sized layout with simulated GPS, an old save and a new save. Test back navigation, reduced motion and missing network data. Update changed script and stylesheet versions in `index.html`. For an approved release verify that Pages serves the tested files.

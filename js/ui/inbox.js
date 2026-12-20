@@ -81,7 +81,7 @@
   P.Mail = { canReviewMoves, specimen, recentMessages, trimHistory, contactOf, markRead, readThread, fossilLesson, recordExchange };
 
   P.createInbox = function ({ getState, getRows, getPartner, trainerFrame, updateBadge, refreshProfile,
-      showToast, showIdle, showContacts, openMoves, finishResearch, renderResearch }) {
+      showToast, showIdle, showContacts, openMoves, finishResearch, openInbox }) {
     const $ = id => document.getElementById(id);
     const grid = $('contact-grid'), thread = $('nav-thread'), log = $('thread-log');
     const search = $('oak-search'), results = $('oak-results');
@@ -127,7 +127,7 @@
       bug_survey: 'Can I peek at your Pokédex? I need three different Bug Pokémon for my notebook!'
     };
     let current = null, view = 'messages', limit = 12, previousScroll = 0;
-    const nameOf = kind => getState().contacts?.[kind] || names[kind] || 'PokéNav';
+    const nameOf = kind => getState().contacts?.[kind] || names[kind] || Progression.roles[kind] || 'PokéNav';
     const messages = kind => getState().pokenavInbox.filter(m => contactOf(m) === kind);
     function element(tag, cls, text) {
       const el = document.createElement(tag);
@@ -489,42 +489,88 @@
       view = 'missions';
       renderThread();
     }
-    function missionList(t) {
-      if (current === 'oak') renderResearch(log, t.active, showMissions);
-      else {
-        const fishing = current === 'fisherman';
-        const m = t.active[0];
-        if (m) {
-          const reward = m.reward + (fishing ? ' + 5 lures' : '');
-          const card = button('', () => reviewMission(m), 'review-mission');
-          card.append(element('strong', '', reward), element('span', '', requests[m.id]),
-            element('strong', 'mission-cta', m.ready ? 'Review reward' : 'Check progress'));
-          log.appendChild(card);
-        }
+    // Both PokéNav entry points use the same cards. Only the contact filter differs.
+    function missionCard(list, {id, giver, title, detail, progress, label, action, completed}) {
+      const card = action ? button('', action, 'review-mission')
+        : element(completed ? 'button' : 'article', 'review-mission');
+      card.dataset.mission = id;
+      if (completed) {
+        card.type = 'button';
+        card.disabled = true;
+        card.classList.add('mission-complete');
       }
-      if (!completedCards(log,current) && !t.active.length) log.appendChild(element('div','thread-bubble','No missions yet.'));
+      const heading = element('span','mission-heading');
+      heading.append(element('strong','',title),element('small','',giver));
+      card.append(heading, element('span','',detail));
+      if (progress) card.appendChild(element('span','mission-progress',progress));
+      if (label || completed) card.appendChild(element('strong','mission-cta',completed ? 'Completed' : label));
+      list.appendChild(card);
     }
-    function completedCards(list,kind) {
-      const state = getState(), completed = [];
+    function missionList(list, kind = null) {
+      const state = getState();
+      list.replaceChildren();
+      const refresh = () => kind ? showMissions() : missionList(list);
+      const roles = Object.keys(Progression.roles);
+      const rodTitle = id => Data.ITEMS[id].name + ' + 5 lures';
+      for (const role of roles) {
+        if (kind && role !== kind) continue;
+        const m = Progression.mission(state,role);
+        if (!m) continue;
+        missionCard(list, {
+          id:m.id, giver:nameOf(role), title:role === 'fisherman' ? rodTitle(m.id) : m.reward,
+          detail:requests[m.id], progress:m.progress, label:m.ready ? 'Review reward' : 'Check progress',
+          action() {
+            if (!kind) {
+              openInbox();
+              open(role);
+            }
+            reviewMission(Progression.mission(getState(),role));
+          }
+        });
+      }
+      const matchesContact = def => !kind || (def.giver || names.oak) === nameOf(kind);
+      for (const {def, inst, readyToClaim} of Missions.getOverview(state).active) {
+        if (!matchesContact(def)) continue;
+        const stage = Missions.stageOf(inst);
+        const steps = stage ? [stage.step] : def.steps;
+        const progress = steps.map(step =>
+          step.label + ' · ' + (inst.progress?.[step.id] || 0) + '/' + step.target).join('\n');
+        const card = {
+          id:def.id, giver:def.giver || names.oak, title:def.title + (stage ? ' · Stage ' + (stage.index+1) : ''),
+          detail:stage?.step.story || def.summary, progress
+        };
+        if (stage?.done && !stage.last) {
+          card.label = 'Next stage →';
+          card.action = () => {
+            if (!Missions.advanceStage(state,def.id,stage.index)) return;
+            save();
+            refresh();
+          };
+        } else if (readyToClaim) {
+          card.label = stage ? 'Finish research' : 'Claim reward';
+          card.action = () => { if (finishResearch(def.id)) refresh(); };
+        }
+        missionCard(list,card);
+      }
+      if (!kind && roles.some(role => !state.contacts?.[role]))
+        list.appendChild(element('span','thread-caption','Meet trainers on the map to discover more missions.'));
+      const completed = [];
       for (const id of state.missions?.completed || []) {
         const def = Missions.getDefinition(id);
-        if (def && (!kind || (def.giver || names.oak) === names[kind])) completed.push([def.title,def.summary]);
+        if (def && matchesContact(def)) completed.push({id,giver:def.giver || names.oak,title:def.title,detail:def.summary});
       }
       if (!kind || kind === 'fisherman') {
-        for (const key of Object.keys(Progression.rods)) if (state.bag[key]) completed.push([Data.ITEMS[key].name+' + 5 lures',requests[key]]);
-      }
-      if ((!kind || kind === 'bug_catcher') && state.bugSurveyComplete) completed.push(['Bug survey',requests.bug_survey]);
-      if (completed.length) {
-        list.appendChild(element('strong', 'thread-caption', 'Completed'));
-        for (const [title, detail] of completed) {
-          const card = element('button','review-mission mission-complete');
-          card.type = 'button';
-          card.disabled = true;
-          card.append(element('strong','',title),element('span','',detail),element('strong','mission-cta','Completed'));
-          list.appendChild(card);
+        for (const id of Object.keys(Progression.rods)) {
+          if (state.bag[id]) completed.push({id,giver:nameOf('fisherman'),title:rodTitle(id),detail:requests[id]});
         }
-       }
-      return completed.length;
+      }
+      if ((!kind || kind === 'bug_catcher') && state.bugSurveyComplete)
+        completed.push({id:'bug_survey',giver:nameOf('bug_catcher'),title:'Bug survey',detail:requests.bug_survey});
+      if (completed.length) {
+        list.appendChild(element('strong','thread-caption','Completed'));
+        for (const card of completed) missionCard(list,{...card,completed:true});
+      }
+      if (!list.childElementCount) list.appendChild(element('div','thread-bubble','No missions yet.'));
     }
     function renderThread(target) {
       const t = tasks(current);
@@ -535,7 +581,7 @@
       if (lookup) return;
       log.replaceChildren();
       if (mission) {
-        missionList(t);
+        missionList(log,current);
         log.scrollTop = 0;
         return;
       }
@@ -652,7 +698,7 @@
       }
     };
     return {
-      back, close, inDex, completedCards,
+      back, close, inDex, missionList,
       render() {
         if (!current) renderGrid();
         else if (view === 'messages' && !inDex() && !pending) {
@@ -664,10 +710,6 @@
       preview(m) {
         read(m);
         open(contactOf(m), m);
-      },
-      missions(kind) {
-        open(kind);
-        reviewMission(Progression.mission(getState(), kind));
       },
       fromDex(sp) {
         const card = $('dex-detail-modal').querySelector('.dex-detail-card');

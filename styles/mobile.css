@@ -237,10 +237,9 @@ body.has-universal-back .maplibregl-ctrl-top-right,
   border: none; white-space: normal; overflow-wrap: anywhere; box-shadow: none;
 }
 #oak-dialogue-text::after { content: " ▾"; color: #b33d39; }
-#dex-progress, .contact-missions { display: grid; gap: 7px; margin: 8px 0 14px; padding: 10px; }
-#dex-progress strong, .contact-missions strong { font-size: 18px; font-weight: normal; color: #245b66; }
+#dex-progress { display: grid; gap: 7px; margin: 8px 0 14px; padding: 10px; }
+#dex-progress strong { font-size: 18px; font-weight: normal; color: #245b66; }
 #dex-progress strong:first-child { font-weight: bold; color: var(--teal); }
-.contact-missions button { width: 100%; min-height: 44px; }
 #pokenav-nearby-preview { font-weight: bold; letter-spacing: 1px; }
 #trainer-challenge-quote {
   display: block; width: 100%; min-height: 104px; padding: 12px; text-align: left;
@@ -381,7 +380,14 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
   max-height: min(22dvh,164px); height:auto; margin:0 0 6px; padding:5px;
   border:2px solid #80b5b0; background:var(--paper); box-shadow:0 -5px 12px #0c3c4c22;
 }
-#nav-thread .review-mission {
+#pokenav-missions-list {
+  padding:10px 8px; background:#deeeec; border:1px solid #b2d6d3; border-radius:14px;
+}
+.mission-heading { display:flex; flex-wrap:wrap; gap:3px 8px; align-items:baseline; justify-content:space-between; }
+.review-mission .mission-progress { font-weight:bold; white-space:pre-line; }
+:is(#pokenav-missions-list,#nav-thread) .review-mission {
+  width:100%; min-height:42px; border:1px solid #93bfbc; border-radius:12px;
+  font:inherit; font-size:17px; color:#155852; white-space:normal; overflow-wrap:anywhere;
   display:grid; gap:10px; text-align:left; padding:12px; background:#fffefa; line-height:1.22;
 }
 .review-mission .mission-cta { text-align:center; color:white; background:var(--teal); border-radius:9px; padding:10px; }
@@ -433,7 +439,6 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
 .evolution-up { color:#fff; background:#17695e; font:bold 16px/19px sans-serif; display:inline-block; text-align:center; width:19px; border-radius:50%; }
 .field-photo { display:block; margin:auto; width:96px; height:96px; object-fit:contain; image-rendering:pixelated; }
 .mystery-photo { filter:brightness(0); }
-#nav-thread .mission-complete:disabled { filter:grayscale(1); opacity:.62; cursor:default; pointer-events:none; }
 .st-FRZ { background:#8edcff; color:#102d54; }
 #enc-stage:is([data-condition="FRZ"],[data-condition="SLP"]):not(.in-battle-mode) #enc-wild-center.is-flying { animation:none; }
 #enc-stage[data-condition="FRZ"] #enc-wild-sprite { filter:brightness(1.25) saturate(.6) drop-shadow(0 0 6px #82e7ff); }
@@ -446,7 +451,6 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
 :is(#caretaker-modal,#chef-modal) .shop-grid { max-height:52dvh; overflow:auto; padding:3px; grid-template-columns:repeat(auto-fill,minmax(min(105px,42%),1fr)); }
 .shop-item[data-confirm] { outline:3px solid var(--teal); background:#fff7cc; }
 .shop-item:disabled { opacity:.58; }
-#pokenav-missions-list .mission-complete { display:grid; text-align:left; gap:6px; padding:12px; }
 :is(#pokenav-missions-list,#nav-thread) button.mission-complete:disabled { filter:grayscale(1); background:#e1e6e9; color:#38424a; opacity:.72; pointer-events:none; }
 #box-drop-panel h2 { padding:0; border:0; margin:0; }
 #box-filters { grid-template-columns:minmax(0,1fr) auto; align-items:center; }

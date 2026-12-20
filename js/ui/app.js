@@ -1013,7 +1013,7 @@
       $('move-editor').scrollIntoView({block:'center'});
     },
     finishResearch,
-    renderResearch: renderResearchCards
+    openInbox: () => switchPokenavTab('inbox')
   });
 
   function talk(el, pages, done) {
@@ -1038,25 +1038,18 @@
     caretaker: ['Traveling Caretaker', 'I’ve got a sunny patch of grass and a spare day. Would one of your friends like to stay with me?', 'See care options', openCaretakerModal]
   };
 
-  function showProgress(box, includeShop) {
+  function showDexProgress(box) {
     box.replaceChildren();
-    function row(text, kind) {
-      const el = document.createElement(kind ? 'button' : 'strong');
+    function row(text) {
+      const el = document.createElement('strong');
       el.textContent = text;
-      if (kind) {
-        el.type = 'button';
-        el.onclick = () => { switchPokenavTab('inbox'); inboxUI.missions(kind); };
-      }
       box.appendChild(el);
     }
-    if (includeShop) {
-      row(Progression.nextUnlock(state));
-      if (!state.battleKit) row('First battle · Potions and Revives');
-    }
+    row(Progression.nextUnlock(state));
+    if (!state.battleKit) row('First battle · Potions and Revives');
     for (const kind of Object.keys(Progression.roles)) {
       const m = Progression.mission(state, kind);
-      if (m) row(m.reward + (kind === 'fisherman' ? ' + 5 lures' : '') + ' · ' + m.progress + (m.ready ? ' · Ready!' : '') +
-        (includeShop ? '' : ' · ' + state.contacts[kind]), includeShop ? null : kind);
+      if (m) row(m.reward + (kind === 'fisherman' ? ' + 5 lures' : '') + ' · ' + m.progress + (m.ready ? ' · Ready!' : ''));
     }
     if (!state.contacts?.fisherman || !state.contacts?.bug_catcher)
       row('Meet trainers on the map to discover more missions.');
@@ -3020,14 +3013,7 @@
       list.innerHTML = '<div class="help-text">Start your journey with Professor Oak to unlock PokéNav Missions!</div>';
       return;
     }
-    const ov = Missions.getOverview(state);
-    list.innerHTML = '';
-    const tasks = document.createElement('div');
-    tasks.className = 'contact-missions';
-    showProgress(tasks, false);
-    list.appendChild(tasks);
-    renderResearchCards(list, ov.active, renderPokenavMissions);
-    inboxUI.completedCards(list);
+    inboxUI.missionList(list);
   }
 
   function finishResearch(id) {
@@ -3043,47 +3029,6 @@
     syncPokenavUnreadBadge();
     showToast(id === Missions.sleepStudy ? 'Received the Poké Flute!' : 'Mission complete — ' + claimed.title, 'partner');
     return true;
-  }
-
-  function renderResearchCards(list, entries, refresh) {
-    entries.forEach(function (entry) {
-      const def = entry.def;
-      const inst = entry.inst;
-      const card = document.createElement('div');
-      card.className = 'mission-card' + (entry.readyToClaim ? ' is-ready' : '');
-      const stage = Missions.stageOf(inst);
-      const visibleSteps = stage ? [stage.step] : def.steps;
-      const stepsHtml = visibleSteps.map(st => {
-        const cur = inst.progress?.[st.id] || 0;
-        return '<div class="mission-step-row"><span>' + escapeHtml(st.label) + '</span><strong>' + cur + '/' + st.target + '</strong></div>';
-      }).join('');
-      card.innerHTML = '<div><strong>' + escapeHtml(def.title) + '</strong> · ' +
-        (stage ? 'Stage ' + (stage.index+1) : escapeHtml(def.giver)) + '</div>' +
-        '<p>' + escapeHtml(stage?.step.story || def.summary || '') + '</p>' + stepsHtml;
-      if (stage?.done && !stage.last) {
-        const next = document.createElement('button');
-        next.type = 'button';
-        next.className = 'primary-btn';
-        next.textContent = 'Next stage →';
-        next.onclick = () => {
-          if (!Missions.advanceStage(state,def.id,stage.index)) return;
-          Storage.save(state);
-          refresh();
-        };
-        card.appendChild(next);
-      }
-      if (entry.readyToClaim) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'primary-btn';
-        btn.textContent = stage ? 'Finish research' : 'Claim Mission Reward!';
-        btn.addEventListener('click', function () {
-          if (finishResearch(def.id)) refresh();
-        });
-        card.appendChild(btn);
-      }
-      list.appendChild(card);
-    });
   }
 
   function switchPokenavTab(tab) {
@@ -12981,7 +12926,7 @@
       if (d && d.caught) caught++;
       if (d && d.shinyCaught) shinies++;
     });
-    showProgress($('dex-progress'), true);
+    showDexProgress($('dex-progress'));
     $('dex-summary').textContent = caught + ' / ' + Data.SPECIES_LIST.length + ' Caught · ' + seen + ' Seen · ' + shinies + ' Shinies';
 
     const grid = $('dex-grid');

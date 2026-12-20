@@ -4593,26 +4593,6 @@ body:not(.dev-mode) [data-dev-only="1"] {
   .oak-dialogue-text { font-size: 16px; }
 }
 
-.mission-card {
-  padding: 8px 10px;
-  border: 2px solid #cbd5e1;
-  border-radius: 8px;
-  background: #f8fafc;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.mission-card.is-ready {
-  border-color: #16a34a;
-  background: #f0fdf4;
-}
-.mission-step-row {
-  display: flex;
-  justify-content: space-between;
-  font-size: 13px;
-  color: #334155;
-}
-
 /* Global Top-Right X Button on ALL Non-Game Tabs (Returns Straight to Play Screen!) */
 .global-back-x-btn {
   position: fixed;
