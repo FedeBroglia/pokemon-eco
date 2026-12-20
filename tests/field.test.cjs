@@ -1045,3 +1045,43 @@ test('idle reminders pause across modes and daily resets for two hours', () => {
   save.idleSuggestionAfter=Date.now()-1;
   assert.ok(modes.detectSuggestedMode({osmTags:['cafe']},save));
 });
+
+test('pre-share saves default to sharing and keep their setting and reminder time on reload', () => {
+  const storage = global.localStorage;
+  const old = PokeEco.Storage.createDefaultSave();
+  delete old.battleExpShare;
+  delete old.idleSuggestionAfter;
+  let raw = JSON.stringify(old);
+  global.localStorage = { getItem: () => raw, setItem: (_,value) => { raw=value; } };
+  try {
+    const loaded = PokeEco.Storage.load();
+    assert.equal(loaded.battleExpShare,true);
+    assert.equal(loaded.idleSuggestionAfter,0);
+    loaded.battleExpShare = false;
+    loaded.idleSuggestionAfter = Date.now()+3600000;
+    PokeEco.Storage.save(loaded);
+    const reloaded = PokeEco.Storage.load();
+    assert.equal(reloaded.battleExpShare,false);
+    assert.equal(reloaded.idleSuggestionAfter,loaded.idleSuggestionAfter);
+  } finally {
+    if (storage === undefined) delete global.localStorage;
+    else global.localStorage = storage;
+  }
+});
+
+test('directional sheets, reactions and battle UI tiles have the expected frame sizes', () => {
+  const fs = require('node:fs');
+  function tile(id,w,h) {
+    const buf = fs.readFileSync(__dirname+'/../assets/field/'+id+'.png');
+    assert.equal(buf.readUInt32BE(16),w,id);
+    assert.equal(buf.readUInt32BE(20),h,id);
+  }
+  tile('fisherman',144,32);
+  for (const name of ['chef','caretaker','fossil_maniac']) tile(name,64,32);
+  for (const name of ['alert','question','favorite','smile','up','note']) tile(name,16,16);
+  tile('heart',8,8);
+  tile('pokenav',32,32);
+  tile('bag',64,64);
+  for (const name of ['frz','brn','slp','par','psn']) tile('status-'+name,24,8);
+  for (const type of 'bug dark dragon electric fight fire flying ghost grass ground ice normal poison psychic rock steel water'.split(' ')) tile('type-'+type,32,16);
+});

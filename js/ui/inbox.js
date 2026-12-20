@@ -157,7 +157,8 @@
         return;
       }
       const url = kind === 'partner' && partner ? Data.getFallbackSpriteUrl(partner.speciesId, partner.shiny)
-        : kind === 'archive' || kind === 'reports' ? GbaAssets.getItemIconUrl('poke_ball') : null;
+        : kind === 'reports' ? 'assets/field/pokenav.png'
+        : kind === 'archive' ? GbaAssets.getItemIconUrl('poke_ball') : null;
       if (url) {
         const image = element('img');
         image.alt = '';
@@ -292,7 +293,7 @@
         .replace('Call me and show me your Pokédex.', 'Show me your Pokédex under Missions.')
         .replace('Call me if you’d like to help', 'Message me if you’d like to help') : m.body;
       heading.append(element('strong','',staleRod ? 'Fishing survey' : title), element('small','',m.date));
-      card.append(heading, element('div', '', body));
+      card.append(heading, P.TypeIcons.inText(element('div', '', body)));
       photo(card,m.attachment);
       if (canReviewMoves(m) && [...getState().party,...getState().box].some(p=>p.uid===m.monUid))
         card.appendChild(button('Review moves',()=>openMoves(m.monUid),'primary-btn'));
@@ -515,8 +516,8 @@
       }
       const heading = element('span','mission-heading');
       heading.append(element('strong','',title),element('small','',giver));
-      card.append(heading, element('span','',detail));
-      if (progress) card.appendChild(element('span','mission-progress',progress));
+      card.append(heading, P.TypeIcons.inText(element('span','',detail)));
+      if (progress) card.appendChild(P.TypeIcons.inText(element('span','mission-progress',progress)));
       if (label || completed) card.appendChild(element('strong','mission-cta',completed ? 'Completed' : label));
       list.appendChild(card);
     }

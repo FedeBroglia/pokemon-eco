@@ -8,6 +8,7 @@
 
   const PokeEco = global.PokeEco;
   const Data = PokeEco.Data;
+  const TypeIcons = PokeEco.TypeIcons;
   const Storage = PokeEco.Storage;
   const DistanceService = PokeEco.DistanceService;
   const WorldApi = PokeEco.WorldApi;
@@ -505,7 +506,7 @@
   let partnerStateChangedAt = Date.now();
   let partnerAnimStartedAt = Date.now();
   let partnerEmoteUntil = 0;
-  let partnerEmoteSymbol = 'love_ball';
+  let partnerEmoteSymbol = 'heart';
   let weatherOverlay = null;
 
   // Interactive FireRed GBA World Assets (Trees, Cut Bushes, Rocks, Ripples, Item Balls, Berry Trees, Dig Patches) & Pollen Clouds
@@ -615,6 +616,13 @@
     if (isFly) return 'flying';
     const isSwim = (Array.isArray(sp.traits) && sp.traits.indexOf('swimming_only') !== -1);
     return isSwim ? 'swimming' : 'grounded';
+  }
+
+  function fieldIndicator(name, size = 18) {
+    if (name === 'heart') return '<span class="field-heart" role="img" aria-label="Friendship" style="font-size:'+size+'px"></span>';
+    const labels = {alert:'!',question:'?',smile:'Happy',favorite:'Favorite',up:'Ready to evolve'};
+    if (!Object.hasOwn(labels,name)) return '';
+    return '<img class="field-indicator" src="assets/field/'+name+'.png" alt="'+labels[name]+'" width="'+size+'" height="'+size+'">';
   }
 
   function itemIconImg(itemId, sizePx) {
@@ -747,6 +755,7 @@
     const iconHtml = icoUrl ? '<img class="toast-item-ico" src="' + icoUrl + '" alt="" />' : '';
     el.innerHTML = iconHtml + '<span class="toast-body-text">' + escapeHtml(msg) + '</span>' +
       '<button type="button" class="toast-close-btn" aria-label="Dismiss" title="Dismiss">✕</button>';
+    TypeIcons.inText(el.querySelector('.toast-body-text'));
     el.title = 'Click to dismiss';
     const closeBtn = el.querySelector('.toast-close-btn');
     if (closeBtn) {
@@ -789,13 +798,13 @@
   function applyFieldIcons() {
     // Use the same local sprite sheets as the field and inventory. Keep text accessible.
     const icons = {
-      'tab-storage-btn': 'poke_ball', 'tab-bag-btn': 'forage_bag',
-      'tab-pokedex-btn': 'premier_ball', 'tab-mart-btn': 'amulet_coin', 'btn-toggle-area-info': 'scanner',
+      'tab-storage-btn': 'poke_ball',
+      'tab-pokedex-btn': 'premier_ball', 'tab-mart-btn': 'amulet_coin',
       'btn-forage-pouch': 'forage_bag',
       'btn-live-gps': 'vs_seeker', 'btn-open-sign-prefs': 'mineral', 'btn-relock-gps': 'town_map',
 
       'btn-battle-auto': 'thunder_stone', 'btn-battle-ai-heal': 'heal_ball', 'btn-enc-flee': 'fast_ball',
-      'btn-dev-add-friendship': 'love_ball', 'btn-open-music-config': 'linking_cord',
+      'btn-open-music-config': 'linking_cord',
       'btn-toggle-dev-mode': 'heavy_ball', 'btn-dev-forage': 'tiny_mushroom'
     };
     function apply(id, url) {
@@ -805,6 +814,8 @@
       el.style.setProperty('--field-icon', 'url("' + new URL(url,document.baseURI).href + '")');
     }
     for (const id of Object.keys(icons)) apply(id, GbaAssets.getItemIconUrl(icons[id]));
+    apply('tab-bag-btn','assets/field/bag.png');
+    apply('btn-toggle-area-info','assets/field/pokenav.png');
     const portraits = PokeEco.RedSpritesBundle || {};
     apply('btn-dev-oak-intro', portraits.oak_portrait?.dataUrl);
   }
@@ -2038,7 +2049,7 @@
       spr.src = Data.getAnimatedSpriteUrl ? Data.getAnimatedSpriteUrl(sp.id, false) : Data.getFallbackSpriteUrl(sp.id, false);
       spr.onerror = function () { spr.src = Data.getFallbackSpriteUrl(sp.id, false); };
       nm.textContent = '#' + String(sp.id).padStart(3, '0') + ' ' + sp.name;
-      mt.textContent = sp.types.join(' / ') + ' · Avg ' + (sp.heightDm / 10).toFixed(1) + ' m';
+      mt.innerHTML = TypeIcons.html(sp.types) + ' · Avg ' + (sp.heightDm / 10).toFixed(1) + ' m';
       btn.textContent = 'Choose ' + sp.name + '!';
       prev.hidden = false;
     }
@@ -3406,7 +3417,7 @@
     if (res.xpSummary && res.xpSummary.length) {
       res.xpSummary.forEach(function (x) { lines.push(escapeHtml(x)); });
     }
-    if (res.friendshipNote) lines.push('<strong>' + itemIconImg('love_ball', 20) + escapeHtml(res.friendshipNote) + '</strong>');
+    if (res.friendshipNote) lines.push('<strong>' + fieldIndicator('heart', 20) + escapeHtml(res.friendshipNote) + '</strong>');
     if (res.highlights && res.highlights.length) {
       res.highlights.forEach(function (h) { lines.push('• ' + escapeHtml(h)); });
     }
@@ -3842,12 +3853,7 @@
         const nc = nel.querySelector('.nurse-npc-canvas');
         if (nc && GbaAssets && GbaAssets.drawOfficialNpcSprite) {
           const key = npc.data?.spriteKey || 'nurse';
-          // The two front frames on these sheets are walking steps, not idle poses.
-          if (key === 'chef' || key === 'caretaker') {
-            if (nc.dataset.restPose !== key && GbaAssets.drawOfficialNpcSprite(nc,key,0)) nc.dataset.restPose=key;
-          } else {
-            GbaAssets.drawOfficialNpcSprite(nc,key,Math.floor(now / 700) % 2);
-          }
+          paintVisitor(npc.data, nc, key);
         }
       }
 
@@ -5086,7 +5092,7 @@
 
   function setFieldLog(msg) {
     const el = $('field-move-log');
-    if (el) el.textContent = msg;
+    if (el) { el.textContent = msg; TypeIcons.inText(el); }
     if (msg) showToast(msg);
   }
 
@@ -5395,7 +5401,7 @@
       return { symbol: 'zZz', text: name + ' is fast asleep... It let out a tiny peaceful snore! (Click again to wake it up.)' };
     }
     if ((partner.friendship || 70) >= 160) {
-      pool.push({ symbol: 'love_ball', text: name + ' nudged you affectionately — it looks really happy to travel with you!' });
+      pool.push({ symbol: 'heart', text: name + ' nudged you affectionately — it looks really happy to travel with you!' });
     }
     if (walker && (walker.pace === 'running' || walker.pace === 'cycling')) {
       pool.push({ symbol: '♪', text: name + ' is racing happily right behind you with wind in its face!' });
@@ -5408,7 +5414,7 @@
       pool.push({ symbol: '♪', text: name + ' is enjoying the beach and poking curiously at the warm sand!' });
     }
     if ((b === 'freshwater' || b === 'saltwater' || env.nearWater) && types.indexOf('Water') !== -1) {
-      pool.push({ symbol: 'love_ball', text: name + ' is splashing happily near the water!' });
+      pool.push({ symbol: 'heart', text: name + ' is splashing happily near the water!' });
     } else if (env.onWater) {
       pool.push({ symbol: '♪', text: name + ' is gazing out across the sparkling ripples!' });
     }
@@ -5416,19 +5422,19 @@
       pool.push({ symbol: '!', text: name + ' is peering excitedly over the edge of the bridge!' });
     }
     if ((b === 'park' || b === 'forest') && (types.indexOf('Grass') !== -1 || types.indexOf('Bug') !== -1)) {
-      pool.push({ symbol: 'love_ball', text: name + ' is happily sniffing the fresh green leaves and flowers!' });
+      pool.push({ symbol: 'heart', text: name + ' is happily sniffing the fresh green leaves and flowers!' });
     } else if (b === 'park' || b === 'forest') {
       pool.push({ symbol: '♪', text: name + ' is enjoying the shade and rustling grass!' });
     }
     if (w === 'rain' && types.indexOf('Fire') !== -1) {
       pool.push({ symbol: '!', text: name + ' is huddling close to stay dry in the rain!' });
     } else if (w === 'rain' && types.indexOf('Water') !== -1) {
-      pool.push({ symbol: 'love_ball', text: name + ' is dancing joyfully in the live rainfall!' });
+      pool.push({ symbol: 'heart', text: name + ' is dancing joyfully in the live rainfall!' });
     } else if (w === 'rain') {
       pool.push({ symbol: '♪', text: name + ' is catching raindrops and shaking off its head!' });
     }
     if (w === 'clear' && env.time !== 'night') {
-      pool.push({ symbol: 'love_ball', text: name + ' is basking warmly in the bright sunshine!' });
+      pool.push({ symbol: 'heart', text: name + ' is basking warmly in the bright sunshine!' });
     }
     if (w === 'snow' || env.tempC < 5) {
       pool.push({ symbol: '♪', text: types.indexOf('Ice') !== -1 ? (name + ' is thrilled by the chilly air!') : (name + ' shivers gently in the cold and leans closer to you.') });
@@ -5446,9 +5452,9 @@
     } else if (['Brave', 'Adamant', 'Bold', 'Impish', 'Naughty'].indexOf(nature) !== -1) {
       pool.push({ symbol: '!', text: name + ' (' + nature + ') puffed out its chest proudly to watch over you!' });
     } else if (['Relaxed', 'Calm', 'Gentle', 'Quiet', 'Sassy'].indexOf(nature) !== -1) {
-      pool.push({ symbol: 'love_ball', text: name + ' (' + nature + ') is taking in the scenery at a calm, content pace.' });
+      pool.push({ symbol: 'heart', text: name + ' (' + nature + ') is taking in the scenery at a calm, content pace.' });
     } else {
-      pool.push({ symbol: 'love_ball', text: name + ' (' + nature + ') looked up at you with bright, trusting eyes!' });
+      pool.push({ symbol: 'heart', text: name + ' (' + nature + ') looked up at you with bright, trusting eyes!' });
     }
 
     // Stable 15-minute window hash so message stays consistent for ~15 min and rotates naturally!
@@ -5507,7 +5513,7 @@
       showToast(name + ' just woke up and stretched happily!', 'partner');
       return;
     }
-    partnerEmoteSymbol = reaction.symbol || 'love_ball';
+    partnerEmoteSymbol = reaction.symbol || 'smile';
     partnerEmoteUntil = now + 2200;
     partnerAnimStartedAt = now;
     showToast(reaction.text, 'partner');
@@ -5611,7 +5617,7 @@
     syncFieldMoveControls();
     if (activeTab === 'storage' || activeTab === 'bag') renderStorage();
 
-    partnerEmoteSymbol = 'love_ball';
+    partnerEmoteSymbol = 'heart';
     partnerEmoteUntil = Date.now() + 2400;
     setStatus(msg);
     showToast(msg, 'partner', toastIco);
@@ -5750,7 +5756,7 @@
               renderProfileUI();
               syncFieldMoveControls();
               if (SoundFx && SoundFx.playSpawnChime) SoundFx.playSpawnChime({ volume: 0.65 });
-              partnerEmoteSymbol = 'love_ball';
+              partnerEmoteSymbol = 'heart';
               partnerEmoteUntil = now + 2200;
               showToast(pNameG + ' ran ahead and picked ' + qty + '× ' + Data.ITEMS[wildBerryId].name + ' for you!', 'partner', wildBerryId);
             } else if (ga.kind === 'item_ball') {
@@ -5777,7 +5783,7 @@
                 syncFieldMoveControls();
                 if (activeTab === 'storage' || activeTab === 'bag') renderStorage();
                 if (SoundFx && SoundFx.playSpawnChime) SoundFx.playSpawnChime({ volume: 0.65 });
-                partnerEmoteSymbol = 'love_ball';
+                partnerEmoteSymbol = 'heart';
                 partnerEmoteUntil = now + 2200;
                 showToast(gMsg, 'partner', gIco);
               }
@@ -5904,7 +5910,8 @@
       if (emoteActive) {
         if (emoteEl.dataset.symbol !== partnerEmoteSymbol) {
           emoteEl.dataset.symbol = partnerEmoteSymbol;
-          emoteEl.innerHTML = itemIconImg(partnerEmoteSymbol, 22) || escapeHtml(partnerEmoteSymbol);
+          const indicator = {'!':'alert','?':'question'}[partnerEmoteSymbol] || partnerEmoteSymbol;
+          emoteEl.innerHTML = fieldIndicator(indicator, 24) || itemIconImg(partnerEmoteSymbol, 22) || escapeHtml(partnerEmoteSymbol);
         }
       }
     }
@@ -6540,7 +6547,7 @@
     const img = el ? el.querySelector('.red-fish-exclam') : null;
     if (!img) return;
     if (visible && GbaAssets) {
-      img.src = GbaAssets.getWorldAssetUrl('exclam', null, 0);
+      img.src = 'assets/field/alert.png';
       img.hidden = false;
     } else {
       img.hidden = true;
@@ -7525,6 +7532,10 @@
     const grid = $('caretaker-choice-grid');
     if (!modal || !body || !grid) return;
     grid.innerHTML = '';
+    const send = $('caretaker-send');
+    send.hidden = send.disabled = true;
+    send.textContent = 'Send';
+    send.onclick = null;
 
     if (state.caretakerStay && state.caretakerStay.mon) {
       const stay = state.caretakerStay;
@@ -7571,6 +7582,8 @@
       return;
     }
 
+    let selected = null;
+    send.hidden = false;
     candidates.forEach(function (entry) {
       const m = entry.mon;
       const sp = Data.SPECIES_BY_ID[m.speciesId];
@@ -7588,37 +7601,44 @@
       const detail=document.createElement('small');
       detail.textContent=(entry.fromParty?'Party':'PC')+' · Lv. '+m.level;
       card.append(img,name,detail,price);
-      card.addEventListener('click', function () {
-        if (state.caretakerStay || state.pokedollars < fee || !state.started || m.uid===state.partnerUid) return;
-        if (!card.dataset.confirm) {
-          for (const other of grid.children) delete other.dataset.confirm;
-          body.textContent='Leave '+name+' with me for 24 hours? Tap again to confirm.';
-          card.dataset.confirm='yes';
-          return;
-        }
-        const arr = entry.fromParty ? state.party : state.box;
-        const idx = arr.findIndex(function (x) { return x.uid === m.uid; });
-        if (idx === -1) return;
-        const removed = arr.splice(idx, 1)[0];
-        state.pokedollars -= fee;
-        const nowTs = Date.now();
-        state.caretakerStay = {
-          mon: removed,
-          startedAt: nowTs,
-          returnAt: nowTs + 24 * 3600000,
-          trainingXp: Ecology.caretakerXp(removed.level),
-          feePaid: fee,
-          returned: false
-        };
-        Storage.save(state);
-        renderProfileUI();
-        if (activeTab === 'storage' || activeTab === 'bag') renderStorage();
-        modal.hidden = true;
-        if (npc && npc.id) removeNurseNpc(npc.id);
-        showToast((removed.nickname || (sp ? sp.name : 'Your Pokémon')) + ' boarded with the Caretaker for 24 hours (-₽' + fee + ')!', 'partner');
-      });
+      card.setAttribute('aria-pressed','false');
+      card.onclick = () => {
+        selected?.card.setAttribute('aria-pressed','false');
+        selected = {entry,card,fee};
+        card.setAttribute('aria-pressed','true');
+        send.textContent = 'Send ' + name + ' · ₽' + fee;
+        send.disabled = false;
+      };
       grid.appendChild(card);
     });
+    send.onclick = () => {
+      if (!selected || modal.hidden || state.caretakerStay || !state.started) return;
+      const {entry,fee} = selected;
+      const m = entry.mon;
+      if (state.pokedollars < fee || m.level>=100 || m.uid===state.partnerUid ||
+          (entry.fromParty && state.party.length<=1)) return;
+      const arr = entry.fromParty ? state.party : state.box;
+      const idx = arr.findIndex(function (x) { return x.uid === m.uid; });
+      if (idx === -1) return;
+      send.disabled = true;
+      const removed = arr.splice(idx, 1)[0];
+      state.pokedollars -= fee;
+      const nowTs = Date.now();
+      state.caretakerStay = {
+        mon: removed,
+        startedAt: nowTs,
+        returnAt: nowTs + 24 * 3600000,
+        trainingXp: Ecology.caretakerXp(removed.level),
+        feePaid: fee,
+        returned: false
+      };
+      Storage.save(state);
+      renderProfileUI();
+      if (activeTab === 'storage' || activeTab === 'bag') renderStorage();
+      modal.hidden = true;
+      if (npc && npc.id) removeNurseNpc(npc.id);
+      showToast((removed.nickname || Data.SPECIES_BY_ID[removed.speciesId].name) + ' boarded with the Caretaker for 24 hours (-₽' + fee + ')!', 'partner');
+    };
     modal.hidden = false;
   }
 
@@ -9660,7 +9680,7 @@
       return '<tr>' +
         '<td class="mono">#' + String(sp.id).padStart(3, '0') + '</td>' +
         '<td><strong>' + escapeHtml(sp.name) + '</strong></td>' +
-        '<td>' + escapeHtml(sp.types.join(' / ')) + '</td>' +
+        '<td>' + TypeIcons.html(sp.types) + '</td>' +
         '<td class="mono">' + avgHeight + '</td>' +
         '<td>' + stageLabel + '</td>' +
         '<td class="num"><strong>' + row.percent.toFixed(2) + '%</strong></td>' +
@@ -9795,8 +9815,8 @@
   function drawEncounterPixelShadow(nowMs) {
     const canvas = $('enc-wild-shadow');
     const wildImg = $('enc-wild-sprite');
-    if (!canvas || !activeEncounter) return;
-    const sp = activeEncounter.species;
+    const sp = activeBattle?.foeUnit?.species || activeEncounter?.species;
+    if (!canvas || !sp) return;
     const isFly = isEncounterFlyingSpecies(sp);
     const sprScale = Number((wildImg && wildImg.style.getPropertyValue('--spr-scale')) || 1.45);
     const natW = (wildImg && wildImg.naturalWidth > 0) ? wildImg.naturalWidth : Math.max(32, Math.min(84, (sp.heightDm || 8) * 4 + 22));
@@ -9841,7 +9861,7 @@
     }
 
     // Gentle hover bob on flying sprites synced directly to their pulsing pixel shadow!
-    if (wildImg && isFly && !immobile() && !wildImg.classList.contains('catch-shake') && !wildImg.classList.contains('enc-attacking')) {
+    if (wildImg && !activeBattle && isFly && !immobile() && !wildImg.classList.contains('catch-shake') && !wildImg.classList.contains('enc-attacking')) {
       const bobY = Math.round(Math.sin(phase * 4.4) * 5);
       wildImg.style.transform = 'translateY(' + bobY + 'px) scale(' + sprScale + ')';
     }
@@ -10846,6 +10866,14 @@
     if (curveEl) curveEl.hidden = true;
   }
 
+  function statusIcon(el, status) {
+    if (!['SLP','PSN','PAR','BRN','FRZ'].includes(status)) { el.textContent = status; return; }
+    const img = document.createElement('img');
+    img.src = 'assets/field/status-' + status.toLowerCase() + '.png';
+    img.alt = status;
+    el.replaceChildren(img);
+  }
+
   function showCatchHealth(enc) {
     const mon = enc.combatState;
     showConditions(mon?.status);
@@ -10858,7 +10886,7 @@
     const badge = $('bat-foe-status');
     badge.hidden = !mon?.status;
     if (mon?.status) {
-      badge.textContent = mon.status;
+      statusIcon(badge,mon.status);
       badge.className = 'status-badge st-' + mon.status;
     }
     const hp = $('bat-foe-hp-wrap');
@@ -10923,10 +10951,10 @@
     if ($('enc-hud-meta')) {
       const pityHere = (state.speciesPity && state.speciesPity[enc.speciesId]) || 0;
       const comboHere = (state.catchCombo && state.catchCombo.activeSpeciesId === enc.speciesId && state.catchCombo.count > 0) ? state.catchCombo.count : 0;
-      $('enc-hud-meta').textContent =
-        sp.types.join(' / ') + ' · ' + sz.code + ' (' + sz.actualHeightM.toFixed(2) + 'm) · ' + enc.nature.name +
+      $('enc-hud-meta').innerHTML = TypeIcons.html(sp.types);
+      $('enc-hud-meta').append(' · ' + sz.code + ' (' + sz.actualHeightM.toFixed(2) + 'm) · ' + enc.nature.name +
         (pityHere > 0 ? (' · Familiarity +' + pityHere + '%') : '') +
-        (comboHere > 0 ? (' · Combo ×' + comboHere) : '');
+        (comboHere > 0 ? (' · Combo ×' + comboHere) : ''));
     }
 
     if ($('enc-catch-banner')) $('enc-catch-banner').hidden = true;
@@ -11038,7 +11066,7 @@
     ];
 
     $('enc-details').querySelector('tbody').innerHTML = detailRows.map(function (r) {
-      return '<tr><th>' + escapeHtml(r[0]) + '</th><td>' + escapeHtml(r[1]) + '</td></tr>';
+      return '<tr><th>' + escapeHtml(r[0]) + '</th><td>' + (r[0] === 'Species / Types' ? escapeHtml(r[1]).replace(sp.types.join(' / '),TypeIcons.html(sp.types)) : escapeHtml(r[1])) + '</td></tr>';
     }).join('');
 
     renderEncounterControls();
@@ -11968,7 +11996,7 @@
             '<span class="storage-group-count">×' + list.length + '</span>' +
             '<img class="storage-card-spr" src="' + sprUrl + '" alt="" draggable="false" loading="lazy" />' +
             '<span class="storage-card-name">' + escapeHtml(sp.name) + '</span>' +
-            '<span class="storage-card-sub">' + (hasShiny ? '★ ' : '') + (hasFav ? itemIconImg('luxury_ball', 16) : '') + 'Tap to open</span>';
+            '<span class="storage-card-sub">' + (hasShiny ? '★ ' : '') + (hasFav ? fieldIndicator('favorite', 16) : '') + 'Tap to open</span>';
           gCard.addEventListener('click', function () {
             groupScroll=window.scrollY;
             boxExpandedSpeciesId = spId;
@@ -12139,6 +12167,7 @@
     if (!equippedRod() && activeBagCat === 'field') {
       const hint = document.createElement('p');
       hint.textContent = 'Catch a wild Water type, then beat the Fisherman to earn a rod.';
+      TypeIcons.inText(hint);
       $('bag-summary').prepend(hint);
     }
     $('bag-summary').querySelectorAll('[data-medicine]').forEach(btn => {
@@ -12333,7 +12362,7 @@
       (isSelXfer ? ' is-selected-xfer' : '') +
       (isLockedXfer ? ' is-locked-xfer' : '');
     const sprUrl = Data.getFallbackSpriteUrl(sp.id, !!mon.shiny);
-    const badges = (mon.favorite ? itemIconImg('luxury_ball', 17) : '') + (isPartner ? itemIconImg('love_ball', 17) : '') + (mon.shiny ? '★' : '') + (hasEvoReady ? '<span class="evolution-up" aria-label="Ready to evolve" title="Ready to evolve">↑</span>' : '');
+    const badges = (mon.favorite ? fieldIndicator('favorite', 17) : '') + (isPartner ? fieldIndicator('heart', 17) : '') + (mon.shiny ? '★' : '') + (hasEvoReady ? fieldIndicator('up',18) : '');
     const nameStr = mon.nickname || sp.name;
 
     card.innerHTML =
@@ -12341,7 +12370,7 @@
       (badges ? '<span class="storage-card-badges">' + badges + '</span>' : '') +
       '<img class="storage-card-spr" src="' + sprUrl + '" alt="" draggable="false" loading="lazy" />' +
       '<span class="storage-card-name">' + escapeHtml(nameStr) + (mon.isStarter ? '<span class="storage-starter-pill">STARTER</span>' : '') + '</span>' +
-      '<span class="storage-card-sub">' + (inParty ? (itemIconImg('love_ball', 14) + (mon.friendship || 70) + ' · ') : '') + escapeHtml(mon.sizeCode || 'M') + '</span>';
+      '<span class="storage-card-sub">' + (inParty ? (fieldIndicator('heart', 14) + (mon.friendship || 70) + ' · ') : '') + escapeHtml(mon.sizeCode || 'M') + '</span>';
 
     if (!inParty && boxTransferMode) {
       card.addEventListener('click', function () {
@@ -12502,7 +12531,7 @@
       return true;
     });
     meta.innerHTML =
-      '<div><strong>#' + String(sp.id).padStart(3, '0') + ' · Lv.' + mon.level + '</strong> · ' + escapeHtml(sp.types.join(' / ')) +
+      '<div><strong>#' + String(sp.id).padStart(3, '0') + ' · Lv.' + mon.level + '</strong> · ' + TypeIcons.html(sp.types) +
         (mon.everstoneEvolved ? ' <span class="everstone-badge">True-to-Self ★ (' + escapeHtml(effStatSp ? effStatSp.name : '') + ' stats)</span>' : '') + '</div>' +
       '<div><strong>HP:</strong> ' + escapeHtml(hpText) + ' · <strong>XP:</strong> ' + (mon.xp || 0) + ' / ' + nextXp + ' · <strong>Friendship:</strong> ' + (mon.friendship || 70) + '</div>' +
       '<div><strong>Nature:</strong> ' + escapeHtml(mon.nature || 'Hardy') + ' (' + escapeHtml(mon.natureEffect || 'Neutral') + ') · <strong>Ability:</strong> ' + escapeHtml(mon.ability || '—') + '</div>' +
@@ -12896,7 +12925,7 @@
 
     meta.innerHTML =
       '<div><strong>Status:</strong> ' + escapeHtml(statusText) + '</div>' +
-      '<div><strong>Types:</strong> ' + (d.caught ? escapeHtml(sp.types.join(' / ')) : '???') + '</div>' +
+      '<div><strong>Types:</strong> ' + (d.caught ? TypeIcons.html(sp.types) : '???') + '</div>' +
       '<div><strong>Size Record:</strong> ' + escapeHtml(sizeRec) + '</div>' +
       '<button type="button" class="primary-btn" id="ask-dex-oak">Ask Professor Oak</button>';
     $('ask-dex-oak').onclick = () => inboxUI.fromDex(sp);
@@ -13180,7 +13209,7 @@
       ['Official Pokédex Flavor', sp.apiFlavor || sp.flavor]
     ];
     $('ed-readonly-table').querySelector('tbody').innerHTML = roRows.map(function (r) {
-      return '<tr><th>' + escapeHtml(r[0]) + '</th><td>' + escapeHtml(r[1]) + '</td></tr>';
+      return '<tr><th>' + escapeHtml(r[0]) + '</th><td>' + (r[0] === 'Types (PokéAPI Modern)' ? escapeHtml(r[1]).replace(sp.types.join(' / '),TypeIcons.html(sp.types)) : escapeHtml(r[1])) + '</td></tr>';
     }).join('');
 
     $('ed-stage').value = String(sp.stage);
@@ -13324,22 +13353,9 @@
 
   function renderTrainerFrame(el, dir, stepIdx) {
     if (!el || !CombatData) return;
-    if (el.dataset.kind === 'fisherman') {
-      let canvas = el.querySelector('canvas');
-      if (!canvas) {
-        canvas = document.createElement('canvas');
-        canvas.width = 76;
-        canvas.height = 78;
-        el.appendChild(canvas);
-      }
-      const painted = GbaAssets.drawOfficialRedSprite(canvas, dir, stepIdx, 'fish', Date.now(), 'boy');
-      if (!painted && el.isConnected && !el.hidden && !canvas.dataset.retry) {
-        canvas.dataset.retry = '1';
-        setTimeout(() => { if (canvas.isConnected) renderTrainerFrame(el, dir, stepIdx); }, 250);
-      }
-      return;
-    }
-    el.style.backgroundImage = 'url("' + CombatData.BUG_CATCHER_SHEET_URL + '")';
+    const fisherman = el.dataset.kind === 'fisherman';
+    el.style.backgroundImage = fisherman ? 'url("assets/field/fisherman.png")' : 'url("' + CombatData.BUG_CATCHER_SHEET_URL + '")';
+    el.style.backgroundSize = fisherman ? '900% 100%' : '1000% 100%';
     // FireRed 10-frame 16x32 sheet: 0=down, 1=up, 2=left, 3/4=down-walk, 5/6=up-walk, 7/8=left-walk
     let frame = 0;
     let flip = false;
@@ -13421,7 +13437,21 @@
     return role + ' ' + Combat.pickRandomTrainerName(kind === 'nurse_joy' || kind === 'caretaker' ? 'female' : 'male');
   }
 
+  function paintVisitor(npc, canvas, key) {
+    if (!canvas) return;
+    const facing = npc.lookAtPlayer && walker
+      ? Math.atan2((walker.lon-npc.lon)*Math.cos(walker.lat*Math.PI/180),walker.lat-npc.lat) : null;
+    const dir = facing == null ? 'down' : headingRadToDir4(worldHeadingToScreenHeading(npc.lat,npc.lon,facing));
+    const pose = key + ':' + dir;
+    if (canvas.dataset.restPose === pose) return;
+    const index = {down:0,up:1,left:2,right:3}[dir];
+    if (GbaAssets.drawOfficialNpcSprite(canvas,key,index)) canvas.dataset.restPose=pose;
+  }
+
   function greetTraveler(npc) {
+    npc.lookAtPlayer = true;
+    const visitor = pokeCenterMarkers.find(item => item.data === npc);
+    paintVisitor(npc,visitor?.marker?.getElement()?.querySelector('.nurse-npc-canvas'),npc.spriteKey);
     const [, line, label, visit] = services[npc.kind];
     const title = npc.name;
     fieldDialogue(npc, title, [line], label, () => {
@@ -13564,7 +13594,7 @@
     };
     const html =
       '<div class="trainer-npc-pin" title="' + escapeHtml(trainerLabel(npc)) + '">' +
-        '<span class="trainer-npc-alert" hidden>!</span>' +
+        '<img class="trainer-npc-alert" src="assets/field/alert.png" alt="!" hidden>' +
         '<div class="trainer-npc-sprite" data-kind="' + kind + '"></div>' +
       '</div>';
     const marker = createGlMarker(npc.lat, npc.lon, html, {
@@ -13762,7 +13792,7 @@
     function paintStatus(el, st) {
       if (!el) return;
       if (st) {
-        el.textContent = st;
+        statusIcon(el,st);
         el.className = 'status-badge st-' + st;
         el.hidden = false;
       } else {
@@ -13775,7 +13805,7 @@
       if ($('enc-hud-name')) $('enc-hud-name').textContent = (f.mon.shiny ? '★ ' : '') + f.name;
       if ($('enc-hud-level')) $('enc-hud-level').textContent = 'Lv.' + f.level;
       if ($('enc-hud-meta')) {
-        $('enc-hud-meta').textContent = fSp && fSp.types ? fSp.types.join(' / ') : '';
+        $('enc-hud-meta').innerHTML = fSp?.types ? TypeIcons.html(fSp.types) : '';
       }
       if ($('bat-foe-hp-wrap')) $('bat-foe-hp-wrap').hidden = false;
       paintHpBar($('bat-foe-hp-bar'), f.mon.hp, f.mon.maxHp);
@@ -13840,7 +13870,7 @@
       btn.disabled = activeBattle.busy || slot.pp <= 0;
       btn.innerHTML =
         '<strong>' + escapeHtml(mv.name) + '</strong>' +
-        '<div class="battle-move-meta"><span>' + escapeHtml(mv.type) + (mv.power ? (' · Pwr ' + mv.power) : ' · Status') + '</span><span>PP ' + slot.pp + '/' + slot.maxPp + '</span></div>';
+        '<div class="battle-move-meta"><span>' + TypeIcons.html([mv.type]) + (mv.power ? (' · Pwr ' + mv.power) : ' · Status') + '</span><span>PP ' + slot.pp + '/' + slot.maxPp + '</span></div>';
       btn.addEventListener('click', function () {
         if (activeBattle && !activeBattle.busy) runBattlePlayerMove(slot);
       });
@@ -14054,10 +14084,10 @@
     if ($('enc-hud-meta')) {
       const pityHere = (state.speciesPity && state.speciesPity[enc.speciesId]) || 0;
       const comboHere = (state.catchCombo && state.catchCombo.activeSpeciesId === enc.speciesId && state.catchCombo.count > 0) ? state.catchCombo.count : 0;
-      $('enc-hud-meta').textContent =
-        sp.types.join(' / ') + ' · ' + sz.code + ' (' + sz.actualHeightM.toFixed(2) + 'm) · ' + enc.nature.name +
+      $('enc-hud-meta').innerHTML = TypeIcons.html(sp.types);
+      $('enc-hud-meta').append(' · ' + sz.code + ' (' + sz.actualHeightM.toFixed(2) + 'm) · ' + enc.nature.name +
         (pityHere > 0 ? (' · Familiarity +' + pityHere + '%') : '') +
-        (comboHere > 0 ? (' · Combo ×' + comboHere) : '');
+        (comboHere > 0 ? (' · Combo ×' + comboHere) : ''));
     }
     showCatchHealth(enc);
 

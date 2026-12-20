@@ -1231,16 +1231,21 @@
 
   // --- Official pret/pokefirered Traveling NPC Overworld Sprites (Nurse Joy, Fossil Maniac, Chef, Caretaker) ---
   const npcImgCacheMap = {};
+  const visitorSheets = {
+    chef:'assets/field/chef.png', caretaker:'assets/field/caretaker.png',
+    fossil_maniac:'assets/field/fossil_maniac.png'
+  };
   function drawOfficialNpcSprite(canvas, npcKey, frameIdx) {
     if (!canvas) return false;
     const key = npcKey || 'nurse';
     const ow = PokeEco.FireRedAssetsBundle && PokeEco.FireRedAssetsBundle.overworld;
-    if (!ow || !ow[key]) return false;
+    const sheet = visitorSheets[key] || ow?.[key];
+    if (!sheet) return false;
     let rec = npcImgCacheMap[key];
     if (!rec) {
       rec = { img: new Image(), ready: false };
       rec.img.onload = function () { rec.ready = true; };
-      rec.img.src = ow[key];
+      rec.img.src = sheet;
       npcImgCacheMap[key] = rec;
     }
     if (!rec.ready) return false;
@@ -1264,12 +1269,17 @@
     const fw = 16;
     const fh = rec.img.naturalHeight || 32;
     const cols = Math.max(1, Math.floor(rec.img.naturalWidth / fw));
-    const fUse = (frameIdx || 0) % cols;
+    // Nurse frame 3 is a bow. Mirror the left pose for right-facing greetings.
+    const flip = key === 'nurse' && frameIdx === 3;
+    const fUse = flip ? 2 : (frameIdx || 0) % cols;
     const dw = fw * 2;
     const dh = fh * 2;
     const dx = Math.round((cw - dw) / 2);
     const dy = Math.round(ch - dh - 2);
+    ctx.save();
+    if (flip) { ctx.translate(cw,0); ctx.scale(-1,1); }
     ctx.drawImage(rec.img, fUse * fw, 0, fw, fh, dx, dy, dw, dh);
+    ctx.restore();
     return true;
   }
 

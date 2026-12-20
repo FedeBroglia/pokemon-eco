@@ -105,11 +105,11 @@
     function frame(s, duration, drift = false) {
       const {map, battle} = s;
       const pin = document.getElementById('enc-wild-center');
-      const shadow = document.getElementById('enc-wild-shadow');
+      // The shadow expands about a fixed center even as sprites finish loading.
       // Match the encounter's ground contact, including the existing CSS
       // shift into the upper-right battle position. Never move the hit zones.
       const h = stage.clientHeight;
-      const base = pin.offsetHeight/2 - 8 - shadow.offsetHeight/2;
+      const base = pin.offsetHeight/2 - parseFloat(getComputedStyle(pin).getPropertyValue('--foot-offset'));
       const x = battle ? 56 : 0;
       const y = h*0.04 + (battle ? base*0.84 - 68 : base);
       const padding = {top:Math.max(0,2*y),bottom:Math.max(0,-2*y),left:2*x,right:0};
@@ -123,6 +123,7 @@
     }
     function finishIntro(s) {
       clearTimeout(s.intro);
+      clearTimeout(s.hideMarker);
       s.wipe?.remove();
       s.marker?.classList.remove('encounter-target');
       box.classList.remove('enc-arriving');
@@ -133,9 +134,7 @@
       clearTimeout(s.exit);
       clearTimeout(s.arc);
       if (s.leaving && !reduced() && !document.hidden) {
-        field.classList.remove('enc-returning');
         field.classList.add('enc-restored');
-        clearTimeout(s.fade);
         s.fade = setTimeout(() => field.classList.remove('enc-restored'),300);
       }
       field.classList.remove('enc-returning');
@@ -223,6 +222,7 @@
         if (!reduced()) {
           stage.inert = true;
           s.marker?.classList.add('encounter-target');
+          s.hideMarker = setTimeout(() => s.marker?.classList.remove('encounter-target'),380);
           s.wipe = foreground(name);
           if (s.wipe) box.appendChild(s.wipe);
           box.classList.add('enc-arriving');

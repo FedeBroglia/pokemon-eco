@@ -54,8 +54,16 @@ Start with a short record in the change description. Include the stable ID, name
 - [ ] Test partner movement with slow walks, changes of direction, fast travel and GPS jumps. Check the return from field tasks, carrying a souvenir while following and claiming it once. Measure rare alert placement on tall, short and hovering poses using the visible frame bounds.
 - [ ] For new habitats, check night colors in wild battles, trainer battles and catching. Keep night styling on the scenery. Check that sprites, HP bars and controls retain their daytime colors and that enclosed areas have no sky.
 
-- [ ] For new map encounters, preserve the target coordinates, camera pitch and bearing. Test Catch → Battle → Catch, throw zoom and exit after a GPS update. Keep nearby buildings and shadows outside the 32 m clearing, and check the skyline beyond it. Restore layers, controls, camera limits and GPS lock on exit. Test reduced motion, trainer encounters and the fallback scene.
+- [ ] For new map encounters, pin the camera to the opponent’s ground shadow. Restore the original pitch and bearing after the encounter. Test Catch → Battle → Catch, throw zoom and exit after a GPS update. Keep nearby buildings and shadows outside the 32 m clearing, and check the skyline beyond it. Restore layers, controls, camera limits and GPS lock on exit. Test reduced motion, trainer encounters and the fallback scene.
 - [ ] For new encounter transitions, check the matching FireRed sheet and tile layout, transparent palette entry zero and a terrain fallback. Record any approximate item or field icons in the asset checklist.
+
+- [ ] Check both sprite changes under the full-screen transition. Keep only one opponent visible, pause camera movement during throw focus, and test interrupted exits. Check gentle breathing for sleeping opponents without dodges or attacks.
+- [ ] Test new moves in manual and auto battles. Check counter switching, forced replacement, spent PP and avoiding repeated switches. Verify battle Exp. Share on and off, level reports, fainted reserves and save reload.
+- [ ] Check each field NPC’s standing and walking frames in all directions, including after a tap with the map rotated. Match the contact and dialogue portrait to the map. For the supplied 238 × 2967 FRLG sheet, run `./tools/import-overworld.ps1 -Sheet "<path to Overworld NPCs.png>"` and verify transparency and foot alignment.
+- [ ] For NPC-linked spawns check one roll per visit, legal placement and the population limit. Check the two-hour idle suggestion pause across locations, reload, dismissal and midnight. Confirm Caretaker selection never charges until Send and cannot charge twice.
+- [ ] Keep reaction art separate from inventory icons. Check small indicators on both the map and party cards, and record missing assets in the asset checklist.
+
+- [ ] For new type or status badges, check the battle HUD, move editor, Pokédex, storage, starter selection, ecology table, mission cards and message text. Keep searches, native options and screen reader labels readable. For the supplied Ruby/Sapphire set use `./tools/import-ruby-ui.ps1 -Graphics "<path to graphics>"`. Check transparency and contrast on both daylight and night backgrounds.
 
 ## Before release
 

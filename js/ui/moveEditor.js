@@ -52,7 +52,7 @@
       const m=CombatData.MOVES[id];
       selected=selected===id ? null : id;
       for(const b of panel.querySelectorAll('[data-move]')) b.setAttribute('aria-pressed',String(b.dataset.move===selected));
-      detail.textContent=m.name+' · '+m.type+' · '+(m.power ? 'Power '+m.power : 'Status')+' · Accuracy '+(m.acc ? m.acc+'%' : '—')+(selected ? ' · Choose a slot.' : '');
+      detail.replaceChildren(m.name+' · ',P.TypeIcons.icon(m.type),' · '+(m.power ? 'Power '+m.power : 'Status')+' · Accuracy '+(m.acc ? m.acc+'%' : '—')+(selected ? ' · Choose a slot.' : ''));
     }
     function tile(slot,i) {
       const m=CombatData.MOVES[slot.id];
@@ -61,7 +61,9 @@
       b.dataset.move=slot.id;
       if(i!==undefined) b.dataset.slot=i;
       b.setAttribute('aria-pressed','false');
-      b.append(el('strong',m.name),el('small',m.type+' · '+slot.pp+'/'+m.pp+' PP'));
+      const stats=el('small','');
+      stats.append(P.TypeIcons.icon(m.type),' · '+slot.pp+'/'+m.pp+' PP');
+      b.append(el('strong',m.name),stats);
       b.onclick=e=>{ if (!e.detail || !b.suppressClick) select(b); };
       b.onpointerdown=e=>{
         if(!e.isPrimary || e.button!==0) return;

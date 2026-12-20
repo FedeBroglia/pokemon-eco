@@ -247,10 +247,10 @@ body.has-universal-back .maplibregl-ctrl-top-right,
   color: var(--ink); border: 2px solid #549995; border-radius: 12px; white-space: normal;
 }
 #trainer-challenge-quote::after { content: ' ▾'; color: #b33d39; }
-.trainer-npc-sprite[data-kind=fisherman], #trainer-challenge-sprite[data-kind=fisherman] {
-  display: flex; justify-content: center; align-items: flex-end;
+.trainer-npc-alert {
+  width:30px; height:30px; top:-7px; padding:0; border:none;
+  background:none; box-shadow:none; image-rendering:pixelated;
 }
-.trainer-npc-sprite canvas, #trainer-challenge-sprite canvas { image-rendering: pixelated; flex-shrink: 0; }
 
 /* Field conversations stay anchored to the bottom of the map. */
 #trainer-challenge-modal {
@@ -298,8 +298,7 @@ body.has-universal-back .maplibregl-ctrl-top-right,
 }
 .contact-picture img { width:100%; height:100px; object-fit:contain; }
 .contact-picture > canvas { height:102px; width:auto; }
-.contact-picture [data-kind=fisherman] { display:grid; place-items:center; width:100px; height:100px; }
-.contact-picture [data-kind=fisherman] canvas { width:96px; }
+
 .contact-tile .contact-count {
   position:absolute; right:9px; top:9px; min-width:26px; padding:4px; background:#a43638;
   color:white; border:2px solid white; border-radius:16px; font-weight:bold;
@@ -449,7 +448,7 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
 :is(#caretaker-modal,#chef-modal) .mart-balance-pill { margin-left:auto; white-space:nowrap; color:var(--teal); background:#e0f2ee; }
 :is(#caretaker-modal,#chef-modal) .pokecenter-card { max-height:84dvh; overflow:auto; }
 :is(#caretaker-modal,#chef-modal) .shop-grid { max-height:52dvh; overflow:auto; padding:3px; grid-template-columns:repeat(auto-fill,minmax(min(105px,42%),1fr)); }
-.shop-item[data-confirm] { outline:3px solid var(--teal); background:#fff7cc; }
+.shop-item[data-confirm], #caretaker-choice-grid [aria-pressed=true] { outline:3px solid var(--teal); background:#fff7cc; }
 .shop-item:disabled { opacity:.58; }
 :is(#pokenav-missions-list,#nav-thread) button.mission-complete:disabled { filter:grayscale(1); background:#e1e6e9; color:#38424a; opacity:.72; pointer-events:none; }
 #box-drop-panel h2 { padding:0; border:0; margin:0; }
@@ -500,6 +499,8 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
   backdrop-filter: none;
 }
 .field-encounter #enc-stage::before { display:none; }
+.field-encounter #enc-wild-center { --foot-offset:20px; }
+.field-encounter #enc-wild-shadow { bottom:var(--foot-offset); transform:translate(-50%,50%); }
 .field-encounter #tab-play > :not(#map-window,#sky-backdrop,#sky-horizon,#weather-palette-shader,#elevation-tint-overlay,.sky-celestial-canvas,.cloud-shadow-canvas,.weather-fx-canvas),
 .field-encounter #map-window .maplibregl-control-container,
 .field-encounter #map-window .maplibregl-marker:not(.encounter-target) {
@@ -574,3 +575,19 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
 #party-exp-share { min-height:40px; font-size:17px; padding:6px 12px; border-radius:20px; }
 #party-exp-share[aria-pressed=true] { color:white; background:var(--teal); }
 .contact-oak { display:block; width:52px; height:104px; background-size:900% 100%; image-rendering:pixelated; }
+#caretaker-modal .caretaker-card { display:flex; flex-direction:column; gap:10px; overflow:hidden; }
+#caretaker-choice-grid { min-height:0; margin:0; overflow-y:auto; overscroll-behavior:contain; }
+#caretaker-modal .pc-modal-body { max-height:28dvh; overflow-y:auto; }
+#caretaker-send { flex:none; min-height:46px; width:100%; font-size:21px; overflow-wrap:anywhere; }
+#caretaker-send { background:var(--teal); color:white; font-weight:bold; border:2px solid #0e6064; border-radius:14px; }
+#caretaker-send:disabled { background:#e2e9ea; color:#556b70; border-color:#c6d2d6; }
+.field-heart {
+  display:inline-block; width:1em; height:1em; vertical-align:middle; background:#db365c;
+  mask:url('../assets/field/heart.png') center/contain no-repeat; image-rendering:pixelated;
+}
+.type-icon { width:2.15em; height:1.075em; min-width:32px; min-height:16px; image-rendering:pixelated; vertical-align:middle; }
+#enc-hud-meta .type-icon { width:36px; height:18px; }
+.status-badge:has(img) { background:transparent; padding:0; border:0; }
+.status-badge img { display:block; width:36px; height:12px; image-rendering:pixelated; }
+.field-indicator { image-rendering:pixelated; vertical-align:middle; }
+.partner-emote:has(.field-indicator) { padding:0; background:none; border:none; box-shadow:none; }
