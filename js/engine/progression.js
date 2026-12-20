@@ -46,8 +46,20 @@
     if (!mon.moves?.length) mon.moves=global.PokeEco.CombatData.getLevelUpMoves(Data.SPECIES_BY_ID[mon.speciesId],before);
     global.PokeEco.Combat.ensureCombatState(mon);
     const newMoveIds = movesUnlocked(mon,before);
-    return addMessage(save, 'level_' + mon.uid + '_' + mon.level, 'PokéNav Reports',
-      'Level up!', levelNews(mon, before, newMoveIds), { levelReport: true, newMoveIds, monUid:mon.uid, contact:'reports' });
+    const id='level_'+mon.uid+'_'+mon.level;
+    const inbox=save.pokenavInbox ||= [];
+    if (inbox.some(m=>m.id===id || m.team?.some(row=>row.id===id))) return false;
+    const now=Date.now(), line={id, monUid:mon.uid,newMoveIds,body:levelNews(mon,before,newMoveIds)};
+    const group=inbox.find(m=>m.team && now-m.created<7000);
+    if(group) {
+      group.team.push(line);
+      group.body=group.team.map(r=>r.body).join('\n');
+      if (newMoveIds.length) group.read=false;
+      return true;
+    }
+    return addMessage(save,id,'PokéNav Reports','Team update',line.body,{
+      levelReport:true,newMoveIds,monUid:mon.uid,contact:'reports',team:[line],created:now,read:!newMoveIds.length
+    });
   }
   // The regular evolution picker remains the authority. A save may be triggered
   // by a GPS update, so only rebuild options when relevant inputs change.
@@ -119,11 +131,26 @@
   function finishBattle(save, mode, outcome) {
     if (!save.started || save.battleKit || !['wild','trainer'].includes(mode) || !(['win','loss'].includes(outcome) || (mode === 'wild' && outcome === 'caught'))) return false;
     save.battleKit = true;
-    addStock(save, 'potion', 6);
-    addStock(save, 'revive', 6);
+    addStock(save, 'potion', 5);
+    addStock(save, 'revive', 4);
     addMessage(save, 'oak_battle_kit', 'Professor Oak', 'Your first battle',
-      'How did it go? I’ve sent six Potions and six Revives. A Revive brings a fainted Pokémon back to half health. A Potion restores 20 HP. You can buy both at the Mart now.');
+      'How did it go? I’ve sent five Potions and four Revives. A Revive brings a fainted Pokémon back to half health. A Potion restores 20 HP. You can buy both at the Mart now.');
     return true;
+  }
+  const CONTACT_DELAY_MS=30000;
+  function queueContact(save,id,sender,title,body,extra) {
+    const pending=save.pendingContacts ||= [];
+    if(!pending.some(m=>m.id===id)) pending.push({id,sender,title,body,extra,due:Date.now()+CONTACT_DELAY_MS});
+  }
+  function deliverContacts(save,now=Date.now()) {
+    let changed=false;
+    save.pendingContacts=(save.pendingContacts||[]).filter(m=>{
+      if(m.due>now) return true;
+      addMessage(save,m.id,m.sender,m.title,m.body,m.extra);
+      changed=true;
+      return false;
+    });
+    return changed;
   }
   function meet(save, npc, won) {
     if (npc?.kind === 'fisherman' && !won) return false;
@@ -131,7 +158,7 @@
     save.contacts ||= {};
     const sender = roles[npc.kind] + ' ' + npc.name;
     save.contacts[npc.kind] = sender;
-    addMessage(save, 'met_' + npc.kind, sender, 'New contact',
+    queueContact(save, 'met_' + npc.kind, sender, 'New contact',
       npc.kind === 'fisherman' ? 'You can battle, I’ll give you that! Bring me news of the Water Pokémon you catch. I have a few more tricks to teach you.'
         : 'That was SO close! I almost dropped my net! Wanna go bug hunting with me?', { contact: npc.kind });
     return true;
@@ -211,5 +238,5 @@
     return (next[1] - n) + ' more ' + (next[1]-n === 1 ? 'entry' : 'entries') + ' for ' + names.join(', ') + ' · ' + n + '/' + next[1];
   }
   global.PokeEco.Progression = { pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
-    waterGoals, roles, finishBattle, meet, mission, claimSurvey, nextUnlock, sync, addMessage, levelNews, reportLevel, reportEvolutions, moneyAdvice, moneyTip };
+    waterGoals, roles, finishBattle, meet, queueContact, deliverContacts, CONTACT_DELAY_MS, mission, claimSurvey, nextUnlock, sync, addMessage, levelNews, reportLevel, reportEvolutions, moneyAdvice, moneyTip };
 })(window);

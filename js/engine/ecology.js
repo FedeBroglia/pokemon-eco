@@ -768,6 +768,21 @@
       }
     });
 
+    // Redistribute only ordinary spawn weight. Keep Articuno's share and aquatic rules intact.
+    if (PokeEco.FieldRules?.frozenSummit(env)) {
+      const ordinary=rows.filter(r=>r.species.stage!==0 && !r.species.types.includes('Water'));
+      const mass=ordinary.reduce((sum,r)=>sum+r.weight,0);
+      let adjusted=0;
+      for (const row of ordinary) {
+        const sp=row.species;
+        if (sp.types.includes('Ice')) {
+          row.weight *= 4;
+          row.reasons.push('Snow-covered alpine habitat ×4 before rebalancing');
+        } else if (sp.temp==='hot' || sp.types.includes('Fire')) row.weight*=.4;
+        adjusted+=row.weight;
+      }
+      if (adjusted) for(const row of ordinary) row.weight*=mass/adjusted;
+    }
     let totalWeight = 0;
     for (let i = 0; i < rows.length; i++) totalWeight += rows[i].weight;
 
@@ -935,6 +950,21 @@
     return targetName + ' (' + reqs.join(' + ') + ')';
   }
 
+  function evolutionClues(sp) {
+    const lines=[];
+    for (const parent of PokeEco.Data.SPECIES_LIST) for (const rule of normalizeEvoRules(parent)) {
+      if (rule.to!==sp.id) continue;
+      const how=[];
+      if (rule.level) how.push('at level '+rule.level+' or higher');
+      if (rule.stone) how.push('with a '+PokeEco.Data.ITEMS[rule.stone+'_stone'].name);
+      if (rule.trade) how.push('with a Linking Cord');
+      if (rule.friendship) how.push('once you’ve become close friends');
+      if (rule.time) how.push(rule.time==='night'?'at night':'during the '+rule.time);
+      if (rule.weather) how.push('in '+rule.weather+' weather');
+      lines.push('You can also evolve '+parent.name+' into '+sp.name+' '+how.join(' ')+'.');
+    }
+    return lines;
+  }
   function describeSpeciesEvolutions(sp) {
     const rules = normalizeEvoRules(sp);
     if (!rules.length) return 'Final stage / Does not evolve';
@@ -2151,9 +2181,10 @@
       144: 'Articuno follows deep cold. Look for snow or freezing temperatures together with snowfall or a glacier.',
       145: 'Zapdos follows thunderstorms, or heavy rain with strong gusts. Keep an eye on the radar from shelter.',
       146: 'Moltres appears during heatwaves on volcanic ground or high in the mountains, above about 1,000 metres.',
-      150: 'I have no reliable field sightings of Mewtwo yet. I’ll keep looking!',
-      151: 'Even after years of research, I can’t tell you where to find one.'
+      124: 'On snowy mountain peaks, look for Jynx where the snow stays frozen.',
     };
+    const site=PokeEco.FieldRules?.siteFor(sp.id);
+    if (site && !site.preview) special[sp.id]=['I’ve heard reports of ' + sp.name + ' near ' + site.place.replace(/^Near /,'') + ', ' + site.country + '.',special[sp.id]].filter(Boolean).join(' ');
     const clues = special[sp.id] ? [special[sp.id]] : [];
     if (sp.stage === 0) return clues;
     const home = checkRegionalHome(sp.id, 0, 0);
@@ -2202,7 +2233,7 @@
 
   PokeEco.Ecology = {
     companion, evolutionFloor, singsAtDawn,
-    canCarryBall, habitatClues,
+    canCarryBall, evolutionClues, habitatClues,
     describeSpeciesHabitats: describeSpeciesHabitats,
     SHINY_DENOMINATOR: SHINY_DENOMINATOR,
     DITTO_DISGUISE_DENOMINATOR: DITTO_DISGUISE_DENOMINATOR,

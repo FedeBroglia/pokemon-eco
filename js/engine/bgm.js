@@ -68,6 +68,11 @@
     };
     source.start(start, offset);
     return {
+      untilLoop() {
+        const {loopStart:a, loopEnd:b} = track.points || {loopStart:0,loopEnd:track.buffer.duration};
+        const elapsed = offset + context.currentTime-start;
+        return 1000*(elapsed < b ? b-elapsed : b-a-(elapsed-a)%(b-a));
+      },
       stop(seconds = 0) {
         const now = context.currentTime;
         stopped = true;

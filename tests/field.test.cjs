@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 global.window = global;
 for (const moduleName of [
   'data/pokeapi_bundle', 'data/gen1', 'data/combatData', 'data/skyCalendar',
-  'engine/storage', 'engine/partnerMotion', 'engine/missions', 'engine/combat', 'engine/worldApi', 'engine/ecology', 'engine/distanceService', 'engine/idleModes', 'engine/oak', 'engine/progression', 'engine/landscape', 'ui/inbox'
+  'engine/storage', 'engine/partnerMotion', 'engine/missions', 'engine/combat', 'engine/worldApi', 'engine/fieldRules', 'engine/ecology', 'engine/distanceService', 'engine/idleModes', 'engine/oak', 'engine/progression', 'engine/landscape', 'ui/inbox'
 ]) require('../js/' + moduleName + '.js');
 
 const { Ecology, Combat, WorldApi, Data, DistanceService } = PokeEco;
@@ -445,7 +445,7 @@ test('the first completed wild or trainer battle unlocks both medicines on wins 
     const restored = JSON.parse(JSON.stringify(save));
     assert.equal(Progression.finishBattle(restored, mode, 'win'), false);
     for (const id of ['revive','potion']) {
-      assert.equal(restored.bag[id], 6);
+      assert.equal(restored.bag[id], id==='potion'?5:4);
       assert.ok(Progression.purchase(restored, id, 1));
     }
     assert.equal(restored.pokenavInbox.filter(m => m.id === 'oak_battle_kit').length, 1);
@@ -493,7 +493,7 @@ test('latitude boosts and suppresses warm and cold species symmetrically and kee
       assert.ok(Math.abs(weight(id, biome, lat) / base - expected) < 1e-6);
       assert.equal(weight(id, biome, lat), weight(id, biome, -lat));
     }
-    assert.match(PokeEco.Oak.where(Data.SPECIES_BY_ID[id], [])[0], hot ? /equator/ : /pole/);
+    assert.match(PokeEco.Oak.where(Data.SPECIES_BY_ID[id], []).join(' '), hot ? /equator/ : /pole/);
   }
   assert.equal(row(table('city', [], { lat: 90 }), 131), undefined);
 });
@@ -517,8 +517,8 @@ test('returning from a wild battle to catch gives just one first battle kit', ()
   assert.ok(Progression.finishBattle(save, 'wild', 'caught'));
   assert.equal(Progression.finishBattle(save, 'wild', 'caught'), false);
   assert.equal(Progression.finishBattle(save, 'trainer', 'win'), false);
-  assert.equal(save.bag.potion, 6);
-  assert.equal(save.bag.revive, 6);
+  assert.equal(save.bag.potion, 5);
+  assert.equal(save.bag.revive, 4);
 });
 
 test('Oak sends habitat first and keeps all follow-ups with one saved question', () => {
@@ -867,7 +867,9 @@ test('only a move unlock adds the Review moves action to level reports',()=>{
     m.level=level;
     Progression.reportLevel(s,m,level-1);
   }
-  const [ordinary,unlocked]=s.pokenavInbox;
+  assert.equal(s.pokenavInbox.length,1);
+  assert.equal(s.pokenavInbox[0].read,false);
+  const [unlocked,ordinary]=s.pokenavInbox[0].team.map(row=>({...row,levelReport:true}));
   assert.equal(Mail.canReviewMoves(ordinary),false);
   assert.match(ordinary.body,/Lv. 21!/);
   assert.equal(Mail.canReviewMoves(unlocked),true);
@@ -878,7 +880,7 @@ test('only a move unlock adds the Review moves action to level reports',()=>{
   }
   m.uid='second-member';
   Progression.reportLevel(s,m,18);
-  assert.equal(Mail.canReviewMoves(s.pokenavInbox[0]),true);
+  assert.equal(Mail.canReviewMoves({...s.pokenavInbox[0].team.at(-1),levelReport:true}),true);
 });
 test('fossil specimens use shared item text and leave the species a mystery',()=>{
   const state={};
@@ -1143,4 +1145,66 @@ test('a split evolution produces one report and only newly unlocked paths alert 
   assert.equal(messages()[0].read,false);
   assert.match(messages()[0].body,/Jolteon/);
   assert.equal(scan(),false);
+});
+
+test('Oak gives the incoming evolution requirements for every registered and unknown species',()=>{
+  const answer=(id,known)=>PokeEco.Oak.where(Data.SPECIES_BY_ID[id],[],known).join(' ');
+  for (const parent of Data.SPECIES_LIST) for(const route of [parent.evo].flat().filter(Boolean)) {
+    for (const known of [true,false]) {
+      const message=answer(route.to,known);
+      assert.ok(message.includes('evolve '+parent.name+' into '),message);
+      if (route.level) assert.ok(message.includes('level '+route.level),message);
+      if (route.stone) assert.ok(message.includes(Data.ITEMS[route.stone+'_stone'].name),message);
+      if (route.trade) assert.match(message,/Linking Cord/);
+    }
+  }
+  assert.match(answer(134),/Eevee into Vaporeon with a Water Stone/);
+  assert.doesNotMatch(answer(134),/Fire Stone/);
+  assert.match(answer(65),/Kadabra.*Linking Cord/);
+  assert.doesNotMatch(answer(1),/also evolve/);
+});
+
+test('frozen summit favors Jynx but preserves the probability of Articuno and aquatic species',()=>{
+  const climate={tempC:-10,weather:'snow',elevationM:6000};
+  climate.snowDepthM=1;
+  const summit=table('mountain',[],climate);
+  const {frozenSummit}=PokeEco.FieldRules;
+  let base;
+  try {
+    PokeEco.FieldRules.frozenSummit=()=>false;
+    base=table('mountain',[],climate);
+  } finally { PokeEco.FieldRules.frozenSummit=frozenSummit; }
+  assert.ok(row(summit,124).percent>row(base,124).percent);
+  assert.ok(row(summit,144));
+  for (const id of [144,87,91,131]) assert.ok(Math.abs((row(summit,id)?.percent||0)-(row(base,id)?.percent||0))<1e-8,id);
+});
+test('trainer selection leaves unsuitable rolls empty and reserves shoreline weight for Water trainers',()=>{
+  const {trainerPool,chooseTrainer}=PokeEco.FieldRules;
+  const bugs=[{species:Data.SPECIES_BY_ID[10],percent:24}];
+  const shore=trainerPool({},bugs,true,true);
+  assert.equal(chooseTrainer(shore,.899),'fisherman');
+  assert.equal(chooseTrainer(shore,.901),'bug_catcher');
+  assert.equal(chooseTrainer(trainerPool({},bugs,false,true),.5),'bug_catcher');
+  assert.equal(chooseTrainer(trainerPool({},[],false,true)),null);
+  assert.equal(chooseTrainer(trainerPool({},[],true,false)),null);
+});
+test('delayed trainer messages persist and deliver only once',()=>{
+  const p=PokeEco.Progression,s=dexSave(1),now=Date.now();
+  p.meet(s,{kind:'fisherman',name:'Pat'},true);
+  const restored=JSON.parse(JSON.stringify(s));
+  assert.equal(p.deliverContacts(restored,now+29999),false);
+  assert.equal(p.deliverContacts(restored,now+31000),true);
+  assert.equal(p.deliverContacts(restored,now+32000),false);
+  assert.equal(restored.pokenavInbox.filter(m=>m.id==='met_fisherman').length,1);
+});
+test('landmarks only activate for supported species and stop after capture',()=>{
+  const {sites,available}=PokeEco.FieldRules;
+  assert.equal(new Set(sites.map(s=>s.id)).size,sites.length);
+  assert.deepEqual(sites.filter(s=>available(s,{})).map(s=>s.id).sort(),[144,145,146,150,151]);
+  for(const site of sites) {
+    assert.ok(Math.abs(site.lat)<=90 && Math.abs(site.lon)<=180 && site.radius>0);
+    assert.ok(!available(site,{landmarkCaptures:{[site.id]:true}}));
+    if(!site.preview)assert.ok(PokeEco.Oak.where(Data.SPECIES_BY_ID[site.id],[]).join(' ').includes(site.country));
+  }
+  assert.match(PokeEco.Oak.where(Data.SPECIES_BY_ID[151],[]).join(' '),/Amazon/);
 });

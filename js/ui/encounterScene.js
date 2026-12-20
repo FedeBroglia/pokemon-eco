@@ -50,7 +50,7 @@
   }
   for (const [name,data] of Object.entries(P.EncounterTerrain || {})) loadStrip(name,data);
 
-  function foreground(name) {
+  function foreground(name, accent) {
     const strip = strips[name];
     if (!strip) return null;
     const wipe = document.createElement('div');
@@ -58,10 +58,12 @@
     wipe.dataset.terrain = name;
     wipe.setAttribute('aria-hidden','true');
     for (let i=0; i<2; i++) {
+      const layer = i && strips[accent] || strip;
       const band = document.createElement('canvas');
-      band.width = strip.canvas.width;
-      band.height = strip.canvas.height - strip.top;
-      band.getContext('2d').drawImage(strip.canvas,0,-strip.top);
+      band.width = layer.canvas.width;
+      band.height = layer.canvas.height - layer.top;
+      band.getContext('2d').drawImage(layer.canvas,0,-layer.top);
+      if (layer !== strip) band.className='accent-strip';
       wipe.appendChild(band);
     }
     return wipe;
@@ -223,7 +225,11 @@
           stage.inert = true;
           s.marker?.classList.add('encounter-target');
           s.hideMarker = setTimeout(() => s.marker?.classList.remove('encounter-target'),380);
-          s.wipe = foreground(name);
+          const types=target.encounter?.species?.types || [];
+          const water=types.includes('Water');
+          const accent = !['water','pond'].includes(name) && water ? (biome==='freshwater'?'pond':'water') :
+            types.includes('Rock') && name==='grass'?'mountain': types.includes('Bug') && name==='grass'?'longgrass':null;
+          s.wipe = foreground(name,accent);
           if (s.wipe) box.appendChild(s.wipe);
           box.classList.add('enc-arriving');
           s.intro = setTimeout(() => finishIntro(s),900);

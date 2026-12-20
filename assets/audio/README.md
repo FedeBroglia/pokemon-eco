@@ -6,8 +6,8 @@ Run `node tools/music-preview.cjs` at the repository root. Open [the local game]
 The preview serves the same selected songs as the release. It binds only to this computer.
 The local save lives on a separate origin from the Pages game.
 
-Choose **Enable music** during the welcome or raise Music in **Menu → Sound**.
-Volume begins at zero. Previous and Next work in multi-song playlists outside encounters.
+New players start at 30% music volume with song banners off. The browser may require a tap to start audio. Saved preferences are preserved. Previous and Next work outside encounters. Banners stay longer after skipping a track.
+A new habitat needs 30 seconds of continuous presence, then the current loop boundary or 45 more seconds, whichever comes first. Moving into another habitat during that wait cancels the switch. Surf requires 20 seconds to enter and 15 to leave before the loop wait.
 The field playlist changes every 5–8 minutes of playback. Each biome draws without
 replacement during a visit and remembers the remaining songs when the player returns.
 Biking, travel, weather and ordinary menus leave the current song alone. The Sound menu
@@ -17,7 +17,7 @@ NPC themes continue through service screens. Each active idle mode has a song wh
 the game is visible. Starting an encounter brings in the new recording at full gain.
 The same recording continues across a catch and a battle. After a loss, music pauses
 for one minute. A catch celebration runs for 12 seconds independently of the animation.
-The separate registration cue plays once, then the previous song resumes.
+Registration shares the wild victory cue. A simultaneous catch and registration play it once. Evolution plays its own congratulations cue before the registration celebration.
 Cries and effects have their own volume controls.
 
 Open **Sound → Customize Area & Action Music** to select one recording, enter paths
@@ -53,7 +53,7 @@ MP3s only when it finds a repeat. The local recordings are ignored by Git.
 Update `js/data/musicMap.js` and run `node tools/prepare-soundtrack.cjs` to copy
 the listed tracks and their loop data to `assets/audio/music/`. Remove retired
 release copies when changing this list. The preparation script never deletes files.
-The registration recording is a single cue in `assets/audio/dex-registration.mp3`.
+The evolution completion recording is a single cue in `assets/audio/evolution-complete.mp3`. Five reserved character and lab tracks remain available for later use.
 
 The analyzer estimates a period from spectral autocorrelation, compares
 levels across repeated passages, then aligns the stereo waveforms to the

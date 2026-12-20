@@ -434,7 +434,7 @@
     entry.seen = true;
     if (o.shiny) entry.shinySeen = true;
     if (o.caught) {
-      if (!entry.caught) (state.pendingDiscoveries ||= []).push(speciesId);
+      if (!entry.caught && !o.silentStarter) (state.pendingDiscoveries ||= []).push(speciesId);
       if (o.starter) entry.starterOnly = true;
       if (o.wild) {
         entry.starterOnly = false;

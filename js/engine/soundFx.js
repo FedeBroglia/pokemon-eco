@@ -47,6 +47,7 @@
   let sfxPreloaded = false;
 
   let ctx = null;
+  let idleMuted = false;
   let bgmGain, player, ducked = false;
   let lastMusicContext = [], silentUntil = 0;
 
@@ -54,8 +55,8 @@
     muted: false,
     sfxVol: 0.75,
     cryVol: 0.75,
-    musicVol: 0,
-    showSongPopup: true
+    musicVol: .30,
+    showSongPopup: false
   };
 
   try {
@@ -67,7 +68,7 @@
         if (typeof parsed.sfxVol === 'number') settings.sfxVol = Math.max(0, Math.min(1, parsed.sfxVol));
         if (typeof parsed.cryVol === 'number') settings.cryVol = Math.max(0, Math.min(1, parsed.cryVol));
         if (typeof parsed.musicVol === 'number') settings.musicVol = Math.max(0, Math.min(1, parsed.musicVol));
-        settings.showSongPopup = parsed.showSongPopup !== false;
+        settings.showSongPopup = parsed.showSongPopup === true;
       }
     }
   } catch (e) { /* ignore */ }
@@ -150,7 +151,7 @@
   }
 
   function getContext() {
-    if (settings.muted) return null;
+    if (settings.muted || idleMuted) return null;
     if (!ctx) {
       const AC = global.AudioContext || global.webkitAudioContext;
       if (!AC) return null;
@@ -198,7 +199,7 @@
 
   function syncMusicGain() {
     if (!player) return;
-    const enabled = !settings.muted && settings.musicVol > 0 && !document.hidden;
+    const enabled = !idleMuted && !settings.muted && settings.musicVol > 0 && !document.hidden;
     bgmGain.gain.setTargetAtTime(enabled ? settings.musicVol * (ducked ? .15 : .75) : 0, ctx.currentTime, .025);
     player.setScenes(lastMusicContext.map(resolveScene), enabled && ctx.state === 'running');
     if (document.hidden && ctx.state === 'running') ctx.suspend().catch(() => {});
@@ -245,7 +246,7 @@
   }
 
   function playTone(opts) {
-    if (settings.muted || settings.sfxVol <= 0.005) return;
+    if (idleMuted || settings.muted || settings.sfxVol <= 0.005) return;
     const ac = getContext();
     if (!ac) return;
     const now = ac.currentTime + (opts.delay || 0);
@@ -269,7 +270,7 @@
   }
 
   function playNoise(opts) {
-    if (settings.muted || settings.sfxVol <= 0.005) return;
+    if (idleMuted || settings.muted || settings.sfxVol <= 0.005) return;
     const ac = getContext();
     if (!ac) return;
     const now = ac.currentTime + (opts.delay || 0);
@@ -345,7 +346,7 @@
   }
 
   function playCry(speciesId, opts) {
-    if (settings.muted || settings.cryVol <= 0.005 || !speciesId) return;
+    if (idleMuted || settings.muted || settings.cryVol <= 0.005 || !speciesId) return;
     const o = opts || {};
     const delayMs = Math.max(0, o.delayMs || 0);
     const spread = o.pitchSpread != null ? o.pitchSpread : 0.065;
@@ -355,14 +356,14 @@
     const volume = Math.max(0.02, Math.min(0.85, rawVol * settings.cryVol));
 
     const trigger = function () {
-      if (settings.muted || settings.cryVol <= 0.005) return;
+      if (idleMuted || settings.muted || settings.cryVol <= 0.005) return;
       const ac = getContext();
       if (!ac || ac.state !== 'running') {
         playHtmlAudioCryFallback(speciesId, pitch, volume);
         return;
       }
       loadCryBuffer(speciesId).then(function (buf) {
-        if (settings.muted || settings.cryVol <= 0.005) return;
+        if (idleMuted || settings.muted || settings.cryVol <= 0.005) return;
         if (!buf) {
           playHtmlAudioCryFallback(speciesId, pitch, volume);
           return;
@@ -422,7 +423,7 @@
   }
 
   function playOfficialSfx(key, opts, fallbackFn) {
-    if (settings.muted || settings.sfxVol <= 0.005) return;
+    if (idleMuted || settings.muted || settings.sfxVol <= 0.005) return;
     const o = opts || {};
     const url = OFFICIAL_SFX_URLS[key];
     if (!url) {
@@ -434,7 +435,7 @@
     const pitch = o.pitch != null ? o.pitch : 1.0;
 
     const trigger = function () {
-      if (settings.muted || settings.sfxVol <= 0.005) return;
+      if (idleMuted || settings.muted || settings.sfxVol <= 0.005) return;
       const ac = getContext();
       if (ac && ac.state === 'running') {
         preloadCommonOfficialSfx();
@@ -453,7 +454,7 @@
           } catch (e) { /* fall through */ }
         }
         loadSfxBuffer(key).then(function (buf) {
-          if (settings.muted || settings.sfxVol <= 0.005) return;
+          if (idleMuted || settings.muted || settings.sfxVol <= 0.005) return;
           if (buf) {
             try {
               const src = ac.createBufferSource();
@@ -490,7 +491,7 @@
   }
 
   function playSpawnChime(opts) {
-    if (settings.muted || settings.sfxVol <= 0.005) return;
+    if (idleMuted || settings.muted || settings.sfxVol <= 0.005) return;
     const o = opts || {};
     const delayMs = Math.max(0, o.delayMs || 0);
     const pMult = 0.90 + Math.random() * 0.20;
@@ -503,7 +504,7 @@
   }
 
   function playHerdSpawnChimes(count, baseVol) {
-    if (settings.muted || settings.sfxVol <= 0.005) return;
+    if (idleMuted || settings.muted || settings.sfxVol <= 0.005) return;
     const n = Math.min(Math.max(1, count || 1), 5);
     let cursor = 30;
     for (let i = 0; i < n; i++) {
@@ -680,6 +681,9 @@
     MUSIC_TRACK_OPTIONS: MUSIC_TRACK_OPTIONS,
     MUSIC_SLOTS: MUSIC_SLOTS,
     parseTrackPlaylist: parseTrackPlaylist,
+    untilLoop: () => player?.untilLoop() ?? 0,
+    setIdleMuted(value) { idleMuted = value; syncMusicGain(); },
+    prepareMusic(key) { if (player && PokeEco.musicMap[key]) player.prepare(resolveScene({key})); },
     playMusicCue(key, duration) { player?.cue(resolveScene({key}), duration); },
     nextTrack: () => player?.nextTrack(),
     previousTrack: () => player?.previousTrack(),

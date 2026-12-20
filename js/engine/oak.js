@@ -79,7 +79,7 @@
 
   function where(sp, rows, registered) {
     const name = sp.name;
-    const hints = Ecology.habitatClues(sp);
+    const hints = Ecology.habitatClues(sp).concat(Ecology.evolutionClues(sp));
     let opening;
     if (sp.stage === 0) {
       opening = name + ' is a ' + (sp.id === 151 ? 'Mythical' : 'Legendary') + ' Pokémon.';

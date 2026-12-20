@@ -1,6 +1,31 @@
 // Scene state retains positions, never decoded buffers. Short cues can pause each other.
 (function (P) {
   'use strict';
+  // Sample continuously but never commit a stale boundary crossing.
+  P.travelMusic = function () {
+    let playing, pending, since, deadline, lockedUntil = 0, last;
+    return (key, now, loopIn = Infinity) => {
+      if (!playing) return playing = key;
+      if (last && now-last>4000) pending = null;
+      last = now;
+      if (pending !== key) {
+        if (deadline != null) lockedUntil = Math.max(lockedUntil,since + 45000);
+        pending = key;
+        since = now;
+        deadline = null;
+      }
+      if (playing === key || now < lockedUntil) return playing;
+      const wait = key === 'surfing' ? 20000 : playing === 'surfing' ? 15000 : 30000;
+      if (deadline == null && now-since < wait) return playing;
+      if (deadline == null) {
+        deadline = now + Math.min(45000,loopIn);
+        // Keep sampling through the wait. Any change cancels the queued switch.
+        since = now;
+      }
+      if (now>=deadline) { playing=key; deadline=null; }
+      return playing;
+    };
+  };
   P.createMusicPlayer = function (context, output, onChange, options = {}) {
     const audio = options.audio || P.Bgm;
     const clock = options.clock || window;
@@ -9,6 +34,21 @@
     const cache = new Map(), cursors = new Map(), remainingSongs = new WeakMap();
     let stack = [], cues = [], voice, playing, pending, timer, deadline, enabled = false;
     let quietUntil = 0, wake, failed;
+    const warming = new Map();
+    function rememberAudio(url,data) {
+      cache.delete(url);
+      cache.set(url,data);
+      if (cache.size>4) cache.delete(cache.keys().next().value);
+      return data;
+    }
+    function prepare(scene) {
+      if (!enabled || !scene.tracks.length || warming.size>=2) return;
+      const url=scene.tracks[(cursors.get(scene.key)||0)%scene.tracks.length].url;
+      if (cache.has(url)||warming.has(url)||url===song(pending?.frame)?.url) return;
+      const request=audio.load(context,url).then(data=>rememberAudio(url,data))
+        .catch(()=>null).finally(()=>warming.delete(url));
+      warming.set(url,request);
+    }
     const top = () => cues.at(-1) || stack.at(-1);
     const song = frame => frame?.tracks[frame.index];
     const rotating = frame => frame?.category === 'environment' && frame.tracks.length > 1;
@@ -44,7 +84,7 @@
       }
     }
     function schedule() {
-      if (timer != null || !(rotating(playing) || (playing.cue && !playing.oneShot))) return;
+      if (timer != null || !(rotating(playing) || playing.cue)) return;
       deadline = now() + playing.remaining;
       timer = clock.setTimeout(() => {
         timer = null;
@@ -61,10 +101,11 @@
       pending?.abort();
       pending = null;
     }
-    function endCue(frame) {
+    function endCue(frame, natural = false) {
       if (top() !== frame) return;
       cues.pop();
-      if (frame.oneShot) voice = playing = null;
+      if (natural) { pauseTimer(); playing = voice = null; }
+      else stop(frame.oneShot ? 0 : .45);
       return update();
     }
     async function update() {
@@ -94,18 +135,18 @@
       job.frame = frame;
       report();
       try {
-        const data = cache.get(track.url) || await audio.load(context, track.url, job.signal);
+        const preloaded = cache.get(track.url) || (warming.has(track.url) && await warming.get(track.url));
+        if (job !== pending) return;
+        const data = preloaded || await audio.load(context, track.url, job.signal);
         if (job !== pending || !allowed()) return;
-        cache.delete(track.url);
-        cache.set(track.url, data);
-        if (cache.size > 4) cache.delete(cache.keys().next().value);
+        rememberAudio(track.url,data);
         const fade = voice ? .85 : .18;
         const intro = frame.key === 'oak_intro' && !frame.heard;
-        const attack = frame.perEncounter || frame.oneShot ? 0 : intro ? 5 : fade;
+        const attack = frame.perEncounter || frame.oneShot || frame.key === 'evolution' ? 0 : intro ? 5 : fade;
         // The opening beat of a battle is always at full gain. Only the outgoing song fades.
         stop(frame.perEncounter ? .08 : frame.oneShot ? .14 : fade);
         voice = audio.play(context, output, frame.oneShot ? {buffer:data.buffer} : data,
-          frame.offset, attack, frame.oneShot ? () => endCue(frame) : undefined);
+          frame.offset, attack, frame.oneShot ? () => endCue(frame,true) : undefined);
         playing = frame;
         const announce = !frame.heard && frame.category === 'environment';
         if (frame.heard) frame.reason = 'Resumed';
@@ -154,8 +195,9 @@
         return { ...scene, index, offset: 0, remaining: hold(), heard: false,
           reason: scene.perEncounter ? 'Encounter' : rotating(scene) ? 'Area playlist' : 'Situation' };
       });
+      const entering = next.at(-1);
+      if (!active || (entering?.category === 'situation' && entering.key !== 'surfing' && entering !== stack.at(-1))) cues = [];
       stack = next;
-      if (stack.at(-1)?.category === 'situation' && stack.at(-1).key !== 'surfing') cues = [];
       const changed = before !== top() || active !== enabled;
       enabled = active;
       if (!changed) return;
@@ -164,8 +206,14 @@
     }
     function cue(scene, duration) {
       if (!enabled || now() < quietUntil || !scene.tracks.length || !(scene.oneShot || duration > 0)) return;
-      cues = cues.filter(f => f.key !== scene.key);
-      cues.push({ ...scene, index: 0, cue: true, remaining: duration, offset: 0, reason: 'Event' });
+      if (top()?.key === scene.key) return;
+      if (scene.key==='wild_win' && top()?.key==='evolved') {
+        if (cues.length===1) cues.unshift({...scene,index:0,cue:true,remaining:duration,offset:0,reason:'Event'});
+        return;
+      }
+      // A fresh celebration replaces an older one. Never stack duplicate victory loops.
+      cues = [];
+      cues.push({ ...scene, index: 0, cue: true, remaining: duration || 6000, offset: 0, reason: 'Event' });
       return update();
     }
     function silence(ms) {
@@ -175,6 +223,6 @@
       wake = clock.setTimeout(update, ms);
       return update();
     }
-    return { setScenes, silence, cue, nextTrack: () => skip(1), previousTrack: () => skip(-1) };
+    return { setScenes, silence, cue, prepare, untilLoop:()=>voice?.untilLoop?.() ?? 0, nextTrack: () => skip(1), previousTrack: () => skip(-1) };
   };
 })(window.PokeEco);

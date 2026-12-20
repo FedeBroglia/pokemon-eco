@@ -618,3 +618,43 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
 #song-name { text-wrap: balance; overflow-wrap: anywhere; white-space: normal; }
 #intro-music { position: absolute; top: calc(var(--safe-top, 0px) + 12px); right: 16px; z-index: 8;
   padding: 9px 14px; font-size: 14px; border-radius: 16px; background: var(--paper); color: var(--ink); }
+
+/* Oak's introduction */
+#setup-panel, #oak-25d-stage { background:#000; }
+#setup-panel :is(.oak-sky-layer,.oak-horizon-hills,.oak-clouds-layer,.oak-ground-plane,.oak-actor-row img[hidden]) { display:none; }
+#setup-panel .oak-spotlight-platform { background:#99b7ae; border:4px solid #658c89; box-shadow:inset 0 5px #c3dfca; }
+#setup-panel .oak-actor-row { margin-bottom:8px; }
+#setup-panel .oak-actor-row img, #oak-starter-sprite { position:relative; object-fit:contain; filter:none; animation:none; }
+@media (prefers-reduced-motion:no-preference) {
+  #oak-25d-stage.step-0 .oak-stage-actors { animation:oak-arrives 2.5s ease-in both; }
+  #oak-25d-stage.step-0 .oak-dialogue-box { animation:oak-arrives .65s 1.8s both; }
+  @keyframes oak-arrives { from { opacity:0; } to { opacity:1; } }
+}
+#song-signboard .track-row { display:flex; gap:6px; align-items:center; justify-content:center; }
+#song-name { min-width:0; overflow-wrap:anywhere; }
+#song-signboard button { flex:none; min-width:38px; min-height:40px; pointer-events:auto; padding:3px; }
+.idle-lock-card { position:relative; }
+#idle-mute { position:absolute; top:8px; right:8px; z-index:3; }
+#enc-stage > #hit-feedback:not([hidden]) {
+  visibility:visible !important; opacity:1 !important; position:absolute; z-index:120; top:28%; left:50%; width:91%;
+  transform:translateX(-50%); font-size:clamp(19px,5vw,27px); text-align:center; font-weight:bold; color:#ffe886;
+  paint-order:stroke fill; -webkit-text-stroke:4px #291e32; text-shadow:0 3px #291e32; pointer-events:none;
+}
+#hit-feedback:not([hidden]) ~ #enc-throw-grade { visibility:hidden; }
+.enc-berry-fed-pop { animation-duration:1.55s !important; }
+#enc-stage.in-battle-mode #enc-partner-observer::before {
+  border-radius:0;
+  clip-path:polygon(0 38%,7% 38%,7% 19%,20% 19%,20% 0,80% 0,80% 19%,93% 19%,93% 38%,100% 38%,100% 62%,93% 62%,93% 81%,80% 81%,80% 100%,20% 100%,20% 81%,7% 81%,7% 62%,0 62%);
+}
+.enc-foreground canvas.accent-strip { height:38%; }
+.legend-site { background:transparent; border:none; padding:4px; font-size:25px; color:#ffda46; text-shadow:1px 2px #422e21; -webkit-text-stroke:1px #432d19; }
+#egg-hatch-icon.hatched-mon { width:96px; height:96px; image-rendering:pixelated; }
+@media (prefers-reduced-motion:no-preference) {
+  #egg-hatch-icon.shaking-egg { display:inline-block; animation:egg-hatch 2.6s both; transform-origin:50% 90%; }
+  @keyframes egg-hatch {
+    12%,42%,62%,74% { transform:rotate(-15deg); }
+    22%,52%,68%,78% { transform:rotate(15deg); }
+    30%,58%,82% { transform:none; }
+    93%,100% { transform:translateY(-16px) scale(1.24); filter:brightness(6) drop-shadow(0 0 16px white); }
+  }
+}

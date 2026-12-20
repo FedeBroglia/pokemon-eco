@@ -125,12 +125,14 @@ test('mixed soundtrack, ocean Surf arrangements and trainer selection', () => {
   assert.ok(map.trainer_battle.perEncounter && map.encounter.perEncounter);
   assert.equal(map.oak_intro.tracks[0].title,'Professor Oak');
   const songs = Object.values(map).flatMap(v=>v.tracks);
-  const selected = [...new Set(songs.map(t=>t.file).filter(Boolean))].sort();
+  const selected = [...new Set(songs.concat(window.PokeEco.reservedMusic).map(t=>t.file).filter(Boolean))].sort();
   const manifest = require('../assets/audio/music/loop-points.json');
   assert.deepEqual(selected,Object.keys(manifest).sort());
-  assert.ok(map.park.tracks.length >= 16 && map.city.tracks.length >= 20);
+  assert.ok(map.park.tracks.some(t=>t.title==='National Park'));
+  assert.ok(map.park.tracks.every(t=>/^(National Park|Route )/.test(t.title)));
+  assert.ok(!songs.some(s=>window.PokeEco.reservedMusic.some(t=>s.file && s.file===t.file)));
   assert.ok(!map.biking && !map.mart && !map.storage && !map.idle_select && !map.idle_results);
-  assert.ok(map.registration.oneShot && map.trail_hike);
+  assert.ok(map.evolved.oneShot && map.trail_hike);
   assert.ok(!songs.some(t=>t.title==='Cycling'));
   assert.ok(songs.every(t=>t.title && t.title!=='Epilogue'));
 });
@@ -160,7 +162,7 @@ test('all field songs get a turn before a repeat, including return visits', asyn
   assert.notEqual(starts.at(-1).file,previous);
 });
 
-test('registration plays once, the 12-second catch theme resumes, new battles take priority', async () => {
+test('catch and registration share one 12-second victory, evolution finishes first, new battles take priority', async () => {
   const { player, audio, events, tick } = fixture();
   let finish;
   const play = audio.play;
@@ -168,19 +170,37 @@ test('registration plays once, the 12-second catch theme resumes, new battles ta
   await player.setScenes([field],true);
   await player.cue(scene('wild_win','win'),12000);
   await tick(1500);
-  await player.cue({...scene('registration','dex'),oneShot:true});
-  assert.equal(events.at(-1).key,'registration');
-  await tick(4200);
-  await finish();
-  assert.equal(events.at(-1).key,'wild_win');
+  await player.cue(scene('wild_win','win'),12000);
   await tick(10499);
   assert.equal(events.at(-1).key,'wild_win');
   await tick(1);
   assert.equal(events.at(-1).key,'field');
+  await player.cue({...scene('evolved','congratulations'),oneShot:true});
   await player.cue(scene('wild_win','win'),12000);
+  assert.equal(events.at(-1).key,'evolved');
+  await finish();
+  assert.equal(events.at(-1).key,'wild_win');
   await player.setScenes([field,scene('encounter','battle')],true);
   await tick(15000);
   assert.equal(events.at(-1).key,'encounter');
   await player.setScenes([field],true);
   assert.equal(events.at(-1).key,'field');
+});
+
+test('travel needs continuous presence and cancels a switch during the loop wait',()=>{
+  const choose=window.PokeEco.travelMusic();
+  let time=0;
+  function stay(key,seconds,expected,loop=60000) {
+    for(let i=0;i<seconds;i++) assert.equal(choose(key,(time++)*1000,loop),expected);
+  }
+  stay('city',5,'city');
+  stay('surfing',3,'city');
+  stay('city',1,'city');
+  stay('park',35,'city');
+  stay('forest',39,'city',0);
+  stay('city',5,'city');
+  stay('park',75,'city');
+  stay('park',1,'park');
+  stay('city',32,'park',2000);
+  stay('city',1,'city');
 });
