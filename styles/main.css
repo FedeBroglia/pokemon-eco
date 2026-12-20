@@ -3962,8 +3962,8 @@ body:not(.dev-mode) [data-dev-only="1"] {
   height: 44px;
   object-fit: contain;
   image-rendering: pixelated;
-  filter: brightness(0);
 }
+.partner-rare-bubble-sil:not(.registered) { filter: brightness(0); }
 @keyframes partnerRareBubbleBob {
   0%, 100% { transform: translate(-50%, 0); }
   50% { transform: translate(-50%, -6px); }

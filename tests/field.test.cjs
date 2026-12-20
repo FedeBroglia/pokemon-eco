@@ -222,6 +222,15 @@ test('ground loot includes potions and small cash awards', () => {
     assert.equal(roll(0.599).item.id, 'potion');
     assert.equal(roll(0.60, 0).coins, 20);
     assert.equal(roll(0.799, 0.999).coins, 80);
+    const counts = {};
+    for (let n=0; n<4000; n++) {
+      const id=roll((n+0.5)/4000,0)?.item?.id;
+      counts[id]=(counts[id] || 0)+1;
+    }
+    assert.equal(counts.fire_stone,5);
+    assert.equal(counts.linking_cord,10);
+    assert.equal(roll(0.9425,0.999).item.id,'moon_stone');
+    assert.equal(roll(0.94375).item.id,'potion');
   } finally { Math.random = originalRandom; }
 });
 
@@ -816,16 +825,17 @@ test('legacy IV fields are inert and Honey Lure unlocks at 40',()=>{
   assert.equal(previous.bag.honey_lure,2);
   assert.equal(p.purchase(previous,'honey_lure',1),null);
 });
-test('caretaker grants the same XP for equal distance, honors old bookings and stops on time',()=>{
-  for(const level of [3,50]){
+test('caretaker training scales at check-in without walking and preserves old bookings',()=>{
+  for (const [level, xp] of [[3,537],[20,1368],[50,5831],[100,0]]) {
     const state=PokeEco.Storage.createDefaultSave();
-    const stay=state.caretakerStay={mon:{level,xp:0},walkedMeters:0,returnAt:Date.now()+3600000};
-    DistanceService.recordDistanceWalked(state,800,'gps');
-    stay.returnAt=Date.now()-1;
-    DistanceService.recordDistanceWalked(state,800,'gps');
-    assert.equal(Ecology.applyCaretakerTraining(stay),1000);
-    assert.equal(stay.mon.level>level,level===3);
+    const stay=state.caretakerStay={mon:{level,xp:0},trainingXp:Ecology.caretakerXp(level),returnAt:Date.now()+3600000};
+    if (level===20) DistanceService.recordDistanceWalked(state,8000,'gps');
+    assert.equal(stay.walkedMeters,undefined);
+    assert.equal(Ecology.applyCaretakerTraining(stay),xp);
+    assert.deepEqual(stay.mon,level===3 ? {level:5,xp:175} : {level,xp});
   }
+  assert.equal(Ecology.applyCaretakerTraining({mon:{level:20},walkedMeters:1600}),2000);
+  assert.equal(Ecology.applyCaretakerTraining({mon:{level:20},walkedMeters:0}),1368);
   const legacy={mon:{level:40},gainLevels:2};
   Ecology.applyCaretakerTraining(legacy);
   assert.equal(legacy.mon.level,42);
@@ -879,5 +889,51 @@ test('fossil specimens use shared item text and leave the species a mystery',()=
     assert.doesNotMatch(item.desc,/Omanyte|Kabuto|Aerodactyl/);
     assert.ok(Data.SPECIES_BY_ID[item.revivesTo]);
     assert.ok(require('node:fs').existsSync(require('node:path').join(__dirname,'..',item.art)));
+  }
+});
+
+test('all registered species ship battle, portrait, cry and field variants',()=>{
+  const fs=require('node:fs'), path=require('node:path');
+  const read=url=>fs.readFileSync(path.join(__dirname,'..',url));
+  require('../js/data/pmd_anims_bundle.js');
+  require('../js/engine/pmdSprites.js');
+  const pmd=PokeEco.PmdSprites;
+  for(const {id} of Data.SPECIES_LIST){
+    for(const version of ['legacy','latest']){
+      const cry=read('assets/cries/'+version+'/'+id+'.ogg');
+      // The supplied latest Pikachu cry contains MPEG frames despite the .ogg extension.
+      if (id===25 && version==='latest') assert.equal(cry.readUInt16BE(0),0xfffb);
+      else assert.equal(cry.toString('ascii',0,4),'OggS');
+    }
+    for(const shiny of [false,true]){
+      assert.ok(read(Data.getFallbackSpriteUrl(id,shiny)).length>0);
+      for(const back of [false,true]){
+        assert.equal(read(Data.getGen5AnimatedUrl(id,shiny,back)).toString('ascii',0,3),'GIF');
+      }
+      const actions=[['Walk'],['Idle'],['Sleep'],['Hop','Idle','Walk'],['Sleep','EventSleep','Idle','Walk']];
+      if(pmd.OVERHEAD_FLIGHT_ANIMS[id]) actions.push(pmd.OVERHEAD_FLIGHT_ANIMS[id]);
+      for(const prefs of actions){
+        const spec=pmd.resolveAnimSpec(id,prefs);
+        const url=pmd.getSheetUrl(id,spec.fileAnimName,shiny);
+        const png=read(url);
+        assert.equal(png.readUInt32BE(16),spec.w*spec.durations.length,url);
+        assert.equal(png.readUInt32BE(20)%spec.h,0,url);
+      }
+    }
+  }
+});
+
+test('fossil chat and inventory share the 24px FireRed icons',()=>{
+  require('../js/data/localItems.js');
+  const fs=require('node:fs'), path=require('node:path');
+  for(const url of Object.values(PokeEco.LocalItemIcons)){
+    assert.ok(fs.existsSync(path.join(__dirname,'..',url)),url);
+  }
+  for(const item of Data.FOSSILS){
+    assert.equal(PokeEco.LocalItemIcons[item.id],item.art);
+    const icon=fs.readFileSync(path.join(__dirname,'..',item.art));
+    assert.equal(icon.readUInt32BE(16),24);
+    assert.equal(icon.readUInt32BE(20),24);
+    assert.ok(icon.includes('tRNS'));
   }
 });

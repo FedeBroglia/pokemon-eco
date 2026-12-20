@@ -1,0 +1,305 @@
+PMDCollab / SpriteCollab, https://github.com/PMDCollab/SpriteCollab
+Unmodified field sheets. CC BY-NC 4.0. See LICENSE.md.
+
+0001  CHUNSOFT https://www.spike-chunsoft.com/
+0001/0000/0001  ShyStarryRain
+0002  CHUNSOFT https://www.spike-chunsoft.com/
+0002/0000/0001  SilverDeoxys563 https://www.reddit.com/user/SilverDeoxys563
+0003  CHUNSOFT https://www.spike-chunsoft.com/
+0003/0000/0001  SilverDeoxys563 https://www.reddit.com/user/SilverDeoxys563
+0004  CHUNSOFT https://www.spike-chunsoft.com/
+0004/0000/0001  ShyStarryRain
+0005  CHUNSOFT https://www.spike-chunsoft.com/, <@!199989579682414592>, bwappi https://bsky.app/profile/bwappi.bsky.social, Grimlin https://twitter.com/Griimlin
+0005/0000/0001  ShyStarryRain, Emmuffin https://twitter.com/Ernmuffin
+0006  CHUNSOFT https://www.spike-chunsoft.com/, Emboarger
+0006/0000/0001  SilverDeoxys563 https://www.reddit.com/user/SilverDeoxys563, Emboarger, Emmuffin https://twitter.com/Ernmuffin
+0007  CHUNSOFT https://www.spike-chunsoft.com/
+0007/0000/0001  SilverDeoxys563 https://www.reddit.com/user/SilverDeoxys563, ShyStarryRain
+0008  CHUNSOFT https://www.spike-chunsoft.com/
+0008/0000/0001  Emmuffin https://twitter.com/Ernmuffin
+0009  CHUNSOFT https://www.spike-chunsoft.com/
+0009/0000/0001  SilverDeoxys563 https://www.reddit.com/user/SilverDeoxys563
+0010  CHUNSOFT https://www.spike-chunsoft.com/
+0010/0000/0001  SilverDeoxys563 https://www.reddit.com/user/SilverDeoxys563
+0011  CHUNSOFT https://www.spike-chunsoft.com/
+0011/0000/0001  SilverDeoxys563 https://www.reddit.com/user/SilverDeoxys563
+0012  CHUNSOFT https://www.spike-chunsoft.com/
+0012/0000/0001  Emmuffin https://twitter.com/Ernmuffin
+0013  CHUNSOFT https://www.spike-chunsoft.com/
+0013/0000/0001  ShyStarryRain
+0014  CHUNSOFT https://www.spike-chunsoft.com/
+0014/0000/0001  SilverDeoxys563 https://www.reddit.com/user/SilverDeoxys563
+0015  CHUNSOFT https://www.spike-chunsoft.com/
+0015/0000/0001  SilverDeoxys563 https://www.reddit.com/user/SilverDeoxys563
+0016  CHUNSOFT https://www.spike-chunsoft.com/, JFain
+0016/0000/0001  SilverDeoxys563 https://www.reddit.com/user/SilverDeoxys563, Some_Shinx
+0017  CHUNSOFT https://www.spike-chunsoft.com/
+0017/0000/0001  Moo https://twitter.com/MoonMoonMemes, bwappi https://bsky.app/profile/bwappi.bsky.social
+0018  CHUNSOFT https://www.spike-chunsoft.com/
+0018/0000/0001  SilverDeoxys563 https://www.reddit.com/user/SilverDeoxys563
+0019  CHUNSOFT https://www.spike-chunsoft.com/
+0019/0000/0001  ShyStarryRain
+0020  CHUNSOFT https://www.spike-chunsoft.com/
+0020/0000/0001  SilverDeoxys563 https://www.reddit.com/user/SilverDeoxys563, 3Monika4
+0021  CHUNSOFT https://www.spike-chunsoft.com/
+0021/0000/0001  SilverDeoxys563 https://www.reddit.com/user/SilverDeoxys563
+0022  CHUNSOFT https://www.spike-chunsoft.com/
+0022/0000/0001  SilverDeoxys563 https://www.reddit.com/user/SilverDeoxys563
+0023  CHUNSOFT https://www.spike-chunsoft.com/, Emmuffin https://twitter.com/Ernmuffin
+0023/0000/0001  Emmuffin https://twitter.com/Ernmuffin
+0024  CHUNSOFT https://www.spike-chunsoft.com/
+0024/0000/0001  Morei https://bsky.app/profile/murpia57.bsky.social, Moo https://twitter.com/MoonMoonMemes
+0025  CHUNSOFT https://www.spike-chunsoft.com/
+0025/0000/0001  SilverDeoxys563 https://www.reddit.com/user/SilverDeoxys563
+0026  CHUNSOFT https://www.spike-chunsoft.com/, Grimlin https://twitter.com/Griimlin, Top_Kec
+0026/0000/0001  G〜 https://bsky.app/profile/justtr4sh.pmd.social
+0027  CHUNSOFT https://www.spike-chunsoft.com/, Emboarger, 3P1C
+0027/0000/0001  ShyStarryRain
+0028  CHUNSOFT https://www.spike-chunsoft.com/, Emmuffin https://twitter.com/Ernmuffin, XModxGodX
+0028/0000/0001  SilverDeoxys563 https://www.reddit.com/user/SilverDeoxys563, XModxGodX, Emmuffin https://twitter.com/Ernmuffin
+0029  CHUNSOFT https://www.spike-chunsoft.com/
+0029/0000/0001  lokatts https://twitter.com/lokatts
+0030  CHUNSOFT https://www.spike-chunsoft.com/
+0030/0000/0001  Audino https://github.com/audinowho, baronessfaron
+0031  CHUNSOFT https://www.spike-chunsoft.com/
+0031/0000/0001  Emmuffin https://twitter.com/Ernmuffin
+0032  CHUNSOFT https://www.spike-chunsoft.com/
+0032/0000/0001  Tacocoa
+0033  CHUNSOFT https://www.spike-chunsoft.com/
+0033/0000/0001  Anonymous
+0034  CHUNSOFT https://www.spike-chunsoft.com/
+0034/0000/0001  Tacocoa
+0035  CHUNSOFT https://www.spike-chunsoft.com/
+0035/0000/0001  Tacocoa
+0036  CHUNSOFT https://www.spike-chunsoft.com/
+0036/0000/0001  Tacocoa
+0037  CHUNSOFT https://www.spike-chunsoft.com/
+0037/0000/0001  Lovi
+0038  CHUNSOFT https://www.spike-chunsoft.com/, baronessfaron
+0038/0000/0001  Emmuffin https://twitter.com/Ernmuffin
+0039  CHUNSOFT https://www.spike-chunsoft.com/, JFain
+0039/0000/0001  Emmuffin https://twitter.com/Ernmuffin
+0040  CHUNSOFT https://www.spike-chunsoft.com/
+0040/0000/0001  Morei https://bsky.app/profile/murpia57.bsky.social, Lovi
+0041  CHUNSOFT https://www.spike-chunsoft.com/
+0041/0000/0001  Tacocoa
+0042  CHUNSOFT https://www.spike-chunsoft.com/
+0042/0000/0001  Tacocoa
+0043  CHUNSOFT https://www.spike-chunsoft.com/
+0043/0000/0001  Tacocoa
+0044  CHUNSOFT https://www.spike-chunsoft.com/
+0044/0000/0001  Tacocoa
+0045  CHUNSOFT https://www.spike-chunsoft.com/
+0045/0000/0001  Tacocoa, Emmuffin https://twitter.com/Ernmuffin
+0046  CHUNSOFT https://www.spike-chunsoft.com/
+0046/0000/0001  Tacocoa
+0047  CHUNSOFT https://www.spike-chunsoft.com/
+0047/0000/0001  ShyStarryRain
+0048  CHUNSOFT https://www.spike-chunsoft.com/, anomalocaris https://twitter.com/radiodonta_lord
+0048/0000/0001  Tacocoa, Emmuffin https://twitter.com/Ernmuffin
+0049  CHUNSOFT https://www.spike-chunsoft.com/
+0049/0000/0001  Anonymous
+0050  CHUNSOFT https://www.spike-chunsoft.com/, Audino https://github.com/audinowho
+0050/0000/0001  El_Pangoro_Parse, Audino https://github.com/audinowho
+0051  CHUNSOFT https://www.spike-chunsoft.com/, Audino https://github.com/audinowho
+0051/0000/0001  El_Pangoro_Parse, Audino https://github.com/audinowho
+0052  CHUNSOFT https://www.spike-chunsoft.com/
+0052/0000/0001  El_Pangoro_Parse
+0053  CHUNSOFT https://www.spike-chunsoft.com/
+0053/0000/0001  El_Pangoro_Parse
+0054  CHUNSOFT https://www.spike-chunsoft.com/
+0054/0000/0001  <@!195280695009083392>, ShyStarryRain
+0055  CHUNSOFT https://www.spike-chunsoft.com/
+0055/0000/0001  El_Pangoro_Parse
+0056  CHUNSOFT https://www.spike-chunsoft.com/
+0056/0000/0001  El_Pangoro_Parse
+0057  CHUNSOFT https://www.spike-chunsoft.com/
+0057/0000/0001  El_Pangoro_Parse, G〜 https://bsky.app/profile/justtr4sh.pmd.social
+0058  CHUNSOFT https://www.spike-chunsoft.com/, Emmuffin https://twitter.com/Ernmuffin, JustAGunk
+0058/0000/0001  Audino https://github.com/audinowho, Emmuffin https://twitter.com/Ernmuffin
+0059  CHUNSOFT https://www.spike-chunsoft.com/
+0059/0000/0001  Tacocoa, baronessfaron
+0060  CHUNSOFT https://www.spike-chunsoft.com/
+0060/0000/0001  El_Pangoro_Parse
+0061  CHUNSOFT https://www.spike-chunsoft.com/
+0061/0000/0001  El_Pangoro_Parse, 3Monika4
+0062  CHUNSOFT https://www.spike-chunsoft.com/
+0062/0000/0001  El_Pangoro_Parse
+0063  CHUNSOFT https://www.spike-chunsoft.com/, Emmuffin https://twitter.com/Ernmuffin
+0063/0000/0001  Tacocoa, 3Monika4, Emmuffin https://twitter.com/Ernmuffin
+0064  CHUNSOFT https://www.spike-chunsoft.com/
+0064/0000/0001  El_Pangoro_Parse
+0065  CHUNSOFT https://www.spike-chunsoft.com/
+0065/0000/0001  Morei https://bsky.app/profile/murpia57.bsky.social, Emmuffin https://twitter.com/Ernmuffin
+0066  CHUNSOFT https://www.spike-chunsoft.com/, Emboarger
+0066/0000/0001  Tacocoa, Morei https://bsky.app/profile/murpia57.bsky.social
+0067  CHUNSOFT https://www.spike-chunsoft.com/
+0067/0000/0001  Tacocoa
+0068  CHUNSOFT https://www.spike-chunsoft.com/
+0068/0000/0001  Tacocoa
+0069  CHUNSOFT https://www.spike-chunsoft.com/
+0069/0000/0001  Audino https://github.com/audinowho
+0070  CHUNSOFT https://www.spike-chunsoft.com/
+0070/0000/0001  Anonymous
+0071  CHUNSOFT https://www.spike-chunsoft.com/
+0071/0000/0001  Emmuffin https://twitter.com/Ernmuffin
+0072  CHUNSOFT https://www.spike-chunsoft.com/
+0072/0000/0001  Tacocoa
+0073  CHUNSOFT https://www.spike-chunsoft.com/
+0073/0000/0001  Tacocoa
+0074  CHUNSOFT https://www.spike-chunsoft.com/
+0074/0000/0001  El_Pangoro_Parse
+0075  CHUNSOFT https://www.spike-chunsoft.com/, Emmuffin https://twitter.com/Ernmuffin
+0075/0000/0001  Emmuffin https://twitter.com/Ernmuffin
+0076  CHUNSOFT https://www.spike-chunsoft.com/, Emmuffin https://twitter.com/Ernmuffin
+0076/0000/0001  El_Pangoro_Parse, Emmuffin https://twitter.com/Ernmuffin
+0077  CHUNSOFT https://www.spike-chunsoft.com/, JFain
+0077/0000/0001  Tacocoa, Emmuffin https://twitter.com/Ernmuffin
+0078  CHUNSOFT https://www.spike-chunsoft.com/
+0078/0000/0001  El_Pangoro_Parse, Noo https://artfight.net/~NooNoo_Skidoo
+0079  CHUNSOFT https://www.spike-chunsoft.com/
+0079/0000/0001  ShyStarryRain
+0080  CHUNSOFT https://www.spike-chunsoft.com/
+0080/0000/0001  Tacocoa
+0081  CHUNSOFT https://www.spike-chunsoft.com/
+0081/0000/0001  El_Pangoro_Parse
+0082  CHUNSOFT https://www.spike-chunsoft.com/
+0082/0000/0001  El_Pangoro_Parse
+0083  CHUNSOFT https://www.spike-chunsoft.com/
+0083/0000/0001  Lovi
+0084  CHUNSOFT https://www.spike-chunsoft.com/
+0084/0000/0001  Anonymous
+0085  CHUNSOFT https://www.spike-chunsoft.com/
+0085/0000/0001  Anonymous
+0086  CHUNSOFT https://www.spike-chunsoft.com/
+0086/0000/0001  Tacocoa
+0087  CHUNSOFT https://www.spike-chunsoft.com/
+0087/0000/0001  Tacocoa
+0088  CHUNSOFT https://www.spike-chunsoft.com/
+0088/0000/0001  Emmuffin https://twitter.com/Ernmuffin
+0089  CHUNSOFT https://www.spike-chunsoft.com/
+0089/0000/0001  G〜 https://bsky.app/profile/justtr4sh.pmd.social
+0090  CHUNSOFT https://www.spike-chunsoft.com/
+0090/0000/0001  El_Pangoro_Parse
+0091  CHUNSOFT https://www.spike-chunsoft.com/
+0091/0000/0001  El_Pangoro_Parse, Emmuffin https://twitter.com/Ernmuffin
+0092  CHUNSOFT https://www.spike-chunsoft.com/
+0092/0000/0001  El_Pangoro_Parse, ShyStarryRain
+0093  CHUNSOFT https://www.spike-chunsoft.com/
+0093/0000/0001  Tacocoa
+0094  CHUNSOFT https://www.spike-chunsoft.com/, Emboarger
+0094/0000/0001  Tacocoa, Emboarger
+0095  CHUNSOFT https://www.spike-chunsoft.com/
+0095/0000/0001  El_Pangoro_Parse
+0096  CHUNSOFT https://www.spike-chunsoft.com/
+0096/0000/0001  El_Pangoro_Parse
+0097  CHUNSOFT https://www.spike-chunsoft.com/
+0097/0000/0001  Lovi
+0098  CHUNSOFT https://www.spike-chunsoft.com/
+0098/0000/0001  Tacocoa, G〜 https://bsky.app/profile/justtr4sh.pmd.social
+0099  CHUNSOFT https://www.spike-chunsoft.com/
+0099/0000/0001  Tacocoa
+0100  CHUNSOFT https://www.spike-chunsoft.com/, Emboarger
+0100/0000/0001  Tacocoa, Emboarger, Emmuffin https://twitter.com/Ernmuffin
+0101  CHUNSOFT https://www.spike-chunsoft.com/
+0101/0000/0001  Tacocoa, Noo https://artfight.net/~NooNoo_Skidoo
+0102  CHUNSOFT https://www.spike-chunsoft.com/
+0102/0000/0001  Prismatic, Noo https://artfight.net/~NooNoo_Skidoo
+0103  CHUNSOFT https://www.spike-chunsoft.com/
+0103/0000/0001  Audino https://github.com/audinowho, Noo https://artfight.net/~NooNoo_Skidoo
+0104  CHUNSOFT https://www.spike-chunsoft.com/, Emmuffin https://twitter.com/Ernmuffin, Sceptile, Some_Shinx
+0104/0000/0001  Emmuffin https://twitter.com/Ernmuffin, Sceptile, Some_Shinx
+0105  CHUNSOFT https://www.spike-chunsoft.com/
+0105/0000/0001  El_Pangoro_Parse
+0106  CHUNSOFT https://www.spike-chunsoft.com/
+0106/0000/0001  Tacocoa
+0107  CHUNSOFT https://www.spike-chunsoft.com/
+0107/0000/0001  Tacocoa
+0108  CHUNSOFT https://www.spike-chunsoft.com/
+0108/0000/0001  Audino https://github.com/audinowho
+0109  CHUNSOFT https://www.spike-chunsoft.com/
+0109/0000/0001  Tacocoa
+0110  CHUNSOFT https://www.spike-chunsoft.com/
+0110/0000/0001  El_Pangoro_Parse
+0111  CHUNSOFT https://www.spike-chunsoft.com/
+0111/0000/0001  Tacocoa
+0112  CHUNSOFT https://www.spike-chunsoft.com/
+0112/0000/0001  Tacocoa
+0113  CHUNSOFT https://www.spike-chunsoft.com/
+0113/0000/0001  Tacocoa
+0114  CHUNSOFT https://www.spike-chunsoft.com/
+0114/0000/0001  Anonymous
+0115  CHUNSOFT https://www.spike-chunsoft.com/
+0115/0000/0001  Emmuffin https://twitter.com/Ernmuffin
+0116  CHUNSOFT https://www.spike-chunsoft.com/
+0116/0000/0001  Reppamon
+0117  CHUNSOFT https://www.spike-chunsoft.com/
+0117/0000/0001  Tacocoa
+0118  CHUNSOFT https://www.spike-chunsoft.com/
+0118/0000/0001  Tacocoa
+0119  CHUNSOFT https://www.spike-chunsoft.com/
+0119/0000/0001  Tacocoa
+0120  CHUNSOFT https://www.spike-chunsoft.com/
+0120/0000/0001  Adrian
+0121  CHUNSOFT https://www.spike-chunsoft.com/
+0121/0000/0001  Anonymous, Noo https://artfight.net/~NooNoo_Skidoo
+0122  CHUNSOFT https://www.spike-chunsoft.com/
+0122/0000/0001  Lovi
+0123  CHUNSOFT https://www.spike-chunsoft.com/
+0123/0000/0001  Tacocoa
+0124  CHUNSOFT https://www.spike-chunsoft.com/
+0124/0000/0001  Audino https://github.com/audinowho, ShyStarryRain
+0125  CHUNSOFT https://www.spike-chunsoft.com/
+0125/0000/0001  Scizivire
+0126  CHUNSOFT https://www.spike-chunsoft.com/
+0126/0000/0001  Lovi
+0127  CHUNSOFT https://www.spike-chunsoft.com/
+0127/0000/0001  El_Pangoro_Parse
+0128  CHUNSOFT https://www.spike-chunsoft.com/
+0128/0000/0001  El_Pangoro_Parse
+0129  CHUNSOFT https://www.spike-chunsoft.com/
+0129/0000/0001  Scizivire, Noo https://artfight.net/~NooNoo_Skidoo
+0130  CHUNSOFT https://www.spike-chunsoft.com/
+0130/0000/0001  Noo https://artfight.net/~NooNoo_Skidoo, Emmuffin https://twitter.com/Ernmuffin
+0131  CHUNSOFT https://www.spike-chunsoft.com/
+0131/0000/0001  RaoKurai https://twitter.com/RaoKurai
+0132  CHUNSOFT https://www.spike-chunsoft.com/, Caitemis https://caitemis-art.tumblr.com/
+0132/0000/0001  ShyStarryRain
+0133  CHUNSOFT https://www.spike-chunsoft.com/
+0133/0000/0001  Lovi, baronessfaron
+0134  CHUNSOFT https://www.spike-chunsoft.com/
+0134/0000/0001  Emmuffin https://twitter.com/Ernmuffin
+0135  CHUNSOFT https://www.spike-chunsoft.com/, dmDash
+0135/0000/0001  Lovi, Morei https://bsky.app/profile/murpia57.bsky.social
+0136  CHUNSOFT https://www.spike-chunsoft.com/, Ginnie, JFain
+0136/0000/0001  Tacocoa, ShyStarryRain, FlowerSnek https://twitter.com/EthanLac13
+0137  CHUNSOFT https://www.spike-chunsoft.com/
+0137/0000/0001  Tacocoa
+0138  CHUNSOFT https://www.spike-chunsoft.com/
+0138/0000/0001  Tacocoa
+0139  CHUNSOFT https://www.spike-chunsoft.com/
+0139/0000/0001  Tacocoa
+0140  CHUNSOFT https://www.spike-chunsoft.com/, anomalocaris https://twitter.com/radiodonta_lord
+0140/0000/0001  Emmuffin https://twitter.com/Ernmuffin
+0141  CHUNSOFT https://www.spike-chunsoft.com/
+0141/0000/0001  Tacocoa
+0142  CHUNSOFT https://www.spike-chunsoft.com/
+0142/0000/0001  El_Pangoro_Parse
+0143  CHUNSOFT https://www.spike-chunsoft.com/
+0143/0000/0001  El_Pangoro_Parse
+0144  CHUNSOFT https://www.spike-chunsoft.com/
+0144/0000/0001  El_Pangoro_Parse, Emmuffin https://twitter.com/Ernmuffin
+0145  CHUNSOFT https://www.spike-chunsoft.com/
+0145/0000/0001  Emmuffin https://twitter.com/Ernmuffin
+0146  CHUNSOFT https://www.spike-chunsoft.com/
+0146/0000/0001  Emmuffin https://twitter.com/Ernmuffin
+0147  CHUNSOFT https://www.spike-chunsoft.com/, JFain
+0147/0000/0001  Pencil https://twitter.com/Sea_of_Pencils
+0148  CHUNSOFT https://www.spike-chunsoft.com/
+0148/0000/0001  Lovi
+0149  CHUNSOFT https://www.spike-chunsoft.com/, SethY https://linktr.ee/sethyuikora, Deeshura https://bsky.app/profile/deeshura.bsky.social
+0149/0000/0001  Deeshura https://bsky.app/profile/deeshura.bsky.social
+0150  CHUNSOFT https://www.spike-chunsoft.com/, JFain
+0150/0000/0001  El_Pangoro_Parse, JFain
+0151  CHUNSOFT https://www.spike-chunsoft.com/, JFain
+0151/0000/0001  Anonymous, Emboarger

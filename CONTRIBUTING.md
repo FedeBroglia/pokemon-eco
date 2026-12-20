@@ -44,6 +44,11 @@ Start with a short record in the change description. Include the stable ID, name
 - [ ] Test consecutive levels with and without a new move, a multi-level gain, and old reports. A level-up still gets an entry. Only a new move unlock offers Review moves.
 - [ ] For stationary NPCs, identify a resting frame and check that it stays put through several walk cycles. When directional sheets are available, test facing toward the player after walking and rotating the map.
 
+- [ ] For supplied assets, run `node tools/import-assets.cjs "<Downloaded assets>"` with Node 22+. Check field motions, front/back and shiny GIFs, static portraits, cry playback and attribution. Prefer FireRed item icons and matching palettes, then individual PokeAPI item files. Never import the high-resolution subfolder.
+- [ ] Test partner alerts before and after registration, including seen-only entries and tapping the same alert again. Reveal the name and color only after registration.
+- [ ] Test timed training without walking, across a reload and after repeated return checks. Keep any higher legacy reward. Recheck the XP cap and carryover.
+- [ ] Check ground-ball odds across manual, partner and guarded pickups. Stones share 1 in 800 and Linking Cords retain 1 in 400. Test Dig, Rock Smash and Itemfinder separately.
+
 ## Before release
 
 Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `git diff --check`. Exercise a phone-sized layout with simulated GPS, an old save and a new save. Test back navigation, reduced motion and missing network data. Update changed script and stylesheet versions in `index.html`. For an approved release verify that Pages serves the tested files.

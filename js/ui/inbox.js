@@ -100,7 +100,7 @@
       ],
       caretaker: [
         ['Friendship', () => Oak.friendship(getPartner()), 'caretaker-friendship'],
-        ['A day in care', ['A little play, a little rest, and plenty of attention. I take one Pokémon at a time for 24 hours.', 'Every walk you take helps your Pokémon gain experience while it stays with me. I’ll message you when it’s ready to come home.']]
+        ['A day in care', ['A little play, a little rest, and plenty of attention. I take one Pokémon at a time for 24 hours.', 'We’ll train at a pace that suits your Pokémon, even while you’re resting. I’ll message you when it’s ready to come home.']]
       ],
       fisherman: [
         ['Casting a line', ['Watch the water. See those little rings? That’s where I’d cast.', 'One lure per cast. The Mart sells them singly or in packs of five once you’ve earned a rod.']],

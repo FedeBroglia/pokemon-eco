@@ -1582,15 +1582,19 @@
     return computeCatchBallInfo(encounter, ballId, berryId, ctx).chance;
   }
 
-  // Rebalanced Mainline-Paced Leveling Curve (prevents instant over-leveling & premature evolution!)
+  // Lock the reward at check-in so a stay works even with the game closed.
+  function caretakerXp(level) {
+    return level >= 100 ? 0 : 500 + Math.floor(xpForNextLevel(level) / 4);
+  }
+
   function applyCaretakerTraining(stay) {
     const mon = stay.mon;
     if (stay.gainLevels) {
       mon.level = Math.min(100,mon.level+stay.gainLevels);
       return 0;
     }
-    // One point per estimated step. Use only distance recorded during the stay.
-    const xp = Math.max(0,Math.floor((stay.walkedMeters || 0)/0.8));
+    // Honor any larger reward already earned under the old walking rules.
+    const xp = stay.trainingXp ?? Math.max(caretakerXp(mon.level), Math.floor((stay.walkedMeters || 0) / 0.8));
     mon.xp = (mon.xp || 0) + xp;
     while (mon.level < 100 && mon.xp >= xpForNextLevel(mon.level)) {
       mon.xp -= xpForNextLevel(mon.level++);
@@ -2041,12 +2045,14 @@
       return { kind: 'item', item: PokeEco.Data.ITEMS.honey_lure, qty: 1 };
     }
 
-    // Rare 6% tier: Hard-to-find specialty Poké Balls (1×) or Evolution Stone!
-    if (Math.random() < 0.25) {
-      const rarePool = ['fire_stone', 'water_stone', 'thunder_stone', 'leaf_stone', 'moon_stone', 'linking_cord'];
-      const id = rarePool[Math.floor(Math.random() * rarePool.length)];
+    // Keep Linking Cords at 1/400. The five stones now share 1/800.
+    if (tierRoll < 0.9425) return { kind: 'item', item: PokeEco.Data.ITEMS.linking_cord, qty: 1 };
+    if (tierRoll < 0.94375) {
+      const stones = ['fire_stone', 'water_stone', 'thunder_stone', 'leaf_stone', 'moon_stone'];
+      const id = stones[Math.floor(Math.random() * stones.length)];
       return { kind: 'item', item: PokeEco.Data.ITEMS[id], qty: 1 };
     }
+    if (tierRoll < 0.955) return { kind: 'item', item: PokeEco.Data.ITEMS.potion, qty: 1 };
     const specialBallPool = [
       'ultra_ball', 'ultra_ball', 'quick_ball', 'dusk_ball', 'dive_ball',
       'net_ball', 'nest_ball', 'timer_ball', 'repeat_ball', 'luxury_ball'
@@ -2208,7 +2214,7 @@
     OSM_BY_ID: OSM_BY_ID,
     TRAIT_DEFINITIONS: TRAIT_DEFINITIONS,
     ESCAPE_BEHAVIOR_DEFINITIONS: ESCAPE_BEHAVIOR_DEFINITIONS,
-    applyCaretakerTraining, climateBands, seasonBlend,
+    caretakerXp, applyCaretakerTraining, climateBands, seasonBlend,
     computeSpawnTable: computeSpawnTable,
     rollSampleSpawn: rollSampleSpawn,
     rollSizeVariation: rollSizeVariation,

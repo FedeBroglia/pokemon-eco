@@ -945,6 +945,8 @@
     '..ksyybHHHsssk..','...kbbssssssk...','....kkkkkkkk....','................'
   ];
   function getItemIconUrl(itemId) {
+    if (PokeEco.LocalItemIcons?.[itemId]) return PokeEco.LocalItemIcons[itemId];
+    if (itemId === 'fishing_lure_pack') itemId = 'fishing_lure';
     const leaf = { k: '#342440', H: '#fffce2', g: '#7cc54b', d: '#327741', l: '#d6f889' };
     if (itemId === 'silver_berry') return cachedGrid(itemId, blukGrid,
       { ...leaf, b: '#8084ed', s: '#5348a0' }, 2);

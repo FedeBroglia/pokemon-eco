@@ -8,7 +8,41 @@
   'use strict';
 
   const PokeEco = (global.PokeEco = global.PokeEco || {});
-  const BASE_URL = 'https://raw.githubusercontent.com/PMDCollab/SpriteCollab/master/sprite/';
+  const BASE_URL = 'assets/ground/';
+  // Official PMDCollab flying / wing-flapping / hovering animations per species (NEVER walking-on-feet in the sky!)
+  const OVERHEAD_FLIGHT_ANIMS = {
+    6:   ['Charge', 'Hover', 'Float', 'Walk'],   // Charizard horizontal soaring glide
+    12:  ['Hover', 'Float', 'Walk', 'Idle'],     // Butterfree fluttering overhead
+    15:  ['Charge', 'Hover', 'Float', 'Walk'],   // Beedrill buzzing flight
+    16:  ['Hover', 'Charge', 'Float', 'Walk'],   // Pidgey soaring flight
+    17:  ['Hover', 'Charge', 'Float', 'Walk'],   // Pidgeotto soaring flight
+    18:  ['Shoot', 'Charge', 'Hover', 'Walk'],   // Pidgeot full wing-flap flight
+    21:  ['Hover', 'Charge', 'Float', 'Walk'],   // Spearow swooping flight
+    22:  ['Hover', 'Charge', 'Float', 'Walk'],   // Fearow gliding flight
+    41:  ['Hover', 'Float', 'Walk', 'Idle'],     // Zubat flapping flight
+    42:  ['Hover', 'Float', 'Walk', 'Idle'],     // Golbat flapping flight
+    49:  ['Hover', 'Float', 'Walk', 'Idle'],     // Venomoth moth flight
+    63:  ['Idle', 'Walk'],                       // Abra levitating meditation glide
+    81:  ['Hover', 'Float', 'Walk', 'Idle'],     // Magnemite levitating glide
+    82:  ['Hover', 'Float', 'Walk', 'Idle'],     // Magneton levitating glide
+    83:  ['Hover', 'Charge', 'Float', 'Walk'],   // Farfetch'd wing flight
+    92:  ['Hover', 'Float', 'Walk', 'Idle'],     // Gastly floating drift
+    93:  ['Hover', 'Float', 'Walk', 'Idle'],     // Haunter floating drift
+    109: ['Hover', 'Float', 'Walk', 'Idle'],     // Koffing floating drift
+    110: ['Hover', 'Float', 'Walk', 'Idle'],     // Weezing floating drift
+    121: ['Hover', 'Float', 'Walk', 'Idle'],     // Starmie spinning levitation
+    123: ['Charge', 'Hover', 'Float', 'Walk'],   // Scyther high-speed wing glide
+    137: ['Hover', 'Float', 'Walk', 'Idle'],     // Porygon levitating glide
+    142: ['Hover', 'Charge', 'Float', 'Walk'],   // Aerodactyl soaring flight
+    144: ['Hover', 'Charge', 'Float', 'Walk'],   // Articuno sky glide
+    145: ['Hover', 'Charge', 'Float', 'Walk'],   // Zapdos sky glide
+    146: ['Hover', 'Charge', 'Float', 'Walk'],   // Moltres sky glide
+    148: ['Walk', 'Idle'],                       // No flight sheet. Use Dragonair’s travelling cycle.
+    149: ['Special0', 'Charge', 'Hover', 'Walk'], // Dragonite sky wing-beat flight
+    150: ['Hover', 'Float', 'Charge', 'Walk'],   // Mewtwo psychic levitation
+    151: ['Hover', 'Float', 'Walk', 'Idle']      // Mew playful levitation
+  };
+
   const TICK_MS = 1000 / 60; // PMD animations run at 60 FPS ticks
 
   // In-memory Image cache: key = "id:anim:shiny" -> { state: 'loading'|'ok'|'err', img, rows, cols, footOffsets }
@@ -346,7 +380,8 @@
   }
 
   PokeEco.PmdSprites = {
-    BASE_URL: BASE_URL,
+    OVERHEAD_FLIGHT_ANIMS,
+    BASE_URL,
     getSpeciesAnimData: getSpeciesAnimData,
     getAvailableAnims: getAvailableAnims,
     resolveAnimSpec: resolveAnimSpec,

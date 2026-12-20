@@ -378,7 +378,7 @@
 
   // Gen 5 Animated Sprites (PokeAPI/sprites — official Black/White animated GIFs + Gens 6-9 ready!)
   function getGen5AnimatedUrl(id, shiny, back) {
-    const base = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/animated/';
+    const base = 'assets/battle/';
     const dir = (back ? 'back/' : '') + (shiny ? 'shiny/' : '');
     return base + dir + id + '.gif';
   }
@@ -388,8 +388,7 @@
   }
 
   function getFallbackSpriteUrl(id, shiny) {
-    const base = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
-    return shiny ? base + 'shiny/' + id + '.png' : base + id + '.png';
+    return shiny ? 'assets/pokemon/shiny/' + id + '.gif' : 'assets/pokemon/' + id + '.png';
   }
 
   const TYPE_COLORS = {
@@ -488,9 +487,9 @@
     old_rod:       { id: 'old_rod',       name: 'Old Rod',       category: 'rod',   price: 0,    desc: 'Basic fishing rod for Water Ripples (Magikarp, Poliwag, Goldeen).' },
     good_rod:      { id: 'good_rod',      name: 'Good Rod',      category: 'rod',   price: 1500, desc: 'Upgraded fishing rod for Water Ripples (Psyduck, Krabby, Horsea, Staryu, Tentacool).' },
     super_rod:     { id: 'super_rod',     name: 'Super Rod',     category: 'rod',   price: 3500, desc: 'Master fishing rod for Water Ripples (Gyarados, Dratini, Lapras, Seadra, Slowbro).' },
-    helix_fossil:  { id: 'helix_fossil',  name: 'Helix Fossil',  category: 'fossil', price: 0, revivesTo: 138, art: 'assets/fossils/helix-fossil.png', desc: 'A fossil of an ancient Pokémon that lived in the sea. Its shell coils into a tight spiral.' },
-    dome_fossil:   { id: 'dome_fossil',   name: 'Dome Fossil',   category: 'fossil', price: 0, revivesTo: 140, art: 'assets/fossils/dome-fossil.png', desc: 'A fossil of an ancient Pokémon that lived on the seabed. Its hard shell is shaped like a dome.' },
-    old_amber:     { id: 'old_amber',     name: 'Old Amber',     category: 'fossil', price: 0, revivesTo: 142, art: 'assets/fossils/old-amber.png', desc: 'A piece of amber formed from ancient tree resin. Traces of a Pokémon’s DNA are preserved inside.' }
+    helix_fossil:  { id: 'helix_fossil',  name: 'Helix Fossil',  category: 'fossil', price: 0, revivesTo: 138, art: 'assets/items/helix_fossil.png', desc: 'A fossil of an ancient Pokémon that lived in the sea. Its shell coils into a tight spiral.' },
+    dome_fossil:   { id: 'dome_fossil',   name: 'Dome Fossil',   category: 'fossil', price: 0, revivesTo: 140, art: 'assets/items/dome_fossil.png', desc: 'A fossil of an ancient Pokémon that lived on the seabed. Its hard shell is shaped like a dome.' },
+    old_amber:     { id: 'old_amber',     name: 'Old Amber',     category: 'fossil', price: 0, revivesTo: 142, art: 'assets/items/old_amber.png', desc: 'A piece of amber formed from ancient tree resin. Traces of a Pokémon’s DNA are preserved inside.' }
   };
 
   const CHEF_RECIPES = [

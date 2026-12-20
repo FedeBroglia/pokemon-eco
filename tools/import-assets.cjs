@@ -1,0 +1,119 @@
+// Node 22+. From the project root run node tools/import-assets.cjs "<Downloaded assets>"
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const { crc32 } = require('node:zlib');
+const assert = require('node:assert/strict');
+if (!process.argv[2]) throw Error('Supply the Downloaded assets folder');
+const root = path.resolve(process.argv[2]);
+process.chdir(path.resolve(__dirname, '..'));
+global.window = global;
+for (const mod of ['data/pokeapi_bundle','data/gen1','data/pmd_anims_bundle','engine/pmdSprites'])
+  require('../js/' + mod);
+const { Data, PmdSprites } = PokeEco;
+const sprites = root+'/pokeapi-selected/sprites';
+const battle = sprites+'/pokemon/versions/generation-v/black-white/animated/';
+const pmd = root+'/pmd-sprites';
+const items = root+'/firered-textures/graphics/items';
+const read = file => fs.readFileSync(file,'utf8').trim().replace(/\r/g,'');
+function put(dest, bytes) {
+  fs.mkdirSync(path.dirname(dest), { recursive:true });
+  fs.writeFileSync(dest, bytes);
+}
+
+// The supplied static PNG set has no shiny folder. Keep the first encoded frame
+// of the corresponding shiny GIF for motionless catches and compact portraits.
+function firstFrame(gif) {
+  assert.match(gif.toString('ascii',0,6), /^GIF8[79]a$/);
+  const table = flag => flag & 128 ? 3 * (2 << (flag & 7)) : 0;
+  let i = 13 + table(gif[10]);
+  while (i < gif.length) {
+    const block = gif[i++];
+    if (block === 0x21) i++; // extension label
+    else if (block === 0x2c) i += 10 + table(gif[i+8]); // descriptor, palette and LZW code size
+    else throw Error('Unexpected GIF block '+block);
+    while (gif[i]) i += 1 + gif[i];
+    i++;
+    if (block === 0x2c) return Buffer.concat([gif.subarray(0,i),Buffer.from([0x3b])]);
+  }
+  throw Error('Missing GIF frame');
+}
+
+const artists = new Map(read(pmd+'/credit_names.txt').split('\n').slice(1).map(row => {
+  const [name,key,contact] = row.split('\t');
+  return [key, [name || key, /^https?:/.test(contact) ? contact : ''].filter(Boolean).join(' ')];
+}));
+const credits = ['PMDCollab / SpriteCollab, https://github.com/PMDCollab/SpriteCollab',
+  'Unmodified field sheets. CC BY-NC 4.0. See LICENSE.md.',''];
+let sheets = 0;
+for (const {id} of Data.SPECIES_LIST) {
+  for (const variant of ['legacy','latest']) {
+    const file = variant+'/'+id+'.ogg';
+    put('assets/cries/'+file,fs.readFileSync(root+'/pokemon-cries/cries/pokemon/'+file));
+  }
+  const poses = [['Walk'],['Idle'],['Sleep'],['Hop','Idle','Walk'],['Sleep','EventSleep','Idle','Walk']];
+  if (PmdSprites.OVERHEAD_FLIGHT_ANIMS[id]) poses.push(PmdSprites.OVERHEAD_FLIGHT_ANIMS[id]);
+  for (const shiny of [false,true]) {
+    for (const back of [false,true]) {
+      const file = (back ? 'back/' : '') + (shiny ? 'shiny/' : '') + id+'.gif';
+      const gif = fs.readFileSync(battle+file);
+      put('assets/battle/'+file,gif);
+      if (!back) put(Data.getFallbackSpriteUrl(id,shiny), shiny ? firstFrame(gif) :
+        fs.readFileSync(sprites+'/pokemon/'+id+'.png'));
+    }
+    const dir = String(id).padStart(4,'0') + (shiny ? '/0000/0001' : '');
+    const source = pmd+'/sprite/'+dir;
+    const names = new Set();
+    for (const prefs of poses) {
+      const spec = PmdSprites.resolveAnimSpec(id,prefs);
+      const name = spec.fileAnimName;
+      if (names.has(name)) continue;
+      const file = dir+'/'+name+'-Anim.png';
+      const bytes = fs.readFileSync(pmd+'/sprite/'+file);
+      assert.equal(bytes.readUInt32BE(16),spec.w*spec.durations.length,file);
+      assert.equal(bytes.readUInt32BE(20)%spec.h,0,file);
+      put('assets/ground/'+file,bytes);
+      names.add(name);
+      sheets++;
+    }
+    const authors = read(source+'/credits.txt').split('\n').map(row=>row.split('\t')[1]).filter(Boolean);
+    credits.push(dir+'  '+[...new Set(authors.map(key=>artists.get(key)||key))].join(', '));
+  }
+}
+put('assets/ground/CREDITS.txt',credits.join('\n')+'\n');
+for (const [source,dest] of [['pmd-sprites/LICENSE.md','ground/LICENSE.md'],
+  ['pokeapi-selected/LICENCE.txt','battle/LICENCE.txt'],['pokemon-cries/LICENSE','cries/LICENSE']]) {
+  put('assets/'+dest,read(root+'/'+source)+'\n');
+}
+
+// FireRed reuses a few indexed sheets with different palettes for each item.
+// Preserve the supplied artwork, transparency and compressed pixel data.
+const shared = { super_potion:'large_potion', hyper_potion:'large_potion', max_potion:'large_potion',
+  awakening:'status_heal', paralyze_heal:'status_heal', super_repel:'repel' };
+function fireRed(id) {
+  const bytes = fs.readFileSync(items+'/icons/'+(shared[id]||id)+'.png');
+  if (!shared[id]) return bytes;
+  const palette = Buffer.from(read(items+'/icon_palettes/'+id+'.pal').split('\n').slice(3)
+    .flatMap(line => line.trim().split(/\s+/).map(Number)));
+  const offset = bytes.indexOf('PLTE');
+  assert.equal(bytes.readUInt32BE(offset-4),palette.length,id);
+  palette.copy(bytes,offset+4);
+  bytes.writeUInt32BE(crc32(bytes.subarray(offset,offset+4+palette.length)),offset+4+palette.length);
+  return bytes;
+}
+const aliases = { silver_berry:'bluk_berry', golden_berry:'sitrus_berry', seashell:'shoal_shell',
+  fishing_lure:'lure', fishing_lure_pack:'super_lure', honey_lure:'honey' };
+const icons = {};
+for (const key of [...Object.keys(Data.ITEMS),'seashell','pearl','stardust','nugget','tiny_mushroom','big_mushroom']) {
+  const id = aliases[key] || key;
+  const other = sprites+'/items/'+id.replaceAll('_','-')+'.png';
+  const dest = 'assets/items/'+id+'.png';
+  if (shared[id] || fs.existsSync(items+'/icons/'+id+'.png')) put(dest,fireRed(id));
+  else if (fs.existsSync(other)) put(dest,fs.readFileSync(other));
+  else continue; // Keep existing art for game-specific items without a supplied icon.
+  icons[key] = dest;
+}
+put('js/data/localItems.js', '// Generated by tools/import-assets.cjs\nwindow.PokeEco.LocalItemIcons = '+
+    JSON.stringify(icons,null,2)+';\n');
+console.log(Data.SPECIES_LIST.length+' species, '+sheets+' field sheets, '+Object.keys(icons).length+' item icons');
+console.log('Existing custom or fallback icons:',Object.keys(Data.ITEMS).filter(id=>!icons[id]).join(', '));

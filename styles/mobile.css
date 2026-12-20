@@ -478,7 +478,7 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
 #enc-stage.in-battle-mode:is([data-condition="FRZ"],[data-condition="SLP"],[data-condition="PAR"]) .is-flying { animation-duration:10s; }
 
 .bag-fossil { grid-column:1/-1; }
-.fossil-choice-card .fossil-choice-icon img { object-fit:contain; }
+.fossil-choice-card .fossil-choice-icon img { image-rendering:pixelated; object-fit:contain; }
 .fossil-choice-card .fossil-desc { margin-top:4px; line-height:1.15; font-size:16px; }
 #fossil-modal .fossil-card { max-height:85dvh; overflow-y:auto; }
 #fossil-modal .fossil-choice-card.is-empty { opacity:1; background:#eff3f5; }

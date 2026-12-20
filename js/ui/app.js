@@ -574,39 +574,7 @@
     return Array.isArray(sp.types) && sp.types.indexOf('Flying') !== -1;
   }
 
-  // Official PMDCollab flying / wing-flapping / hovering animations per species (NEVER walking-on-feet in the sky!)
-  const OVERHEAD_FLIGHT_ANIMS = {
-    6:   ['Charge', 'Hover', 'Float', 'Walk'],   // Charizard horizontal soaring glide
-    12:  ['Hover', 'Float', 'Walk', 'Idle'],     // Butterfree fluttering overhead
-    15:  ['Charge', 'Hover', 'Float', 'Walk'],   // Beedrill buzzing flight
-    16:  ['Hover', 'Charge', 'Float', 'Walk'],   // Pidgey soaring flight
-    17:  ['Hover', 'Charge', 'Float', 'Walk'],   // Pidgeotto soaring flight
-    18:  ['Shoot', 'Charge', 'Hover', 'Walk'],   // Pidgeot full wing-flap flight
-    21:  ['Hover', 'Charge', 'Float', 'Walk'],   // Spearow swooping flight
-    22:  ['Hover', 'Charge', 'Float', 'Walk'],   // Fearow gliding flight
-    41:  ['Hover', 'Float', 'Walk', 'Idle'],     // Zubat flapping flight
-    42:  ['Hover', 'Float', 'Walk', 'Idle'],     // Golbat flapping flight
-    49:  ['Hover', 'Float', 'Walk', 'Idle'],     // Venomoth moth flight
-    63:  ['Idle', 'Walk'],                       // Abra levitating meditation glide
-    81:  ['Hover', 'Float', 'Walk', 'Idle'],     // Magnemite levitating glide
-    82:  ['Hover', 'Float', 'Walk', 'Idle'],     // Magneton levitating glide
-    83:  ['Hover', 'Charge', 'Float', 'Walk'],   // Farfetch'd wing flight
-    92:  ['Hover', 'Float', 'Walk', 'Idle'],     // Gastly floating drift
-    93:  ['Hover', 'Float', 'Walk', 'Idle'],     // Haunter floating drift
-    109: ['Hover', 'Float', 'Walk', 'Idle'],     // Koffing floating drift
-    110: ['Hover', 'Float', 'Walk', 'Idle'],     // Weezing floating drift
-    121: ['Hover', 'Float', 'Walk', 'Idle'],     // Starmie spinning levitation
-    123: ['Charge', 'Hover', 'Float', 'Walk'],   // Scyther high-speed wing glide
-    137: ['Hover', 'Float', 'Walk', 'Idle'],     // Porygon levitating glide
-    142: ['Hover', 'Charge', 'Float', 'Walk'],   // Aerodactyl soaring flight
-    144: ['Hover', 'Charge', 'Float', 'Walk'],   // Articuno sky glide
-    145: ['Hover', 'Charge', 'Float', 'Walk'],   // Zapdos sky glide
-    146: ['Hover', 'Charge', 'Float', 'Walk'],   // Moltres sky glide
-    148: ['Walk', 'Idle'],                       // No flight sheet. Use Dragonair’s travelling cycle.
-    149: ['Special0', 'Charge', 'Hover', 'Walk'], // Dragonite sky wing-beat flight
-    150: ['Hover', 'Float', 'Charge', 'Walk'],   // Mewtwo psychic levitation
-    151: ['Hover', 'Float', 'Walk', 'Idle']      // Mew playful levitation
-  };
+  const OVERHEAD_FLIGHT_ANIMS = PmdSprites.OVERHEAD_FLIGHT_ANIMS;
 
   const BIOME_SOUVENIRS = {
     beach:      { name: 'Frosted Sea Glass', icon: 'seashell', desc: 'Smoothed by ocean waves along the shore.' },
@@ -638,7 +606,7 @@
 
   function itemIconImg(itemId, sizePx) {
     if (!GbaAssets || !GbaAssets.getItemIconUrl) return '';
-    const src = GbaAssets.getItemIconUrl(({ fishing_lure_pack: 'fishing_lure', super_repel: 'repel' })[itemId] || itemId);
+    const src = GbaAssets.getItemIconUrl(itemId);
     if (!src) return '';
     const st = sizePx ? (' style="width:' + sizePx + 'px; height:' + sizePx + 'px;"') : '';
     return '<img class="item-mini-ico" src="' + src + '" alt=""' + st + ' />';
@@ -835,7 +803,7 @@
     document.addEventListener('error', function (event) {
       const img = event.target;
       if (!(img instanceof HTMLImageElement) || !img.closest('#tab-storage,#area-info-popup,#btn-fab-pokenav,#tab-pokedex')) return;
-      if (img.src.startsWith('https://raw.githubusercontent.com/')) {
+      if (/^assets\/(pokemon|battle)\//.test(img.getAttribute('src'))) {
         img.onerror = null;
         img.src = GbaAssets.getItemIconUrl('poke_ball');
       }
@@ -4928,7 +4896,7 @@
         const pName = pMon.nickname || (pSp ? pSp.name : 'Your Partner');
         const cosPR = Math.max(0.2, Math.cos((walker.lat * Math.PI) / 180));
         partnerHeadingRad = Math.atan2((pt.lon - walker.lon) * cosPR, pt.lat - walker.lat);
-        // Show the silhouette of the spotted Pokémon inside a dialogue bubble RIGHT ON TOP OF your Partner!
+        // The bubble checks registration when drawn, including repeated taps.
         activePartnerRareAlert = {
           spawnId: spawnObj.id,
           speciesId: enc.speciesId,
@@ -5544,7 +5512,7 @@
       interactWithWorldAsset(targetAsset);
       return;
     }
-    // 2b. If Partner recently spotted a nearby rare Pokémon still on the map, re-show its silhouette speech bubble over Partner!
+    // 2b. If Partner recently spotted a nearby rare Pokémon still on the map, show the alert again.
     const nowAlert = Date.now();
     if (activePartnerRareAlert && nowAlert < activePartnerRareAlert.expiresAt && walker) {
       const targetRare = mapSpawns.find(function (ms) { return ms && ms.id === activePartnerRareAlert.spawnId; });
@@ -5943,7 +5911,7 @@
       partnerAnimStartedAt = now;
     }
 
-    // Partner Rare-Spotting Silhouette Speech Bubble directly on top of Partner (replaces ★ star!)
+    // Reveal the species in the partner alert as soon as it is registered.
     const rareBubbleEl = el.querySelector('.partner-rare-bubble');
     const rareBubbleSil = el.querySelector('.partner-rare-bubble-sil');
     const rareStillOnMap = !!(activePartnerRareAlert && now < activePartnerRareAlert.bubbleUntil &&
@@ -5951,11 +5919,15 @@
     if (rareBubbleEl) {
       rareBubbleEl.hidden = !rareStillOnMap;
       if (rareStillOnMap && rareBubbleSil) {
-        const wantSilSrc = Data.getFallbackSpriteUrl(activePartnerRareAlert.speciesId, false);
-        if (rareBubbleSil.dataset.sid !== String(activePartnerRareAlert.speciesId)) {
-          rareBubbleSil.dataset.sid = String(activePartnerRareAlert.speciesId);
-          rareBubbleSil.src = wantSilSrc;
+        const id = activePartnerRareAlert.speciesId;
+        const registered = !!state.pokedex?.[id]?.caught;
+        rareBubbleSil.classList.toggle('registered', registered);
+        if (rareBubbleSil.dataset.sid !== String(id)) {
+          rareBubbleSil.dataset.sid = String(id);
+          rareBubbleSil.src = Data.getFallbackSpriteUrl(id, false);
         }
+        const label = registered ? Data.SPECIES_BY_ID[id].name : 'Unknown Pokémon';
+        if (rareBubbleSil.alt !== label) rareBubbleSil.alt = label;
       }
     }
 
@@ -7634,7 +7606,7 @@
       return;
     }
 
-    const invitation = 'I’ll bring your Pokémon back in 24 hours. The farther you walk, the stronger it’ll grow!';
+    const invitation = 'I’ll bring your Pokémon back in 24 hours. We’ll train together while you’re away!';
     body.textContent = invitation;
 
     const candidates = [];
@@ -7686,7 +7658,7 @@
           mon: removed,
           startedAt: nowTs,
           returnAt: nowTs + 24 * 3600000,
-          walkedMeters: 0,
+          trainingXp: Ecology.caretakerXp(removed.level),
           feePaid: fee,
           returned: false
         };
@@ -11055,7 +11027,7 @@
         wildImg.onload = revealSprite;
         wildImg.onerror = function () {
           if (wildImg.dataset.loadToken !== loadToken) return;
-          if (wildImg.src !== fallbackUrl) {
+          if (wildImg.getAttribute('src') !== fallbackUrl) {
             wildImg.onerror = revealSprite;
             wildImg.src = fallbackUrl;
           } else {
@@ -12112,7 +12084,7 @@
   }
 
   function fossilDetails(it,qty) {
-    return '<div class="fossil-choice-icon"><img src="'+escapeHtml(it.art)+'" alt="" width="54" height="54"></div>'+
+    return '<div class="fossil-choice-icon"><img src="'+escapeHtml(it.art)+'" alt="" width="48" height="48"></div>'+
       '<div class="fossil-choice-info"><strong>'+escapeHtml(it.name)+' ×'+qty+'</strong>'+
       '<div class="fossil-desc">'+escapeHtml(it.desc)+'</div></div>';
   }

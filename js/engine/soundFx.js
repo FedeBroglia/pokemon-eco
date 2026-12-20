@@ -10,8 +10,8 @@
   const PokeEco = (global.PokeEco = global.PokeEco || {});
   const MIXER_KEY = 'pokeeco_audio_mixer_v2';
   const MUSIC_MAP_KEY = 'pokeeco_music_assignments_v1';
-  const CRY_LEGACY_BASE = 'https://raw.githubusercontent.com/PokeAPI/cries/main/cries/pokemon/legacy/';
-  const CRY_LATEST_BASE = 'https://raw.githubusercontent.com/PokeAPI/cries/main/cries/pokemon/latest/';
+  const CRY_LEGACY_BASE = 'assets/cries/legacy/';
+  const CRY_LATEST_BASE = 'assets/cries/latest/';
   const OFFICIAL_SFX_BASE = 'https://raw.githubusercontent.com/pagefaultgames/pokerogue-assets/main/audio/';
   const OFFICIAL_SFX_URLS = {
     poke_flute: null,
