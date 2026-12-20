@@ -98,6 +98,13 @@ Start with a short record in the change description. Include the stable ID, name
 - [ ] Exercise held trades with either cost missing, each branching evolution after reload and the extra Shedinja with and without room and a ball. Check bonus registration and one HP. Check direct damage and status separately.
 - [ ] Test weather changes across the map, capture and battle. Verify Castform keeps its identity and research pays once. Reveal Kecleon before catching it. Check that migration, field moves and companions respect exclusions.
 
+## Water, gathering and rewards
+
+- [ ] Sample a lake and coastline while moving. Check that both pattern scales stay anchored across tile seams. Skip new blends on hidden tabs, dry views and reduced motion. Verify static water when the optional layer is missing.
+- [ ] Test each rod, both trainer sprites and land or surf. Back before Cast costs nothing. Repeated taps spend a single lure. Check nibbles, a real bite, timeout, focus loss, rewards, linked encounters and return to the original view. Verify a hooked encounter starts at the same ripple.
+- [ ] Check Razz and Pinap crops against fruit, soil and sprout frames. Keep configured zero weights, dense vegetation bonuses and water exclusions. Check one care pack per day across nurse encounters.
+- [ ] Test either side of Mart thresholds and old gift receipts after the sample is used. For recurring tasks test existing completions, stale claim buttons, duplicate catches, a complete Dex, reward caps and chat cards.
+
 ## Before release
 
 Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `git diff --check`. Exercise a phone-sized layout with simulated GPS, an old save and a new save. Test back navigation, reduced motion and missing network data. Update changed script and stylesheet versions in `index.html`. For an approved release verify that Pages serves the tested files.

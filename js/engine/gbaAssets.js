@@ -770,56 +770,6 @@
     ]
   ];
 
-  // 7) Berry Trees (Empty Soil, Sprout, Flowering, Fruiting Razz, Fruiting Pinap)
-  const BERRY_SOIL_GRID = [
-    '....KKKKKKKK....',
-    '..KKddddddddKK..',
-    '.KddDDddDDddDDK.',
-    '.KdDDDDDDDDDDdK.',
-    '..KdddDDDDdddK..',
-    '...KKKKKKKKKK...'
-  ];
-
-  const BERRY_SPROUT_GRID = [
-    '......KKKK......',
-    '....KKHLLHKK....',
-    '...KHLLKKLLHK...',
-    '....KKGKKGKK....',
-    '......KGGK......',
-    '..KKddddddddKK..',
-    '.KddDDDDDDDDddK.',
-    '..KKKKKKKKKKKK..'
-  ];
-
-  const BERRY_FLOWER_GRID = [
-    '....KKWKKWKK....',
-    '...KWYWKKWYWK...',
-    '..KKLLWLLWLLKK..',
-    '.KHLGGGGGGGGLHK.',
-    '..KggGGTTGGggK..',
-    '..KKddTTTTddKK..',
-    '.KddDDDDDDDDddK.',
-    '..KKKKKKKKKKKK..'
-  ];
-
-  function makeFruitingBerryGrid(fruitChar, shadeChar) {
-    const F = fruitChar;
-    const f = shadeChar;
-    return [
-      '....KKKKKKKK....',
-      '..KKHLLLLLLHKK..',
-      '.KHLG' + F + F + 'GG' + F + F + 'GLHK.',
-      'KHLGG' + F + f + 'GG' + F + f + 'GGLHK',
-      'KLGGGGGGGGGGGGLK',
-      'KgG' + F + F + 'GGGG' + F + F + 'GGgK',
-      '.Kg' + F + f + 'GGTTGG' + F + f + 'gK.',
-      '..KKggTTTTggKK..',
-      '..KKddTTTTddKK..',
-      '.KddDDDDDDDDddK.',
-      '..KKKKKKKKKKKK..'
-    ];
-  }
-
   // 8) Sweet Scent Pollen Cloud (2 animated frames!)
   const POLLEN_FRAMES = [
     [
@@ -991,11 +941,8 @@
       return cachedGrid('ast_pollen_' + f, POLLEN_FRAMES[f], WORLD_PAL, 2);
     }
     if (kind === 'berry_tree') {
-      if (subType === 'soil') return cachedGrid('ast_b_soil', BERRY_SOIL_GRID, WORLD_PAL, 2);
-      if (subType === 'sprout') return cachedGrid('ast_b_sprout', BERRY_SPROUT_GRID, WORLD_PAL, 2);
-      if (subType === 'flower') return cachedGrid('ast_b_flower', BERRY_FLOWER_GRID, WORLD_PAL, 2);
-      if (subType === 'pinap_berry') return cachedGrid('ast_b_pinap', makeFruitingBerryGrid('Y', 'y'), WORLD_PAL, 2);
-      return cachedGrid('ast_b_razz', makeFruitingBerryGrid('R', 'r'), WORLD_PAL, 2);
+      if (subType === 'soil') return 'assets/field/dirt_pile.png';
+      return subType === 'sprout' ? 'assets/field/sprout.png' : 'assets/field/razz.png';
     }
     return cachedGrid('ast_ball', ITEM_BALL_GRID, WORLD_PAL, 2);
   }
@@ -1014,7 +961,7 @@
     return redSheetImgs[mode];
   }
 
-  function drawOfficialRedSprite(canvas, dir, stepIdx, mode, nowMs, gender) {
+  function drawOfficialRedSprite(canvas, dir, stepIdx, mode, nowMs, gender, fishingFrame) {
     if (!canvas) return false;
     const useMode = mode || 'normal';
     const isGirl = gender === 'girl';
@@ -1122,7 +1069,7 @@
       const fBase = d === 'down' ? 8 : d === 'up' ? 4 : 0;
       const fMax = Math.max(1, Math.floor(rec.img.naturalWidth / 32));
       const rodAnim = Math.floor(nowT / 420) % 2;
-      const fUse = (fBase + 2 + rodAnim) % fMax;
+      const fUse = (fBase + (fishingFrame ?? (2 + rodAnim))) % fMax;
       const fishDy = useMode === 'surf_fish' ? (dy - 6) : dy;
       ctx.save();
       if (d === 'right') {
@@ -1182,6 +1129,28 @@
     return true;
   }
 
+  // A second fill uses the same local, repeating tile at a slightly different
+  // scale. MapLibre blends the opacity natively, with no per-frame uploads.
+  function installWater(map, img) {
+    if (!map.getLayer('fr-water') || map.getLayer('fr-water-glint')) return;
+    if (!map.hasImage('fr-water-small')) map.addImage('fr-water-small', img, {pixelRatio:1.06});
+    map.addLayer({
+      id:'fr-water-glint',type:'fill',source:'openmaptiles','source-layer':'water',
+      paint:{'fill-pattern':'fr-water-small','fill-opacity':0,'fill-antialias':false,
+        'fill-opacity-transition':{duration:3200, delay:0}}
+    }, 'fr-waterway');
+  }
+  function tickWater(map, visible, reduce) {
+    if (!map?.getLayer('fr-water-glint')) return;
+    const opacity=map.getPaintProperty('fr-water-glint','fill-opacity');
+    if (!visible || reduce) {
+      if (opacity) map.setPaintProperty('fr-water-glint','fill-opacity',0);
+      return;
+    }
+    if (!map.queryRenderedFeatures({layers:['fr-water']}).length) return;
+    map.setPaintProperty('fr-water-glint','fill-opacity',opacity ? 0 : .48);
+  }
+
   // --- Official pret/pokefirered Grass, Concrete & Water Seamless MapLibre Textures (NOT applied to buildings!) ---
   function applyFireRedTexturesToMap(map) {
     if (!map) return;
@@ -1223,6 +1192,7 @@
             map.addImage(spec.id, img, { pixelRatio: 1 });
           }
           applyToLayers();
+          if (spec.id==='fr-tex-water') installWater(map,img);
         } catch (e) { /* ignore if style changed */ }
       };
       img.src = spec.url;
@@ -1325,7 +1295,7 @@
   PokeEco.GbaAssets = {
     createFireRedMapStyle: createFireRedMapStyle,
     createRasterMapStyle: createRasterMapStyle,
-    applyFireRedTexturesToMap: applyFireRedTexturesToMap,
+    tickWater, applyFireRedTexturesToMap,
     injectFireRedUiFrames: injectFireRedUiFrames,
     getRedSpriteUrl: getRedSpriteUrl,
     drawOfficialRedSprite: drawOfficialRedSprite,

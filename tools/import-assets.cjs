@@ -104,14 +104,10 @@ function fireRed(id) {
   bytes.writeUInt32BE(crc32(bytes.subarray(offset,offset+4+palette.length)),offset+4+palette.length);
   return bytes;
 }
-// FireRed encounter foregrounds. Each 32 x 14 layout references 8 px tiles
-// in the matching indexed PNG. Keep the original tiles and flip flags intact.
-const terrain = {};
-for (const name of ['grass','longgrass','water','pond','sand','mountain','cave']) {
-  const base = root+'/firered-textures/graphics/battle_terrain/'+name+'/anim.';
+function transparentSheet(file) {
   // Palette entry zero is transparent on GBA. The raw indexed sheet
   // omits tRNS, so declare it without re-encoding any pixel data.
-  let png = fs.readFileSync(base+'png');
+  let png = fs.readFileSync(file);
   assert.equal(png[25],3);
   if (!png.includes('tRNS')) {
     const alpha = Buffer.alloc(13);
@@ -122,6 +118,19 @@ for (const name of ['grass','longgrass','water','pond','sand','mountain','cave']
     const end = palette + png.readUInt32BE(palette-4) + 8;
     png = Buffer.concat([png.subarray(0,end),alpha,png.subarray(end)]);
   }
+  return png;
+}
+const garden = root+'/ruby-sapphire-assets/graphics/object_events/pics/berry_trees/';
+for (const name of ['razz','sprout','dirt_pile']) {
+  put('assets/field/'+name+'.png',transparentSheet(garden+name+'.png'));
+}
+
+// FireRed encounter foregrounds. Each 32 x 14 layout references 8 px tiles
+// in the matching indexed PNG. Keep the original tiles and flip flags intact.
+const terrain = {};
+for (const name of ['grass','longgrass','water','pond','sand','mountain','cave']) {
+  const base = root+'/firered-textures/graphics/battle_terrain/'+name+'/anim.';
+  const png = transparentSheet(base+'png');
   const layout = fs.readFileSync(base+'bin');
   assert.equal(layout.length,32*14*2);
   const tiles = png.readUInt32BE(16)*png.readUInt32BE(20)/64;

@@ -374,14 +374,14 @@ test('Bug survey is gated and cannot be collected twice', () => {
 });
 
 test('Oak pays once per unlock across repeat catches, catch-up, inbox cleanup and reload', () => {
-  const save = dexSave(2);
+  const save = dexSave(9);
   const register = (id, caught) => PokeEco.Storage.recordDex(save, id, { caught });
-  register(3, false);
+  register(10, false);
   assert.ok(!save.bag.antidote);
-  register(3, true); register(3, true);
+  register(10, true); register(10, true);
   assert.equal(save.bag.antidote, 1);
   assert.equal(save.pokenavInbox.filter(m => m.id === 'gift_antidote').length, 1);
-  const old = dexSave(80);
+  const old = dexSave(150);
   const lures = old.bag.fishing_lure;
   assert.ok(Progression.sync(old));
   assert.equal(old.bag.fishing_lure, lures);
@@ -660,7 +660,11 @@ test('starter, first Water catch and repeated registration paths stay independen
   assert.ok(PokeEco.Progression.claimRod(s,'old_rod'));
   give(8,{});give(19,{wild:true});
   assert.deepEqual(s.pendingDiscoveries,[7,8,19]);
-  for(const id of ['antidote','awakening','paralyze_heal']) assert.ok(PokeEco.Progression.canBuy(s,id));
+  for(const id of ['antidote','awakening','paralyze_heal']) {
+    assert.equal(Progression.canBuy(s,id),false);
+    assert.equal(Progression.canBuy(dexSave(9),id),false);
+    assert.equal(Progression.canBuy(dexSave(10),id),true);
+  }
 });
 
 test('sleep study advances in order with one reward per save', () => {
@@ -737,9 +741,9 @@ test('paralysis rolls one small-ring hold and Ice Beam freezes non-Ice targets',
   } finally {Math.random=rand;}
 });
 
-test('All opens with Field Gear first and Full Heal needs 40 entries',()=>{
+test('All opens with Field Gear first and Full Heal needs 75 entries',()=>{
   assert.deepEqual(Object.keys(PokeEco.Progression.pockets).slice(0,2),['all','field']);
-  for (const n of [3,20,39,40]) assert.equal(PokeEco.Progression.canBuy(dexSave(n),'full_heal'), n>=40);
+  for (const n of [10,40,74,75]) assert.equal(PokeEco.Progression.canBuy(dexSave(n),'full_heal'), n>=75);
 });
 test('season peaks switch hemispheres and blend continuously across calendar boundaries',()=>{
   const blend=(lat,day)=>Ecology.seasonBlend({lat,utcOffsetSec:0},new Date(day));
@@ -814,12 +818,12 @@ test('moves never auto-replace a full set, preserve benched PP, and survive relo
   Combat.healPokemonFull(mon);
   assert.equal(mon.moves[3].pp,mon.moves[3].maxPp);
 });
-test('legacy IV fields are inert and Honey Lure unlocks at 40',()=>{
+test('legacy IV fields are inert and Honey Lure unlocks at 60',()=>{
   const mon={speciesId:25,level:80};
   assert.deepEqual(Combat.calcStats(mon),Combat.calcStats({...mon,ivs:{hp:31,atk:1,def:31}}));
   const p=PokeEco.Progression;
-  for(const n of [14,15,30,39,40,41]) assert.equal(p.canBuy(dexSave(n),'honey_lure'),n>=40);
-  const s=dexSave(40);
+  for(const n of [15,30,39,40,59,60,61]) assert.equal(p.canBuy(dexSave(n),'honey_lure'),n>=60);
+  const s=dexSave(60);
   p.sync(s);
   p.sync(s);
   assert.equal(s.pokenavInbox.filter(m=>m.id==='gift_honey_lure').length,1);
@@ -1241,4 +1245,80 @@ test('generation boundaries and search restrict results without changing the cat
   assert.equal(PokeEco.Oak.search('Pikachu','1')[0].id,25);
   assert.deepEqual(PokeEco.Oak.search('Pikachu','2'),[]);
   assert.equal(PokeEco.Oak.search('').length,Data.SPECIES_LIST.length);
+});
+
+test('existing Oak receipts keep purchases available without duplicate gifts',()=>{
+  const s = dexSave(15);
+  s.dexGifts={great_ball:true,super_potion:true};
+  assert.ok(Progression.canBuy(s,'great_ball'));
+  assert.match(Progression.nextUnlock(s), /Super Repel/);
+  Progression.sync(s);
+  assert.ok(!s.pokenavInbox.some(m=>m.id==='gift_great_ball'));
+  assert.ok(Progression.purchase(s,'great_ball',1));
+  assert.ok(!Progression.canBuy(s,'ultra_ball'));
+});
+test('daily care is medicine only, independent of first battle and once per day',()=>{
+  const s=dexSave(1), before={...s.bag};
+  assert.equal(Progression.carePack(s),true);
+  assert.equal(Progression.carePack(s),false);
+  assert.deepEqual(s.bag,{...before,potion:(before.potion||0)+2,revive:(before.revive||0)+1});
+  assert.equal(Progression.canBuy(s,'revive'),false);
+  s.lastPokeCenterGiftDate='yesterday';
+  assert.ok(Progression.carePack(s));
+});
+test('Bug notebook continues past the Dex, validates the requested page and honors old saves',()=>{
+  const s=dexSave(386);
+  s.contacts={bug_catcher:'Bug Catcher Sam'};
+  const next=()=>Progression.mission(s,'bug_catcher');
+  const migrated={...s,bugSurveyComplete:true};
+  assert.equal(Progression.bugPage(migrated),1);
+  assert.equal(Progression.claimSurvey(migrated,'bug_survey'),false);
+  for(const [page,goal] of [3,6,10,15,21,28].entries()){
+    const m=next(), balls=s.bag.poke_ball, lures=s.bag.lure_ball||0;
+    assert.equal(m.need,goal);
+    assert.ok(Progression.claimSurvey(s,m.id));
+    assert.equal(Progression.claimSurvey(s,m.id),false);
+    assert.equal(s.bag.poke_ball,balls+5+page*2);
+    assert.equal((s.bag.lure_ball||0)-lures,Math.max(0,page-2));
+  }
+  assert.equal(next().ready,false);
+  for(const [id,wild] of [[10,false],[25,true]]) PokeEco.Storage.recordDex(s,id,{caught:true,wild});
+  assert.equal(next().count,0);
+  for(let i=0;i<8;i++) PokeEco.Storage.recordDex(s,10,{caught:true,wild:true});
+  assert.ok(next().ready);
+  assert.ok(s.pokenavInbox.some(m=>m.id==='ready_'+next().id));
+  assert.ok(Progression.claimSurvey(s,next().id));
+  assert.equal(next().count,0);
+  assert.equal(next().need,10);
+});
+
+test('water blends only for visible water and resets for reduced motion',()=>{
+  require('../js/engine/gbaAssets.js');
+  const {tickWater}=PokeEco.GbaAssets;
+  let opacity=0, water=true, present=true, writes=0;
+  const map={
+    getLayer:id=>id==='fr-water-glint' && present,
+    getPaintProperty:()=>opacity,
+    setPaintProperty:(id,key,value)=>{assert.equal(id,'fr-water-glint');assert.equal(key,'fill-opacity');opacity=value;writes++;},
+    queryRenderedFeatures:q=>{assert.deepEqual(q.layers,['fr-water']);return water?[{}]:[]}
+  };
+  tickWater(map,false,false);
+  assert.equal(writes,0);
+  tickWater(map,true,false);
+  assert.ok(opacity>0 && opacity<1);
+  tickWater(map,true,true);
+  assert.equal(opacity,0);
+  water=false;
+  tickWater(map,true,false);
+  present=false;
+  tickWater(map,true,false);
+  assert.equal(writes,2);
+});
+test('berry growth sheets have indexed transparency and intact 16-pixel frames',()=>{
+  const fs=require('node:fs');
+  for(const [sheet,frames] of [['razz',6],['sprout',2],['dirt_pile',1]]){
+    const bytes=fs.readFileSync(__dirname+'/../assets/field/'+sheet+'.png');
+    assert.ok(bytes.includes('tRNS'));
+    assert.equal(bytes.readUInt32BE(16),frames*16);
+  }
 });

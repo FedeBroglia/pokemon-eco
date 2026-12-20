@@ -73,6 +73,7 @@
     const box = document.getElementById('encounter-box');
     const stage = document.getElementById('enc-stage');
     const ball = document.getElementById('enc-catch-ball-stage');
+    const fishingBox = document.getElementById('fishing-minigame');
     const field = document.getElementById('tab-play');
     let current = null;
     function mask(s) {
@@ -118,14 +119,16 @@
       // The shadow expands about a fixed center even as sprites finish loading.
       // Match the encounter's ground contact, including the existing CSS
       // shift into the upper-right battle position. Never move the hit zones.
-      const h = stage.clientHeight;
+      const h = s.fishing ? field.clientHeight : stage.clientHeight;
       // The sprite is hidden during shakes and the result. Its zero layout
       // height must never pull the camera away from the landing spot.
-      const pinHeight = pin.offsetHeight || s.pinHeight || parseFloat(getComputedStyle(pin).height);
-      s.pinHeight = pinHeight;
-      const base = pinHeight/2 - parseFloat(getComputedStyle(pin).getPropertyValue('--foot-offset'));
+      let base = 0;
+      if (!s.fishing) {
+        s.pinHeight = pin.offsetHeight || s.pinHeight || parseFloat(getComputedStyle(pin).height);
+        base = s.pinHeight/2 - parseFloat(getComputedStyle(pin).getPropertyValue('--foot-offset'));
+      }
       const x = battle ? 56 : 0;
-      const y = h*0.04 + (battle ? base*0.84 - 68 : base);
+      const y = s.fishing ? -h*.06 : h*0.04 + (battle ? base*0.84 - 68 : base);
       const padding = {top:Math.max(0,2*y),bottom:Math.max(0,-2*y),left:2*x,right:0};
       const arc = drift ? s.side * (.65 + Math.random()*1.45) : 0;
       const zoom = Math.max(20.05,s.home.zoom+1.9) + (drift ? (Math.random()-.5)*.09 : 0);
@@ -184,6 +187,10 @@
     function sync() {
       const s = current;
       if (!s || s.leaving) return;
+      if (s.fishing) {
+        if (fishingBox.hidden) leave();
+        return;
+      }
       if (box.hidden) return leave();
       const focus = stage.classList.contains('catch-focus');
       document.body.classList.toggle('enc-throw-focus',focus);
@@ -220,13 +227,23 @@
     });
     const observer = new MutationObserver(sync);
     observer.observe(box,{attributes:true,attributeFilter:['hidden']});
+    observer.observe(fishingBox,{attributes:true,attributeFilter:['hidden']});
     observer.observe(ball,{attributes:true,attributeFilter:['hidden']});
     observer.observe(stage,{attributes:true,attributeFilter:['class']});
 
-    function enter(target, biome, battle = false) {
+    function enter(target, biome, battle = false, fishing = false) {
       const map = getMap();
-      if (!map || !field.clientHeight || box.hidden || !Number.isFinite(target?.lat) || !Number.isFinite(target.lon)) return;
+      if (!map || !field.clientHeight || (fishing ? fishingBox : box).hidden || !Number.isFinite(target?.lat) || !Number.isFinite(target.lon)) return;
       if (map.getCanvas().width === 0 || !map.getStyle()?.layers?.length) return;
+      // A hooked encounter inherits the fishing camera and the original
+      // return position. No trip to the overworld between reel and catch.
+      if (current?.fishing && !current.leaving && !fishing &&
+          current.point[0] === target.lon && current.point[1] === target.lat) {
+        current.fishing = false;
+        current.battle = battle;
+        frame(current,520);
+        return;
+      }
       if (current) {
         const previous = current.home;
         restore(current);
@@ -237,7 +254,7 @@
       map.stop();
       const home = {center:map.getCenter(),zoom:map.getZoom(),pitch:map.getPitch(),
         bearing:map.getBearing(),padding:map.getPadding()};
-      const s = current = {map,point,home,battle,focus:false,pinned:false,maxZoom:map.getMaxZoom(),undo:[],marker:target.marker?.getElement()};
+      const s = current = {map,point,home,battle,fishing,focus:false,pinned:false,maxZoom:map.getMaxZoom(),undo:[],marker:target.marker?.getElement()};
       s.done = () => restore(s);
       s.pinBall = () => pinBall(s);
       s.resize = () => { if (current === s && !s.leaving) frame(s,0); };
@@ -248,7 +265,7 @@
         map.on('resize',s.resize);
         document.getElementById('toast-stack')?.replaceChildren();
         document.body.classList.add('field-encounter');
-        if (!reduced()) {
+        if (!reduced() && !fishing) {
           stage.inert = true;
           s.marker?.classList.add('encounter-target');
           s.hideMarker = setTimeout(() => s.marker?.classList.remove('encounter-target'),380);
@@ -269,7 +286,7 @@
         restore(s);
       }
     }
-    return {enter, get active(){return !!current;}};
+    return {enter, fish: target => enter(target,'freshwater',false,true), get active(){return !!current;}};
   }
   P.EncounterScene = {create,terrainAt};
 })(window.PokeEco);

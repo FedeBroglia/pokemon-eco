@@ -694,3 +694,64 @@ select[data-generation] { max-width:100%; min-width:0; min-height:36px; padding:
 .wild-sprite-pin.camouflaged .wild-sprite-canvas { opacity:.23; filter:saturate(1.8); }
 .wild-sprite-pin.camouflaged::after { content:""; position:absolute; left:34%; bottom:25%; width:32%; height:4px; background:#dd4355; box-shadow:0 1px #651d32; pointer-events:none; }
 .world-asset-pin.mimic-bush .world-asset-img { transform:scaleY(1.22); transform-origin:bottom; filter:saturate(.6); }
+
+/* 16 × 32 field frames. The supplied Pinap icon sits on the leafy frame. */
+.berry-plant { position:relative; width:40px; height:62px; }
+.berry-plant .world-asset-img { position:absolute; bottom:0; width:40px; height:80px; object-fit:cover; object-position:0 50%; }
+.berry-plant[data-stage=flower] .world-asset-img { object-position:40% 50%; }
+.berry-plant[data-stage=razz_berry] .world-asset-img { object-position:80% 50%; }
+.berry-plant:is([data-stage=soil],[data-stage=sprout]) .world-asset-img { height:40px; }
+.berry-fruit { position:absolute; width:24px; height:24px; left:8px; bottom:25px; image-rendering:pixelated; filter:drop-shadow(0 2px 0 #1238); }
+
+/* The map camera frames the ripple at 44% of the viewport. */
+#fishing-minigame {
+  position:fixed; inset:0; z-index:5000; touch-action:manipulation; user-select:none;
+  background:linear-gradient(#06294359,transparent 22% 60%,#06294399);
+  --ink:#123447; --cream:#fffbe8; --accent:#ffda6c;
+  font-size:19px; color:var(--ink); font-weight:bold;
+}
+body:not(.field-encounter) #fishing-minigame { background-color:#358cc2; }
+#fishing-minigame img,#fishing-player { image-rendering:pixelated; pointer-events:none; }
+.fishing-top,.fishing-controls { position:absolute; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px; }
+.fishing-top { top:max(16px, env(safe-area-inset-top)); width:min(94vw,510px); justify-content:space-between; }
+.fishing-top > *,#fishing-status-text,#btn-fishing-reel {
+  background:var(--cream); border:3px solid var(--ink); border-radius:12px; color:var(--ink);
+  box-shadow:inset 0 -4px #e3ce9e,0 3px #11273866; padding:5px 10px 8px;
+  font:inherit; display:flex; align-items:center; justify-content:center; min-height:44px;
+}
+.fishing-top img { width:28px; height:28px; margin-right:4px; }
+.fishing-target { position:absolute; top:44%; left:50%; width:0; height:0; pointer-events:none; }
+.fishing-target img { position:absolute; transform:translate(-50%,-50%); }
+#fishing-waves { width:clamp(84px,26vw,132px); height:clamp(36px,11vw,56px); }
+#fishing-float { width:36px; top:-8px; animation:lure-cast .43s ease-out; }
+#fishing-alert { width:42px; bottom:16px; display:none; }
+#fishing-minigame { --angler:min(44vw,24dvh,205px); }
+#fishing-minigame:not([data-phase=ready])::before {
+  content:""; position:absolute; pointer-events:none; width:1.5px;
+  background:#fbffffc7; box-shadow:1px 0 #233e5e66; left:calc(50% - 1px); top:44%;
+  bottom:calc(26% + var(--angler)*.79); animation:line-out .43s step-end;
+}
+#fishing-minigame.from-surf:not([data-phase=ready])::before { bottom:calc(26% + var(--angler)*.87); }
+@keyframes line-out { from { opacity:0; } to { opacity:1; } }
+#fishing-player { position:absolute; width:var(--angler); height:auto; bottom:26%; left:50%; transform:translateX(-50%); }
+.fishing-controls { bottom:max(4%,env(safe-area-inset-bottom)); flex-direction:column; width:95%; }
+#btn-fishing-reel { border-radius:50%; width:clamp(72px,11dvh,98px); aspect-ratio:1; padding:0; font-size:22px; background:var(--accent); box-shadow:inset 0 -6px #e6a44e,0 4px var(--ink); }
+#btn-fishing-reel:disabled { background:#d7eaf3; box-shadow:inset 0 -5px #90b5ca; opacity:1; pointer-events:none; }
+[data-phase=ready] #fishing-float { display:none; }
+[data-phase=nibble] #fishing-float { animation:little-tug .42s; }
+[data-phase=bite] #fishing-float { top:8px; clip-path:inset(0 0 52% 0); }
+[data-phase=bite] #fishing-alert { display:block; }
+[data-phase=bite] #fishing-waves { animation:big-tug .52s ease-out infinite; }
+[data-phase=bite] #fishing-status-text { background:var(--accent); }
+@keyframes lure-cast { from { translate:0 20dvh; } 50% { translate:0 -12dvh; } to { translate:0; } }
+@keyframes little-tug { 45% { translate:0 7px; } }
+@keyframes big-tug { from { scale:.85; } to { scale:1.42; opacity:.45; } }
+@media(max-width:360px),(max-height:600px) {
+  #fishing-minigame {font-size:16px;}
+  .fishing-top > *, #fishing-status-text {padding:4px 6px 6px;}
+  .fishing-top img { width:21px; height:21px; }
+  .fishing-controls { flex-direction:row; justify-content:center; }
+}
+@media(prefers-reduced-motion:reduce) {
+  #fishing-minigame img, #fishing-minigame:not([data-phase=ready])::before { animation:none; }
+}

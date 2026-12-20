@@ -7,11 +7,11 @@
   };
   // The same allowlist gates the grid and the in-encounter purchase path.
   const stock = {
-    poke_ball: 0, great_ball: 15, ultra_ball: 50,
+    poke_ball: 0, great_ball: 30, ultra_ball: 110,
     razz_berry: 0, pinap_berry: 0,
-    potion: 'battle', antidote: 3, awakening: 3, paralyze_heal: 3, super_potion: 10,
-    full_heal: 40, revive: 'battle', hyper_potion: 45, max_potion: 65,
-    fishing_lure: 'rod', fishing_lure_pack: 'rod', repel: 0, super_repel: 35, honey_lure: 40
+    potion: 'battle', antidote: 10, awakening: 10, paralyze_heal: 10, super_potion: 20,
+    full_heal: 75, revive: 'battle', hyper_potion: 90, max_potion: 150,
+    fishing_lure: 'rod', fishing_lure_pack: 'rod', repel: 0, super_repel: 50, honey_lure: 60
   };
   const rods = { old_rod: 1, good_rod: 30, super_rod: 75 };
   function caught(save) {
@@ -21,7 +21,7 @@
     if (!save?.started || !Object.prototype.hasOwnProperty.call(stock, id)) return false;
     if (stock[id] === 'battle') return !!save.battleKit;
     if (stock[id] === 'rod') return Object.keys(rods).some(key => save.bag[key] > 0);
-    return caught(save) >= stock[id];
+    return !!save.dexGifts?.[id] || caught(save) >= stock[id];
   }
   const moneyAdvice = 'Short on money? Transfer Pokémon to me, win trainer battles or sell treasures at the Mart.';
   function moneyTip(save) {
@@ -163,17 +163,43 @@
         : 'That was SO close! I almost dropped my net! Wanna go bug hunting with me?', { contact: npc.kind, assignment: npc.kind === 'fisherman' ? 'old_rod' : 'bug_survey' });
     return true;
   }
+  // The first page retains the original ID and reward. Once the notebook
+  // fills up, fresh catches let the survey continue even on a complete Dex.
+  const bugGoals = [3,6,10,15,21,28];
+  function bugPage(save) {
+    return save.bugSurveyPage ?? (save.bugSurveyComplete ? 1 : 0);
+  }
+  function bugTask(save, page = bugPage(save)) {
+    const repeat = page >= bugGoals.length;
+    const need = repeat ? Math.min(30, 8 + (page-bugGoals.length)*2) : bugGoals[page];
+    const count = repeat ? (save.bugSurveyCatches || 0) : countType(save,'Bug');
+    const balls = Math.min(15,5 + 2*page), lures = Math.min(5,Math.max(0,page-2));
+    const reward = balls + ' Poké Balls' + (lures ? ' + ' + lures + ' Lure Ball' + (lures===1?'':'s') : '');
+    const detail = repeat ? 'Catch ' + need + ' more wild Bug Pokémon. I wanna see how many we can find! Repeats count!'
+      : 'Help me draw ' + need + ' different Bug Pokémon in my notebook! Evolutions count too!';
+    return {id:page ? 'bug_survey_' + (page+1) : 'bug_survey', page, type:'Bug', need, count, balls, lures,
+      total:0, registered:caught(save), reward, detail, ready:count>=need,
+      progress:(repeat?'New Bug catches ':'Bug species ') + Math.min(count,need) + '/' + need};
+  }
+  function carePack(save) {
+    const today = global.PokeEco.Storage.getTodayKey();
+    if (!save.started || save.lastPokeCenterGiftDate === today) return false;
+    save.lastPokeCenterGiftDate = today;
+    addStock(save,'potion',2);
+    addStock(save,'revive',1);
+    return true;
+  }
   function mission(save, kind) {
     if (!roles[kind] || !save.contacts?.[kind]) return null;
-    const fishing = kind === 'fisherman';
-    const id = fishing ? nextRod(save) : !save.bugSurveyComplete && 'bug_survey';
+    if (kind === 'bug_catcher') return bugTask(save);
+    const id = nextRod(save);
     if (!id) return null;
-    const type = fishing ? 'Water' : 'Bug';
-    const need = fishing ? waterGoals[id] : 3;
-    const total = fishing ? rods[id] : 0;
+    const type = 'Water';
+    const need = waterGoals[id];
+    const total = rods[id];
     const count = countType(save, type);
     const registered = caught(save);
-    const reward = fishing ? Data.ITEMS[id].name : '5 Poké Balls';
+    const reward = Data.ITEMS[id].name;
     const ready = count >= need && registered >= total;
     const progress = type + ' species ' + Math.min(count, need) + '/' + need +
       (total ? ' · Pokédex ' + Math.min(registered, total) + '/' + total : '');
@@ -189,11 +215,22 @@
       'Your first rod! The Mart now sells Fishing Lures individually and in packs of five. Use one lure per cast at ripples.');
     return true;
   }
-  function claimSurvey(save) {
-    if (!save.started || !mission(save, 'bug_catcher')?.ready) return false;
+  function claimSurvey(save, id = 'bug_survey') {
+    const m = mission(save, 'bug_catcher');
+    if (!save.started || !m?.ready || id !== m.id) return false;
     save.bugSurveyComplete = true;
-    save.bag.poke_ball = (save.bag.poke_ball || 0) + 5;
+    save.bugSurveyPage = m.page + 1;
+    save.bugSurveyCatches = 0;
+    addStock(save,'poke_ball',m.balls);
+    if (m.lures) addStock(save,'lure_ball',m.lures);
     return true;
+  }
+  function recordBugCatch(save) {
+    if (bugPage(save) < bugGoals.length || !save.contacts?.bug_catcher) return;
+    const m = bugTask(save);
+    if (m.ready) return;
+    save.bugSurveyCatches = m.count + 1;
+    if (save.bugSurveyCatches === m.need) sync(save);
   }
   function addStock(save, id, qty) {
     const key = id === 'fishing_lure_pack' ? 'fishing_lure' : id;
@@ -224,7 +261,7 @@
       if (!m?.ready || save.dexGifts[m.id]) continue;
       save.dexGifts[m.id] = true;
       addMessage(save, 'ready_' + m.id, save.contacts[kind], 'Survey complete',
-        kind === 'bug_catcher' ? 'THREE kinds of bugs?! You did it! Come get your Poké Balls!'
+        kind === 'bug_catcher' ? 'YES! Page ' + (m.page+1) + ' is full! Come get your ' + m.reward + '!'
           : 'Now that’s a fine haul. I’ve set the ' + m.reward + ' aside for you.', { contact: kind });
       changed = true;
     }
@@ -232,11 +269,11 @@
   }
   function nextUnlock(save) {
     const n = caught(save);
-    const next = milestones().find(([,goal]) => goal > n);
+    const next = milestones().find(([id,goal]) => goal > n && !save.dexGifts?.[id]);
     if (!next) return save.battleKit && canBuy(save, 'fishing_lure') ? 'All Poké Mart items unlocked' : 'All species milestones reached';
-    const names = milestones().filter(([,goal])=>goal===next[1]).map(([id])=>Data.ITEMS[id].name);
+    const names = milestones().filter(([id,goal])=>goal===next[1] && !save.dexGifts?.[id]).map(([id])=>Data.ITEMS[id].name);
     return (next[1] - n) + ' more ' + (next[1]-n === 1 ? 'entry' : 'entries') + ' for ' + names.join(', ') + ' · ' + n + '/' + next[1];
   }
   global.PokeEco.Progression = { pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
-    waterGoals, roles, finishBattle, meet, queueContact, deliverContacts, CONTACT_DELAY_MS, mission, claimSurvey, nextUnlock, sync, addMessage, levelNews, reportLevel, reportEvolutions, moneyAdvice, moneyTip };
+    bugPage, bugTask, recordBugCatch, carePack, waterGoals, roles, finishBattle, meet, queueContact, deliverContacts, CONTACT_DELAY_MS, mission, claimSurvey, nextUnlock, sync, addMessage, levelNews, reportLevel, reportEvolutions, moneyAdvice, moneyTip };
 })(window);

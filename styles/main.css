@@ -714,50 +714,10 @@ main:not(.play-screen) {
   to { background-position: 48px 0; }
 }
 
-/* Classic FireRed Fishing "!" Timing Minigame Popup */
-.fishing-minigame {
-  position: absolute;
-  top: 32%;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 2650;
-  background: rgba(255, 255, 255, 0.96);
-  border: 3px solid #182018;
-  border-radius: 10px;
-  padding: 12px 18px;
-  min-width: 240px;
-  text-align: center;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-}
-
-.fishing-exclam-img {
-  width: 44px;
-  height: 44px;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
-  animation: fishBounce 0.24s ease-out;
-}
-
 @keyframes fishBounce {
   0% { transform: scale(0.4) translateY(10px); }
   65% { transform: scale(1.22) translateY(-4px); }
   100% { transform: scale(1) translateY(0); }
-}
-
-.fishing-status-text {
-  font-size: 18px;
-  font-weight: 700;
-  color: #182018;
-}
-
-.fishing-btn-row {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
 }
 
 /* Official Pixel Item Icons in Storage, Mart, and Catch Screen */
@@ -3766,62 +3726,7 @@ body:not(.dev-mode) [data-dev-only="1"] {
   color: #991b1b;
 }
 
-/* Non-Invasive Overworld Fishing Timing Pill + Red "!" Bubble */
-.fishing-pill-bar {
-  position: absolute;
-  bottom: calc(82px + env(safe-area-inset-bottom));
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 2650;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: rgba(15, 23, 42, 0.88);
-  color: #f8fafc;
-  border: 2px solid #38bdf8;
-  border-radius: 999px;
-  padding: 6px 12px;
-  max-width: calc(100vw - 24px);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(4px);
-}
-.fishing-pill-bar[hidden] {
-  display: none !important;
-}
-.fishing-pill-bar .fishing-status-text {
-  font-size: 15px;
-  font-weight: 700;
-  color: #f8fafc;
-  white-space: nowrap;
-}
-.fishing-pill-bar .fishing-btn-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-}
-.fishing-pill-bar.is-biting {
-  border-color: #facc15;
-  box-shadow: 0 0 18px rgba(250, 204, 21, 0.7), 0 6px 20px rgba(0, 0, 0, 0.45);
-}
-.red-fish-exclam {
-  position: absolute;
-  top: -26px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 28px;
-  height: 28px;
-  image-rendering: pixelated;
-  pointer-events: none;
-  z-index: 25;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55));
-  animation: fishExclamPop 0.22s ease-out;
-}
-@keyframes fishExclamPop {
-  0% { transform: translateX(-50%) scale(0.3) translateY(8px); opacity: 0; }
-  75% { transform: translateX(-50%) scale(1.18) translateY(-2px); opacity: 1; }
-  100% { transform: translateX(-50%) scale(1) translateY(0); opacity: 1; }
-}
+
 
 /* Zero-Flicker Catch Screen Sprite Loading State */
 .enc-gen5-sprite.is-loading {

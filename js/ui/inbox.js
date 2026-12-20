@@ -112,7 +112,7 @@
       ],
       bug_catcher: [
         ['Where to look', ['I found a Caterpie on my SOCK once!', 'Try the woods after rain. Check under the leaves, too. That’s where the really tiny ones hide!']],
-        ['Bug survey', ['I’m trying to draw three different Bug Pokémon in my notebook.', 'Three Caterpie would be cute, but I’d have to draw the same picture three times! Evolutions count, too.']]
+        ['Bug survey', 'Can I see your Pokédex? I’ve got a whole notebook to fill!']
       ],
       nurse_joy: [
         ['A fainted friend', ['First things first. Let your little friend catch its breath.', 'A Revive restores half its health. Then you can use a Potion.']],
@@ -271,6 +271,7 @@
       if (m.id === 'met_bug_catcher') return 'bug_survey';
       if (m.id === 'met_fisherman') return 'old_rod';
       if (m.id === 'oak_sleep_study' || m.id?.startsWith(Missions.sleepStudy + '_brief_')) return Missions.sleepStudy;
+      if (m.completed === 'bug_survey') return 'bug_survey_2';
       if (m.completed === 'old_rod') return 'good_rod';
       if (m.completed === 'good_rod') return 'super_rod';
     }
@@ -467,7 +468,6 @@
           if (label === 'Bug survey') {
             const m = Progression.mission(getState(), current);
             if (m) return reviewMission(m);
-            if (getState().bugSurveyComplete) return exchange(prompts[label], 'All done! I filled a whole page with your bugs!');
           }
           const lines = typeof reply === 'function' ? reply() : reply;
           if (label === 'Ancient Pokémon') {
@@ -504,18 +504,18 @@
       if (remaining) needs.push(remaining + ' more ' + m.type + ' ' + (remaining === 1 ? 'type' : 'types'));
       if (total) needs.push(total + ' more Pokédex ' + (total === 1 ? 'entry' : 'entries') + ' in total');
       const next = m.ready ? 'You’ve done it! Your reward is ready.' : 'You need ' + needs.join(' and ') + '.';
-      exchange(m.id === 'bug_survey' ? prompts['Bug survey'] : 'How am I doing on the ' + m.reward + ' survey?',
-        (m.id === 'bug_survey' ? 'Lemme count!\n' + m.progress + '\n' + (m.ready ? 'All three! You’re a bug expert!' : 'Just ' + remaining + ' more to go!')
+      exchange(m.type === 'Bug' ? prompts['Bug survey'] : 'How am I doing on the ' + m.reward + ' survey?',
+        (m.type === 'Bug' ? 'Lemme count!\n' + m.progress + '\n' + (m.ready ? 'Page ' + (m.page + 1) + ' is full! You’re a bug expert!' : 'Just ' + remaining + ' more to go!')
           : 'One day you might land a bigger one than mine! Let’s see what you’ve caught.\n' + m.progress + '\n' + next), { survey: m.id, surveyReady: m.ready });
     }
     function claimButton(m) {
       const state = getState(), fishing = current === 'fisherman';
       const btn = button('Take ' + m.reward + (fishing ? ' + 5 lures' : ''), () => {
-        if (pending || !(fishing ? Progression.claimRod(state, m.id) : Progression.claimSurvey(state))) return;
+        if (pending || !(fishing ? Progression.claimRod(state, m.id) : Progression.claimSurvey(state,m.id))) return;
         Progression.sync(state);
         exchange('Here’s my Pokédex!', fishing
           ? 'You’ve earned my trust. Take the ' + m.reward + ' and these five lures. Let me know what bites!'
-          : 'WHOA! Look at all those bugs! Here, take five Poké Balls. Race you to the next one!', { completed: m.id, assignment:fishing ? Progression.mission(state,current)?.id : null });
+          : ['WHOA! Take ' + m.reward + '!', Progression.mission(state,current).detail], { completed: m.id, assignment:Progression.mission(state,current)?.id });
         refreshProfile();
       }, 'primary-btn');
       btn.classList.add('claim-survey');
@@ -555,8 +555,8 @@
         const m = Progression.mission(state,role);
         if (!m) continue;
         missionCard(list, {
-          id:m.id, giver:nameOf(role), title:role === 'fisherman' ? rodTitle(m.id) : m.reward,
-          detail:requests[m.id], progress:m.progress, label:m.ready ? 'Review reward' : 'Check progress',
+          id:m.id, giver:nameOf(role), title:role === 'fisherman' ? rodTitle(m.id) : 'Bug survey ' + (m.page+1) + ' · ' + m.reward,
+          detail:m.detail || requests[m.id], progress:m.progress, label:m.ready ? 'Review reward' : 'Check progress',
           action() {
             if (!kind) {
               openInbox();
@@ -602,8 +602,13 @@
           if (state.bag[id]) completed.push({id,giver:nameOf('fisherman'),title:rodTitle(id),detail:requests[id]});
         }
       }
-      if ((!kind || kind === 'bug_catcher') && state.bugSurveyComplete)
-        completed.push({id:'bug_survey',giver:nameOf('bug_catcher'),title:'Bug survey',detail:requests.bug_survey});
+      if (!kind || kind === 'bug_catcher') {
+        const pages = Progression.bugPage(state);
+        for (let page = pages-1; page >= Math.max(0,pages-30); page--) {
+          const task = Progression.bugTask(state,page);
+          completed.push({id:task.id,giver:nameOf('bug_catcher'),title:'Bug survey ' + (page+1) + ' · ' + task.reward,detail:task.detail});
+        }
+      }
       if (completed.length) {
         list.appendChild(element('strong','thread-caption','Completed'));
         for (const card of completed) missionCard(list,{...card,completed:true});

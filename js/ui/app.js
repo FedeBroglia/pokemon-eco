@@ -173,7 +173,7 @@
   let unwinding = false;
 
   function canStepBack() {
-    if (getTopOpenBackModalId()) return true;
+    if (fishingSession || getTopOpenBackModalId()) return true;
     if (!$('encounter-box').hidden) {
       if (continueSummary) return true;
       return activeBattle ? !activeBattle.forcedSwitch && battleSheets.some(id => !$(id).hidden)
@@ -208,7 +208,7 @@
       syncPhoneBack();
     });
     const sync = new MutationObserver(syncPhoneBack);
-    for (const id of [...encounterSheets, ...battleSheets]) {
+    for (const id of [...encounterSheets, ...battleSheets, 'fishing-minigame']) {
       sync.observe($(id), { attributes: true, attributeFilter: ['hidden'] });
     }
     syncPhoneBack();
@@ -244,6 +244,7 @@
   }
 
   function handleUniversalBack() {
+    if (fishingSession) return cancelFishingMinigame();
     if ($('storage-choice').open) return $('storage-choice').close();
     if ($('box-panel').open) return $('box-panel').close();
     const topModal = getTopOpenBackModalId();
@@ -1656,12 +1657,16 @@
     if ($('btn-field-flash')) {
       $('btn-field-flash').addEventListener('click', function () { handleFieldFlash(true); });
     }
-    if ($('btn-fishing-reel')) {
-      $('btn-fishing-reel').addEventListener('click', handleFishingReelClick);
-    }
-    if ($('btn-fishing-cancel')) {
-      $('btn-fishing-cancel').addEventListener('click', function () { cancelFishingMinigame('Pulled the fishing line back in.'); });
-    }
+    $('fishing-minigame').addEventListener('click', e => {
+      const session = fishingSession;
+      if (!session) return;
+      if (e.target.closest('#btn-fishing-cancel')) return cancelFishingMinigame();
+      if (session.phase === 'ready' && e.target.closest('#btn-fishing-reel')) return castFishingLine(session);
+      handleFishingReelClick();
+    });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) cancelFishingMinigame(); });
+    window.addEventListener('pagehide', () => cancelFishingMinigame());
+    window.addEventListener('blur', () => cancelFishingMinigame());
     if ($('btn-toggle-area-info')) {
       $('btn-toggle-area-info').addEventListener('click', function () {
         togglePokenavPopup();
@@ -3950,6 +3955,7 @@
         const maxRipples = Math.min(3, Math.max(0, typeof worldAssetRates.water_ripple_max === 'number' ? worldAssetRates.water_ripple_max : 2));
         worldAssets.forEach(function (a) {
           if (a.kind === 'water_ripple') {
+            if (a === fishingSession?.asset) { keptRipples++; keep.push(a); return; }
             if ((a.expiresAt && now >= a.expiresAt) || keptRipples >= maxRipples) {
               if (a.marker) a.marker.remove();
             } else {
@@ -3974,9 +3980,14 @@
     tickRipple();
   }
 
+  let nextWaterChange = 0;
   function startMapSpriteAnimLoop() {
     if (mapSpriteAnimTimerId) clearInterval(mapSpriteAnimTimerId);
     mapSpriteAnimTimerId = setInterval(function () {
+      if (map && !document.hidden && Date.now() >= nextWaterChange) {
+        nextWaterChange = Date.now() + 3400;
+        GbaAssets.tickWater(map, activeTab === 'play' && !state.activeIdleSession, matchMedia('(prefers-reduced-motion: reduce)').matches);
+      }
       if (document.hidden || !PmdSprites || activeTab !== 'play' || isCatchScreenActive() || state.activeIdleSession) return;
 
       const now = Date.now();
@@ -5487,7 +5498,6 @@
 
   function buildRedHtml() {
     return '<div class="red-player-pin">' +
-      '<img class="red-fish-exclam" hidden alt="!" />' +
       '<canvas class="red-player-canvas" width="76" height="78"></canvas>' +
     '</div>';
   }
@@ -6272,7 +6282,6 @@
     const url = GbaAssets ? GbaAssets.getWorldAssetUrl(asset.kind, asset.subType, assetAnimFrame) : '';
     const sz = asset.kind === 'item_ball' ? 24
       : asset.kind === 'headbutt_tree' ? 38
-      : asset.kind === 'berry_tree' ? 34
       : asset.kind === 'water_ripple' ? 34
       : asset.kind === 'rain_puddle' ? 30
       : asset.kind === 'ocean_wave' ? 40
@@ -6285,13 +6294,20 @@
       water_ripple: asset.linkedEncounter ? 'Splashing Ripple — A startled Pokémon dove in here! Cast your Rod!' : 'Water Ripples — Click to cast your Fishing Rod!',
       item_ball: 'Overworld Poké Ball — Click to pick up item!',
       dig_patch: asset.linkedEncounter ? 'Fresh Burrow — A startled Pokémon dug underground! Use Dig!' : 'Soft Dirt Patch — Click to use Dig!',
-      berry_tree: 'Wild Berry Tree — Click to collect Berries!',
       rain_puddle: 'Rain Puddle',
       ocean_wave: 'Ocean Surf Wave'
     };
     if (mimicBush(asset)) {
       flatClass += ' mimic-bush';
       titles.cut_bush = 'An unusually stiff sapling. Try Cut!';
+    }
+    if (asset.kind === 'berry_tree') {
+      const fruit = ['razz_berry','pinap_berry'].includes(asset.subType) ? asset.subType : '';
+      const stage = fruit || (['sprout','flower'].includes(asset.subType) ? asset.subType : 'soil');
+      const label = fruit ? 'Pick ' + Data.ITEMS[fruit].name : 'Growing berries';
+      return '<div class="world-asset-pin berry-plant" data-stage="' + stage + '" title="' + label +
+        '"><img class="world-asset-img" src="' + url + '" alt="' + label + '">' +
+        (fruit ? '<img class="berry-fruit" src="' + GbaAssets.getItemIconUrl(fruit) + '" alt="">' : '') + '</div>';
     }
     const tip = escapeHtml(titles[asset.kind] || 'Interactive Map Object');
     return '<div class="world-asset-pin' + flatClass + '" title="' + tip + '"><img class="world-asset-img" src="' + url + '" style="width:' + sz + 'px; height:auto;" /></div>';
@@ -6425,7 +6441,7 @@
     const hasTag = function (t) { return tags.indexOf(t) !== -1; };
     const isOnOpenWater = !env.onBridge && !!(env.onWater || b === 'freshwater' || b === 'saltwater');
     const nearW = !!(env.nearWater || isOnOpenWater || b === 'beach' || b === 'wetland');
-    const isGreen = b === 'park' || b === 'forest' || b === 'grassland' || b === 'farmland' || b === 'wetland' || hasTag('tree') || hasTag('garden') || hasTag('orchard') || hasTag('hedge_row');
+    const isGreen = b === 'park' || b === 'rainforest' || b === 'forest' || b === 'grassland' || b === 'farmland' || b === 'wetland' || hasTag('tree') || hasTag('garden') || hasTag('orchard') || hasTag('hedge_row');
     const isRocky = b === 'mountain' || b === 'cave' || b === 'desert' || b === 'beach' || b === 'industrial' || b === 'volcanic' || env.elevationM >= 1000 || hasTag('quarry') || hasTag('cave_entrance');
     const isSoftGround = !isOnOpenWater && (b !== 'city' || hasTag('garden') || hasTag('pitch') || hasTag('tree') || hasTag('dog_park'));
 
@@ -6445,8 +6461,9 @@
       const treeBoost = isRainforest ? 3.6 : (b === 'forest' ? 2.8 : (isForest ? 1.8 : 1.0));
       if ((r.headbutt_tree || 0) > 0) specs.push({ kind: 'headbutt_tree', wantWater: false, weight: r.headbutt_tree * treeBoost });
       if ((r.cut_bush || 0) > 0) specs.push({ kind: 'cut_bush', wantWater: false, weight: r.cut_bush * treeBoost });
-      if ((r.razz_berry_tree || 0) > 0) specs.push({ kind: 'berry_tree', subType: 'razz_berry', wantWater: false, weight: r.razz_berry_tree });
-      if ((r.pinap_berry_tree || 0) > 0) specs.push({ kind: 'berry_tree', subType: 'pinap_berry', wantWater: false, weight: r.pinap_berry_tree });
+      const berryBoost = hasTag('orchard') || hasTag('garden') ? 3.5 : (isForest || b === 'rainforest' ? 3 : 2.3);
+      if ((r.razz_berry_tree || 0) > 0) specs.push({ kind: 'berry_tree', subType: 'razz_berry', wantWater: false, weight: r.razz_berry_tree * berryBoost });
+      if ((r.pinap_berry_tree || 0) > 0) specs.push({ kind: 'berry_tree', subType: 'pinap_berry', wantWater: false, weight: r.pinap_berry_tree * berryBoost });
     }
     if (isRocky && (r.smash_rock || 0) > 0) {
       specs.push({ kind: 'smash_rock', wantWater: false, weight: r.smash_rock });
@@ -6737,7 +6754,7 @@
           const st = getPlantedBerryStage(pb, now);
           if (st.subType !== a.subType) {
             a.subType = st.subType;
-            img.src = GbaAssets.getWorldAssetUrl('berry_tree', a.subType, 0);
+            img.closest('.berry-plant').outerHTML = buildWorldAssetHtml(a);
           }
         }
       }
@@ -6803,105 +6820,105 @@
     }, 1550);
   }
 
-  // Non-Invasive Overworld Fishing ("!" pops directly over Red's head + sleek bottom pill / tap map to Reel In!)
-  function setRedFishingExclam(visible) {
-    if (!mapMarker) return;
-    const el = mapMarker.getElement();
-    const img = el ? el.querySelector('.red-fish-exclam') : null;
-    if (!img) return;
-    if (visible && GbaAssets) {
-      img.src = 'assets/field/alert.png';
-      img.hidden = false;
-    } else {
-      img.hidden = true;
-    }
+  function cancelFishingMinigame(msg) {
+    if (!fishingSession) return;
+    clearTimeout(fishingSession.timer);
+    clearInterval(fishingSession.animation);
+    fishingSession = null;
+    redIsFishing = false;
+    $('fishing-minigame').hidden = true;
+    updateRedSpriteDom(Date.now());
+    syncActiveMusicContext();
+    if (msg) setFieldLog(msg);
   }
 
-  function cancelFishingMinigame(msg) {
-    if (fishingSession) {
-      if (fishingSession.biteTimer) clearTimeout(fishingSession.biteTimer);
-      if (fishingSession.missTimer) clearTimeout(fishingSession.missTimer);
-      fishingSession = null;
-    }
-    redIsFishing = false;
-    setRedFishingExclam(false);
-    updateRedSpriteDom(Date.now());
-    const box = $('fishing-minigame');
-    if (box) {
-      box.hidden = true;
-      box.classList.remove('is-biting');
-    }
-    if (msg) {
-      setFieldLog(msg);
-      setStatus(msg);
-    }
+  function fishingPhase(phase, text, button) {
+    const session = fishingSession;
+    session.phase = phase;
+    $('fishing-minigame').dataset.phase = phase;
+    $('fishing-status-text').textContent = text;
+    $('btn-fishing-reel').textContent = button;
+    $('btn-fishing-reel').disabled = phase !== 'ready' && phase !== 'bite';
+    $('fishing-stock').textContent = state.bag.fishing_lure || 0;
   }
 
   function startFishingMinigame(asset, rodId) {
-    if (fishingSession) return;
+    if (fishingSession || isCatchScreenActive()) return;
     faceFishingSpot(asset);
-    redIsFishing = true;
-    setRedFishingExclam(false);
-    updateRedSpriteDom(Date.now());
-
-    const box = $('fishing-minigame');
-    const exImg = $('fishing-exclam-img');
-    const stTxt = $('fishing-status-text');
-    const reelBtn = $('btn-fishing-reel');
-    if (exImg) exImg.hidden = true;
-    if (stTxt) stTxt.textContent = 'Fishing (' + Data.ITEMS[rodId].name + ')... wait for "!"';
-    if (reelBtn) {
-      reelBtn.disabled = true;
-      reelBtn.textContent = 'Wait...';
-    }
-    if (box) {
-      box.classList.remove('is-biting');
-      box.hidden = false;
-    }
-    if (SoundFx) SoundFx.playFieldMove('fish_cast');
-
-    const session = {
-      asset: asset,
-      rodId: rodId,
-      biting: false,
-      biteTimer: null,
-      missTimer: null
+    const session = fishingSession = {
+      asset, rodId, water:env.biome, surfing:isPlayerOnWaterLive(),
+      reduce:matchMedia('(prefers-reduced-motion: reduce)').matches
     };
-    fishingSession = session;
+    redIsFishing = true;
+    updateRedSpriteDom(Date.now());
+    $('fishing-minigame').classList.toggle('from-surf',session.surfing);
+    $('fishing-rod-name').textContent = Data.ITEMS[rodId].name;
+    $('fishing-rod').src = GbaAssets.getItemIconUrl(rodId);
+    $('fishing-bait').src = $('fishing-float').src = GbaAssets.getItemIconUrl('fishing_lure');
+    $('fishing-minigame').hidden = false;
+    fishingPhase('ready', 'One lure per cast', 'Cast');
+    encounterScene.fish(asset);
+    syncActiveMusicContext();
+    const paint = () => {
+      const frame = session.reduce ? 0 : Math.floor(Date.now()/230)%3;
+      const wave = GbaAssets.getWorldAssetUrl('water_ripple',null,frame);
+      if ($('fishing-waves').src !== wave) $('fishing-waves').src = wave;
+      const elapsed = Date.now() - session.castAt;
+      const pose = !session.castAt ? 0 : session.reduce ? 3 : Math.min(3,Math.floor(elapsed/110));
+      GbaAssets.drawOfficialRedSprite($('fishing-player'),'up',0,session.surfing?'surf_fish':'fish',
+        session.reduce ? 1 : Date.now(),state.gender,pose);
+    };
+    paint();
+    session.animation = setInterval(paint,110);
+  }
 
-    const waitMs = 1250 + Math.floor(Math.random() * 1450);
-    session.biteTimer = setTimeout(function () {
-      if (fishingSession !== session) return;
-      session.biting = true;
-      setRedFishingExclam(true);
-      if (SoundFx) SoundFx.playFieldMove('fish_bite');
-      if (box) box.classList.add('is-biting');
-      if (stTxt) stTxt.textContent = 'A bite! Tap screen or REEL IN!';
-      if (reelBtn) {
-        reelBtn.disabled = false;
-        reelBtn.textContent = 'REEL IN!';
+  function castFishingLine(session) {
+    if (session !== fishingSession || session.phase !== 'ready') return;
+    if (!state.bag[session.rodId] || !(state.bag.fishing_lure > 0)) return cancelFishingMinigame('Check your rod and lures.');
+    if (session.asset.expiresAt && session.asset.expiresAt <= Date.now()) return cancelFishingMinigame('The ripples faded.');
+    session.castAt = Date.now();
+    state.bag.fishing_lure--;
+    fishingPhase('waiting','Wait for the big splash…','Wait');
+    Storage.save(state);
+    syncFieldMoveControls();
+    SoundFx?.playFieldMove('fish_cast');
+    let nibbles = Math.floor(Math.random()*3);
+    function after(ms, fn) {
+      session.timer = setTimeout(() => {
+        if (fishingSession === session) fn();
+      },ms);
+    }
+    function tug() {
+      if (nibbles-- > 0) {
+        fishingPhase('nibble','Just a nibble…','Wait');
+        after(430, () => {
+          fishingPhase('waiting','Watch the lure…','Wait');
+          after(650 + Math.random()*800, tug);
+        });
+        return;
       }
-      session.missTimer = setTimeout(function () {
-        if (fishingSession !== session) return;
+      fishingPhase('bite','A bite! Tap anywhere!','Reel in!');
+      SoundFx?.playFieldMove('fish_bite');
+      after(session.reduce ? 4200 : 2300, () => {
         removeWorldAsset(session.asset);
-        cancelFishingMinigame('The Pokémon got away! Tap faster when "!" appears over Red.');
-      }, 1650);
-    }, waitMs);
+        cancelFishingMinigame('It slipped off the hook!');
+        showToast('It slipped off the hook!');
+      });
+    }
+    after(1450 + Math.random()*1250, tug);
   }
 
   function handleFishingReelClick() {
-    if (!fishingSession || !fishingSession.biting) return;
-    const asset = fishingSession.asset;
-    const rodId = fishingSession.rodId;
-    cancelFishingMinigame(null);
+    const session = fishingSession;
+    if (!session || session.phase !== 'bite') return;
+    const {asset, rodId} = session;
+    cancelFishingMinigame();
     removeWorldAsset(asset);
-    if (asset && asset.linkedEncounter) {
-      startSpecialEncounter(asset.linkedEncounter, 'Reeled in the startled ' + asset.linkedEncounter.species.name + ' that dove into the water!', null);
-      return;
-    }
-    const res = Ecology.rollFishingOutcome(rodId, env);
+    const res = asset.linkedEncounter ? {encounter:asset.linkedEncounter}
+      : Ecology.rollFishingOutcome(rodId,{...env,biome:session.water});
     if (res.type === 'nothing') {
       if (SoundFx) SoundFx.playFieldMove('fish_miss');
+      res.text = 'The hook came up empty!';
       showToast(res.text);
       setStatus(res.text);
     } else if (res.type === 'coins') {
@@ -6925,6 +6942,7 @@
       showToast(res.text, null, res.treasure.id);
       setStatus(res.text);
     } else if (res.encounter) {
+      res.encounter.origin = {lat:asset.lat,lon:asset.lon};
       startSpecialEncounter(res.encounter, 'Reeled in with ' + Data.ITEMS[rodId].name + ' (' + (state.bag.fishing_lure || 0) + ' lures left)!', null);
     }
   }
@@ -7031,6 +7049,7 @@
   }
 
   function interactWithWorldAsset(asset) {
+    if (fishingSession) return;
     if (!state.started) {
       setFieldLog('Create your Trainer Profile first to use Field Moves & collect items!');
       setStatus('Create your Trainer Profile first to use Field Moves.');
@@ -7184,9 +7203,6 @@
         setFieldLog('Out of Fishing Lures! Buy Fishing Lures in the Online Poké Mart (₽120) or find them in Poké Balls.');
         return;
       }
-      state.bag.fishing_lure -= 1;
-      Storage.save(state);
-      syncFieldMoveControls();
       startFishingMinigame(asset, rodId);
       return;
     }
@@ -7630,7 +7646,7 @@
     }
     if (supBtn) {
       supBtn.disabled = !state.started || claimedToday;
-      supBtn.textContent = claimedToday ? 'Daily Care Supplies Claimed' : 'Accept Daily Care Pack (3× Ball, 1× Razz, 1× Lure)';
+      supBtn.textContent = claimedToday ? 'Daily Care Supplies Claimed' : 'Daily care pack · 2 Potions + 1 Revive';
     }
     modal.hidden = false;
   }
@@ -7666,19 +7682,13 @@
   }
 
   function handlePokeCenterSupplies() {
-    if (!state.started) return;
-    const today = Storage.getTodayKey();
-    if (state.lastPokeCenterGiftDate === today) return;
-    state.lastPokeCenterGiftDate = today;
-    state.bag.poke_ball = (state.bag.poke_ball || 0) + 3;
-    state.bag.razz_berry = (state.bag.razz_berry || 0) + 1;
-    state.bag.fishing_lure = (state.bag.fishing_lure || 0) + 1;
+    if (!activePokeCenter || !Progression.carePack(state)) return;
     Storage.save(state);
     renderProfileUI();
     syncFieldMoveControls();
     if (activeTab === 'storage' || activeTab === 'bag') renderStorage();
     if (activePokeCenter) openPokeCenterModal(activePokeCenter);
-    showToast('You received 3 Poké Balls, a Razz Berry and a Fishing Lure!', null, 'poke_ball');
+    showToast('You received 2 Potions and a Revive!', null, 'potion');
   }
 
   // --- Phase 4: Traveling Chef NPC (Berries + Mandatory ₽ Cooking Fee -> Poffins, Bluk and Sitrus Berries) ---
@@ -8804,16 +8814,13 @@
       populateWorldAssetsAround(walker.lat, walker.lon, true);
     });
 
-    // Map Click: reels in if fishing bite active; otherwise ONLY teleports if Dev Mode + Allow Map Teleport is enabled!
+    // Fishing owns its full-screen taps. Only developers can teleport from the map.
     map.on('click', function (ev) {
       if (mapGestureDragged) {
         mapGestureDragged = false;
         return;
       }
-      if (fishingSession && fishingSession.biting) {
-        handleFishingReelClick();
-        return;
-      }
+      if (fishingSession) return;
       if (!state.devMode || !state.allowMapTeleport) return;
       const clickLat = ev.lngLat.lat;
       const clickLon = ev.lngLat.lng;

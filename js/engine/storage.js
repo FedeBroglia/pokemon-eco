@@ -440,6 +440,7 @@
         entry.starterOnly = false;
         entry.wildCaught = true;
         const sp = PokeEco.Data.SPECIES_BY_ID[speciesId];
+        if (sp?.types.includes('Bug')) PokeEco.Progression?.recordBugCatch(state);
         if (sp?.types.includes('Water') && !state.firstWaterCatch && !state.bag?.old_rod && !state.bag?.good_rod && !state.bag?.super_rod) {
           state.firstWaterCatch = speciesId;
           state.fisherIntroPending = true;

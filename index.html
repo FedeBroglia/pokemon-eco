@@ -12,8 +12,8 @@
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="styles/main.css?v=regions1" />
-  <link rel="stylesheet" href="styles/mobile.css?v=catchground1" />
+  <link rel="stylesheet" href="styles/main.css?v=fishing1" />
+  <link rel="stylesheet" href="styles/mobile.css?v=fishing1" />
 </head>
 <body class="play-mode awaiting-location">
   <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
@@ -284,16 +284,6 @@
       <div class="hm-cutin-stripes"></div>
       <img id="hm-cutin-sprite" class="hm-cutin-sprite" alt="Partner Field Move" />
       <div id="hm-cutin-text" class="hm-cutin-text">Rattata used Cut!</div>
-    </div>
-
-    <!-- Non-Invasive Bottom Fishing Timing Pill (Exclamation "!" appears directly over Red's head!) -->
-    <div id="fishing-minigame" class="fishing-pill-bar" hidden>
-      <img id="fishing-exclam-img" class="fishing-exclam-img" alt="!" hidden />
-      <div id="fishing-status-text" class="fishing-status-text">Casting line... wait for "!"</div>
-      <div class="fishing-btn-row">
-        <button type="button" id="btn-fishing-reel" class="primary-btn" disabled>Wait...</button>
-        <button type="button" id="btn-fishing-cancel" title="Cancel fishing">✕</button>
-      </div>
     </div>
 
     <!-- In-Universe PokéNav Device (Radar Reordered + Pull-Only Inbox + Field Journal + Dev Mode Toggle) -->
@@ -1048,6 +1038,24 @@
     <form method="dialog"><button class="primary-btn" autofocus>Continue</button></form>
   </dialog>
 
+  <section id="fishing-minigame" aria-label="Fishing" hidden>
+    <div class="fishing-top">
+      <button type="button" id="btn-fishing-cancel" aria-label="Stop fishing">‹ Back</button>
+      <span><img id="fishing-rod" alt=""><strong id="fishing-rod-name"></strong></span>
+      <span><img id="fishing-bait" alt="">×<b id="fishing-stock"></b></span>
+    </div>
+    <div class="fishing-target" aria-hidden="true">
+      <img id="fishing-waves" alt="">
+      <img id="fishing-float" alt="">
+      <img id="fishing-alert" src="assets/field/alert.png" alt="">
+    </div>
+    <canvas id="fishing-player" width="72" height="80" aria-hidden="true"></canvas>
+    <div class="fishing-controls">
+      <div id="fishing-status-text" role="status"></div>
+      <button type="button" id="btn-fishing-reel">Cast</button>
+    </div>
+  </section>
+
   <div id="encounter-box" class="encounter-modal enc-fullscreen-modal" hidden>
     <div class="encounter-card enc-fullscreen-card">
       <div id="enc-stage" class="enc-stage pogo-stage enc-stage-full biome-park">
@@ -1337,14 +1345,14 @@
   <script defer src="js/data/regions.js?v=regions1"></script>
   <script defer src="js/data/gen1.js?v=regions1"></script>
   <script defer src="js/data/combatData.js?v=regions1"></script>
-  <script defer src="js/engine/storage.js?v=regions1"></script>
+  <script defer src="js/engine/storage.js?v=fishing1"></script>
   <script defer src="js/engine/combat.js?v=regions1"></script>
   <script defer src="js/engine/missions.js?v=regions1"></script>
   <script defer src="js/engine/distanceService.js?v=regions1"></script>
   <script defer src="js/data/skyCalendar.js?v=regions1"></script>
   <script defer src="js/engine/worldApi.js?v=regions1"></script>
   <script defer src="js/engine/walker.js?v=regions1"></script>
-  <script defer src="js/engine/gbaAssets.js?v=regions1"></script>
+  <script defer src="js/engine/gbaAssets.js?v=fishing1"></script>
   <script defer src="js/engine/weatherFx.js?v=regions1"></script>
   <script defer src="js/engine/partnerMotion.js?v=regions1"></script>
   <script defer src="js/engine/pmdSprites.js?v=regions1"></script>
@@ -1357,15 +1365,15 @@
   <script defer src="js/engine/ecology.js?v=regions1"></script>
   <script defer src="js/engine/idleModes.js?v=regions1"></script>
   <script defer src="js/engine/oak.js?v=regions1"></script>
-  <script defer src="js/engine/progression.js?v=regions1"></script>
+  <script defer src="js/engine/progression.js?v=fishing1"></script>
   <script defer src="js/engine/landscape.js?v=regions1"></script>
   <script defer src="js/ui/battleMotion.js?v=regions1"></script>
   <script defer src="js/ui/typeIcons.js?v=regions1"></script>
   <script defer src="js/ui/moveEditor.js?v=regions1"></script>
-  <script defer src="js/ui/inbox.js?v=regions1"></script>
+  <script defer src="js/ui/inbox.js?v=fishing1"></script>
   <script defer src="js/data/encounterTerrain.js?v=regions1"></script>
-  <script defer src="js/ui/encounterScene.js?v=catchground1"></script>
-  <script defer src="js/ui/app.js?v=regions1"></script>
+  <script defer src="js/ui/encounterScene.js?v=fishing1"></script>
+  <script defer src="js/ui/app.js?v=fishing1"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {
