@@ -2,15 +2,15 @@
   'use strict';
   const { Data } = global.PokeEco;
   const pockets = {
-    all: 'All', ball: 'Poké Balls', berry: 'Berries & Treats', medicine: 'Medicine',
-    field: 'Field Gear', gear: 'Held & Stones', fossil: 'Fossils', treasure: 'Treasures'
+    field: 'Field Gear', all: 'All', ball: 'Poké Balls', berry: 'Berries & Treats', medicine: 'Medicine',
+    gear: 'Held & Stones', fossil: 'Fossils', treasure: 'Treasures'
   };
   // The same allowlist gates the grid and the in-encounter purchase path.
   const stock = {
     poke_ball: 0, great_ball: 15, ultra_ball: 50,
     razz_berry: 0, pinap_berry: 0,
     potion: 'battle', antidote: 3, awakening: 3, paralyze_heal: 3, super_potion: 10,
-    full_heal: 3, revive: 'battle', hyper_potion: 45, max_potion: 65,
+    full_heal: 40, revive: 'battle', hyper_potion: 45, max_potion: 65,
     fishing_lure: 'rod', fishing_lure_pack: 'rod', repel: 0, super_repel: 35, honey_lure: 0
   };
   const rods = { old_rod: 1, good_rod: 25, super_rod: 60 };
@@ -58,7 +58,7 @@
   function nextRod(save) {
     return Object.keys(rods).find(id => !(save.bag[id] > 0));
   }
-  const waterGoals = { old_rod: 1, good_rod: 3, super_rod: 6 };
+  const waterGoals = { old_rod: 1, good_rod: 6, super_rod: 12 };
   const roles = { fisherman: 'Fisherman', bug_catcher: 'Bug Catcher' };
   function countType(save, type) {
     return Data.SPECIES_LIST.filter(sp => save.pokedex?.[sp.id]?.caught && !(type === 'Water' && save.pokedex[sp.id].starterOnly) && sp.types.includes(type)).length;
@@ -67,6 +67,7 @@
     save.pokenavInbox ||= [];
     if (save.pokenavInbox.some(m => m.id === id)) return false;
     save.pokenavInbox.unshift({ id, sender, title, body, date: global.PokeEco.Storage.getTodayKey(), read: false, ...extra });
+    if (extra?.levelReport) global.PokeEco.Mail?.trimHistory(save,'reports');
     return true;
   }
   function finishBattle(save, mode, outcome) {
@@ -163,5 +164,5 @@
     return (next[1] - n) + ' more ' + (next[1]-n === 1 ? 'entry' : 'entries') + ' for ' + Data.ITEMS[next[0]].name + ' · ' + n + '/' + next[1];
   }
   global.PokeEco.Progression = { pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
-    roles, finishBattle, meet, mission, claimSurvey, nextUnlock, sync, addMessage, levelNews, reportLevel, moneyAdvice, moneyTip };
+    waterGoals, roles, finishBattle, meet, mission, claimSurvey, nextUnlock, sync, addMessage, levelNews, reportLevel, moneyAdvice, moneyTip };
 })(window);

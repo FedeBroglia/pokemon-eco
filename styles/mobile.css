@@ -421,7 +421,19 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
  .box-tools [name=query] { grid-column:auto; }
  .box-tools small { grid-column:1/-1; max-width:none; }
 }
-.battle-sleep { z-index:12; top:2%; bottom:auto; right:0; pointer-events:none; }
+.battle-sleep { z-index:12; top:24%; bottom:auto; right:23%; pointer-events:none; }
+#enc-player-sleep { top:20%; right:15%; }
+#medicine-picker { z-index:3200; }
+#medicine-picker .encounter-head { display:flex; align-items:center; gap:12px; }
+#medicine-picker button { min-height:44px; }
+#medicine-back { min-width:44px; font-size:20px; }
+#medicine-targets { display:grid; gap:6px; }
+#medicine-targets button { display:flex; align-items:center; gap:8px; text-align:left; padding:5px 10px; }
+#medicine-targets img { width:48px; height:48px; image-rendering:pixelated; }
+.evolution-up { color:#fff; background:#17695e; font:bold 16px/19px sans-serif; display:inline-block; text-align:center; width:19px; border-radius:50%; }
+.field-photo { display:block; margin:auto; width:96px; height:96px; object-fit:contain; image-rendering:pixelated; }
+.mystery-photo { filter:brightness(0); }
+#nav-thread .mission-complete:disabled { filter:grayscale(1); opacity:.62; cursor:default; pointer-events:none; }
 .st-FRZ { background:#8edcff; color:#102d54; }
 #enc-stage:is([data-condition="FRZ"],[data-condition="SLP"]):not(.in-battle-mode) #enc-wild-center.is-flying { animation:none; }
 #enc-stage[data-condition="FRZ"] #enc-wild-sprite { filter:brightness(1.25) saturate(.6) drop-shadow(0 0 6px #82e7ff); }

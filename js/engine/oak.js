@@ -39,6 +39,34 @@
     return true;
   }
 
+  // Keep field facts alongside the spawn rules. The topic picker avoids repeats.
+  const phenomena = {
+    chorus:['Up early? Listen just before sunrise. The dawn chorus draws out birds and Pokémon with powerful voices.', 'Watch the sky, too. A whole flock might pass overhead.'],
+    golden:['Have you noticed the long shadows at sunrise and sunset?', 'Some Pokémon favor those short golden hours. Visit the same patch of grass twice and compare your notes!'],
+    moon:['A full moon gives us more than one night to look for Fairy Pokémon.', 'I count the day and a half on either side of the peak. That gives you a three-day window!'],
+    dark:['On a new moon, there’s hardly any moonlight at all. That’s when I’d look for Ghost Pokémon after dark.'],
+    water:['Walk along a lakeshore and watch where the land meets the water. You can meet both swimmers and land Pokémon there.', 'Even a big lake won’t attract every sea dweller. Some prefer the coast.'],
+    travel:['Different continents have their own familiar faces. Tauros favors North America, while Kangaskhan favors Australia and Oceania.', 'A visitor can turn up far from home, but that’s a lucky sighting indeed!'],
+    rain:['After rain, look for the little creatures sheltering under leaves. The first couple of dry hours are a good time to find a Caterpie.'],
+    parks:['Parks and nature reserves are busy places. You’ll see more Pokémon there, though the rare ones are still shy.'],
+    caves:['Look near cave mouths and tunnels. The cool shade and rocky ground draw out Rock and Ground Pokémon.'],
+    pairs:['Spotted a Slowpoke? Check the water beside it. Sometimes there’s a Shellder close by!'],
+    season:['Seasons turn gradually, and they’re opposite on either side of the equator. As winter settles in, keep an eye out for Ice Pokémon.'],
+    latitude:['Farther from the equator, cold-loving Pokémon become more common. You don’t have to go all the way to a pole!'],
+    weather:['Try visiting a familiar spot in different weather. Rain suits Water and Bug Pokémon, while the wind favors Flying Pokémon.']
+  };
+  function phenomenon(state) {
+    const keys = Object.keys(phenomena);
+    let remaining = keys.filter(k=>!state.oakNotes?.includes(k));
+    if (!remaining.length) {
+      remaining = keys.filter(k=>k!==state.oakNotes.at(-1));
+      state.oakNotes = [];
+    }
+    const key = remaining[Math.floor(Math.random()*remaining.length)];
+    (state.oakNotes ||= []).push(key);
+    return phenomena[key];
+  }
+
   function search(query) {
     const normalize = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9♀♂]/g, '');
     const q = normalize(query).replace(/^0+(?=\d)/, '');
@@ -90,5 +118,5 @@
     return [who + ' seems a little distant. That’s all right. Give it time.', 'Start with a quiet walk together. When you stop for a rest, try giving your partner a gentle pat.'];
   }
 
-  global.PokeEco.Oak = { ensureBriefing, search, recognition, where, friendship };
+  global.PokeEco.Oak = { ensureBriefing, phenomena, phenomenon, search, recognition, where, friendship };
 })(window);

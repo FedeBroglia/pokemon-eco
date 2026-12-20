@@ -14,6 +14,7 @@
   const CRY_LATEST_BASE = 'https://raw.githubusercontent.com/PokeAPI/cries/main/cries/pokemon/latest/';
   const OFFICIAL_SFX_BASE = 'https://raw.githubusercontent.com/pagefaultgames/pokerogue-assets/main/audio/';
   const OFFICIAL_SFX_URLS = {
+    poke_flute: null,
     heal: OFFICIAL_SFX_BASE + 'bgm/heal.mp3',
     cut: OFFICIAL_SFX_BASE + 'battle_anims/PRSFX-%20Cut.wav',
     rock_smash: OFFICIAL_SFX_BASE + 'battle_anims/PRSFX-%20Rock%20Smash.wav',
@@ -36,6 +37,10 @@
     spawn_rustle: OFFICIAL_SFX_BASE + 'battle_anims/PRSFX-%20Leafage%201.wav',
     sparkle: OFFICIAL_SFX_BASE + 'se/sparkle.wav'
   };
+  // Optional project-supplied sounds. Empty slots never make a network request.
+  for (const [key,path] of Object.entries(PokeEco.localEffects || {})) {
+    if (path && Object.hasOwn(OFFICIAL_SFX_URLS,key)) OFFICIAL_SFX_URLS[key] = path;
+  }
   const sfxBufferCache = new Map();
   const sfxFetchInFlight = new Map();
   let sfxPreloaded = false;
@@ -1027,6 +1032,10 @@
   }
 
   function playFieldMove(moveId) {
+    if (moveId === 'poke_flute') {
+      if (OFFICIAL_SFX_URLS.poke_flute) playOfficialSfx('poke_flute', {volume:0.65});
+      return;
+    }
     if (moveId === 'cut') {
       playOfficialSfx('cut', { volume: 0.65 }, function () {
         playNoise({ filterType: 'highpass', freq: 3400, freqEnd: 700, dur: 0.16, vol: 0.18 });

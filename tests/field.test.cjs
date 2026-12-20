@@ -336,12 +336,17 @@ test('Fisherman requires a battle contact, distinct Water species and total entr
   assert.equal(Progression.mission(save, 'fisherman').count, 3);
   assert.equal(Progression.claimRod(save, 'good_rod'), false);
   for (let id = 1; id <= 25; id++) register(id);
+  register(54); register(55);
+  assert.equal(Progression.claimRod(save,'good_rod'),false);
+  register(60);
   assert.ok(Progression.claimRod(save, 'good_rod'));
   assert.equal(save.bag.fishing_lure, lures + 10);
   for (let id = 26; id <= 59; id++) register(id);
-  register(63); // 60 total entries, five Water species.
+  // 60 total entries, six Water species.
   assert.equal(Progression.claimRod(save, 'super_rod'), false);
-  register(61); register(62);
+  [61,62,72,73,79].forEach(register);
+  assert.equal(Progression.claimRod(save,'super_rod'),false);
+  register(80);
   assert.ok(Progression.claimRod(save, 'super_rod'));
   assert.equal(Progression.nextRod(save), undefined);
   assert.equal(save.bag.fishing_lure, lures + 15); // five with each rod
@@ -466,7 +471,7 @@ test('rare species, local rarities, shiny and extreme-size Pokémon cannot carry
 });
 
 test('latitude boosts and suppresses warm and cold species symmetrically and keeps habitat gates', () => {
-  const weight = (id, biome, lat) => row(table(biome, [], { lat }), id)?.weight;
+  const weight = (id, biome, lat) => row(table(biome, [], { lat,sourceMode:'Manual Override' }), id)?.weight;
   for (const [id, biome, hot] of [[37, 'park', true], [124, 'glacier', false]]) {
     const equator = weight(id, biome, 0);
     const pole = weight(id, biome, 90);
@@ -474,7 +479,7 @@ test('latitude boosts and suppresses warm and cold species symmetrically and kee
     assert.equal(pole, weight(id, biome, -90));
     const base = weight(id, biome, null);
     for (const lat of [0, 22.5, 45, 67.5, 90]) {
-      const expected = hot ? 1.25 - lat / 180 : 0.75 + lat / 180;
+      const expected = hot ? 1.25 - Math.min(lat,70) / 140 : 0.75 + Math.min(lat,70) / 140;
       assert.ok(Math.abs(weight(id, biome, lat) / base - expected) < 1e-6);
       assert.equal(weight(id, biome, lat), weight(id, biome, -lat));
     }
@@ -530,7 +535,7 @@ test('individual mail survives reordering, chat trimming and reload with unclaim
   assert.equal(Mail.markRead(save, { ...gift }), false);
   for (let i=0; i<20; i++) Mail.recordExchange(save, 'oak', 'Professor Oak', 'Question', String(i));
   const mail = JSON.parse(JSON.stringify(save)).pokenavInbox;
-  assert.equal(mail.length, 15);
+  assert.equal(mail.length, 18);
   assert.deepEqual(mail.filter(m => !m.read).map(Mail.contactOf), ['fisherman','oak']);
   assert.equal(mail.at(-1).reward.potion, 1);
   assert.equal(Mail.contactOf({ sender:'Traveling Caretaker' }), 'caretaker');
@@ -591,7 +596,7 @@ test('completed mission replies survive normal chat history trimming', () => {
   const talk = (text, extra) => PokeEco.Mail.recordExchange(save, 'fisherman', 'Fisherman Lee', 'Question', text, extra);
   talk('Take the Old Rod.', { completed:'old_rod' });
   for (let i=0; i<20; i++) talk(String(i));
-  assert.equal(save.pokenavInbox.length, 13);
+  assert.equal(save.pokenavInbox.length, 16);
   assert.equal(save.pokenavInbox.at(-1).completed, 'old_rod');
 });
 
@@ -641,7 +646,7 @@ test('starter, first Water catch and repeated registration paths stay independen
   assert.ok(PokeEco.Progression.claimRod(s,'old_rod'));
   give(8,{});give(19,{wild:true});
   assert.deepEqual(s.pendingDiscoveries,[7,8,19]);
-  for(const id of ['antidote','awakening','paralyze_heal','full_heal']) assert.ok(PokeEco.Progression.canBuy(s,id));
+  for(const id of ['antidote','awakening','paralyze_heal']) assert.ok(PokeEco.Progression.canBuy(s,id));
 });
 
 test('sleep study advances in order with one reward per save', () => {
@@ -650,10 +655,18 @@ test('sleep study advances in order with one reward per save', () => {
   const record=(id,night=true,asleep=true)=>m.recordWildCatch(s,{wildBehavior:asleep?'sleeping':'idle'},Data.SPECIES_BY_ID[id],{time:night?'night':'day'});
   record(19);record(39);
   assert.deepEqual(inst.progress,{research:1,night:0,sleep:0});
+  record(19);
+  assert.equal(inst.progress.night,0);
+  assert.equal(m.advanceStage(s,m.sleepStudy,1),false);
+  assert.ok(m.advanceStage(s,m.sleepStudy,0));
+  assert.equal(m.advanceStage(s,m.sleepStudy,0),false);
   record(19);record(19);record(19);
+  assert.ok(m.advanceStage(s,m.sleepStudy,1));
   assert.ok(!m.claimMissionReward(s,m.sleepStudy));
   record(19,false,false); record(19);
   m.recordWildCatch(s,{combatState:{status:'SLP'}},Data.SPECIES_BY_ID[16],{time:'day'});
+  assert.equal(s.pokenavInbox.filter(x=>x.missionId===m.sleepStudy).length,3);
+  assert.ok(!JSON.stringify(s.pokenavInbox).includes('Flute'));
   assert.ok(m.claimMissionReward(s,m.sleepStudy));
   assert.equal(s.bag.poke_flute,1);
   assert.equal(m.startMission(s,m.sleepStudy),null);
@@ -706,4 +719,59 @@ test('paralysis rolls one small-ring hold and Ice Beam freezes non-Ice targets',
     Math.random=()=>.6;
     assert.match(Combat.executeSingleAction(target,user,{id:'tackle',pp:1})[0],/frozen/);
   } finally {Math.random=rand;}
+});
+
+test('Field Gear comes first and Full Heal needs 40 entries',()=>{
+  assert.equal(Object.keys(PokeEco.Progression.pockets)[0],'field');
+  for (const n of [3,20,39,40]) assert.equal(PokeEco.Progression.canBuy(dexSave(n),'full_heal'), n>=40);
+});
+test('season peaks switch hemispheres and blend continuously across calendar boundaries',()=>{
+  const blend=(lat,day)=>Ecology.seasonBlend({lat,utcOffsetSec:0},new Date(day));
+  assert.equal(blend(42,'2026-01-17')[0][0],'Winter');
+  assert.deepEqual(blend(42,'2026-01-17'),blend(-42,'2026-07-17'));
+  const a=blend(42,'2026-03-01'),b=blend(42,'2026-02-28');
+  assert.ok(a[0][1]>0 && a[0][1]<1 && Math.abs(a[0][1]-b[0][1])<0.02);
+  assert.equal(a[0][1]+a[1][1],1);
+});
+test('closest lake bank works right beside the player and respects the shoreline limit',()=>{
+  const edge=WorldApi.nearestBank(0,0,[[1,2,3,4],[0.00003,-1,0.00003,1]]);
+  assert.ok(edge.distance>3 && edge.distance<4);
+  assert.equal(edge.lon,0);
+  assert.equal(WorldApi.nearestBank(0,0,[[0.001,-1,0.001,1]]),null);
+});
+test('Oak field facts rotate through all topics before repeating',()=>{
+  const s={};
+  const topics=Object.keys(PokeEco.Oak.phenomena);
+  const seen=topics.map(()=>PokeEco.Oak.phenomenon(s).join(' '));
+  assert.equal(new Set(seen).size,topics.length);
+  assert.notEqual(PokeEco.Oak.phenomenon(s).join(' '),seen.at(-1));
+});
+test('older sleep surveys retain the active objective and catches',()=>{
+  const old={id:PokeEco.Missions.sleepStudy, progress:{research:1,night:2,sleep:0}};
+  assert.equal(PokeEco.Missions.stageOf(old).index,1);
+  assert.equal(old.progress.night,2);
+});
+
+test('content registry links species, moves, evolution targets and Mart entries',()=>{
+  const {CombatData,Oak,Progression}=PokeEco;
+  assert.equal(new Set(Data.SPECIES_LIST.map(sp=>sp.id)).size,Data.SPECIES_LIST.length);
+  for (const sp of Data.SPECIES_LIST) {
+    assert.equal(Data.SPECIES_BY_ID[sp.id],sp);
+    assert.ok(Oak.search('#'+sp.id).includes(sp),sp.name);
+    for (const evo of [sp.evo].flat().filter(Boolean)) assert.ok(Data.SPECIES_BY_ID[evo.to],sp.name);
+    for (const level of [1,20,50,100]) {
+      const moves=CombatData.getLevelUpMoves(sp,level);
+      assert.ok(moves.length>0 && moves.length<=4,sp.name);
+      for (const move of moves) assert.ok(CombatData.MOVES[move.id],move.id);
+    }
+  }
+  for (const [id,item] of Object.entries(Data.ITEMS)) assert.equal(item.id,id);
+  for (const [id,gate] of Object.entries(Progression.stock)) {
+    assert.ok(Data.ITEMS[id]?.price>0,id);
+    assert.ok(['rod','battle'].includes(gate) || Number.isInteger(gate) && gate>=0,id);
+  }
+  for (const id of Object.keys(Progression.rods)) {
+    assert.ok(Data.ITEMS[id] && Progression.waterGoals[id]>0,id);
+    assert.equal(Progression.stock[id],undefined,id);
+  }
 });

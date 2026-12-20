@@ -12,8 +12,8 @@
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="styles/main.css?v=20261219k" />
-  <link rel="stylesheet" href="styles/mobile.css?v=20261219k" />
+  <link rel="stylesheet" href="styles/main.css?v=20261219l" />
+  <link rel="stylesheet" href="styles/mobile.css?v=20261219l" />
 </head>
 <body class="play-mode awaiting-location">
   <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
@@ -395,7 +395,6 @@
         <div class="play-menu-section-label">Settings &amp; gear</div>
         <div class="play-menu-stack">
         <button type="button" class="header-audio-btn" id="btn-audio-menu" title="Sound settings">Sound</button>
-          <button type="button" id="btn-use-repel" title="Lasts 1 hour: walk right through wild Pokémon without triggering collisions">Repel (0)</button>
           <span id="hud-field-charges" class="play-menu-charges">Lures: 0</span>
           <button type="button" id="btn-live-gps">Start GPS</button>
           <button type="button" id="btn-relock-gps">Refresh Map</button>
@@ -442,6 +441,7 @@
         <div class="play-menu-section-label" data-dev-only="1">Dev Spawns &amp; Abilities</div>
         <div class="play-menu-stack" data-dev-only="1">
           <button type="button" id="btn-spawn-map-now" class="primary-btn">Spawn Pokémon (Area)</button>
+          <input type="search" id="dev-species-search" aria-label="Search spawn species" placeholder="Name or Pokédex number">
           <div style="display:flex; gap:4px; align-items:center;">
             <select id="ctrl-dev-spawn-species" style="flex:1; min-width:0;"></select>
             <button type="button" id="btn-spawn-specific">Spawn</button>
@@ -722,6 +722,14 @@
     </section>
 
   </main>
+
+  <div id="medicine-picker" class="encounter-modal" hidden role="dialog" aria-modal="true" aria-labelledby="medicine-title">
+    <div class="dex-detail-card">
+      <div class="encounter-head"><button type="button" id="medicine-back" aria-label="Back to Bag">←</button>
+        <strong id="medicine-title"></strong></div>
+      <p id="medicine-hint"></p><div id="medicine-targets"></div>
+    </div>
+  </div>
 
   <main id="tab-storage" class="storage-layout" hidden>
     <section class="panel fr-window" id="party-drop-panel">
@@ -1280,28 +1288,29 @@
   <script defer src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script defer src="js/data/pokeapi_bundle.js"></script>
   <script defer src="js/data/pmd_anims_bundle.js"></script>
-  <script defer src="js/data/red_sprites_bundle.js?v=20261219k"></script>
+  <script defer src="js/data/red_sprites_bundle.js?v=20261219l"></script>
   <script defer src="js/data/firered_assets_bundle.js"></script>
-  <script defer src="js/data/gen1.js?v=20261219k"></script>
-  <script defer src="js/data/combatData.js?v=20261219k"></script>
-  <script defer src="js/engine/storage.js?v=20261219k"></script>
-  <script defer src="js/engine/combat.js?v=20261219k"></script>
-  <script defer src="js/engine/missions.js?v=20261219k"></script>
-  <script defer src="js/engine/distanceService.js?v=20261219k"></script>
-  <script defer src="js/data/skyCalendar.js?v=20261219k"></script>
-  <script defer src="js/engine/worldApi.js?v=20261219k"></script>
-  <script defer src="js/engine/walker.js?v=20261219k"></script>
-  <script defer src="js/engine/gbaAssets.js?v=20261219k"></script>
-  <script defer src="js/engine/weatherFx.js?v=20261219k"></script>
-  <script defer src="js/engine/pmdSprites.js?v=20261219k"></script>
-  <script defer src="js/engine/soundFx.js?v=20261219k"></script>
-  <script defer src="js/engine/ecology.js?v=20261219k"></script>
-  <script defer src="js/engine/idleModes.js?v=20261219k"></script>
-  <script defer src="js/engine/oak.js?v=20261219k"></script>
-  <script defer src="js/engine/progression.js?v=20261219k"></script>
-  <script defer src="js/engine/landscape.js?v=20261219k"></script>
-  <script defer src="js/ui/inbox.js?v=20261219k"></script>
-  <script defer src="js/ui/app.js?v=20261219k"></script>
+  <script defer src="js/data/gen1.js?v=20261219l"></script>
+  <script defer src="js/data/combatData.js?v=20261219l"></script>
+  <script defer src="js/engine/storage.js?v=20261219l"></script>
+  <script defer src="js/engine/combat.js?v=20261219l"></script>
+  <script defer src="js/engine/missions.js?v=20261219l"></script>
+  <script defer src="js/engine/distanceService.js?v=20261219l"></script>
+  <script defer src="js/data/skyCalendar.js?v=20261219l"></script>
+  <script defer src="js/engine/worldApi.js?v=20261219l"></script>
+  <script defer src="js/engine/walker.js?v=20261219l"></script>
+  <script defer src="js/engine/gbaAssets.js?v=20261219l"></script>
+  <script defer src="js/engine/weatherFx.js?v=20261219l"></script>
+  <script defer src="js/engine/pmdSprites.js?v=20261219l"></script>
+  <script defer src="js/data/localEffects.js?v=20261219l"></script>
+  <script defer src="js/engine/soundFx.js?v=20261219l"></script>
+  <script defer src="js/engine/ecology.js?v=20261219l"></script>
+  <script defer src="js/engine/idleModes.js?v=20261219l"></script>
+  <script defer src="js/engine/oak.js?v=20261219l"></script>
+  <script defer src="js/engine/progression.js?v=20261219l"></script>
+  <script defer src="js/engine/landscape.js?v=20261219l"></script>
+  <script defer src="js/ui/inbox.js?v=20261219l"></script>
+  <script defer src="js/ui/app.js?v=20261219l"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

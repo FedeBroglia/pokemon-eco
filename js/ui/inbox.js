@@ -1,5 +1,5 @@
 // The Inbox and Pokédex use one thread view. Keep old mail and pending gifts
-// in their original save records. Only player-initiated exchanges roll off.
+// in their original save records. Bound read chat exchanges and level reports.
 (function (P) {
   'use strict';
   const { Data, GbaAssets, Progression, Oak, Storage, Missions } = P;
@@ -16,15 +16,29 @@
     message.read = true;
     return true;
   }
+  const HISTORY = 30;
+  const protectedMail = m => !m.read || (!m.claimed && (m.reward || m.caretakerReturn));
+  function recentMessages(inbox, kind, target) {
+    let remaining = HISTORY;
+    return inbox.filter(m => {
+      if (contactOf(m) !== kind) return false;
+      remaining -= 1 + Number(!!m.question) + (m.leadReplies?.length || 0);
+      return remaining >= 0 || protectedMail(m) || m === target;
+    });
+  }
+  function trimHistory(state, kind) {
+    const keep = new Set(recentMessages(state.pokenavInbox, kind));
+    // Durable mission receipts and once-only reward IDs live independently of the viewport.
+    state.pokenavInbox = state.pokenavInbox.filter(m => contactOf(m)!==kind || keep.has(m) ||
+      m.completed || (!m.exchange && !m.levelReport && !m.id?.startsWith('oak_money_')));
+  }
   function recordExchange(save, kind, sender, question, body, extra = {}) {
     const replies = Array.isArray(body) ? body : [body];
     const m = { id: 'chat_' + kind + '_' + Date.now(), contact: kind, sender, question, body: replies[replies.length - 1],
       leadReplies: replies.length > 1 ? replies.slice(0, -1) : undefined,
       date: Storage.getTodayKey(), read: true, exchange: true, ...extra };
     save.pokenavInbox.unshift(m);
-    let count = 0;
-    save.pokenavInbox = save.pokenavInbox.filter(msg =>
-      !msg.exchange || msg.completed || msg.contact !== kind || ++count <= 12);
+    trimHistory(save,kind);
     return m;
   }
   function readThread(state, kind) {
@@ -52,7 +66,7 @@
     state.fossilLessons = [...seen, sp.id];
     return facts[sp.id] || ['Here’s a sketch of ' + sp.name + '!', sp.apiFlavor || sp.flavor];
   }
-  P.Mail = { contactOf, markRead, readThread, fossilLesson, recordExchange };
+  P.Mail = { recentMessages, trimHistory, contactOf, markRead, readThread, fossilLesson, recordExchange };
 
   P.createInbox = function ({ getState, getRows, getPartner, trainerFrame, updateBadge, refreshProfile,
       showToast, showIdle, showContacts, renderResearch }) {
@@ -64,6 +78,7 @@
     const topics = {
       oak: [
         ['Find a Pokémon', null, 'oak-where'],
+        ['Field fact', () => Oak.phenomenon(getState())],
         ['Earning money', Progression.moneyAdvice]
       ],
       chef: [
@@ -89,13 +104,13 @@
       ],
       fossil_maniac: [
         ['Ancient Pokémon', () => fossilLesson(getState())],
-        ['Fossil research', ['I check the post every morning for news of a dig. Still waiting!', 'Save your money. You won’t find fossils at the Mart or among your party’s finds.']]
+        ['Fossil research', ['A fossil is a clue to what used to live here. Even a tiny mark in stone can tell us how a Pokémon moved!', 'Save your money. You won’t find fossils at the Mart or among your party’s finds.']]
       ]
     };
     const requests = {
       old_rod: 'My old rod has seen me through a lot. Show me one Water species in your Pokédex and I’ll know you’re serious.',
-      good_rod: 'Ready to try deeper water? I’ll trust you with my Good Rod once you’ve registered 25 species, including 3 different Water types.',
-      super_rod: 'This is my finest rod. Show me 60 species, including 6 different Water types, and it’s yours.',
+      good_rod: 'Ready to try deeper water? I’ll trust you with my Good Rod once you’ve registered 25 species, including ' + Progression.waterGoals.good_rod + ' different Water types.',
+      super_rod: 'This is my finest rod. Show me 60 species, including ' + Progression.waterGoals.super_rod + ' different Water types, and it’s yours.',
       bug_survey: 'Can I peek at your Pokédex? I need three different Bug Pokémon for my notebook!'
     };
     let current = null, view = 'messages', limit = 12, previousScroll = 0;
@@ -209,6 +224,18 @@
       renderThread(m);
       showToast(notice, 'partner');
     }
+    function photo(card, attachment) {
+      if (!attachment) return;
+      const sp = Data.SPECIES_BY_ID[attachment.species];
+      if (!sp) return;
+      const image = element('img','field-photo' + (attachment.silhouette ? ' mystery-photo' : ''));
+      const item = attachment.item && GbaAssets.getItemIconUrl(attachment.item);
+      image.alt = item ? Data.ITEMS[attachment.item].name : attachment.silhouette ? 'Pokémon silhouette' : sp.name;
+      image.src = item || Data.getFallbackSpriteUrl(sp.id,false);
+      image.loading = 'lazy';
+      image.onerror = () => image.remove();
+      card.appendChild(image);
+    }
     function bubble(m, latestSurvey) {
       const replies = m.leadReplies || [];
       const sent = m === pending ? delivered : replies.length;
@@ -228,11 +255,26 @@
       const title = ['archive', 'partner'].includes(current) ? [m.sender, m.title].filter(Boolean).join(' · ') : m.title;
       heading.append(element('strong', '', title), element('small', '', m.date));
       // Early trainer messages pointed at a call button that has since moved.
-      const body = m.contact && !m.exchange ? String(m.body || '')
+      const body = m.id === 'sleep_ready' && !getState().bag.poke_flute ?
+        'I think I’ve found a melody that might wake our friend. Open Missions to finish our research.' :
+        m.contact && !m.exchange ? String(m.body || '')
         .replace('Give me a call for your reward.', 'Check Missions for your reward.')
         .replace('Call me and show me your Pokédex.', 'Show me your Pokédex under Missions.')
         .replace('Call me if you’d like to help', 'Message me if you’d like to help') : m.body;
       card.append(heading, element('div', '', body));
+      photo(card,m.attachment);
+      if (m.missionId) {
+        const inst = getState().missions?.active?.find(a=>a.id===m.missionId);
+        const stage = Missions.stageOf(inst);
+        if (stage?.done && stage.index === m.stage) card.appendChild(button(stage.last ? 'Finish research' : 'Next stage →', () => {
+          if (pending) return;
+          if (stage.last) return showMissions();
+          if (Missions.advanceStage(getState(), inst.id, stage.index)) {
+            save();
+            showMissions();
+          }
+        },'primary-btn'));
+      }
       if (m.idleMode) card.appendChild(button('View mode', () => { read(m); showIdle(m.idleMode); }));
       if (m.completed) card.prepend(element('strong', 'thread-caption', 'Mission complete'));
       if (m.contact && !m.exchange && Progression.roles[m.contact]) {
@@ -305,6 +347,7 @@
       search.focus();
     }
     const prompts = {
+      'Field fact':'What can change which Pokémon I see in the wild?',
       'Earning money':'How can I earn more Pokédollars?', 'Wild berries':'Where can I gather berries in the wild?',
       'Razz or Pinap?':'When should I use a Razz Berry instead of a Pinap Berry?',
       'Bluk or Sitrus?':'What’s special about Bluk and Sitrus Berries?',
@@ -313,7 +356,7 @@
       'Where to look':'Where do you like to look for bugs?', 'Bug survey':'How am I doing with the bug survey?',
       'A fainted friend':'What should I do if a Pokémon faints?', 'Healing the team':'How can I get my team back to full health?',
       'Ancient Pokémon':'What are ancient Pokémon?', 'Ask more':'Could you tell me about another ancient Pokémon?',
-      'Fossil research':'Have you heard anything about the next dig?'
+      'Fossil research':'What can you tell me about fossil research here?'
     };
     function renderActions() {
       const lookup = view === 'species';
@@ -335,7 +378,16 @@
             if (m) return reviewMission(m);
             if (getState().bugSurveyComplete) return exchange(prompts[label], 'All done! I filled a whole page with your bugs!');
           }
-          exchange(prompts[title], typeof reply === 'function' ? reply() : reply);
+          const lines = typeof reply === 'function' ? reply() : reply;
+          if (label === 'Ancient Pokémon') {
+            const species = getState().fossilLessons.at(-1);
+            const item = {138:'helix_fossil',140:'dome_fossil',142:'old_amber'}[species];
+            const useItem = item && Math.random() < .45;
+            const caption = useItem ? 'This is the ' + Data.ITEMS[item].name + '. If you ever find one like this, bring it to me!' :
+              'Here’s my picture of ' + Data.SPECIES_BY_ID[species].name + '!';
+            return exchange(prompts[title], [...lines,caption], {attachment:{species,item:useItem ? item : null}});
+          }
+          exchange(prompts[title], lines);
         } : chooseSpecies);
         if (id) btn.id = id;
         btn.disabled = !!pending;
@@ -389,13 +441,13 @@
         renderResearch(log, t.active, showMissions);
         for (const id of state.missions.completed) {
           const def = Missions.getDefinition(id);
-          if (def && (def.giver || names.oak) === names.oak) completed.push(def.title);
+          if (def && (def.giver || names.oak) === names.oak) completed.push([def.title,def.summary]);
         }
       } else {
         const fishing = current === 'fisherman';
         if (fishing) {
-          for (const key of Object.keys(Progression.rods)) if (state.bag[key]) completed.push(Data.ITEMS[key].name);
-        } else if (current === 'bug_catcher' && state.bugSurveyComplete) completed.push('Bug survey');
+          for (const key of Object.keys(Progression.rods)) if (state.bag[key]) completed.push([Data.ITEMS[key].name+' + 5 lures',requests[key]]);
+        } else if (current === 'bug_catcher' && state.bugSurveyComplete) completed.push(['Bug survey',requests.bug_survey]);
         const m = t.active[0];
         if (m) {
           const reward = m.reward + (fishing ? ' + 5 lures' : '');
@@ -407,7 +459,13 @@
       }
       if (completed.length) {
         log.appendChild(element('strong', 'thread-caption', 'Completed'));
-        completed.forEach(title => log.appendChild(element('div', 'thread-bubble', title)));
+        for (const [title, detail] of completed) {
+          const card = element('button','review-mission mission-complete');
+          card.type = 'button';
+          card.disabled = true;
+          card.append(element('strong','',title),element('span','',detail),element('strong','mission-cta','Completed'));
+          log.appendChild(card);
+        }
       } else if (!t.active.length) log.appendChild(element('div', 'thread-bubble', 'No missions yet.'));
     }
     function renderThread(target) {
@@ -423,7 +481,7 @@
         log.scrollTop = 0;
         return;
       }
-      const all = messages(current);
+      const all = recentMessages(getState().pokenavInbox,current,target);
       if (target) limit = Math.max(limit, all.indexOf(target) + 1);
       if (all.length > limit) {
         log.appendChild(button('Earlier messages', () => {
@@ -438,6 +496,11 @@
       for (const msg of all.slice(0, limit).reverse()) {
         const card = bubble(msg, latestSurvey);
         if (msg === target) focus = card;
+      }
+      if (all.length <= limit && log.children.length >= 26) {
+        [...log.children].slice(0,3).forEach((el,i) => {
+          if (!el.querySelector('button') && el !== focus) el.style.opacity = [.5,.67,.82][i];
+        });
       }
       if (!all.length) {
         const greeting = {
@@ -470,7 +533,10 @@
         $('area-info-popup').scrollTop = 0;
       }
       const focus = target || messages(kind).find(m => !m.read);
-      if (readThread(getState(), kind)) save();
+      if (readThread(getState(), kind)) {
+        trimHistory(getState(),kind);
+        save();
+      }
       renderThread(focus);
     }
     function close() {
@@ -503,7 +569,9 @@
     }
     function ask(sp) {
       search.blur();
-      exchange('Where can I find ' + sp.name + '?', Oak.where(sp, getRows(), getState().pokedex?.[sp.id]?.caught));
+      const caught = !!getState().pokedex?.[sp.id]?.caught;
+      exchange('Where can I find ' + sp.name + '?', [...Oak.where(sp, getRows(), caught),
+        caught ? 'Here’s the picture from your Pokédex.' : 'Watch for this outline!'], {attachment:{species:sp.id,silhouette:!caught}});
     }
     function matches() {
       results.replaceChildren();

@@ -86,6 +86,7 @@
     const inst = {
       id: def.id,
       startedAt: Date.now(),
+      ...(def.sequential ? {stage:0} : {}),
       progress: progress
     };
     ms.active.push(inst);
@@ -116,6 +117,26 @@
     return true;
   }
 
+  function stageOf(inst) {
+    const def = REGISTRY[inst?.id];
+    if (!def?.sequential) return null;
+    // Older surveys advanced automatically. Retain every completed objective.
+    if (!Number.isInteger(inst.stage)) {
+      const first = def.steps.findIndex(s=>(inst.progress[s.id] || 0)<s.target);
+      inst.stage = first < 0 ? def.steps.length-1 : first;
+    }
+    const step = def.steps[inst.stage];
+    return { step, index:inst.stage, done:(inst.progress[step.id]||0)>=step.target, last:inst.stage===def.steps.length-1 };
+  }
+
+  function advanceStage(state,id,index) {
+    const inst = ensureMissionState(state).active.find(m=>m.id===id);
+    const current = stageOf(inst);
+    if (!current?.done || current.index !== index || current.last) return false;
+    inst.stage++;
+    return true;
+  }
+
   function isMissionComplete(inst) {
     if (!inst) return false;
     const def = REGISTRY[inst.id];
@@ -141,7 +162,7 @@
       if (!def || !Array.isArray(def.steps)) return;
       const wasComplete = isMissionComplete(inst);
       if (!inst.progress) inst.progress = {};
-      const current = def.sequential && def.steps.find(st => (inst.progress[st.id] || 0) < st.target);
+      const current = stageOf(inst)?.step;
       def.steps.forEach(function (st) {
         if (current && current !== st) return;
         if (st.eventType !== eventType) return;
@@ -152,6 +173,11 @@
           inst.progress[st.id] = Math.min(target, cur + amount);
         }
       });
+      if (current && stageOf(inst).done && inst.notifiedStage !== inst.stage) {
+        inst.notifiedStage = inst.stage;
+        global.PokeEco.Progression.addMessage(state, inst.id+'_stage_'+inst.stage, def.giver, def.title,
+          'Stage ' + (inst.stage+1) + ' complete! ' + current.report, { missionId:inst.id, stage:inst.stage });
+      }
       if (!wasComplete && isMissionComplete(inst)) {
         newlyCompleted.push(inst.id);
       }
@@ -209,32 +235,29 @@
   const sleepStudy = 'sleep_study';
   registerMission({
     id:sleepStudy, title:'The Sound of Sleep', giver:'Professor Oak',
-    summary:'Study sleep in the wild, in order. I’ll use your notes to make a Poké Flute.',
+    summary:'What could wake a sleeping Snorlax?',
     sequential:true,
     steps:[
-      {id:'research', label:'Catch Jigglypuff, Drowzee, Hypno or Abra', eventType:'catch', filter:{sleepSpecies:true}, target:1},
-      {id:'night', label:'Catch Pokémon at night', eventType:'catch', filter:{night:true}, target:3},
-      {id:'sleep', label:'Catch sleeping Pokémon (in the field or in battle)', eventType:'catch', filter:{asleep:true}, target:2}
+      {id:'research', label:'Catch a Jigglypuff, Pidgey, Spearow or Doduo', eventType:'catch', filter:{vocal:true}, target:1,
+        story:'A song can lull a Pokémon to sleep. Could a different sound wake one? Let’s listen to a few calls.',
+        report:'Wonderful work! There’s a rhythm to those calls. I have an idea for our next observation.'},
+      {id:'night', label:'Catch three Pokémon at night', eventType:'catch', filter:{night:true}, target:3,
+        story:'The world sounds different after dark. Let’s see which Pokémon are awake to hear it.',
+        report:'Excellent! Your notes helped me pick out a tune that carries through the quiet.'},
+      {id:'sleep', label:'Catch two Pokémon while asleep', eventType:'catch', filter:{asleep:true}, target:2,
+        story:'Let’s study how deeply Pokémon sleep. Look for zZz on the map, or try a sleep move before you catch one.',
+        report:'That’s it! I think I’ve found a melody that might wake our friend. Come see what I made.'}
     ],
     reward:{items:{poke_flute:1}}
   });
   function recordWildCatch(state, enc, sp, env, shiny) {
-    const inst = ensureMissionState(state).active.find(m=>m.id === sleepStudy);
-    const before = inst && Object.values(inst.progress).join(',');
     recordEvent(state,'catch',{speciesId:sp.id, types:sp.types, biome:env.biome, shiny:!!shiny,
-      sleepSpecies:[39,63,96,97].includes(sp.id), night:env.time === 'night',
+      vocal:[39,16,21,84].includes(sp.id), night:env.time === 'night',
       asleep:enc.combatState ? enc.combatState.status === 'SLP' : enc.wildBehavior === 'sleeping'});
-    if (inst && before !== Object.values(inst.progress).join(',')) {
-      const step = REGISTRY[sleepStudy].steps.find(s => inst.progress[s.id] < s.target);
-      if (!step || inst.progress[step.id] === 0) PokeEco.Progression.addMessage(state,'sleep_' + (step?.id || 'ready'),
-        'Professor Oak','The Sound of Sleep', !step ? 'That’s it! I’ve finished the Poké Flute. Collect it in Missions, then tap a sleeping Snorlax.' :
-        step.id === 'night' ? 'A fascinating find! Let’s see what happens after dark. Catch three Pokémon at night.' :
-          'Now for the last test. Catch two sleeping Pokémon. Look for the little zZz, or try putting one to sleep in battle.');
-    }
   }
 
   PokeEco.Missions = {
-    sleepStudy, recordWildCatch,
+    sleepStudy, recordWildCatch, stageOf, advanceStage,
     ensureMissionState: ensureMissionState,
     registerMission: registerMission,
     getDefinition: getDefinition,

@@ -113,10 +113,10 @@
     { id: 'pollen_lover',        label: 'High-Pollen Thrives',         desc: 'Boosted (×1.7) when Air Quality pollen count ≥ 30.' },
     { id: 'dust_smog_lover',     label: 'Dust / Smog Thrives',         desc: 'Boosted (×1.75) when PM10 ≥ 50 or Dust ≥ 30.' },
     { id: 'soil_burrower',       label: 'Damp Soil Burrower',          desc: 'Boosted (×1.6) when live Soil Moisture ≥ 0.32.' },
-    { id: 'seasonal_spring',     label: 'Spring Migration Surge',      desc: 'Boosted (×1.5) during local Spring.' },
-    { id: 'seasonal_summer',     label: 'Summer Migration Surge',      desc: 'Boosted (×1.5) during local Summer.' },
-    { id: 'seasonal_autumn',     label: 'Autumn Migration Surge',      desc: 'Boosted (×1.5) during local Autumn.' },
-    { id: 'seasonal_winter',     label: 'Winter Migration Surge',      desc: 'Boosted (×1.5) during local Winter.' }
+    { id: 'seasonal_spring',     label: 'Spring Migration Surge',      desc: 'Peaks at ×1.5 during local Spring.' },
+    { id: 'seasonal_summer',     label: 'Summer Migration Surge',      desc: 'Peaks at ×1.5 during local Summer.' },
+    { id: 'seasonal_autumn',     label: 'Autumn Migration Surge',      desc: 'Peaks at ×1.5 during local Autumn.' },
+    { id: 'seasonal_winter',     label: 'Winter Migration Surge',      desc: 'Peaks at ×1.5 during local Winter.' }
   ];
 
   const ESCAPE_BEHAVIOR_DEFINITIONS = [
@@ -254,6 +254,21 @@
     const pool = options.filter(other => (id === 79 && other === 90) || rows.some(row=>row.species.id === other && row.weight > 0));
     return pool.length ? pool[Math.floor(random()*pool.length)] : null;
   }
+  // Local mid-season peaks. Cosine interpolation keeps the change smooth at each peak.
+  function seasonBlend(env, date = new Date()) {
+    if (!Number.isFinite(env.lat) || env.sourceMode === 'Manual Override') return [[env.season || 'Spring',1]];
+    const offset = PokeEco.WorldApi.getLocalTimeInfo(date,env.utcOffsetSec,env.lon).offsetSec;
+    const local = new Date(date.getTime() + offset * 1000);
+    const month = local.getUTCMonth();
+    const days = new Date(Date.UTC(local.getUTCFullYear(),month+1,0)).getUTCDate();
+    const fraction = (local.getUTCDate()-1 + local.getUTCHours()/24) / days;
+    const phase = ((month + fraction + (env.lat < 0 ? 6 : 0) + 11.5) % 12) / 3;
+    const i = Math.floor(phase);
+    const mix = (1-Math.cos(Math.PI*(phase-i)))/2;
+    const names = ['Winter','Spring','Summer','Autumn'];
+    return [[names[i],1-mix],[names[(i+1)%4],mix]];
+  }
+
   function computeSpawnTable(env) {
     const speciesList = PokeEco.Data.SPECIES_LIST;
     const weatherId = env.weather || 'partly_cloudy';
@@ -275,7 +290,7 @@
     const afterRain = weatherId !== 'rain' && !env.thunderstorm && rainMm === 0 && env.lastRainAt &&
       env.lastRainAt <= Date.now() && Date.now() - env.lastRainAt <= 7200000;
     const moon = env.moon || 'waxing_gibbous';
-    const season = env.season || 'Spring';
+    const seasons = seasonBlend(env);
     const astroEvent = env.astroEvent || null;
     const deviceCharging = !!env.deviceCharging;
     const birthdayActive = !!env.birthdayActive;
@@ -535,7 +550,7 @@
       }
       const climate = climatePreference(sp);
       if (climate && Number.isFinite(env.lat) && Math.abs(env.lat) <= 90) {
-        const polar = Math.abs(env.lat) / 90;
+        const polar = Math.min(1, Math.abs(env.lat) / 70);
         const boost = 1 + (climate === 'polar' ? 1 : -1) * (polar - 0.5) * 0.5;
         weight *= boost;
         reasons.push((climate === 'polar' ? 'Polar' : 'Equatorial') + ' latitude ×' + boost.toFixed(2));
@@ -615,17 +630,16 @@
         if (isFlying) { weight *= 1.45; reasons.push('Highlands (1,000–1,999m · Flying) ×1.45'); }
       }
 
-      // Seasonal Migrations & Type Shifts
-      const seasonTrait = 'seasonal_' + season.toLowerCase();
-      if (hasTrait(sp, seasonTrait)) {
-        weight *= 1.5;
-        reasons.push(season + ' Migration ×1.5');
-      } else if (season === 'Winter' && (sp.types.indexOf('Ice') !== -1 || sp.types.indexOf('Steel') !== -1)) {
-        weight *= 1.25;
-        reasons.push('Winter Season ×1.25');
-      } else if (season === 'Spring' && (sp.types.indexOf('Grass') !== -1 || sp.types.indexOf('Bug') !== -1)) {
-        weight *= 1.2;
-        reasons.push('Spring Bloom ×1.2');
+      // Blend the old seasonal bonuses without changing their peak multipliers.
+      let seasonalBonus = 0;
+      for (const [name,share] of seasons) {
+        if (hasTrait(sp,'seasonal_'+name.toLowerCase())) seasonalBonus += 0.5*share;
+        else if (name === 'Winter' && (sp.types.includes('Ice') || sp.types.includes('Steel'))) seasonalBonus += 0.25*share;
+        else if (name === 'Spring' && (sp.types.includes('Grass') || sp.types.includes('Bug'))) seasonalBonus += 0.2*share;
+      }
+      if (seasonalBonus > 0) {
+        weight *= 1 + seasonalBonus;
+        reasons.push(seasons.map(([name])=>name).join(' / ') + ' ×' + (1+seasonalBonus).toFixed(2));
       }
 
       // Solstice / Equinox Celestial Surge
@@ -2180,6 +2194,7 @@
     OSM_BY_ID: OSM_BY_ID,
     TRAIT_DEFINITIONS: TRAIT_DEFINITIONS,
     ESCAPE_BEHAVIOR_DEFINITIONS: ESCAPE_BEHAVIOR_DEFINITIONS,
+    seasonBlend,
     computeSpawnTable: computeSpawnTable,
     rollSampleSpawn: rollSampleSpawn,
     rollSizeVariation: rollSizeVariation,

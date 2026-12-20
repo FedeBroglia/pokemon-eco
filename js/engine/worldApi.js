@@ -481,7 +481,7 @@
     return inside;
   }
 
-  function pointToSegmentMeters(lat, lon, aLat, aLon, bLat, bLon) {
+  function nearestOnSegment(lat, lon, aLat, aLon, bLat, bLon) {
     const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
     const px = lon * cosLat, py = lat;
     const ax = aLon * cosLat, ay = aLat;
@@ -494,7 +494,20 @@
     }
     const projLat = aLat + t * (bLat - aLat);
     const projLon = aLon + t * (bLon - aLon);
-    return haversineMeters(lat, lon, projLat, projLon);
+    return {lat:projLat, lon:projLon, distance:haversineMeters(lat, lon, projLat, projLon)};
+  }
+
+  function pointToSegmentMeters(lat, lon, ...coords) {
+    return nearestOnSegment(lat, lon, ...coords).distance;
+  }
+
+  function nearestBank(lat, lon, banks) {
+    let nearest = null;
+    for (const edge of banks || []) {
+      const point = nearestOnSegment(lat,lon,...edge);
+      if (point.distance <= 100 && (!nearest || point.distance < nearest.distance)) nearest = point;
+    }
+    return nearest;
   }
 
   function minDistanceToWayMeters(lat, lon, coords) {
@@ -1604,6 +1617,7 @@
     getGridCell: getGridCell,
     getGridCellBounds: getGridCellBounds,
     haversineMeters: haversineMeters,
+    nearestBank,
     byShore: (lat,lon,banks) => Number.isFinite(lat) && Number.isFinite(lon) && !!banks?.some(b => pointToSegmentMeters(lat,lon,...b) <= 100),
     getTelemetry: getTelemetry,
     getMoonPhase: getMoonPhase,
