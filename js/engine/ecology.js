@@ -126,7 +126,7 @@
     { id: 'stands_ground', label: 'Stands Ground (Never Flees — 0%)' }
   ];
 
-  const EVOLVED_STARTERS = [2, 5, 8];
+  const EVOLVED_STARTERS = [2,5,8,153,156,159,253,256,259];
   function hasBoostedType(sp, weatherId) {
     const wb = WEATHER_BOOSTS[weatherId];
     if (!wb) return false;
@@ -240,7 +240,7 @@
 
   const chorus = new Set([16,17,18,21,22,39,40,83,84,85,124]);
   const singsAtDawn = sp => chorus.has(sp.id) || sp.types.includes('Flying');
-  const damp = new Set([10,13,43,46,47,48,50,60,61,69,72,98,114]);
+  const damp = new Set([10,13,43,46,47,48,50,60,61,69,72,98,114,183,194,195,220,270,271,283,285,290]);
   const companions = {
     10:[16,23], 13:[14,16,23], 14:[13], 16:[10,13], 19:[20,23], 23:[19],
     25:[26], 29:[32], 32:[29], 35:[36], 41:[42], 43:[69], 46:[48], 48:[46],
@@ -248,6 +248,33 @@
     81:[100], 83:[54], 86:[90], 90:[79], 92:[93], 96:[97], 98:[90], 100:[81],
     102:[103], 104:[105,115], 105:[104], 111:[128], 115:[104], 116:[118], 118:[116], 120:[90], 123:[127], 127:[123]
   };
+  for (const [a,b] of [[25,172],[124,238],[113,242],[127,214],[179,241],[183,194],[183,298],
+      [184,183],[204,273],[216,217],[220,221],[226,223],[234,234],[261,262],[270,283],
+      [270,194],[270,60],[278,279],[311,312],[313,314],[335,336],[202,360],[363,364]]) {
+    (companions[a] ||= []).push(b);
+    if (a!==b) (companions[b] ||= []).push(a);
+  }
+  function migrationCandidates(rows,env) {
+    const eligible = new Set(rows.map(r=>r.species.id));
+    const regional = [];
+    for (const kind of ['Flying migration','Land migration','Water migration']) {
+      const overhead = kind==='Flying migration', wantWater = kind==='Water migration';
+      const ids = PokeEco.Data.hooks[kind];
+      for (const id of ids) {
+        const sp = PokeEco.Data.SPECIES_BY_ID[id];
+        if (!eligible.has(id) || !sp.biomes.includes(env.biome) || sp.rarityTier==='ultra_rare') continue;
+        // Let an evolved member lead its family's group unless it lives in a separate habitat.
+        const parent = incoming.get(id)?.parent;
+        if (parent && ids.includes(parent.id) && parent.biomes.includes(env.biome) && id!==188) continue;
+        if (sp.time==='night' && env.time==='day' || sp.time==='day' && env.time==='night') continue;
+        const evoId = normalizeEvoRules(sp).find(r=>ids.includes(r.to) && eligible.has(r.to))?.to;
+        regional.push({speciesId:id,evoId,overhead,wantWater,count:3,
+          title:sp.name + (wantWater?' are passing through the water!':overhead && id!==225?' are crossing the sky!':' are on the move!')});
+      }
+    }
+    return regional;
+  }
+
   function companion(id, rows, random = Math.random) {
     const options = companions[id];
     if (!options || random() >= (id === 79 ? .35 : .18)) return null;
@@ -347,8 +374,8 @@
     speciesList.forEach(function (sp) {
       const reasons = [];
 
-      // Trait-driven: Disguise-Only (Ditto/Zorua) & Fossil Revival Only (#138-142) never spawn directly
-      if (hasTrait(sp, 'disguise_only')) return;
+      // Trait-driven: Disguise-Only (Ditto/Zorua) & Fossil Revival Only never spawn directly
+      if (sp.evolutionOnly || hasTrait(sp, 'disguise_only')) return;
       if (hasTrait(sp, 'fossil_revival_only')) return;
 
       if (PokeEco.FieldRules.reserved(sp.id)) return;
@@ -356,6 +383,16 @@
       // Trait- & Rule-driven Hard Ecological Gates
       if (!isAllowedInBiome(sp, biome, osmTags, nearWater, coldSnap, snowOnGround, onOpenWater)) return;
       if (sp.moon === 'full' && time !== 'night') return;
+      if (sp.id>151) {
+        if (hasTrait(sp,'swimming_only')) {
+          if (biome==='glacier' && !env.nearWater && !env.onWater && !osmTags.includes('pond_river')) return;
+          const salt = biome==='saltwater' || biome==='beach' || (biome!=='freshwater' && osmTags.includes('lighthouse'));
+          if (!sp.biomes.includes(salt ? 'saltwater' : 'freshwater')) return;
+        }
+        if (sp.id===201 && !osmTags.some(t=>t==='ruins'||t==='museum')) return;
+        if (sp.id===321 && biome!=='saltwater') return;
+        if ([313,314,337,353,354].includes(sp.id) && time!=='night') return;
+      }
       // Classic Union Cave Friday Rule: Lapras (#131) ONLY appears on Fridays!
       if (sp.id === 131 && (new Date()).getDay() !== 5) return;
 
@@ -743,6 +780,29 @@
         }
       }
 
+      if (sp.id>151) {
+        const boost = (label,n) => {weight *= n;reasons.push(label+' ×'+n);};
+        const id=sp.id;
+        if (id===351 && Date.now()-env.weatherChangedAt < 15*60000) boost('Changing weather',5);
+        if ((id===163 || id===164) && time==='night') {
+          const local=new Date(Date.now()+(env.utcOffsetSec || 0)*1000);
+          if (id===163 && local.getUTCMinutes()<5 || id===164 && local.getUTCHours()===0) boost('Owl hour',3);
+        }
+        if ((id===170 || id===171) && time==='night' && moon==='new') boost('Dark water',3);
+        if ((id===313 || id===314) && humidAir && !gustSurge && tempC>=18) boost('Warm still night',3);
+        if (id===234 && weatherId==='fog') boost('Fog',3);
+        if (id===371 && highAltitude && osmTags.includes('viewpoint')) boost('Mountain lookout',3);
+        if (id===337 && moon==='full') boost('Full moon',3);
+        if (id===338 && time==='day' && weatherId==='clear') boost('Full sun',2);
+        if (id===369 && coolDay && (time==='night' || heavyOvercast)) boost('Cool coastal current',2.5);
+        if (id===185 && (weatherId==='rain' || afterRain)) boost('Wet bark',2.5);
+        if (id===225 && coldSnap && gustSurge) boost('Snow squall',3);
+        if ((id===320 || id===321) && biome==='saltwater') boost('Marine migration',1+seasons.reduce((sum,[season,v])=>sum+(['Spring','Autumn'].includes(season)?v:0),0));
+        if ((id===335 || id===336) && Number.isFinite(env.lon) && Number.isFinite(env.lat)) {
+          const side=Math.abs(Math.floor(env.lon*100)+Math.floor(env.lat*100))%2;
+          boost('Rival territory',side===id%2?1.6:.65);
+        }
+      }
       if (typeof sp.weightMult === 'number' && sp.weightMult !== 1.0) {
         weight *= sp.weightMult;
         reasons.push('Abundance Multiplier ×' + sp.weightMult.toFixed(2));
@@ -927,13 +987,27 @@
     return Array.isArray(sp.evo) ? sp.evo : [sp.evo];
   }
 
+  const incoming = new Map();
+  for (const parent of PokeEco.Data.SPECIES_LIST) for (const rule of normalizeEvoRules(parent)) {
+    incoming.set(rule.to,{parent,rule});
+  }
+
+  function specialRequirement(rule) {
+    if (rule.item) return 'use a ' + PokeEco.Data.ITEMS[rule.item].name;
+    if (rule.held) return 'hold a ' + PokeEco.Data.ITEMS[rule.held].name;
+    if (rule.balance != null) return 'Attack ' + ({1:'above',0:'equal to','-1':'below'})[rule.balance] + ' Defense';
+    if (rule.branch) return 'a natural affinity for ' + PokeEco.Data.SPECIES_BY_ID[rule.to].name;
+    return '';
+  }
+
   function describeEvoRule(rule) {
     const target = PokeEco.Data.SPECIES_BY_ID[rule.to];
     const targetName = target ? target.name : ('#' + rule.to);
     const reqs = [];
     if (rule.level) reqs.push('Lv. ' + rule.level);
     if (rule.stone) reqs.push(rule.stone.charAt(0).toUpperCase() + rule.stone.slice(1) + ' Stone');
-    if (rule.trade) reqs.push('Trade (Linking Cord / NPC Traveler)');
+    if (rule.trade) reqs.push('Linking Cord');
+    if (specialRequirement(rule)) reqs.push(specialRequirement(rule));
     if (rule.friendship) reqs.push('High Friendship (' + rule.friendship + '+)');
     if (rule.time) reqs.push('Time: ' + rule.time);
     if (rule.weather) reqs.push('Weather: ' + rule.weather);
@@ -947,7 +1021,11 @@
       const how=[];
       if (rule.level) how.push('at level '+rule.level+' or higher');
       if (rule.stone) how.push('with a '+PokeEco.Data.ITEMS[rule.stone+'_stone'].name);
-      if (rule.trade) how.push('with a Linking Cord');
+      if (rule.trade) how.push('using a Linking Cord');
+      if (rule.held) how.push('while it holds a ' + PokeEco.Data.ITEMS[rule.held].name);
+      if (rule.item) how.push('with a ' + PokeEco.Data.ITEMS[rule.item].name);
+      if (rule.balance != null) how.push('with ' + specialRequirement(rule));
+      if (rule.branch) how.push('if it has ' + specialRequirement(rule));
       if (rule.friendship) how.push('once you’ve become close friends');
       if (rule.time) how.push(rule.time==='night'?'at night':'during the '+rule.time);
       if (rule.weather) how.push('in '+rule.weather+' weather');
@@ -981,6 +1059,31 @@
       let ready = true;
       let consumeItemId = null;
       const missing = [];
+      if (rule.branch) {
+        // A stable choice per individual, including after loading a save or moving to the PC.
+        const key = String(mon.uid || mon.caughtAt || mon.nature || '');
+        let parity = 0;
+        for (const ch of key) parity ^= ch.charCodeAt(0) & 1;
+        if (rule.branch !== (parity ? 266 : 268)) return;
+      }
+      if (rule.balance != null) {
+        const stats = PokeEco.Combat.calcStats(mon);
+        if (Math.sign(stats.atk - stats.def) !== rule.balance) {
+          ready = false;
+          missing.push('Needs ' + specialRequirement(rule));
+        }
+      }
+      if (rule.held && mon.heldItem !== rule.held) {
+        ready = false;
+        missing.push('Must ' + specialRequirement(rule));
+      }
+      if (rule.item) {
+        consumeItemId = rule.item;
+        if (!bag?.[rule.item]) {
+          ready = false;
+          missing.push('Needs ' + PokeEco.Data.ITEMS[rule.item].name);
+        }
+      }
 
       if (rule.level && mon.level < rule.level) {
         ready = false;
@@ -997,14 +1100,14 @@
         consumeItemId = 'linking_cord';
         if (!bag || (bag.linking_cord || 0) <= 0) {
           ready = false;
-          missing.push('Needs Linking Cord (or NPC Traveler trade)');
+          missing.push('Needs Linking Cord');
         }
       }
       if (rule.friendship && (mon.friendship || 70) < rule.friendship) {
         ready = false;
         missing.push('Needs Friendship ' + rule.friendship + '+');
       }
-      if (rule.time && env && env.time !== rule.time) {
+      if (rule.time && (rule.time === 'night' ? !['night','dusk'].includes(env?.time) : !['day','dawn'].includes(env?.time))) {
         ready = false;
         missing.push('Must be ' + rule.time);
       }
@@ -1023,7 +1126,9 @@
     return opts;
   }
 
-  function evolvePokemonInstance(mon, toId, bag, consumeItemId) {
+  function evolvePokemonInstance(mon, toId, bag, consumeItemId, save, env) {
+    const option = getEvolutionOptions(mon,bag,env).find(o=>o.toId===toId && o.ready);
+    if (!option || (option.consumeItemId || null) !== (consumeItemId || null)) return null;
     const oldSp = PokeEco.Data.SPECIES_BY_ID[mon.speciesId];
     const nextSp = PokeEco.Data.SPECIES_BY_ID[toId];
     if (!nextSp) return null;
@@ -1031,13 +1136,25 @@
       if ((bag[consumeItemId] || 0) <= 0) return null;
       bag[consumeItemId] -= 1;
     }
+    if (option.rule.held) mon.heldItem = null;
+    let shedinja = null;
+    if (mon.speciesId===290 && toId===291 && save?.party?.includes(mon) && save.party.length < 6 && bag.poke_ball > 0) {
+      shedinja = { ...createStarterPokemon(292,env), level:mon.level, shiny:mon.shiny, isStarter:false,
+        nature:mon.nature, natureEffect:mon.natureEffect, caughtArea:env?.areaName || 'Evolution',
+        fieldStamps:['Nincada’s shed shell'], hp:1, maxHp:1, ability:'Wonder Guard' };
+      PokeEco.Combat.ensureCombatState(shedinja);
+      bag.poke_ball--;
+      save.party.push(shedinja);
+      PokeEco.Storage.recordDex(save,292,{caught:true,shiny:shedinja.shiny,heightMeters:shedinja.heightMeters});
+    }
     const oldName = oldSp ? oldSp.name : ('#' + mon.speciesId);
     mon.speciesId = nextSp.id;
+    mon.ability = rollAbility(nextSp);
     mon.everstoneEvolved = false;
     mon.statOverrideSpeciesId = null;
     mon.baseHeightM = +(nextSp.heightDm / 10).toFixed(2);
     mon.heightMeters = Math.max(0.05, +(mon.baseHeightM * (mon.sizeMult || 1)).toFixed(2));
-    return { fromId: oldSp ? oldSp.id : null, fromName: oldName, toId: nextSp.id, toName: nextSp.name };
+    return { shedinja, fromId: oldSp ? oldSp.id : null, fromName: oldName, toId: nextSp.id, toName: nextSp.name };
   }
 
   // Partner Everstone Gift: "True-to-Self" Stat Evolution — keeps unevolved look, name & cry while upgrading stats!
@@ -1121,6 +1238,9 @@
     }
     const title = s => s.replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
     if (env.biome) stamps.push(title(env.biome) + ' Habitat');
+    if (enc?.speciesId===351) stamps.push(title(enc.species?.form || 'normal') + ' Form');
+    if (enc?.speciesId===352 && enc.revealed) stamps.push('Camouflage revealed');
+    if (enc?.speciesId===185 && enc.fieldMove) stamps.push('Discovered with Cut');
     const hour = PokeEco.WorldApi.getLocalTimeInfo(new Date(), env.utcOffsetSec, env.lon).hours;
     if (env.time === 'night') {
       stamps.push(hour === 0 || hour === 23 ? 'Midnight' : 'Night');
@@ -1278,13 +1398,16 @@
       tier = 'rare';
       hours = 24;
       // Curated Rare 5% Pool (Starters, Chansey, Eevee, Porygon, Dratini — no Kangaskhan/Scyther/Pinsir/Lapras/Snorlax!)
-      pool = [1, 4, 7, 113, 133, 137, 147];
+      pool = [1, 4, 7, 113, 133, 137, 147, ...PokeEco.Data.hooks["Oak starter"]];
     } else if (roll < 0.35) {
       tier = 'uncommon';
       hours = 10;
       // Curated Uncommon 30% Pool (no Onix or Rhyhorn!)
       pool = [25, 35, 37, 39, 54, 58, 63, 77, 79, 81, 92, 102, 104, 116, 120];
     }
+    // Preserve the three timers. Babies account for 10% + 50% of all new eggs.
+    if (roll >= .05 && roll < .15) pool = [236,238,239,240];
+    if (roll >= .35 && roll < .85) pool = [172,173,174,175,298,360];
     const speciesId = pool[Math.floor(Math.random() * pool.length)];
     return {
       eggId: 'egg_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
@@ -1408,11 +1531,8 @@
 
   function evolutionFloor(id) {
     // A stone or trade has no minimum of its own. Inherit earlier level requirements.
-    for (const sp of PokeEco.Data.SPECIES_LIST) {
-      const rule = normalizeEvoRules(sp).find(r=>r.to === id);
-      if (rule) return rule.level || evolutionFloor(sp.id);
-    }
-    return 1;
+    const link = incoming.get(id);
+    return link ? link.rule.level || evolutionFloor(link.parent.id) : 1;
   }
 
   function wildLevel(center, boosted, leader, random = Math.random) {
@@ -1426,8 +1546,8 @@
 
   function createEncounterFromTable(tableResult, env, catchCombo, leader) {
     const hit = rollSampleSpawn(tableResult);
-    if (!hit || PokeEco.FieldRules.reserved(hit.species.id)) return null;
-    const sp = hit.species;
+    if (!hit || hit.species.evolutionOnly || hasTrait(hit.species,'fossil_revival_only') || PokeEco.FieldRules.reserved(hit.species.id)) return null;
+    const sp = hit.species.id===351 ? PokeEco.Data.weatherSpecies(351,env) : hit.species;
     const level = Math.max(evolutionFloor(sp.id), wildLevel(env && env.partyLevel, hit.weatherBoost, leader));
 
     // Apply Exact Let's Go Catch Combo shiny rolls!
@@ -1787,13 +1907,13 @@
       }
       const rareStone = Math.random() < 0.12;
       const itemPool = rareStone
-        ? ['fire_stone', 'water_stone', 'thunder_stone', 'leaf_stone', 'moon_stone']
+        ? ['fire_stone', 'water_stone', 'thunder_stone', 'leaf_stone', 'moon_stone','sun_stone','metal_coat','up_grade','linking_cord']
         : ['poke_ball', 'great_ball', 'dusk_ball', 'net_ball', 'razz_berry', 'pinap_berry'];
       const itemId = itemPool[Math.floor(Math.random() * itemPool.length)];
       return { type: 'item', coins: 0, item: PokeEco.Data.ITEMS[itemId], qty: 1, text: 'Unearthed 1× ' + PokeEco.Data.ITEMS[itemId].name + '!' };
     }
-    const burrowers = [50, 27, 74, 46, 95, 104];
-    const speciesId = burrowers[Math.floor(Math.random() * burrowers.length)];
+    const speciesId = pickWeightedId([[50,15],[27,14],[74,14],[46,12],[95,7],[104,8],
+      [206,5],[220,env.tempC<10 ? 18:3],[231,7],[246,1],[290,env.humidity>=70 ? 14:6],[328,biome==='desert'?18:4],[343,4]]);
     return { type: 'encounter', coins: 0, encounter: createSpecialEncounter(speciesId, env, 'Unearthed via Dig!') };
   }
 
@@ -1837,7 +1957,8 @@
     }
     const pool = [
       [10, 18], [13, 18], [16, 16], [21, 14], [11, 8], [14, 8],
-      [23, 10], [56, 10], [69, 10], [102, 12], [25, 8], [123, 3], [127, 3]
+      [23, 10], [56, 10], [69, 10], [102, 12], [25, 8], [123, 3], [127, 3], [163,env.time==='night'?15:3], [165,6], [167,6], [190,5],
+      [204,env.windGustKmh>=35?16:7], [214,env.tempC>20?5:2], [265,8], [273,7], [287,3], [290,5]
     ];
     const sid = pickWeightedId(pool);
     return { type: 'encounter', encounter: createSpecialEncounter(sid, env, 'Dropped from Headbutt Tree!') };
@@ -1862,7 +1983,7 @@
     }
     const pool = [
       [43, 18], [69, 18], [10, 14], [13, 14], [46, 12], [102, 10],
-      [114, 7], [1, 5], [123, 4], [127, 4]
+      [114, 7], [1, 5], [123, 4], [127, 4], [185,env.weather==='rain'?12:5], [191,9], [265,10], [273,7], [285,7]
     ];
     const sid = pickWeightedId(pool);
     return { type: 'encounter', encounter: createSpecialEncounter(sid, env, 'Flushed out by Cut!') };
@@ -1891,6 +2012,7 @@
     const pool = nearW
       ? [[98, 28], [74, 20], [90, 12], [27, 10], [95, 7], [66, 8], [99, 4]]
       : [[74, 30], [27, 16], [50, 14], [66, 12], [104, 10], [95, 8], [111, 7], [75, 4]];
+    pool.push([206,6],[213,7],[218,5],[246,1],[299,5],[302,3],[304,6],[324,3],[374,1]);
     const sid = pickWeightedId(pool);
     return { type: 'encounter', encounter: createSpecialEncounter(sid, env, 'Startled by Rock Smash!') };
   }
@@ -2017,7 +2139,8 @@
         return { type: 'treasure', treasure: seaT, text: 'Fished up a ' + seaT.name + '!' };
       }
       const waterItems = ['dive_ball', 'net_ball', 'lure_ball', 'fishing_lure', 'water_stone'];
-      const id = waterItems[Math.random() < 0.10 ? 4 : Math.floor(Math.random() * 4)];
+      const rare = ['water_stone','prism_scale','kings_rock','dragon_scale','deep_sea_tooth','deep_sea_scale'];
+      const id = Math.random()<.15 ? rare[Math.floor(Math.random()*rare.length)] : waterItems[Math.floor(Math.random()*4)];
       return { type: 'item', item: PokeEco.Data.ITEMS[id], qty: 1, text: 'Fished up 1× ' + PokeEco.Data.ITEMS[id].name + '!' };
     }
 
@@ -2035,6 +2158,19 @@
       pool = isSalt
         ? [[129, 65], [72, 18], [98, 12], [116, 8]]
         : [[129, 68], [60, 16], [118, 14], [54, 6]];
+    }
+    const advanced = rodId==='super_rod', basic = rodId==='old_rod';
+    if (isSalt) {
+      pool.push([170,env.time==='night'?13:5],[223,10],[211,6]);
+      if (!basic) pool.push([222,5],[320,4],[366,5],[370,8]);
+      if (advanced) pool.push([171,8],[224,8],[369,env.tempC<15 && env.time==='night'?4:1]);
+    } else {
+      pool.push([194,9],[339,10],[341,7]);
+      if (!basic) {
+        const week=Math.floor(Date.now()/604800000);
+        const eddy=Math.abs(Math.floor((env.lat||0)*250)+Math.floor((env.lon||0)*250)+week)%7===0;
+        pool.push([318,7],[349,eddy?6:1]);
+      }
     }
     const sid = pickWeightedId(pool);
     const rodName = PokeEco.Data.ITEMS[rodId] ? PokeEco.Data.ITEMS[rodId].name : 'Old Rod';
@@ -2066,10 +2202,10 @@
       return { kind: 'item', item: PokeEco.Data.ITEMS.honey_lure, qty: 1 };
     }
 
-    // Keep Linking Cords at 1/400. The five stones now share 1/800.
+    // Keep Linking Cords at 1/400. All stones share 1/800.
     if (tierRoll < 0.9425) return { kind: 'item', item: PokeEco.Data.ITEMS.linking_cord, qty: 1 };
     if (tierRoll < 0.94375) {
-      const stones = ['fire_stone', 'water_stone', 'thunder_stone', 'leaf_stone', 'moon_stone'];
+      const stones = ['fire_stone', 'water_stone', 'thunder_stone', 'leaf_stone', 'moon_stone','sun_stone'];
       const id = stones[Math.floor(Math.random() * stones.length)];
       return { kind: 'item', item: PokeEco.Data.ITEMS[id], qty: 1 };
     }
@@ -2169,12 +2305,29 @@
       129: 'Look for little splashes in a pond or a slow river. An Old Rod and a lure should do the trick.',
       131: 'For a wild Lapras, look along the coast on Friday. If you have a Super Rod, try fishing in ripples, too.',
       143: 'Snorlax loves a nap on a bridge. Look along the span and near either end.',
+      185: 'Some little trees stay perfectly still in the wind. Try Cut, especially after rain!',
+      201: 'Look for old writing at ruins and museums after dark.',
+      214: 'Try Headbutt on a tree in warm woodland. You might even find Pinsir nearby.',
+      226: 'Look for Remoraid beside it out at sea.',
+      290: 'Try digging in humid ground. When Nincada evolves in your party, leave a space and carry a spare Poké Ball.',
+      349: 'Try your Good Rod or Super Rod along quiet rivers. Its favorite stretches change from week to week.',
+      351: 'Watch the sky when the weather changes. Sunshine, rain and snow each give Castform a different shape!',
+      352: 'Look for a faint red stripe among the trees. Tap it once to reveal Kecleon.',
+      369: 'Try a Super Rod on a cool night along the coast.',
       124: 'On snowy mountain peaks, look for Jynx where the snow stays frozen.',
     };
+    if (sp.id===292) return ['Leave a spot in your party and bring a spare Poké Ball when your Nincada evolves at level 20 or above. Check the empty shell!'];
+    if (sp.evolutionOnly) return ['I’ve never seen one in the wild.'];
     const site=PokeEco.FieldRules?.siteFor(sp.id);
     if (site) return ['I’ve marked ' + site.place.replace(/^Near /,'') + ', ' + site.country + ' with a star. You’ll be able to meet ' + sp.name + ' there in the future.'];
     const clues = special[sp.id] ? [special[sp.id]] : [];
     if (sp.stage === 0) return clues;
+    if (sp.id>151) {
+      const tools = ['Cut','Headbutt','Rock Smash','Dig'].filter(k=>PokeEco.Data.hooks[k].includes(sp.id));
+      if (tools.length && ![185,214,290].includes(sp.id)) clues.push('Try using ' + tools.join(' or ') + ' to draw one out.');
+      if (PokeEco.Data.hooks['Marine fishing'].includes(sp.id) && sp.id!==369) clues.push('Try fishing along the coast.');
+      if (PokeEco.Data.hooks['Freshwater fishing'].includes(sp.id) && sp.id!==349) clues.push('Try fishing in fresh water.');
+    }
     const home = checkRegionalHome(sp.id, 0, 0);
     if (home) clues.unshift('It’s native to ' + home.region + '. Sightings elsewhere are very rare.');
     const climate = climatePreference(sp);
@@ -2221,7 +2374,7 @@
 
   PokeEco.Ecology = {
     companion, evolutionFloor, singsAtDawn,
-    canCarryBall, evolutionClues, habitatClues,
+    migrationCandidates, canCarryBall, evolutionClues, habitatClues,
     describeSpeciesHabitats: describeSpeciesHabitats,
     SHINY_DENOMINATOR: SHINY_DENOMINATOR,
     DITTO_DISGUISE_DENOMINATOR: DITTO_DISGUISE_DENOMINATOR,

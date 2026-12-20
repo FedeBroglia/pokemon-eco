@@ -43,6 +43,9 @@
     151: ['Hover', 'Float', 'Walk', 'Idle']      // Mew playful levitation
   };
 
+  Object.assign(PokeEco.PmdAnimsBundle, PokeEco.Regions.anims);
+  for (const id of PokeEco.Regions.hooks['Flying migration'])
+    if (id !== 225) OVERHEAD_FLIGHT_ANIMS[id] = ['Hover','Float','Fly','Walk']; // Shiny Delibird lacks Float.
   const TICK_MS = 1000 / 60; // PMD animations run at 60 FPS ticks
 
   // In-memory Image cache: key = "id:anim:shiny" -> { state: 'loading'|'ok'|'err', img, rows, cols, footOffsets }
@@ -189,7 +192,7 @@
   function getSheetUrl(speciesId, fileAnimName, shiny) {
     const p = pad4(speciesId);
     if (shiny) {
-      return BASE_URL + p + '/0000/0001/' + fileAnimName + '-Anim.png';
+      return BASE_URL + p + (p.includes('/') ? '/0001/' : '/0000/0001/') + fileAnimName + '-Anim.png';
     }
     return BASE_URL + p + '/' + fileAnimName + '-Anim.png';
   }

@@ -265,6 +265,17 @@
     143: [[1, 'headbutt'], [1, 'rest'], [22, 'body_slam'], [32, 'earthquake']]
   };
 
+  for (const sp of PokeEco.Regions.roster) {
+    const s = sp.stats;
+    BASE_STATS[sp.id] = [s.hp,s.attack,s.defense,s['special-attack'],s['special-defense'],s.speed];
+    // Keep the game's compact move book. Prefer the species' supported level moves.
+    const book = sp.learn.filter(([,id]) => MOVES[id]);
+    const fallback = TYPE_PROGRESSION[sp.types[0]] || TYPE_PROGRESSION.Normal;
+    if (!book.some(([level,id])=>level<=5 && MOVES[id].power)) book.unshift([1,'tackle']);
+    if (book.length < 5) book.push(...fallback.filter(([,id])=>!book.some(pair=>pair[1]===id)));
+    SIGNATURE_LEARNSETS[sp.id] = book;
+  }
+
   function getMoveLibrary(species, level) {
     const lv = Math.max(1, Number(level) || 5);
     const sp = species || { id: 1, types: ['Normal'] };

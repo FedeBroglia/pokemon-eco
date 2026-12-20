@@ -88,8 +88,8 @@
     }
   };
 
-  const STUDY_VISITORS = [63, 96, 137, 122]; // Abra, Drowzee, Porygon, Mr. Mime
-  const CAFE_VISITORS = [52, 143, 39, 133];  // Meowth, Snorlax, Jigglypuff, Eevee
+  const STUDY_VISITORS = [63,96,137,122,175,235,280,287,307,358,360]; // Abra, Drowzee, Porygon, Mr. Mime
+  const CAFE_VISITORS = [52,143,39,133,179,183,190,209,241,287,300,315];  // Meowth, Snorlax, Jigglypuff, Eevee
 
   // Sessions carry their starting allowance, so reopening the game cannot extend a run.
   const BRACELET_MS = MODE_META.auto_catch.maxDurationMinutes * 60000;
@@ -324,7 +324,7 @@
       let totalXp = 0;
       for (let i = 0; i < sim.encounters.length; i++) {
         const enc = sim.encounters[i];
-        if (enc.speciesId === 143) continue; // A flute must be played in person.
+        if (enc.speciesId === 143 || enc.speciesId === 352) continue; // Require a flute or a manual reveal.
         const bid = pickNextAutoCatchBall(state, session.config, spent);
         if (!bid) {
           result.highlights.push('Auto-Catch stopped early: reached Ball cap or ran out of allowed Balls.');
@@ -473,6 +473,11 @@
       const dropQty = dropId === 'focus_band' ? 1 : 2;
       state.bag[dropId] = (state.bag[dropId] || 0) + dropQty;
       result.itemsEarned.push({ id: dropId, name: (Data.ITEMS[dropId] && Data.ITEMS[dropId].name) || dropId, qty: dropQty });
+      if (Math.random()<.25) {
+        const team = [236,288,296,307];
+        const visitor = Ecology.createSpecialEncounter(team[Math.floor(Math.random()*team.length)],envNow,'Training partner');
+        if (visitor) result.manualEncounters.push(visitor);
+      }
       return result;
     }
 

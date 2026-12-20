@@ -66,7 +66,7 @@
   const checkedEvolution = new WeakMap();
   function reportEvolutions(save, env) {
     if (!save?.started || !save.bag) return false;
-    const inventory = Object.keys(save.bag).filter(id => (id.endsWith('_stone') || id === 'linking_cord') && save.bag[id]>0).sort().join(',');
+    const inventory = Object.keys(save.bag).filter(id => (id.endsWith('_stone') || id === 'linking_cord' || id === 'prism_scale') && save.bag[id]>0).sort().join(',');
     const conditions = inventory + '/' + env?.time;
     const removed = new Set((save.pokenavInbox || []).filter(m=>m.evolutionReport).map(m=>m.monUid));
     let changed = false;
@@ -75,7 +75,7 @@
       removed.delete(mon.uid);
       const stage = mon.everstoneEvolved && mon.statOverrideSpeciesId || mon.speciesId;
       if (!Data.SPECIES_BY_ID[stage]?.evo && !mon.evolutionNotice) continue;
-      const inputs = [stage,mon.level,mon.friendship,conditions].join(':');
+      const inputs = [stage,mon.level,mon.friendship,mon.heldItem,mon.nature,conditions].join(':');
       if (checkedEvolution.get(mon) === inputs) continue;
       checkedEvolution.set(mon,inputs);
       const ready = global.PokeEco.Ecology.getEvolutionOptions(mon,save.bag,env).filter(o=>o.ready);

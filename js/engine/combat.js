@@ -49,7 +49,7 @@
       return 1.0;
     }
 
-    const maxHp = Math.floor(((2 * base.hp + baseline) * lv) / 100) + lv + 10;
+    const maxHp = mon.speciesId === 292 ? 1 : Math.floor(((2 * base.hp + baseline) * lv) / 100) + lv + 10;
     return {
       maxHp: maxHp,
       atk: Math.max(5, Math.floor((Math.floor(((2 * base.atk + baseline) * lv) / 100) + 5) * natMult('atk'))),
@@ -259,10 +259,10 @@
       avgLv = Math.max(5, Math.round(sum / party.length));
     }
     const count = avgLv >= 16 ? 3 : 2;
-    const lowPool = [10, 13, 11, 14, 46];
-    const midPool = [10, 13, 12, 15, 46, 48];
-    const highPool = [12, 15, 47, 49, 123, 127];
-    const pool = kind === 'fisherman' ? (avgLv >= 22 ? [61, 73, 117, 119] : [60, 72, 98, 118]) : avgLv >= 22 ? highPool : (avgLv >= 11 ? midPool : lowPool);
+    const lowPool = [10,13,11,14,46,165,167,265,283];
+    const midPool = [10,13,12,15,46,48,165,193,204,267,269,290];
+    const highPool = [12,15,47,49,123,127,166,168,193,214,284,291,313,314];
+    const pool = kind === 'fisherman' ? (avgLv >= 22 ? [61,73,117,119,171,195,211,224,318,320,342] : [60,72,98,118,170,194,223,339,341]) : avgLv >= 22 ? highPool : (avgLv >= 11 ? midPool : lowPool);
     const team = [];
     for (let i = 0; i < count; i++) {
       const spId = pool[Math.floor(Math.random() * pool.length)];
@@ -286,6 +286,11 @@
     let spe = unit.stats.spe * stageMult(unit.stages.spe);
     if (unit.mon.status === 'PAR') spe *= 0.5;
     return spe;
+  }
+
+  function attackEffect(type, defender) {
+    const effect = getTypeEffectiveness(type,defender.species.types);
+    return defender.mon.speciesId===292 && effect<=1 ? 0 : effect;
   }
 
   function executeSingleAction(attacker, defender, moveSlot) {
@@ -389,9 +394,9 @@
     }
 
     // Damaging Move (Official Gen 3/4 Damage Formula!)
-    const eff = getTypeEffectiveness(mv.type, defender.species.types);
+    const eff = attackEffect(mv.type, defender);
     if (eff === 0) {
-      logs.push('It doesn\'t affect ' + defender.name + '...');
+      logs.push(defender.mon.speciesId===292 ? 'Wonder Guard protected ' + defender.name + '!' : 'It doesn’t affect ' + defender.name + '...');
       return logs;
     }
 
@@ -468,7 +473,7 @@
       if (!mv) return;
       let score = 10;
       if (mv.power > 0) {
-        const eff = getTypeEffectiveness(mv.type, defender.species.types);
+        const eff = attackEffect(mv.type, defender);
         const stab = attacker.species.types.indexOf(mv.type) !== -1 ? 1.5 : 1.0;
         score = mv.power * eff * stab * (0.9 + Math.random() * 0.2);
       } else if (mv.healPct && attacker.mon.hp < attacker.mon.maxHp * 0.45) {
@@ -496,7 +501,7 @@
       const def = d.stats[defense] * stageMult(d.stages[defense]);
       const base = (2*a.level/5 + 2)*mv.power*atk/Math.max(1,def)/50 + 2;
       const stab = a.species.types.includes(mv.type) ? 1.5 : 1;
-      hit = Math.max(hit, base * stab * getTypeEffectiveness(mv.type,d.species.types) * .925 * (mv.acc || 100)/100);
+      hit = Math.max(hit, base * stab * attackEffect(mv.type,d) * .925 * (mv.acc || 100)/100);
     }
     return hit;
   }

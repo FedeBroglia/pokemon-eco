@@ -12,8 +12,8 @@
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="styles/main.css?v=20261219q" />
-  <link rel="stylesheet" href="styles/mobile.css?v=review5" />
+  <link rel="stylesheet" href="styles/main.css?v=regions1" />
+  <link rel="stylesheet" href="styles/mobile.css?v=regions1" />
 </head>
 <body class="play-mode awaiting-location">
   <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
@@ -137,7 +137,7 @@
 
       <!-- Step 3: 4 Interactive Poké Balls on Oak's Table -->
       <div id="oak-starter-card" class="oak-interactive-card fr-window" hidden>
-        <div class="oak-card-title">Choose One of the Four Poké Balls</div>
+        <div class="oak-card-title">Choose your first partner</div>
         <div id="oak-pokeball-table" class="oak-pokeball-table"></div>
         <div id="oak-starter-preview" class="oak-starter-preview" hidden>
           <img id="oak-starter-sprite" class="oak-starter-sprite" alt="" />
@@ -830,7 +830,7 @@
     </div>
   </main>
 
-  <!-- TAB 4 (NAV): POKÉNAV-STYLE VISUAL 151 POKÉDEX GRID + DETAIL MODAL -->
+  <!-- TAB 4 (NAV): POKÉNAV-STYLE VISUAL POKÉDEX GRID + DETAIL MODAL -->
   <main id="tab-pokedex" class="storage-layout" hidden>
     <section class="panel">
       <h2>Kanto Ecology Pokédex — <span id="dex-summary">0 Caught · 0 Seen · 0 Shinies</span></h2>
@@ -900,7 +900,7 @@
     </div>
   </main>
 
-  <!-- TAB 5: SPECIES & SPAWN TAG EDITOR (ALL 151 POKÉMON, ZERO JSON EDITING) -->
+  <!-- TAB 5: SPECIES & SPAWN TAG EDITOR (ALL POKÉMON, ZERO JSON EDITING) -->
   <main id="tab-editor" class="editor-layout" hidden>
     <section class="panel">
       <h2>Species editor</h2>
@@ -1331,40 +1331,41 @@
   </dialog>
   <script defer src="js/data/pokeapi_bundle.js"></script>
   <script defer src="js/data/pmd_anims_bundle.js"></script>
-  <script defer src="js/data/red_sprites_bundle.js?v=20261219m"></script>
+  <script defer src="js/data/red_sprites_bundle.js?v=regions1"></script>
   <script defer src="js/data/firered_assets_bundle.js"></script>
-  <script defer src="js/data/localItems.js?v=20261219s"></script>
-  <script defer src="js/data/gen1.js?v=20261219o"></script>
-  <script defer src="js/data/combatData.js?v=20261219m"></script>
-  <script defer src="js/engine/storage.js?v=review5"></script>
-  <script defer src="js/engine/combat.js?v=20261219t"></script>
-  <script defer src="js/engine/missions.js?v=20261219m"></script>
-  <script defer src="js/engine/distanceService.js?v=20261219o"></script>
-  <script defer src="js/data/skyCalendar.js?v=20261219m"></script>
-  <script defer src="js/engine/worldApi.js?v=20261219m"></script>
-  <script defer src="js/engine/walker.js?v=20261219m"></script>
-  <script defer src="js/engine/gbaAssets.js?v=20261219t"></script>
-  <script defer src="js/engine/weatherFx.js?v=20261219m"></script>
-  <script defer src="js/engine/partnerMotion.js?v=20261219q"></script>
-  <script defer src="js/engine/pmdSprites.js?v=20261219q"></script>
-  <script defer src="js/data/localEffects.js?v=20261219t"></script>
-  <script defer src="js/data/musicMap.js?v=review5"></script>
-  <script defer src="js/engine/bgm.js?v=review5"></script>
-  <script defer src="js/engine/bgmManager.js?v=review5"></script>
-  <script defer src="js/engine/soundFx.js?v=review5"></script>
-  <script defer src="js/engine/fieldRules.js?v=review5"></script>
-  <script defer src="js/engine/ecology.js?v=review5"></script>
-  <script defer src="js/engine/idleModes.js?v=20261219t"></script>
-  <script defer src="js/engine/oak.js?v=review5"></script>
-  <script defer src="js/engine/progression.js?v=review5"></script>
-  <script defer src="js/engine/landscape.js?v=20261219m"></script>
-  <script defer src="js/ui/battleMotion.js?v=20261219m"></script>
-  <script defer src="js/ui/typeIcons.js?v=20261219t"></script>
-  <script defer src="js/ui/moveEditor.js?v=20261219t"></script>
-  <script defer src="js/ui/inbox.js?v=review5"></script>
-  <script defer src="js/data/encounterTerrain.js?v=20261219s"></script>
-  <script defer src="js/ui/encounterScene.js?v=review5"></script>
-  <script defer src="js/ui/app.js?v=review5"></script>
+  <script defer src="js/data/localItems.js?v=regions1"></script>
+  <script defer src="js/data/regions.js?v=regions1"></script>
+  <script defer src="js/data/gen1.js?v=regions1"></script>
+  <script defer src="js/data/combatData.js?v=regions1"></script>
+  <script defer src="js/engine/storage.js?v=regions1"></script>
+  <script defer src="js/engine/combat.js?v=regions1"></script>
+  <script defer src="js/engine/missions.js?v=regions1"></script>
+  <script defer src="js/engine/distanceService.js?v=regions1"></script>
+  <script defer src="js/data/skyCalendar.js?v=regions1"></script>
+  <script defer src="js/engine/worldApi.js?v=regions1"></script>
+  <script defer src="js/engine/walker.js?v=regions1"></script>
+  <script defer src="js/engine/gbaAssets.js?v=regions1"></script>
+  <script defer src="js/engine/weatherFx.js?v=regions1"></script>
+  <script defer src="js/engine/partnerMotion.js?v=regions1"></script>
+  <script defer src="js/engine/pmdSprites.js?v=regions1"></script>
+  <script defer src="js/data/localEffects.js?v=regions1"></script>
+  <script defer src="js/data/musicMap.js?v=regions1"></script>
+  <script defer src="js/engine/bgm.js?v=regions1"></script>
+  <script defer src="js/engine/bgmManager.js?v=regions1"></script>
+  <script defer src="js/engine/soundFx.js?v=regions1"></script>
+  <script defer src="js/engine/fieldRules.js?v=regions1"></script>
+  <script defer src="js/engine/ecology.js?v=regions1"></script>
+  <script defer src="js/engine/idleModes.js?v=regions1"></script>
+  <script defer src="js/engine/oak.js?v=regions1"></script>
+  <script defer src="js/engine/progression.js?v=regions1"></script>
+  <script defer src="js/engine/landscape.js?v=regions1"></script>
+  <script defer src="js/ui/battleMotion.js?v=regions1"></script>
+  <script defer src="js/ui/typeIcons.js?v=regions1"></script>
+  <script defer src="js/ui/moveEditor.js?v=regions1"></script>
+  <script defer src="js/ui/inbox.js?v=regions1"></script>
+  <script defer src="js/data/encounterTerrain.js?v=regions1"></script>
+  <script defer src="js/ui/encounterScene.js?v=regions1"></script>
+  <script defer src="js/ui/app.js?v=regions1"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

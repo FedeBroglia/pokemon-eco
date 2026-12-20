@@ -8,7 +8,7 @@ if (!process.argv[2]) throw Error('Supply the Downloaded assets folder');
 const root = path.resolve(process.argv[2]);
 process.chdir(path.resolve(__dirname, '..'));
 global.window = global;
-for (const mod of ['data/pokeapi_bundle','data/gen1','data/pmd_anims_bundle','engine/pmdSprites'])
+for (const mod of ['data/pokeapi_bundle','data/regions','data/gen1','data/pmd_anims_bundle','engine/pmdSprites'])
   require('../js/' + mod);
 const { Data, PmdSprites } = PokeEco;
 const sprites = root+'/pokeapi-selected/sprites';
@@ -46,8 +46,11 @@ const artists = new Map(read(pmd+'/credit_names.txt').split('\n').slice(1).map(r
 const credits = ['PMDCollab / SpriteCollab, https://github.com/PMDCollab/SpriteCollab',
   'Unmodified field sheets. CC BY-NC 4.0. See LICENSE.md.',''];
 let sheets = 0;
-for (const {id} of Data.SPECIES_LIST) {
-  for (const variant of ['legacy','latest']) {
+const forms = ['sunny','rainy','snowy'];
+for (const {id} of [...Data.SPECIES_LIST, ...forms.map((_,i)=>({id:'0351/000'+(i+1)}))]) {
+  const form = typeof id === 'string';
+  const fileId = form ? '351-'+forms[Number(id.slice(-1))-1] : id;
+  if (!form) for (const variant of ['legacy','latest']) {
     const file = variant+'/'+id+'.ogg';
     put('assets/cries/'+file,fs.readFileSync(root+'/pokemon-cries/cries/pokemon/'+file));
   }
@@ -55,13 +58,13 @@ for (const {id} of Data.SPECIES_LIST) {
   if (PmdSprites.OVERHEAD_FLIGHT_ANIMS[id]) poses.push(PmdSprites.OVERHEAD_FLIGHT_ANIMS[id]);
   for (const shiny of [false,true]) {
     for (const back of [false,true]) {
-      const file = (back ? 'back/' : '') + (shiny ? 'shiny/' : '') + id+'.gif';
+      const file = (back ? 'back/' : '') + (shiny ? 'shiny/' : '') + fileId+'.gif';
       const gif = fs.readFileSync(battle+file);
       put('assets/battle/'+file,gif);
-      if (!back) put(Data.getFallbackSpriteUrl(id,shiny), shiny ? firstFrame(gif) :
+      if (!back && !form) put(Data.getFallbackSpriteUrl(id,shiny), shiny ? firstFrame(gif) :
         fs.readFileSync(sprites+'/pokemon/'+id+'.png'));
     }
-    const dir = String(id).padStart(4,'0') + (shiny ? '/0000/0001' : '');
+    const dir = String(id).padStart(4,'0') + (shiny ? (form ? '/0001' : '/0000/0001') : '');
     const source = pmd+'/sprite/'+dir;
     const names = new Set();
     for (const prefs of poses) {

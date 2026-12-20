@@ -83,7 +83,7 @@
     const hints = Ecology.habitatClues(sp).concat(Ecology.evolutionClues(sp));
     let opening;
     if (sp.stage === 0) {
-      opening = name + ' is a ' + (sp.id === 151 ? 'Mythical' : 'Legendary') + ' Pokémon.';
+      opening = name + ' is a ' + (sp.mythical ? 'Mythical' : 'Legendary') + ' Pokémon.';
     } else if (sp.traits.some(t => ['disguise_only','fossil_revival_only'].includes(t))) {
       opening = 'Ah, ' + name + '!';
     } else {

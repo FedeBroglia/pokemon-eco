@@ -258,14 +258,40 @@
     ],
     reward:{items:{poke_flute:1}}
   });
+  const forecastStudy = 'castform_weather';
+  registerMission({
+    id:forecastStudy, title:'A Change in the Air',
+    summary:'Observe Castform in two different forms. Clear daylight, rain and snow change its shape. Cloud cover brings back its usual form.',
+    steps:[{id:'forms',eventType:'forecast',target:2,label:'Different forms observed'}],
+    reward:{items:{sun_stone:1}}
+  });
+
+  function observeCastform(state, sp) {
+    if (!state?.started || sp?.id!==351) return false;
+    const inst=startMission(state,forecastStudy);
+    if (!inst || isMissionComplete(inst)) return false;
+    const forms=inst.forms ||= [];
+    const form=sp.form || 'normal';
+    if (forms.includes(form)) return false;
+    forms.push(form);
+    const def=REGISTRY[forecastStudy];
+    recordEvent(state,'forecast',{});
+    const done=isMissionComplete(inst);
+    PokeEco.Progression.addMessage(state,forecastStudy+'_'+forms.length,def.giver,def.title,
+      done ? 'The weather changed, and so did Castform! I have a Sun Stone for your fieldwork.'
+        : 'You’ve seen Castform! I wonder what it looks like under a different sky. Could you compare two forms for me?',
+      {assignment:forecastStudy});
+    return true;
+  }
+
   function recordWildCatch(state, enc, sp, env, shiny) {
     recordEvent(state,'catch',{speciesId:sp.id, types:sp.types, biome:env.biome, shiny:!!shiny,
-      vocal:[39,16,21,84].includes(sp.id), night:env.time === 'night',
+      vocal:[39,16,21,84,163,164,174,276,293,294,295,333,334,358].includes(sp.id), night:env.time === 'night',
       asleep:enc.combatState ? enc.combatState.status === 'SLP' : enc.wildBehavior === 'sleeping'});
   }
 
   PokeEco.Missions = {
-    sleepStudy, recordWildCatch, stageOf, advanceStage,
+    sleepStudy, forecastStudy, observeCastform, recordWildCatch, stageOf, advanceStage,
     ensureMissionState: ensureMissionState,
     registerMission: registerMission,
     getDefinition: getDefinition,

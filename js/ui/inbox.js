@@ -54,6 +54,10 @@
       139: ['Remember little Omanyte? It grew into Omastar!', 'Those tentacles could grip a shell so tightly that Omastar could crack it open with its beak.'],
       140: ['See that smooth dome? You might walk right past it on a beach. It’s Kabuto!', 'Look underneath and you’ll find its legs. Imagine a whole seabed of little domes scuttling away!'],
       141: ['Kabuto grew into Kabutops. Look at the shape of those forearms!', 'Imagine finding the imprint of just one of those blades and trying to picture the rest of the Pokémon.'],
+      345: ['Would you have mistaken this for a flower? I did!', 'Lileep clung to the sea floor and waited for dinner to swim right up to it.'],
+      346: ['Now look at the stalk on Cradily, the grown-up form of Lileep.', 'Imagine that long neck peering over a reef!'],
+      347: ['Here’s Anorith. See those little fins along its sides?', 'I can almost see them rippling as it swims.'],
+      348: ['Anorith grew into Armaldo! Its armor makes it look so heavy.', 'Those plates fit together beautifully. Look how much room the claws have to move!'],
       142: ['Ancient Pokémon flew, too! This one was Aerodactyl.', 'A shell can leave a mark in rock, but a drop of tree resin can harden into amber. What a tiny clue for such enormous wings!']
     };
     const pool = Data.SPECIES_LIST.filter(s => s.traits.includes('fossil_revival_only'));

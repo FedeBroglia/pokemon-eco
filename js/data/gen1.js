@@ -291,10 +291,21 @@
   const BUNDLE = PokeEco.PokeApiBundle || null;
   const BUNDLE_POKEMON = (BUNDLE && BUNDLE.pokemon) || {};
 
-  const SPECIES_LIST = RAW_GEN1.map(function (row) {
+  const regions = PokeEco.Regions;
+  const hooks = regions.hooks;
+  const more = regions.roster.map(sp => {
+    const time = sp.tags.find(t=>['day','night','dawn','dusk'].includes(t));
+    const temp = sp.tags.find(t=>['humid','cold','hot'].includes(t));
+    const traits = sp.tags.filter(t=>t!==time && t!==temp);
+    if (regions.fields.dig.includes(sp.id)) traits.push('dig_capable');
+    const escape = [161,177,190,198,234,280,349,352,359].includes(sp.id) ? 'skittish' : 'standard';
+    return [sp.id,sp.name,sp.types,sp.heightDm,sp.stage,sp.captureRate,sp.baseXp,sp.biomes,
+      { api:sp, osm:sp.osm, time, temp, traits, escape }];
+  });
+  const SPECIES_LIST = RAW_GEN1.concat(more).map(function (row) {
     const id = row[0];
     const extras = row[8] || {};
-    const api = BUNDLE_POKEMON[String(id)] || null;
+    const api = extras.api || BUNDLE_POKEMON[String(id)] || null;
     const isLegendary = row[4] === 0;
 
     // Expand 'water' into 'freshwater' and/or 'saltwater' + add new biomes
@@ -310,8 +321,9 @@
     });
     const biomes = uniqueList(baseBiomes.concat(collectExtras(EXTRA_BIOMES_BY_ID, id)));
     const osm = uniqueList((extras.osm || []).concat(collectExtras(EXTRA_OSM_BY_ID, id)));
-    const traits = uniqueList(collectExtras(TRAITS_BY_ID_MAP, id).concat(extras.dig ? ['dig_capable'] : []));
-    const escapeBehavior = ESCAPE_BEHAVIOR_BY_ID[id] || 'standard';
+    const traits = uniqueList(collectExtras(TRAITS_BY_ID_MAP, id).concat(extras.traits || [], extras.dig ? ['dig_capable'] : []));
+    const evo = [].concat(extras.evo || [], regions.rules[id] || []);
+    const escapeBehavior = extras.escape || ESCAPE_BEHAVIOR_BY_ID[id] || 'standard';
 
     return {
       id: id,
@@ -332,7 +344,10 @@
       apiHabitat: api && api.apiHabitat ? api.apiHabitat : '',
       apiFlavor: api && api.apiFlavor ? api.apiFlavor : '',
       stage: row[4],
-      rarityTier: getDefaultRarityTier(id),
+      rarityTier: api?.rarity || getDefaultRarityTier(id),
+      legendary: !!(api?.legendary || api?.isLegendary),
+      mythical: !!(api?.mythical || api?.isMythical),
+      evolutionOnly: hooks['Evolution only'].includes(id),
       catchRate: api && typeof api.captureRate === 'number' ? api.captureRate : row[5],
       baseXp: api && api.baseXp ? api.baseXp : row[6],
       biomes: biomes,
@@ -343,11 +358,13 @@
       behavior: extras.behavior || null,
       escapeBehavior: escapeBehavior,
       traits: traits,
-      evo: extras.evo || null,
+      evo: evo.length > 1 ? evo : evo[0] || null,
       dig: traits.indexOf('dig_capable') !== -1,
-      canBeDitto: !isLegendary && !NO_DITTO_IDS[id],
+      canBeDitto: !isLegendary && !NO_DITTO_IDS[id] && !['rare','ultra_rare','special'].includes(api?.rarity) && !traits.includes('fossil_revival_only'),
       weightMult: DEFAULT_WEIGHT_MULT_BY_ID[id] || 1.0,
-      flavor: extras.flavor || ''
+      flavor: extras.flavor || (api?.biomes?.length
+        ? 'Often found around ' + biomes.map(b=>({grassland:'grasslands',mountain:'mountains',forest:'forests',park:'parks',beach:'beaches',volcanic:'volcanic slopes',glacier:'glaciers',freshwater:'rivers and lakes',saltwater:'coastal waters',city:'towns',wetland:'wetlands',desert:'deserts',industrial:'industrial areas',cave:'caves'}[b] || b)).join(' and ') + '.'
+        : api?.genus || '')
     };
   });
 
@@ -377,10 +394,20 @@
   });
 
   // Gen 5 Animated Sprites (PokeAPI/sprites — official Black/White animated GIFs + Gens 6-9 ready!)
-  function getGen5AnimatedUrl(id, shiny, back) {
+  function weatherSpecies(id, env) {
+    const sp = SPECIES_BY_ID[id];
+    if (id !== 351) return sp;
+    const form = env?.weather === 'rain' || env?.thunderstorm ? 'rainy' : env?.weather === 'snow' ? 'snowy'
+      : env?.weather === 'clear' && env.time === 'day' ? 'sunny' : '';
+    if (!form) return sp;
+    const [type,folder] = {sunny:['Fire','0001'],rainy:['Water','0002'],snowy:['Ice','0003']}[form];
+    return {...sp,form,types:[type],fieldId:'0351/'+folder};
+  }
+
+  function getGen5AnimatedUrl(id, shiny, back, form) {
     const base = 'assets/battle/';
     const dir = (back ? 'back/' : '') + (shiny ? 'shiny/' : '');
-    return base + dir + id + '.gif';
+    return base + dir + id + (id===351 && form ? '-'+form : '') + '.gif';
   }
 
   function getSpriteUrl(id, shiny) {
@@ -464,11 +491,11 @@
     metal_coat:    { id: 'metal_coat',    name: 'Metal Coat',    category: 'held',  price: 2400, desc: 'Held Item: metallic film used for special item-equipped evolutions.' },
     dragon_scale:  { id: 'dragon_scale',  name: 'Dragon Scale',  category: 'held',  price: 2600, desc: 'Held Item: tough lustrous scale used for special item-equipped evolutions.' },
     fire_stone:    { id: 'fire_stone',    name: 'Fire Stone',    category: 'stone', stone: 'fire',    price: 2100, desc: 'Evolves Vulpix, Growlithe, or Eevee.' },
-    water_stone:   { id: 'water_stone',   name: 'Water Stone',   category: 'stone', stone: 'water',   price: 2100, desc: 'Evolves Poliwhirl, Shellder, Staryu, or Eevee.' },
+    water_stone:   { id: 'water_stone',   name: 'Water Stone',   category: 'stone', stone: 'water',   price: 2100, desc: 'Evolves Poliwhirl, Shellder, Staryu, Eevee, or Lombre.' },
     thunder_stone: { id: 'thunder_stone', name: 'Thunder Stone', category: 'stone', stone: 'thunder', price: 2100, desc: 'Evolves Pikachu or Eevee.' },
-    leaf_stone:    { id: 'leaf_stone',    name: 'Leaf Stone',    category: 'stone', stone: 'leaf',    price: 2100, desc: 'Evolves Gloom, Weepinbell, or Exeggcute.' },
-    moon_stone:    { id: 'moon_stone',    name: 'Moon Stone',    category: 'stone', stone: 'moon',    price: 2400, desc: 'Evolves Nidorina, Nidorino, Clefairy, or Jigglypuff.' },
-    linking_cord:  { id: 'linking_cord',  name: 'Linking Cord',  category: 'trade', price: 2500, desc: 'Offline mainline trade-evolution item for Kadabra, Machoke, Graveler, and Haunter.' },
+    leaf_stone:    { id: 'leaf_stone',    name: 'Leaf Stone',    category: 'stone', stone: 'leaf',    price: 2100, desc: 'Evolves Gloom, Weepinbell, Exeggcute, or Nuzleaf.' },
+    moon_stone:    { id: 'moon_stone',    name: 'Moon Stone',    category: 'stone', stone: 'moon',    price: 2400, desc: 'Evolves Nidorina, Nidorino, Clefairy, Jigglypuff or Skitty.' },
+    linking_cord:  { id: 'linking_cord',  name: 'Linking Cord',  category: 'trade', price: 2500, desc: 'Evolves certain Pokémon. Some must hold a special item when you use the cord.' },
     honey_lure:    { id: 'honey_lure',    name: 'Honey Lure',    category: 'lure',     price: 500,  desc: 'Draws extra encounters in your habitat.' },
     fishing_lure:  { id: 'fishing_lure',  name: 'Fishing Lure',  category: 'field',    price: 120,  desc: 'Limited bait consumed (1× per cast) when fishing at Water Ripples.' },
     repel:         { id: 'repel',         name: 'Repel',         category: 'field',    price: 350,  desc: 'Avoid automatic wild encounters for 30 minutes.' },
@@ -489,6 +516,8 @@
     super_rod:     { id: 'super_rod',     name: 'Super Rod',     category: 'rod',   price: 3500, desc: 'Master fishing rod for Water Ripples (Gyarados, Dratini, Lapras, Seadra, Slowbro).' },
     helix_fossil:  { id: 'helix_fossil',  name: 'Helix Fossil',  category: 'fossil', price: 0, revivesTo: 138, art: 'assets/items/helix_fossil.png', desc: 'A fossil of an ancient Pokémon that lived in the sea. Its shell coils into a tight spiral.' },
     dome_fossil:   { id: 'dome_fossil',   name: 'Dome Fossil',   category: 'fossil', price: 0, revivesTo: 140, art: 'assets/items/dome_fossil.png', desc: 'A fossil of an ancient Pokémon that lived on the seabed. Its hard shell is shaped like a dome.' },
+    root_fossil:   { id: 'root_fossil', name: 'Root Fossil', category:'fossil', price:0, revivesTo:345, art:'assets/items/root_fossil.png', desc:'An ancient fossil from the ocean floor. A branching imprint resembles a cluster of roots.' },
+    claw_fossil:   { id: 'claw_fossil', name: 'Claw Fossil', category:'fossil', price:0, revivesTo:347, art:'assets/items/claw_fossil.png', desc:'A fossil preserved in seabed rock. Two long claws are still clearly visible.' },
     old_amber:     { id: 'old_amber',     name: 'Old Amber',     category: 'fossil', price: 0, revivesTo: 142, art: 'assets/items/old_amber.png', desc: 'A piece of amber formed from ancient tree resin. Traces of a Pokémon’s DNA are preserved inside.' }
   };
 
@@ -578,7 +607,20 @@
     flash:       [1,2,3,12,25,26,35,36,39,40,43,44,45,46,47,48,49,52,53,54,55,63,64,65,69,70,71,79,80,81,82,96,97,100,101,102,103,113,114,120,121,122,124,125,137,145,150,151]
   };
 
+  for (const key of Object.keys(FIELD_MOVE_LEARNERS)) FIELD_MOVE_LEARNERS[key].push(...regions.fields[key]);
+  for (const [id,name,desc] of [
+    ['sun_stone','Sun Stone','Evolves Gloom or Sunkern.'],
+    ['up_grade','Up-Grade','Data that helps Porygon evolve with a Linking Cord.'],
+    ['deep_sea_tooth','Deep Sea Tooth','A sharp tooth for Clamperl to hold when using a Linking Cord.'],
+    ['deep_sea_scale','Deep Sea Scale','A silvery scale for Clamperl to hold when using a Linking Cord.'],
+    ['prism_scale','Prism Scale','A shimmering scale that helps Feebas evolve.']
+  ]) {
+    const held = !['sun_stone','prism_scale'].includes(id);
+    ITEMS[id] = {id,name,desc,price:2400,category:held?'held':ITEMS.water_stone.category};
+    if (held) HELD_ITEM_IDS.push(id);
+  }
   PokeEco.Data = {
+    hooks, weatherSpecies,
     FOSSILS: Object.values(ITEMS).filter(item => item.category === 'fossil'),
     SPECIES_LIST: SPECIES_LIST,
     SPECIES_BY_ID: SPECIES_BY_ID,

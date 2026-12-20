@@ -91,6 +91,13 @@ Start with a short record in the change description. Include the stable ID, name
 - [ ] Give new mission messages an assignment ID. Show the shared mission card under the invitation with live progress, advancement and completed state. Check delayed delivery, old saves and duplicate reward prevention.
 - [ ] Verify the catch report gives one party XP total with no individual list. Keep trainer victory music free of placeholder chimes. Test Pause and Play between tracks, during scene changes and after backgrounding. Sound effects and cries must remain independent.
 
+## Regional data and regression checks
+
+- [ ] Edit `tools/regional-habitats.json` and the rules in `tools/regions.py`. From the repository root run `python tools/regions.py "<PokeAPI data/v2/csv>" "<Downloaded assets>"` and then `node tools/import-assets.cjs "<Downloaded assets>"`. Review generated data, credits and asset changes together.
+- [ ] Run `node --test tests/regions.test.cjs`. Verify all 386 entries, starter choices, the 213 wild additions and 22 exclusions. Check the baby egg pool independently of egg acquisition. Only use airborne poses when both variants support them. Shiny Delibird lacks a Float sheet.
+- [ ] Exercise held trades with either cost missing, each branching evolution after reload and the extra Shedinja with and without room and a ball. Check bonus registration and one HP. Check direct damage and status separately.
+- [ ] Test weather changes across the map, capture and battle. Verify Castform keeps its identity and research pays once. Reveal Kecleon before catching it. Check that migration, field moves and companions respect exclusions.
+
 ## Before release
 
 Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `git diff --check`. Exercise a phone-sized layout with simulated GPS, an old save and a new save. Test back navigation, reduced motion and missing network data. Update changed script and stylesheet versions in `index.html`. For an approved release verify that Pages serves the tested files.

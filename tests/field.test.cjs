@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 global.window = global;
 for (const moduleName of [
-  'data/pokeapi_bundle', 'data/gen1', 'data/combatData', 'data/skyCalendar',
+  'data/pokeapi_bundle', 'data/regions','data/gen1', 'data/combatData', 'data/skyCalendar',
   'engine/storage', 'engine/partnerMotion', 'engine/missions', 'engine/combat', 'engine/worldApi', 'engine/fieldRules', 'engine/ecology', 'engine/distanceService', 'engine/idleModes', 'engine/oak', 'engine/progression', 'engine/landscape', 'ui/inbox'
 ]) require('../js/' + moduleName + '.js');
 
@@ -229,7 +229,8 @@ test('ground loot includes potions and small cash awards', () => {
     }
     assert.equal(counts.fire_stone,5);
     assert.equal(counts.linking_cord,10);
-    assert.equal(roll(0.9425,0.999).item.id,'moon_stone');
+    assert.equal(roll(0.9425,0.8).item.id,'moon_stone');
+    assert.equal(roll(0.9425,0.999).item.id,'sun_stone');
     assert.equal(roll(0.94375).item.id,'potion');
   } finally { Math.random = originalRandom; }
 });
@@ -624,9 +625,10 @@ test('friendship is qualitative, ancient lessons have prerequisites and Oak reco
   const tips = [5,70,150,210,255].map(friendship=>PokeEco.Oak.friendship({speciesId:1,friendship}).join(' '));
   assert.equal(new Set(tips).size,5);
   for (const tip of tips) assert.doesNotMatch(tip,/\d/);
-  for(let i=0;i<5;i++) assert.ok(PokeEco.Mail.fossilLesson(s).length);
+  for(let i=0;i<9;i++) assert.ok(PokeEco.Mail.fossilLesson(s).every(Boolean));
   assert.equal(s.fossilLessons[0],138);
-  assert.equal(new Set(s.fossilLessons).size,5);
+  assert.equal(new Set(s.fossilLessons).size,9);
+  for(const id of [138,345,347]) assert.ok(s.fossilLessons.indexOf(id)<s.fossilLessons.indexOf(id+1));
   assert.ok(s.fossilLessons.indexOf(140)<s.fossilLessons.indexOf(141));
   assert.match(PokeEco.Oak.where(Data.SPECIES_BY_ID[19],[],true)[0],/A Rattata!.*registered/);
 });
@@ -855,8 +857,8 @@ test('stones are required at every level and get consumed',()=>{
 });
 test('fossil specimens cycle independently from the ancient species notebook',()=>{
   const s={};
-  const items=Array.from({length:4},()=>PokeEco.Mail.specimen(s).item);
-  assert.deepEqual(items,['helix_fossil','dome_fossil','old_amber','helix_fossil']);
+  const items=Array.from({length:6},()=>PokeEco.Mail.specimen(s).item);
+  assert.deepEqual(items,['helix_fossil','dome_fossil','root_fossil','claw_fossil','old_amber','helix_fossil']);
   assert.equal(s.fossilLessons,undefined);
 });
 
