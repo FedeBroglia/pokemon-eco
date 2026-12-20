@@ -1999,8 +1999,54 @@ body.play-mode .setup-panel {
   background: linear-gradient(180deg, #bae6fd 0%, #e0f2fe 52%, #f0f9ff 52%, #7dd3fc 100%);
 }
 
+/* Night belongs to the landscape. Keep sprites, health bars and controls at full color. */
 .enc-stage.stage-night {
-  filter: brightness(0.76) saturate(0.95) hue-rotate(8deg);
+  --night-horizon: 52%;
+  --night-near: #193e49;
+  --night-far: #418478;
+  background:
+    radial-gradient(ellipse 62% 13% at 56% 58%, #b7fff523, transparent 90%),
+    linear-gradient(180deg, #101b45, #283e83 26%, #739cd6 var(--night-horizon),
+      var(--night-far) var(--night-horizon), var(--night-near));
+}
+.stage-night:is(.biome-freshwater, .biome-saltwater) {
+  --night-horizon: 50%; --night-far: #397db2; --night-near: #102859;
+}
+.stage-night:is(.biome-beach, .biome-desert) {
+  --night-far: #a29799; --night-near: #54425f;
+}
+.stage-night:is(.biome-mountain, .biome-city, .biome-industrial) {
+  --night-far: #626f9d; --night-near: #282f54;
+}
+.stage-night.biome-volcanic { --night-far: #88516a; --night-near: #321f40; }
+.stage-night:is(.biome-forest, .biome-rainforest, .biome-wetland) {
+  --night-horizon: 48%; --night-far: #2b786e; --night-near: #113447;
+}
+.stage-night:is(.biome-glacier, .biome-tundra, .biome-alpine) { --night-far: #a0d4ee; --night-near: #406aa2; }
+.stage-night.biome-cave {
+  background: linear-gradient(#211c41, #55517c 52%, #736890 52%, #322943);
+}
+.enc-stage.stage-night:not(.biome-cave)::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--night-horizon);
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 5% 38%, #a2c7ff 1px, transparent 1.4px),
+    radial-gradient(circle at 17% 63%, #f7fcff 1px, transparent 1.5px),
+    radial-gradient(circle at 24% 8%, #9bd7fc 1px, transparent 1.5px),
+    radial-gradient(circle at 33% 46%, #dbeaff 1px, transparent 1.5px),
+    radial-gradient(circle at 42% 83%, #f7fbff 1px, transparent 1.5px),
+    radial-gradient(circle at 49% 31%, #9dcdff 1px, transparent 1.4px),
+    radial-gradient(circle at 61% 19%, #fff7d9 1px, transparent 1.6px),
+    radial-gradient(circle at 68% 57%, #d4fcff 1px, transparent 1.5px),
+    radial-gradient(circle at 71% 53%, #abd4ff 1px, transparent 1.4px),
+    radial-gradient(circle at 84% 39%, #ecfffe 1px, transparent 1.6px),
+    radial-gradient(circle at 89% 72%, #a6dbff 1px, transparent 1.5px),
+    radial-gradient(circle at 94% 16%, #ccf4ff 1px, transparent 1.4px);
+  background-size: min(100%, 416px) 100%;
+  mask-image: linear-gradient(black 40%, transparent 98%);
 }
 
 .enc-stage.stage-dusk,
@@ -3913,7 +3959,7 @@ body:not(.dev-mode) [data-dev-only="1"] {
 .partner-rare-bubble {
   position: absolute;
   left: 50%;
-  bottom: calc(100% - 46px);
+  bottom: 72px;
   transform: translateX(-50%);
   z-index: 16;
   width: 56px;

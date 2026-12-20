@@ -51,6 +51,9 @@ Start with a short record in the change description. Include the stable ID, name
 
 - [ ] Render new missions with the shared list in `js/ui/inbox.js`. Compare each card in PokéNav and the giver’s thread at phone and desktop widths. Test progress, stage transitions and a single reward claim from either entry point. Confirm completed cards are disabled and sorted last.
 
+- [ ] Test partner movement with slow walks, changes of direction, fast travel and GPS jumps. Check the return from field tasks, carrying a souvenir while following and claiming it once. Measure rare alert placement on tall, short and hovering poses using the visible frame bounds.
+- [ ] For new habitats, check night colors in wild battles, trainer battles and catching. Keep night styling on the scenery. Check that sprites, HP bars and controls retain their daytime colors and that enclosed areas have no sky.
+
 ## Before release
 
 Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `git diff --check`. Exercise a phone-sized layout with simulated GPS, an old save and a new save. Test back navigation, reduced motion and missing network data. Update changed script and stylesheet versions in `index.html`. For an approved release verify that Pages serves the tested files.

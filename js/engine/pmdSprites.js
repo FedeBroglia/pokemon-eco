@@ -52,8 +52,8 @@
 
   // Measures the exact lowest non-transparent pixel inside each row of a PMD sprite sheet
   // so grounded walking Pokémon sit flush on their shadow with zero empty-padding gap!
-  function measureRowFootOffsets(img, frameW, frameH, rows, cols) {
-    const offsets = [];
+  function measureFrameBounds(img, frameW, frameH, rows, cols) {
+    const offsets = [], tops = [];
     try {
       const c = document.createElement('canvas');
       c.width = img.naturalWidth;
@@ -81,6 +81,20 @@
             break;
           }
         }
+        // Cache the top of each pose while the sheet is already in memory.
+        for (let col = 0; col < cols; col++) {
+          const left = col * frameW;
+          let top = 0;
+          scan: for (let y = rowTop; y < rowBot; y++) {
+            for (let x = left; x < left + frameW; x++) {
+              if (data[(y*w+x)*4+3] > 20) {
+                top = y - rowTop;
+                break scan;
+              }
+            }
+          }
+          tops.push(top);
+        }
         // Pixels of transparent padding below the sprite's feet in this row
         const padBottom = lowestYInFrame >= 0 ? (frameH - 1 - lowestYInFrame) : 0;
         offsets.push(padBottom);
@@ -88,7 +102,7 @@
     } catch (e) {
       for (let r = 0; r < rows; r++) offsets.push(0);
     }
-    return offsets;
+    return {footPadByRow:offsets, topByFrame:tops};
   }
 
   function pad4(id) {
@@ -202,7 +216,7 @@
       record.img = img;
       record.cols = Math.max(1, Math.round(img.naturalWidth / (frameW || 32)));
       record.rows = Math.max(1, Math.round(img.naturalHeight / (frameH || 32)));
-      record.footPadByRow = measureRowFootOffsets(img, frameW || 32, frameH || 32, record.rows, record.cols);
+      Object.assign(record, measureFrameBounds(img, frameW || 32, frameH || 32, record.rows, record.cols));
     };
     img.onerror = function () {
       if (shiny && !triedFallback) {
@@ -368,7 +382,8 @@
       }
     }
 
-    return { animUsed: spec.animName, fileAnimUsed: spec.fileAnimName, rows: sheet.rows, cols: sheet.cols };
+    const top = dy + (sheet.topByFrame[rowIdx * sheet.cols + frameIdx] || 0) * scale;
+    return { top, animUsed: spec.animName, fileAnimUsed: spec.fileAnimName, rows: sheet.rows, cols: sheet.cols };
   }
 
   // Preload common animations for a species (Walk, Idle, Sleep) so transitions are instant!

@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 global.window = global;
 for (const moduleName of [
   'data/pokeapi_bundle', 'data/gen1', 'data/combatData', 'data/skyCalendar',
-  'engine/storage', 'engine/missions', 'engine/combat', 'engine/worldApi', 'engine/ecology', 'engine/distanceService', 'engine/idleModes', 'engine/oak', 'engine/progression', 'engine/landscape', 'ui/inbox'
+  'engine/storage', 'engine/partnerMotion', 'engine/missions', 'engine/combat', 'engine/worldApi', 'engine/ecology', 'engine/distanceService', 'engine/idleModes', 'engine/oak', 'engine/progression', 'engine/landscape', 'ui/inbox'
 ]) require('../js/' + moduleName + '.js');
 
 const { Ecology, Combat, WorldApi, Data, DistanceService } = PokeEco;
@@ -936,4 +936,40 @@ test('fossil chat and inventory share the 24px FireRed icons',()=>{
     assert.equal(icon.readUInt32BE(20),24);
     assert.ok(icon.includes('tRNS'));
   }
+});
+
+test('partner sets its own pace, pauses nearby and catches up after a large jump',()=>{
+  const M=111320, player={lat:0,lon:0,speedMs:1.5};
+  const step=PokeEco.PartnerMotion.advance;
+  const start={lat:-20/M,lon:0};
+  const walk=step(start,player,100);
+  assert.ok(Math.abs(walk.lat*M+19.74)<1e-6);
+  assert.deepEqual(walk,step(start,{...player,speedMs:40},100));
+  const half=step(start,player,50);
+  assert.ok(Math.abs(step(half,player,50).lat-walk.lat)<1e-10);
+  const idle=step({lat:-13/M,lon:0},player,100);
+  assert.equal(idle.moving,false);
+  assert.equal(step({...idle,following:true},player,100).moving,true);
+  const jump=step({lat:-110/M,lon:0},player,100);
+  assert.ok(jump.teleported && Math.abs(jump.lat*M+27)<0.01);
+  let tail=jump;
+  for(let i=0;i<100;i++)tail=step(tail,player,100);
+  assert.equal(tail.moving,false);
+  assert.ok(Math.abs(tail.lat*M+10)<0.01);
+  const overlap=step(player,player,0);
+  assert.ok(Math.hypot(overlap.lat,overlap.lon)*M>=1.99);
+});
+
+test('partner can pass the trainer to fetch an item and return without landing on the trainer',()=>{
+  const step=PokeEco.PartnerMotion.advance;
+  const M=111320, player={lat:0,lon:0}, item={lat:35/M,lon:0};
+  let pos={lat:-14/M,lon:0};
+  for(let i=0;i<90;i++) {
+    pos=step(pos,player,33,item);
+    assert.ok(Math.hypot(pos.lat,pos.lon)*M>=1.99);
+  }
+  assert.ok(Math.abs(pos.lat-item.lat)*M<1);
+  for(let i=0;i<70;i++)pos=step(pos,player,33,{...player,returning:true});
+  const gap=Math.hypot(pos.lat,pos.lon)*M;
+  assert.ok(gap>4 && gap<=5.2);
 });

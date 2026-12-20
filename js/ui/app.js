@@ -483,6 +483,8 @@
   let redLastStepTs = 0;
   let lastPartnerVisualKey = '';
   let lastPartnerHop = 0, partnerExcited = false;
+  let partnerFollowing = false;
+  let partnerLastStep = 0;
   let partnerLat = null;
   let partnerLon = null;
   let partnerTargetLat = null;
@@ -3793,7 +3795,7 @@
         updateRedSpriteDom(now);
       }
 
-      // 2. Smoothly glide & animate Following Partner Pokémon (Lead Party Pokémon — zero snapping/jumping!)
+      // 2. Move and animate the following partner.
       stepAndRenderPartnerSprite(now);
 
       // 3. Animate Water Ripples, Pollen Clouds, Fading Footsteps & Live Context Music (~320ms tick)
@@ -5596,7 +5598,7 @@
     showToast(msg, 'partner', toastIco);
   }
 
-  // Smoothly glides the Partner Pokémon behind Red at 65ms intervals (eliminates sudden teleport-jumps & animation flicker!)
+  // Use elapsed time so the partner moves at the same pace across frame rates.
   function stepAndRenderPartnerSprite(now) {
     if (!partnerMarker || !PmdSprites) return;
     const partner = getLeadPartner();
@@ -5620,8 +5622,15 @@
       partnerAnimStartedAt = now;
     }
 
+    if (!walker || partnerLat === null) return;
+    // Abandon a distant search after a large GPS jump, keeping any existing reward.
+    if ((partnerPickupAnim?.phase === 'going' || partnerPickupAnim?.phase === 'searching') &&
+        WorldApi.haversineMeters(walker.lat,walker.lon,partnerPickupAnim.targetLat,partnerPickupAnim.targetLon) > PokeEco.PartnerMotion.teleportAt) {
+      partnerPickupAnim.phase = 'returning';
+    }
+
     // Drive Partner Go-Fetch Souvenir Animation state machine (FAST run out & back, waits for click to claim!)
-    if (partnerPickupAnim && walker && partnerLat !== null) {
+    if (partnerPickupAnim) {
       if (partnerPickupAnim.phase === 'going') {
         partnerTargetLat = partnerPickupAnim.targetLat;
         partnerTargetLon = partnerPickupAnim.targetLon;
@@ -5808,30 +5817,20 @@
       partnerAutoGatherTarget = null;
     }
 
-    let isGliding = false;
-    if (partnerLat !== null && partnerTargetLat !== null && !(partnerPickupAnim && partnerPickupAnim.phase === 'searching')) {
-      const dist = WorldApi.haversineMeters(partnerLat, partnerLon, partnerTargetLat, partnerTargetLon);
-      if (dist > 0.8) {
-        const cosLat = Math.max(0.2, Math.cos((partnerLat * Math.PI) / 180));
-        const dy = partnerTargetLat - partnerLat;
-        const dx = (partnerTargetLon - partnerLon) * cosLat;
-        partnerHeadingRad = Math.atan2(dx, dy);
-
-        // Fast 28 m/s sprint (~2.5x normal speed) when fetching a souvenir, auto-gathering items, or running to a field ability!
-        if (dist > 90) {
-          partnerLat = partnerTargetLat;
-          partnerLon = partnerTargetLon;
-        } else {
-          const isFastAction = (partnerPickupAnim && (partnerPickupAnim.phase === 'going' || partnerPickupAnim.phase === 'returning')) || !!partnerAbilityTarget || !!partnerAutoGatherTarget;
-          const baseGlide = isFastAction ? 28.0 : Math.max(2.4, (walker ? walker.speedMs : 1.5) * 1.15);
-          const stepM = Math.min(dist, baseGlide * 0.065);
-          const frac = stepM / dist;
-          partnerLat += dy * frac;
-          partnerLon += (partnerTargetLon - partnerLon) * frac;
-          isGliding = true;
-        }
-        partnerMarker.setLngLat([partnerLon, partnerLat]);
-      }
+    const phase = partnerPickupAnim?.phase;
+    const onErrand = phase === 'going' || phase === 'returning' || partnerAbilityTarget || partnerAutoGatherTarget;
+    const task = onErrand ? {lat:partnerTargetLat, lon:partnerTargetLon, returning:phase === 'returning'} : null;
+    const elapsed = phase === 'searching' ? 0 : now - partnerLastStep;
+    partnerLastStep = now;
+    const step = PokeEco.PartnerMotion.advance(
+      {lat:partnerLat, lon:partnerLon, following:partnerFollowing}, walker, elapsed, task);
+    partnerFollowing = step.following;
+    const isGliding = step.moving;
+    if (isGliding || step.teleported) {
+      partnerLat = step.lat;
+      partnerLon = step.lon;
+      if (step.heading !== undefined) partnerHeadingRad = step.heading;
+      partnerMarker.setLngLat([partnerLon, partnerLat]);
     }
 
     const sp = Data.SPECIES_BY_ID[partner.speciesId];
@@ -5922,7 +5921,7 @@
 
     const elevMode = partnerState === 'sleep' ? 'grounded' : getOverworldElevationMode(sp, env.onWater);
 
-    PmdSprites.drawSpriteFrame(canvas, {
+    const partnerFrame = PmdSprites.drawSpriteFrame(canvas, {
       speciesId: sp.id,
       animPrefs: animPrefs,
       shiny: !!partner.shiny,
@@ -5931,42 +5930,22 @@
       sizeScale: 1.0,
       elevationMode: elevMode
     });
+    if (rareStillOnMap && rareBubbleEl && partnerFrame) {
+      const bottom = (canvas.height - partnerFrame.top + 13) + 'px';
+      if (rareBubbleEl.style.bottom !== bottom) rareBubbleEl.style.bottom = bottom;
+    }
   }
 
-  function updatePartnerFollow(lat, lon, snapNow) {
-    if (!partnerMarker) return;
+  function updatePartnerFollow(lat, lon) {
+    if (!partnerMarker || partnerLat !== null) return;
     const partner = getLeadPartner();
     if (partner && PmdSprites) PmdSprites.preloadCommonAnims(partner.speciesId, !!partner.shiny);
-
-    const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
-    if (snapNow || partnerLat === null || partnerLon === null) {
-      partnerLat = lat - (10 / 111320);
-      partnerLon = lon - (4 / (111320 * cosLat));
-      partnerTargetLat = partnerLat;
-      partnerTargetLon = partnerLon;
-      partnerHeadingRad = 0;
-      partnerState = 'idle';
-      partnerMarker.setLngLat([partnerLon, partnerLat]);
-      return;
-    }
-
-    // Partner always keeps a comfortable personal buffer (~11m behind Red — never crowds on top of Red!)
-    if (partnerPickupAnim || partnerAbilityTarget || partnerAutoGatherTarget) return;
-    const dist = WorldApi.haversineMeters(partnerTargetLat, partnerTargetLon, lat, lon);
-    if (dist > 13.0) {
-      const dy = lat - partnerTargetLat;
-      const dLon = lon - partnerTargetLon;
-      const pull = (dist - 11.5) / dist;
-      partnerTargetLat += dy * pull;
-      partnerTargetLon += dLon * pull;
-    } else if (dist < 7.5 && dist > 0.1) {
-      // Gently step back if Red walks right into Partner so comfortable spacing is always preserved!
-      const dy = partnerTargetLat - lat;
-      const dLon = partnerTargetLon - lon;
-      const push = (9.5 - dist) / dist;
-      partnerTargetLat += dy * push;
-      partnerTargetLon += dLon * push;
-    }
+    const cosLat = Math.max(0.01, Math.cos(lat * Math.PI / 180));
+    partnerLat = lat - 10 / 111320;
+    partnerLon = lon - 4 / (111320 * cosLat);
+    partnerLastStep = Date.now();
+    partnerHeadingRad = 0;
+    partnerMarker.setLngLat([partnerLon, partnerLat]);
   }
 
   // --- Interactive FireRed GBA World Assets (Rare, Environmentally Accurate & On-Demand!) ---
@@ -8479,7 +8458,7 @@
     applyCameraPerspective(false);
     updateSpriteDepthSorting();
     updateRedSpriteDom();
-    updatePartnerFollow(walker.lat, walker.lon, true);
+    updatePartnerFollow(walker.lat, walker.lon);
     // Preload water tile for initial position before placing sparse biome-accurate objects
     WorldApi.detectWaterFromMapTile(walker.lat, walker.lon).then(function () {
       populateWorldAssetsAround(walker.lat, walker.lon, true);
@@ -8569,7 +8548,7 @@
     redLastLon = lon;
 
     mapMarker.setLngLat([lon, lat]);
-    updatePartnerFollow(lat, lon, panToCenter);
+    updatePartnerFollow(lat, lon);
     // Throttle GeoJSON overlay rebuilds cleanly (110ms keeps dotted bike/transit trails silky smooth!)
     if (panToCenter || now - lastOverlayUpdateTs >= (walker && walker.pace === 'transit' ? 220 : 110)) {
       lastOverlayUpdateTs = now;
