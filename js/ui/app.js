@@ -1104,6 +1104,7 @@
   }
 
   function bindEvents() {
+    bindMusicPlayer();
     $('btn-trainer-decline').onclick = handleUniversalBack;
     $('oak-dialogue-text').onclick = () => {
       if (!reveal($('oak-dialogue-text')) && !$('btn-oak-next').hidden) advanceOakIntroStep();
@@ -1430,7 +1431,7 @@
       $('btn-reset-music-config').addEventListener('click', function () {
         if (SoundFx) SoundFx.resetMusicAssignments();
         openMusicConfigModal();
-        showToast('Reset all Area, Tag & Action music back to Route 101.');
+        showToast('Restored the original playlists.');
       });
     }
     if ($('btn-open-sign-prefs')) {
@@ -2117,6 +2118,7 @@
     if ($('btn-oak-replay-close')) $('btn-oak-replay-close').hidden = !isReplayPreview;
     if ($('oak-starter-preview')) $('oak-starter-preview').hidden = true;
 
+    $('intro-music').hidden = SoundFx.getSettings().musicVol > 0 || SoundFx.isMuted();
     panel.hidden = false;
     renderOakIntroStep();
     syncActiveMusicContext();
@@ -2625,45 +2627,128 @@
 
   // --- Clean Situation > Biome Multi-Track Crossfading BGM Context Resolver ---
   function syncActiveMusicContext() {
-    if (!SoundFx || !SoundFx.setMusicContext) return;
-    let action = '';
-    if ($('setup-panel') && !$('setup-panel').hidden) {
-      action = 'oak_intro'; // Reserved silent slot until user provides an Oak Intro .ogg track!
-    } else if (activeEncounter && $('encounter-box') && !$('encounter-box').hidden) {
-      action = 'encounter';
-    } else if (activeTab === 'mart') {
-      action = 'mart';
-    } else if ($('pokecenter-modal') && !$('pokecenter-modal').hidden) {
-      action = 'nurse_joy';
-    } else if ($('fossil-modal') && !$('fossil-modal').hidden) {
-      action = 'fossil_maniac';
-    } else {
-      const mode = getRedSpriteMode();
-      if (mode === 'surf' || mode === 'surf_fish') action = 'surfing';
-      else if (mode === 'bike') action = 'biking';
+    if (!SoundFx) return;
+    const scenes = [];
+    const showing = id => $(id) && !$(id).hidden;
+    const push = (key, token) => {
+      if (Object.hasOwn(PokeEco.musicMap, key) && scenes.at(-1)?.key !== key) scenes.push({ key, token });
+    };
+    if (fieldReady && state?.started) {
+      const biome = ({ urban:'city', alpine:'mountain', rainforest:'forest', water:'freshwater', tundra:'glacier' })[env.biome] || env.biome;
+      push(PokeEco.musicMap[biome]?.category === 'environment' ? biome : 'grassland');
+      // Riding or travelling at speed never overrides the local playlist.
+      if (biome !== 'saltwater' && getRedSpriteMode().startsWith('surf')) push('surfing');
     }
+    if (state?.started) {
+      if (showing('fishing-minigame')) push('fishing');
+      if (showing('trainer-challenge-modal')) push($('trainer-challenge-modal').dataset.music);
+      for (const [id, key] of [['pokecenter','nurse_joy'], ['fossil','fossil_maniac'], ['chef','chef'],
+          ['caretaker','caretaker'], ['evo','evolution']]) {
+        if (showing(id + '-modal')) push(key);
+      }
+      if ($('egg-hatch-dialog').open) push('hatch');
+      if (showing('encounter-box')) {
+        const wild = activeBattle?.wildEncounter || activeEncounter;
+        if (activeBattle?.musicOutcome === 'win') push(activeBattle.mode === 'trainer' ? 'trainer_win' : 'wild_win');
+        else if (activeBattle?.musicOutcome === 'loss') { /* Silence continues across menus. */ }
+        else if (activeBattle?.mode === 'trainer') push('trainer_battle', activeBattle);
+        else if (wild) {
+          const id = Number(wild.speciesId || wild.species?.id);
+          push(id === 151 ? 'mew' : id === 150 ? 'mewtwo' :
+            [144,145,146].includes(id) || wild.species?.legendary ? 'legendary' : 'encounter', wild);
+        }
+      }
+    }
+    if (showing('setup-panel')) push('oak_intro');
+    if (state?.activeIdleSession) push(state.activeIdleSession.modeId);
+    SoundFx.setMusicContext(scenes);
+  }
 
-    SoundFx.setMusicContext({
-      action: action,
-      biome: env.biome || 'park'
+  function bindMusicPlayer() {
+    const banner = $('song-signboard'), area = $('location-signboard');
+    const toggle = $('show-song-popup'), title = $('playing-title');
+    let pending, hide, remove;
+    function clearBanner() {
+      clearTimeout(hide);
+      clearTimeout(remove);
+      banner.classList.remove('is-visible');
+      banner.hidden = true;
+      pending = '';
+    }
+    function display() {
+      if (!pending || !area.hidden || document.hidden) return;
+      $('song-name').textContent = pending;
+      pending = '';
+      banner.hidden = false;
+      void banner.offsetWidth;
+      banner.classList.add('is-visible');
+      hide = setTimeout(() => {
+        banner.classList.remove('is-visible');
+        remove = setTimeout(clearBanner, 380);
+      }, 3200);
+    }
+    new MutationObserver(() => {
+      if (!area.hidden && !banner.hidden) {
+        clearBanner();
+        pending = $('song-name').textContent;
+      }
+      display();
+    }).observe(area, { attributes: true, attributeFilter: ['hidden'] });
+    toggle.checked = SoundFx.getSettings().showSongPopup;
+    toggle.onchange = () => {
+      SoundFx.setSongPopup(toggle.checked);
+      if (!toggle.checked) clearBanner();
+    };
+    $('music-prev').onclick = SoundFx.previousTrack;
+    $('music-next').onclick = SoundFx.nextTrack;
+    $('intro-music').hidden = SoundFx.getSettings().musicVol > 0 || SoundFx.isMuted();
+    $('intro-music').onclick = () => {
+      SoundFx.setVolume('music', .3);
+      $('intro-music').hidden = true;
+    };
+    global.addEventListener('musicchange', ({ detail: info }) => {
+      const track = info.track;
+      const label = track && (track.title + (track.game ? ' · ' + track.game : ''));
+      title.textContent = info.quiet ? 'A moment of quiet' : info.unavailable ? 'Track unavailable' :
+        info.playing ? label : SoundFx.isMuted() || !SoundFx.getSettings().musicVol ? 'Music off' :
+        track ? 'Paused' : 'No song playing';
+      $('music-prev').disabled = $('music-next').disabled = !info.canSkip;
+      const trigger = PokeEco.musicMap[info.key];
+      const reason = trigger?.category === 'environment' ? 'Biome · ' + trigger.label : trigger?.label;
+      $('music-trigger').textContent = info.quiet ? 'Team defeated · 60 seconds of silence' :
+        reason ? reason + ' (' + info.key + ') · ' + info.reason + (info.total > 1 ? ' · ' + info.number + '/' + info.total : '') :
+        'Waiting for a music trigger';
+      if (!info.playing || info.category !== 'environment' || info.announce) clearBanner();
+      if (info.playing && info.category === 'environment' && info.announce && SoundFx.getSettings().showSongPopup) {
+        pending = label;
+        display();
+      }
     });
+    const changes = new MutationObserver(syncActiveMusicContext);
+    for (const id of ['setup-panel','evo-modal','idle-lock-overlay','encounter-box','battle-summary-panel',
+        'egg-hatch-dialog','fishing-minigame','trainer-challenge-modal','pokecenter-modal','fossil-modal',
+        'chef-modal','caretaker-modal']) {
+      if ($(id)) changes.observe($(id), {attributes: true, attributeFilter: ['open','hidden']});
+    }
+    syncActiveMusicContext();
   }
 
   function openMusicConfigModal() {
     const modal = $('music-config-modal');
     const list = $('music-config-list');
     if (!modal || !list || !SoundFx) return;
+    const library = $('music-library');
+    if (!library.children.length) PokeEco.Bgm.library().then(points => {
+      library.replaceChildren(...Object.keys(points).map(name => {
+        const option = document.createElement('option');
+        option.label = name;
+        option.value = PokeEco.Bgm.path(name);
+        return option;
+      }));
+    });
     const assigns = SoundFx.getMusicAssignments();
     const opts = SoundFx.MUSIC_TRACK_OPTIONS || [];
     const slots = SoundFx.MUSIC_SLOTS || [];
-    const curSettings = SoundFx.getSettings ? SoundFx.getSettings() : {};
-    const rotInp = $('ctrl-music-rotate-sec');
-    if (rotInp) {
-      rotInp.value = String(curSettings.playlistRotateSec || 150);
-      rotInp.onchange = function () {
-        if (SoundFx.setPlaylistRotateSec) SoundFx.setPlaylistRotateSec(rotInp.value);
-      };
-    }
     list.innerHTML = '';
 
     let lastGroup = '';
@@ -2675,7 +2760,7 @@
         h.textContent = slot.group;
         list.appendChild(h);
       }
-      const cur = assigns[slot.key] || { track: slot.defaultTrack || 'route101', customUrl: '' };
+      const cur = assigns[slot.key] || { track: 'playlist', customUrl: '' };
       const tracks = SoundFx.parseTrackPlaylist ? SoundFx.parseTrackPlaylist(cur.customUrl) : [];
       const row = document.createElement('div');
       row.className = 'music-slot-row';
@@ -2697,7 +2782,8 @@
       const urlIn = document.createElement('input');
       urlIn.type = 'text';
       urlIn.className = 'music-slot-url';
-      urlIn.placeholder = 'assets/audio/song1.ogg, assets/audio/song2.ogg';
+      urlIn.setAttribute('list', 'music-library');
+      urlIn.placeholder = PokeEco.musicMap[slot.id].tracks.map(t => t.title).join(', ');
       urlIn.value = cur.customUrl || '';
 
       sel.addEventListener('change', function () {
@@ -4994,6 +5080,7 @@
     try {
       await wait(900);
       if (!valid()) return;
+      SoundFx?.duckMusic(true);
       SoundFx?.playFieldMove('poke_flute');
       const player=mapMarker?.getElement()?.firstElementChild;
       if (player && PokeEco.musicNoteUrl && !reduced) {
@@ -5021,6 +5108,7 @@
       await wait(1200);
     } finally {
       scene.hidden=true;
+      SoundFx?.duckMusic(false);
       notes.forEach(n=>n.remove());
     }
     if (valid()) triggerMapSpawnEncounter(spawn,'flute',true);
@@ -11676,7 +11764,9 @@
     if (activeTab === 'storage' || activeTab === 'bag') renderStorage();
     setStatus(msg.replace(/\n/g, ' '));
     markEncounterFinished();
-
+    // Let the celebration finish over the field, independently of the short catch animation.
+    syncActiveMusicContext();
+    SoundFx?.playMusicCue('wild_win', 12000);
 
     if (catchCloseTimerId) clearTimeout(catchCloseTimerId);
     catchCloseTimerId = setTimeout(function () {
@@ -13001,6 +13091,7 @@
     modal.hidden = false;
 
     if (isNewDiscovery) {
+      SoundFx?.playMusicCue('registration');
       dexDiscoveryTimerId = setTimeout(function () {
         dexDiscoveryTimerId = null;
         title.textContent = numStr + ' ' + sp.name + (d.shinyCaught ? ' ★' : '');
@@ -13452,6 +13543,8 @@
   function fieldDialogue(npc, title, pages, action, callback) {
     if (!npc || !state.started || isAnyUiOverlayOpen()) return;
     const modal = $('trainer-challenge-modal');
+    modal.dataset.music = pendingFarewell ? 'trainer_win' :
+      ({ bug_catcher: 'bug_intro', fisherman: 'fish_intro' })[npc.kind] || npc.kind || 'oak_field';
     $('trainer-challenge-title').textContent = title;
     const portrait = $('trainer-challenge-sprite');
     const trainer = !!npc.team;
@@ -13801,6 +13894,8 @@
   function showBattleSummaryScreen(title, lines, onContinue) {
     if (!activeBattle) return;
     const outcome = activeBattle.foeUnit.mon.hp <= 0 ? 'win' : 'loss';
+    activeBattle.musicOutcome = outcome;
+    if (outcome === 'loss') SoundFx?.quietAfterLoss();
     if (Progression.finishBattle(state, activeBattle.mode, outcome)) {
       Storage.save(state);
       syncPokenavUnreadBadge();

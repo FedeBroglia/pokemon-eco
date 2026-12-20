@@ -1,11 +1,69 @@
-# Pokémon Eco — Custom BGM Audio Folder (`assets/audio/`)
+# Background music
 
-Drop your `.ogg` or `.mp3` soundtrack files directly into this folder (for example: `oak_intro.ogg`, `town_1.ogg`, `town_2.ogg`, `forest_1.ogg`, `ocean_1.ogg`, `wild_encounter.ogg`).
+## Local playtest
 
-## Assigning Single or Multi-Track Playlists
-1. Open **Audio** (top right) → **Customize Area & Action Music**.
-2. In any **Situation** (e.g., *Professor Oak Intro*, *Wild Encounter*, *Poké Mart*, *Surfing*, *Biking*) or **Biome** (e.g., *Urban / City*, *Park*, *Forest*, *Saltwater / Ocean*), paste one or more file paths separated by commas:
-   - Single track: `assets/audio/pallet_town.ogg`
-   - Multi-track playlist (auto-rotates with smooth crossfades!):
-     `assets/audio/pallet_town.ogg, assets/audio/viridian_city.ogg, assets/audio/cerulean_city.ogg`
-3. Switching biomes or situations smoothly crossfades (`~500ms`) between tracks, and multi-track playlists rotate smoothly from one song to the next!
+Run `node tools/music-preview.cjs` at the repository root. Open [the local game](http://127.0.0.1:5178/).
+The preview serves the same selected songs as the release. It binds only to this computer.
+The local save lives on a separate origin from the Pages game.
+
+Choose **Enable music** during the welcome or raise Music in **Menu → Sound**.
+Volume begins at zero. Previous and Next work in multi-song playlists outside encounters.
+The field playlist changes every 5–8 minutes of playback. Each biome draws without
+replacement during a visit and remembers the remaining songs when the player returns.
+Biking, travel, weather and ordinary menus leave the current song alone. The Sound menu
+shows the trigger and playlist position in Developer Mode.
+
+NPC themes continue through service screens. Each active idle mode has a song while
+the game is visible. Starting an encounter brings in the new recording at full gain.
+The same recording continues across a catch and a battle. After a loss, music pauses
+for one minute. A catch celebration runs for 12 seconds independently of the animation.
+The separate registration cue plays once, then the previous song resumes.
+Cries and effects have their own volume controls.
+
+Open **Sound → Customize Area & Action Music** to select one recording, enter paths
+separated by commas or mute a scene. Clear the path to restore a default selection.
+
+**Check a loop** opens [the audition page](../../loop-check.html) in a new tab.
+Pick a track, then jump to three seconds before its endpoint. Press the same
+button to replay the transition. The tool has its own volume and leaves game
+settings alone. Serve the project over HTTP so the browser can fetch audio.
+
+## Prepare the library
+
+Run these commands from the repository root with Python 3.10 or newer.
+Install the dependencies once, preferably in a virtual environment.
+
+```sh
+python -m pip install numpy scipy "soundfile>=0.13"
+python tools/music_loops.py
+node tools/prepare-soundtrack.cjs
+```
+
+The analyzer reads MP3s directly inside `public/assets/music/` and replaces
+`loop-points.json` there. Rerun it after adding or re-encoding tracks, then
+reload the game. For the original FLAC collection, replace the analysis
+command with the following command. It expects game and disc subfolders.
+
+```powershell
+python tools/music_loops.py --from-flac "path-to-your-music-library"
+```
+
+The importer preserves existing MP3s and the original FLACs. It keeps new
+MP3s only when it finds a repeat. The local recordings are ignored by Git.
+Update `js/data/musicMap.js` and run `node tools/prepare-soundtrack.cjs` to copy
+the listed tracks and their loop data to `assets/audio/music/`. Remove retired
+release copies when changing this list. The preparation script never deletes files.
+The registration recording is a single cue in `assets/audio/dex-registration.mp3`.
+
+The analyzer estimates a period from spectral autocorrelation, compares
+levels across repeated passages, then aligns the stereo waveforms to the
+sample. Both times are in seconds. The splice can fall inside a repeated
+phrase. Playback starts at zero, so the intro plays once. Tracks without a
+convincing match are printed as skipped and omitted from the manifest.
+
+Previously assigned files outside the library, such as `assets/audio/town.ogg`,
+retain whole-track playback. Remote URLs need to permit cross-origin fetches.
+For seamless loops, place the MP3 in the library and select its new path.
+
+Run `python -m unittest discover -s tests` and `node --test tests/*.test.cjs`
+to check detection and playback.

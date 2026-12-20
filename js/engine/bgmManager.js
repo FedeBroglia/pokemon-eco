@@ -1,0 +1,180 @@
+// Scene state retains positions, never decoded buffers. Short cues can pause each other.
+(function (P) {
+  'use strict';
+  P.createMusicPlayer = function (context, output, onChange, options = {}) {
+    const audio = options.audio || P.Bgm;
+    const clock = options.clock || window;
+    const now = options.now || Date.now;
+    const random = options.random || Math.random;
+    const cache = new Map(), cursors = new Map(), remainingSongs = new WeakMap();
+    let stack = [], cues = [], voice, playing, pending, timer, deadline, enabled = false;
+    let quietUntil = 0, wake, failed;
+    const top = () => cues.at(-1) || stack.at(-1);
+    const song = frame => frame?.tracks[frame.index];
+    const rotating = frame => frame?.category === 'environment' && frame.tracks.length > 1;
+    const canSkip = frame => frame?.tracks.length > 1 && !frame.perEncounter && !frame.cue;
+    const hold = () => 300000 + Math.floor(random() * 180000);
+    const allowed = () => enabled && now() >= quietUntil && !!song(top());
+
+    // A biome keeps its unused songs across visits for this play session.
+    function draw(tracks, avoid) {
+      let pool = remainingSongs.get(tracks);
+      if (!pool?.size) {
+        pool = new Set(tracks.keys());
+        remainingSongs.set(tracks, pool);
+      }
+      const choices = [...pool].filter(i => i !== avoid);
+      return choices[Math.floor(random() * choices.length)] ?? (avoid + 1) % tracks.length;
+    }
+    function remember(frame) {
+      if (rotating(frame)) remainingSongs.get(frame.tracks)?.delete(frame.index);
+    }
+    function report(announce = false) {
+      const frame = top(), track = song(frame);
+      onChange({ track, category: frame?.category, key: frame?.key, reason: frame?.reason,
+        number: (frame?.index || 0) + 1, total: frame?.tracks.length || 0,
+        playing: !!voice && playing === frame, canSkip: allowed() && canSkip(frame),
+        quiet: now() < quietUntil, unavailable: !!failed && failed === frame, announce });
+    }
+    function pauseTimer() {
+      if (timer != null) {
+        playing.remaining = Math.max(0, deadline - now());
+        clock.clearTimeout(timer);
+        timer = null;
+      }
+    }
+    function schedule() {
+      if (timer != null || !(rotating(playing) || (playing.cue && !playing.oneShot))) return;
+      deadline = now() + playing.remaining;
+      timer = clock.setTimeout(() => {
+        timer = null;
+        if (playing.cue) return endCue(playing);
+        return skip(0);
+      }, playing.remaining);
+    }
+    function stop(fade) {
+      pauseTimer();
+      if (voice) playing.offset = voice.stop(fade);
+      voice = playing = null;
+    }
+    function cancel() {
+      pending?.abort();
+      pending = null;
+    }
+    function endCue(frame) {
+      if (top() !== frame) return;
+      cues.pop();
+      if (frame.oneShot) voice = playing = null;
+      return update();
+    }
+    async function update() {
+      const frame = top();
+      if (!allowed()) {
+        cancel();
+        stop(0);
+        report();
+        return;
+      }
+      const track = song(frame);
+      if (pending?.frame === frame || failed === frame) return;
+      cancel();
+      if (voice && song(playing).url === track.url && !frame.cue && !playing.cue) {
+        if (frame !== playing) {
+          pauseTimer();
+          frame.heard = true;
+          playing = frame;
+          remember(frame);
+          report();
+        }
+        schedule();
+        return;
+      }
+      pauseTimer();
+      const job = pending = new AbortController();
+      job.frame = frame;
+      report();
+      try {
+        const data = cache.get(track.url) || await audio.load(context, track.url, job.signal);
+        if (job !== pending || !allowed()) return;
+        cache.delete(track.url);
+        cache.set(track.url, data);
+        if (cache.size > 4) cache.delete(cache.keys().next().value);
+        const fade = voice ? .85 : .18;
+        const intro = frame.key === 'oak_intro' && !frame.heard;
+        const attack = frame.perEncounter || frame.oneShot ? 0 : intro ? 5 : fade;
+        // The opening beat of a battle is always at full gain. Only the outgoing song fades.
+        stop(frame.perEncounter ? .08 : frame.oneShot ? .14 : fade);
+        voice = audio.play(context, output, frame.oneShot ? {buffer:data.buffer} : data,
+          frame.offset, attack, frame.oneShot ? () => endCue(frame) : undefined);
+        playing = frame;
+        const announce = !frame.heard && frame.category === 'environment';
+        if (frame.heard) frame.reason = 'Resumed';
+        frame.heard = true;
+        remember(frame);
+        schedule();
+        report(announce);
+      } catch (error) {
+        if (job !== pending) return;
+        console.warn('Cannot play track', track.title, error);
+        if (frame.cue) {
+          cues.pop();
+          return update();
+        }
+        stop(.15);
+        failed = frame;
+        report();
+      } finally {
+        if (pending === job) pending = null;
+      }
+    }
+    function skip(step) {
+      const frame = top();
+      if (!allowed() || !canSkip(frame)) return;
+      const index = step ? (frame.index + step + frame.tracks.length) % frame.tracks.length : draw(frame.tracks, frame.index);
+      stack[stack.length - 1] = { ...frame, index, reason: step ? 'Manual selection' : 'Automatic rotation',
+        offset: 0, remaining: hold(), heard: false };
+      return update();
+    }
+    function setScenes(scenes, active) {
+      const before = top();
+      const next = scenes.map(scene => {
+        const old = stack.find(f => f.key === scene.key && f.token === scene.token && f.tracks === scene.tracks);
+        if (old) return old;
+        let index = 0;
+        if (scene.tracks.length > 1) {
+          if (scene.perEncounter) {
+            index = (cursors.get(scene.key) || 0) % scene.tracks.length;
+            cursors.set(scene.key, index + 1);
+          } else {
+            const current = song(playing)?.url;
+            const match = scene.tracks.findIndex(track => track.url === current);
+            index = match >= 0 ? match : rotating(scene) ? draw(scene.tracks) : Math.floor(random() * scene.tracks.length);
+          }
+        }
+        return { ...scene, index, offset: 0, remaining: hold(), heard: false,
+          reason: scene.perEncounter ? 'Encounter' : rotating(scene) ? 'Area playlist' : 'Situation' };
+      });
+      stack = next;
+      if (stack.at(-1)?.category === 'situation' && stack.at(-1).key !== 'surfing') cues = [];
+      const changed = before !== top() || active !== enabled;
+      enabled = active;
+      if (!changed) return;
+      failed = null;
+      return update();
+    }
+    function cue(scene, duration) {
+      if (!enabled || now() < quietUntil || !scene.tracks.length || !(scene.oneShot || duration > 0)) return;
+      cues = cues.filter(f => f.key !== scene.key);
+      cues.push({ ...scene, index: 0, cue: true, remaining: duration, offset: 0, reason: 'Event' });
+      return update();
+    }
+    function silence(ms) {
+      cues = [];
+      quietUntil = now() + ms;
+      clock.clearTimeout(wake);
+      wake = clock.setTimeout(update, ms);
+      return update();
+    }
+    return { setScenes, silence, cue, nextTrack: () => skip(1), previousTrack: () => skip(-1) };
+  };
+})(window.PokeEco);

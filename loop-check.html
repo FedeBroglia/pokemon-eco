@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loop check · Pokémon Eco</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #edf4ef; color: #142e30; font: 16px/1.5 system-ui, sans-serif }
+  main { margin: 10vh auto; width: min(94%, 600px); background: white; padding: clamp(18px, 4vw, 34px);
+         border: 1px solid #bccfc6; border-radius: 16px; box-shadow: 0 6px 0 #d3e3db }
+  h1 { font-size: 1.7rem; margin: 0 0 1rem }
+  label { display: block; font-weight: 600 }
+  button, select { padding: .65rem; font: inherit; color: inherit; border-radius: 8px;
+                   border: 1px solid #9bb6af; background: #f6faf9; cursor: pointer }
+  select { width: 100%; margin: .3rem 0 0 }
+  div { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem }
+  button { flex: auto }
+  #jump { background: #00675a; color: white; font-weight: 600 }
+  button:disabled { opacity: .55; cursor: default }
+  p, output { font-variant-numeric: tabular-nums; color: #3d5956 }
+  input { vertical-align: middle; accent-color: #00675a; width: 45% }
+</style>
+<main>
+  <h1>Loop check</h1>
+  <label for="track">Soundtrack</label>
+  <select id="track" disabled></select>
+  <p id="range">Loading loop points…</p>
+  <div>
+    <button id="intro" disabled>Play intro</button>
+    <button id="jump" disabled>Jump to 3 s before loop end</button>
+    <button id="stop" disabled>Stop</button>
+  </div>
+  <label>Volume <input type="range" id="level" value="30" min="0" max="100"></label>
+  <output id="status"></output>
+</main>
+<script src="js/engine/bgm.js?v=music2"></script>
+<script>
+  const $ = id => document.getElementById(id);
+  const bgm = PokeEco.Bgm;
+  const select = $('track');
+  let context, output, controller, track, voice, timer;
+
+  function stop() {
+    controller?.abort();
+    voice?.stop(.015);
+    voice = null;
+    clearTimeout(timer);
+    $('stop').disabled = true;
+    $('status').textContent = '';
+  }
+
+  async function listen(jump) {
+    stop();
+    const request = controller = new AbortController();
+    $('stop').disabled = false;
+    $('status').textContent = 'Loading…';
+    try {
+      if (!context) {
+        context = new (window.AudioContext || window.webkitAudioContext)();
+        output = context.createGain();
+        output.connect(context.destination);
+      }
+      output.gain.value = $('level').value / 100;
+      await context.resume();
+      const loaded = track || await bgm.load(context, bgm.path(select.value), request.signal);
+      if (request.signal.aborted) return;
+      track = loaded;
+      const end = track.points.loopEnd;
+      const offset = jump ? Math.max(0, end - 3) : 0;
+      voice = bgm.play(context, output, track, offset, .015);
+      $('status').textContent = 'Playing from ' + offset.toFixed(3) + ' s';
+      timer = setTimeout(() => {
+        $('status').textContent = 'Looped back to ' + track.points.loopStart.toFixed(3) + ' s';
+      }, (end - offset) * 1000);
+    } catch (error) {
+      if (request.signal.aborted) return;
+      stop();
+      $('status').textContent = error.message;
+    }
+  }
+
+  $('intro').onclick = () => listen(false);
+  $('jump').onclick = () => listen(true);
+  $('stop').onclick = stop;
+  $('level').oninput = () => { if (output) output.gain.value = $('level').value / 100; };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+  bgm.library().then(points => {
+    for (const name of Object.keys(points)) select.add(new Option(name, name));
+    if (!select.length) throw new Error('No loop points found');
+    select.onchange = () => {
+      stop();
+      track = null;
+      const { loopStart, loopEnd } = points[select.value];
+      $('range').textContent = 'Loop from ' + loopStart.toFixed(3) + ' s to ' + loopEnd.toFixed(3) + ' s';
+    };
+    select.onchange();
+    select.disabled = $('intro').disabled = $('jump').disabled = false;
+  }).catch(error => { $('range').textContent = error.message + '. Serve the game over HTTP and run tools/music_loops.py.'; });
+</script>
+</html>

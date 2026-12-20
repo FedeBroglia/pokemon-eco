@@ -13,7 +13,7 @@
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="styles/main.css?v=20261219q" />
-  <link rel="stylesheet" href="styles/mobile.css?v=20261220a" />
+  <link rel="stylesheet" href="styles/mobile.css?v=music2" />
 </head>
 <body class="play-mode awaiting-location">
   <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
@@ -32,7 +32,7 @@
             <button type="button" id="btn-toggle-sound">Mute All</button>
           </div>
           <label class="audio-slider-row">
-            <span>Music (Route 101) <strong id="val-vol-music">0%</strong></span>
+            <span>Music <strong id="val-vol-music">0%</strong></span>
             <input type="range" id="ctrl-vol-music" min="0" max="100" step="5" value="0" />
           </label>
           <label class="audio-slider-row">
@@ -43,6 +43,16 @@
             <span>Game &amp; Move SFX <strong id="val-vol-sfx">75%</strong></span>
             <input type="range" id="ctrl-vol-sfx" min="0" max="100" step="5" value="75" />
           </label>
+          <section class="music-player" aria-label="Music Player">
+            <strong>Music Player</strong>
+            <div id="playing-title" aria-live="polite">Music off</div>
+            <div id="music-trigger" data-dev-only="1">Waiting for a music trigger</div>
+            <div class="music-buttons">
+              <button type="button" id="music-prev" aria-label="Previous track" disabled>◀︎</button>
+              <button type="button" id="music-next" aria-label="Next track" disabled>▶︎</button>
+            </div>
+            <label><input type="checkbox" role="switch" id="show-song-popup"> Show Song Pop-up</label>
+          </section>
           <button type="button" id="btn-open-music-config" class="primary-btn" style="width:100%; margin-top:4px;">Customize Area &amp; Action Music</button>
         </div>
       </div>
@@ -73,6 +83,7 @@
 
   <!-- FULL-SCREEN INTERACTIVE PROFESSOR OAK INTRO (MANDATORY FIRST-RUN STORY + 2.5D PARALLAX STAGE) -->
   <section id="setup-panel" class="oak-intro-overlay" hidden>
+    <button type="button" id="intro-music">Enable music</button>
     <div id="oak-25d-stage" class="oak-25d-stage step-0">
       <div class="oak-sky-layer"></div>
       <div class="oak-clouds-layer"></div>
@@ -164,6 +175,12 @@
     <div id="sky-horizon" class="sky-horizon"></div>
 
     <!-- Classic FireRed Pure-CSS Town / Place Nameplate Signboard -->
+    <div id="song-signboard" class="location-signboard theme-water" hidden aria-live="polite">
+      <div class="loc-sign-accent"></div>
+      <div class="loc-sign-body"><div class="loc-sign-sub">NOW PLAYING</div>
+        <div id="song-name" class="loc-sign-title"></div>
+      </div>
+    </div>
     <div id="location-signboard" class="location-signboard" hidden aria-live="polite">
       <div class="loc-sign-accent"></div>
       <div class="loc-sign-body">
@@ -1192,15 +1209,14 @@
         <strong>Area, Tag &amp; Action Music Customizer</strong>
       </div>
       <p class="help-text" style="margin:6px 0 10px;">
-        Drop local <code>.ogg/.mp3</code> files into <code>assets/audio/</code> and assign <strong>one or multiple tracks</strong> per Situation or Biome (comma-separated, e.g. <code>assets/audio/town1.ogg, assets/audio/town2.ogg</code>). Multi-track locations smoothly crossfade from one track to the next!
+        Leave a field empty for the default playlist. Select a song or separate local paths with commas.
+        Field playlists change every 5–8 minutes. Battles keep one song.
+        <a href="loop-check.html" target="_blank" rel="noopener">Check a loop</a>
+        <datalist id="music-library"></datalist>
       </p>
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; padding:6px 8px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; font-size:13px;">
-        <span><strong>Multi-Track Crossfade Rotation (sec):</strong></span>
-        <input type="number" id="ctrl-music-rotate-sec" min="20" max="600" step="10" value="150" style="width:76px;" />
-      </div>
       <div id="music-config-list" class="music-config-list"></div>
       <div class="toolbar" style="margin-top:10px; margin-bottom:0; justify-content:space-between;">
-        <button type="button" id="btn-reset-music-config">Reset All to Route 101</button>
+        <button type="button" id="btn-reset-music-config">Restore playlists</button>
         <button type="button" id="btn-done-music-config" class="primary-btn">Done</button>
       </div>
     </div>
@@ -1316,7 +1332,10 @@
   <script defer src="js/engine/partnerMotion.js?v=20261219q"></script>
   <script defer src="js/engine/pmdSprites.js?v=20261219q"></script>
   <script defer src="js/data/localEffects.js?v=20261219t"></script>
-  <script defer src="js/engine/soundFx.js?v=20261219o"></script>
+  <script defer src="js/data/musicMap.js?v=music2"></script>
+  <script defer src="js/engine/bgm.js?v=music2"></script>
+  <script defer src="js/engine/bgmManager.js?v=music2"></script>
+  <script defer src="js/engine/soundFx.js?v=music2"></script>
   <script defer src="js/engine/ecology.js?v=20261219o"></script>
   <script defer src="js/engine/idleModes.js?v=20261219t"></script>
   <script defer src="js/engine/oak.js?v=20261219m"></script>
@@ -1325,10 +1344,10 @@
   <script defer src="js/ui/battleMotion.js?v=20261219m"></script>
   <script defer src="js/ui/typeIcons.js?v=20261219t"></script>
   <script defer src="js/ui/moveEditor.js?v=20261219t"></script>
-  <script defer src="js/ui/inbox.js?v=20261220a"></script>
+  <script defer src="js/ui/inbox.js?v=music2"></script>
   <script defer src="js/data/encounterTerrain.js?v=20261219s"></script>
   <script defer src="js/ui/encounterScene.js?v=20261219t"></script>
-  <script defer src="js/ui/app.js?v=20261220a"></script>
+  <script defer src="js/ui/app.js?v=music2"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {
