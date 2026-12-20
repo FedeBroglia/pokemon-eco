@@ -29,7 +29,7 @@
     auto_catch: {
       id: 'auto_catch',
       name: 'Auto-Catch',
-      icon: 'timer_ball',
+      icon: 'silph_scope',
       kind: 'walking',
       minDurationMinutes: 5,
       defaultTargetMinutes: 30,
@@ -41,7 +41,7 @@
     trail_hike: {
       id: 'trail_hike',
       name: 'Trail & Hike',
-      icon: 'safari_ball',
+      icon: 'power_anklet',
       kind: 'walking',
       minDurationMinutes: 15,
       defaultTargetMinutes: 45,
@@ -53,7 +53,7 @@
     gym_workout: {
       id: 'gym_workout',
       name: 'Workout',
-      icon: 'heavy_ball',
+      icon: 'power_weight',
       kind: 'stationary',
       minDurationMinutes: 15,
       defaultTargetMinutes: 45,
@@ -65,7 +65,7 @@
     study_focus: {
       id: 'study_focus',
       name: 'Study',
-      icon: 'premier_ball',
+      icon: 'rule_book',
       kind: 'stationary',
       minDurationMinutes: 25,
       defaultTargetMinutes: 25,
@@ -77,7 +77,7 @@
     cafe_meal: {
       id: 'cafe_meal',
       name: 'Café',
-      icon: 'razz_berry',
+      icon: 'tea',
       kind: 'stationary',
       minDurationMinutes: 15,
       defaultTargetMinutes: 30,

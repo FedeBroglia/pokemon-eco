@@ -460,6 +460,17 @@
   // Walker Engine & Leaflet Map Window state
   let walker = null;
   let map = null;
+  const encounterScene = PokeEco.EncounterScene.create({
+    getMap: () => activeTab === 'play' ? map : null,
+    getReturnPoint: () => camConfig.locked && walker ? [walker.lon, walker.lat] : null,
+    onRestore() {
+      if (walker) {
+        updateMapBoundsAround(walker.lat, walker.lon, false);
+        if (camConfig.locked) map.setCenter([walker.lon, walker.lat]);
+      }
+      updateSpriteDepthSorting();
+    }
+  });
   let landscape;
   let mapTileLayer = null;
   let mapMarker = null;
@@ -778,10 +789,10 @@
   function applyFieldIcons() {
     // Use the same local sprite sheets as the field and inventory. Keep text accessible.
     const icons = {
-      'tab-storage-btn': 'great_ball', 'tab-bag-btn': 'razz_berry',
-      'tab-pokedex-btn': 'premier_ball', 'tab-mart-btn': 'relic_coin', 'btn-toggle-area-info': 'safari_ball',
-      'btn-forage-pouch': 'tiny_mushroom',
-      'btn-live-gps': 'timer_ball', 'btn-open-sign-prefs': 'mineral', 'btn-relock-gps': 'repeat_ball',
+      'tab-storage-btn': 'great_ball', 'tab-bag-btn': 'loot_sack',
+      'tab-pokedex-btn': 'premier_ball', 'tab-mart-btn': 'coin_case', 'btn-toggle-area-info': 'scanner',
+      'btn-forage-pouch': 'forage_bag',
+      'btn-live-gps': 'vs_seeker', 'btn-open-sign-prefs': 'mineral', 'btn-relock-gps': 'town_map',
 
       'btn-battle-auto': 'thunder_stone', 'btn-battle-ai-heal': 'heal_ball', 'btn-enc-flee': 'fast_ball',
       'btn-dev-add-friendship': 'love_ball', 'btn-open-music-config': 'linking_cord',
@@ -5049,6 +5060,7 @@
     }
     if (!awake && SoundFx && !immobile()) SoundFx.playCry(enc.speciesId, { volume: 0.40, pitchSpread: 0.06 });
     renderActiveEncounter(arrival, 'Choose a Berry or throw a Poké Ball!');
+    encounterScene.enter(spawnObj,enc.lockedBiome);
     if (awake) startWildBattleFromCatch();
     setStatus('Map Encounter (' + triggerReason + '): ' + arrival);
   }
@@ -7953,6 +7965,7 @@
   // True 3D depth sorting + Unified Smooth Distance Fade-Out on EVERYTHING (Pokémon, Objects/Items, AND NPCs!) + Flash Glow!
   let depthFrame = 0;
   function updateSpriteDepthSorting() {
+    if (encounterScene.active) return;
     if (depthFrame || document.hidden || activeTab !== 'play' || isCatchScreenActive()) return;
     depthFrame = global.requestAnimationFrame(function () {
       depthFrame = 0;
@@ -8059,7 +8072,7 @@
       if (map.scrollZoom) map.scrollZoom.disable();
       if (map.touchZoomRotate) map.touchZoomRotate.enable({ around: 'center' });
       if (map.doubleClickZoom) map.doubleClickZoom.disable();
-      if (recenterNow && walker) {
+      if (recenterNow && walker && !encounterScene.active) {
         map.easeTo({ center: [walker.lon, walker.lat], duration: 220 });
       }
     } else {
@@ -8144,7 +8157,7 @@
 
   function applyCameraPerspective(animate) {
     updateMapSkyAndFog();
-    if (!map) return;
+    if (!map || encounterScene.active) return;
 
     const ps = $('tab-play');
     const viewH = (ps && ps.clientHeight) || global.innerHeight || 600;
@@ -8283,7 +8296,7 @@
       const z = map.getZoom();
       const s = Math.max(0.45, Math.min(2.4, Math.pow(2, (z - 17.5) * 0.72)));
       el.style.setProperty('--map-zoom-scale', s.toFixed(3));
-      if (camConfig.tilt25d) {
+      if (camConfig.tilt25d && !encounterScene.active) {
         const wantPitch = computeZoomLinkedPitch(z);
         if (Math.abs(map.getPitch() - wantPitch) > 0.15) {
           map.setPitch(wantPitch);
@@ -8400,7 +8413,7 @@
     map.on('zoomend', function () {
       customZoomTarget = null;
       updateMapZoomScale();
-      if (camConfig.locked && walker) map.setCenter([walker.lon, walker.lat]);
+      if (!encounterScene.active && camConfig.locked && walker) map.setCenter([walker.lon, walker.lat]);
     });
     map.on('pitch', function () {
       updateLiveHorizonForPitch();
@@ -8412,7 +8425,7 @@
     });
     // Once vector buildings & water finish streaming in, verify newly placed assets ONCE (never move verified assets while walking!)
     map.on('idle', function () {
-      if (!worldAssets.length) return;
+      if (encounterScene.active || !worldAssets.length) return;
       const keep = [];
       worldAssets.forEach(function (a) {
         if (a.buildingVerified) {
@@ -8555,7 +8568,7 @@
       updateMapOverlayGeoJson();
     }
     // Smooth center update (setCenter never conflicts with bearing/pitch/padding like jumpTo!)
-    if (camConfig.locked || panToCenter) {
+    if (!encounterScene.active && (camConfig.locked || panToCenter)) {
       map.setCenter([lon, lat]);
     }
     updateSpriteDepthSorting();
@@ -8775,7 +8788,7 @@
     }
 
     // Recalculate tight ~350m MapLibre maxBounds cleanly whenever player moves >100m or teleports
-    updateMapBoundsAround(pos.lat, pos.lon, pos.source === 'teleport' || isTeleportArrive || pos.source === 'gps-initial');
+    if (!encounterScene.active) updateMapBoundsAround(pos.lat, pos.lon, pos.source === 'teleport' || isTeleportArrive || pos.source === 'gps-initial');
 
     // Track 100m Fog of War ("Uncharted Grass") tiles
     let isNewTile = false;
@@ -9405,7 +9418,7 @@
     const message = state.pokenavInbox?.find(m => !m.read);
     $('btn-fab-pokenav').setAttribute('aria-label', message ? 'Open message from ' + message.sender : 'Open PokéNav');
     if (message) {
-      box.textContent = 'MESSAGE';
+      box.innerHTML = itemIconImg('air_mail', 34);
       return;
     }
     if (!lastTableResult || !Array.isArray(lastTableResult.rows) || !lastTableResult.rows.length) {
@@ -13961,6 +13974,7 @@
     );
 
     if (encBox) encBox.hidden = false;
+    if (isTrainer) encounterScene.enter(cfg.trainerNpc,env.biome,true);
     // Trigger smooth CSS transition: deck slides UP, wild mon shrinks & glides slightly up-right, partner slides in slowly (0.72s)!
     if (stage) {
       if (wasHidden) {

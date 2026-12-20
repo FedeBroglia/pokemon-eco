@@ -54,6 +54,9 @@ Start with a short record in the change description. Include the stable ID, name
 - [ ] Test partner movement with slow walks, changes of direction, fast travel and GPS jumps. Check the return from field tasks, carrying a souvenir while following and claiming it once. Measure rare alert placement on tall, short and hovering poses using the visible frame bounds.
 - [ ] For new habitats, check night colors in wild battles, trainer battles and catching. Keep night styling on the scenery. Check that sprites, HP bars and controls retain their daytime colors and that enclosed areas have no sky.
 
+- [ ] For new map encounters, preserve the target coordinates, camera pitch and bearing. Test Catch → Battle → Catch, throw zoom and exit after a GPS update. Keep nearby buildings and shadows outside the 32 m clearing, and check the skyline beyond it. Restore layers, controls, camera limits and GPS lock on exit. Test reduced motion, trainer encounters and the fallback scene.
+- [ ] For new encounter transitions, check the matching FireRed sheet and tile layout, transparent palette entry zero and a terrain fallback. Record any approximate item or field icons in the asset checklist.
+
 ## Before release
 
 Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `git diff --check`. Exercise a phone-sized layout with simulated GPS, an old save and a new save. Test back navigation, reduced motion and missing network data. Update changed script and stylesheet versions in `index.html`. For an approved release verify that Pages serves the tested files.

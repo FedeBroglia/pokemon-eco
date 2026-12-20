@@ -973,3 +973,34 @@ test('partner can pass the trainer to fetch an item and return without landing o
   const gap=Math.hypot(pos.lat,pos.lon)*M;
   assert.ok(gap>4 && gap<=5.2);
 });
+
+test('encounter foregrounds use valid transparent FireRed tiles and select the tapped surface',()=>{
+  require('../js/ui/encounterScene.js');
+  require('../js/data/encounterTerrain.js');
+  const {terrainAt}=PokeEco.EncounterScene;
+  const map={getLayer:()=>false};
+  for (const [biome,expected] of Object.entries({forest:'longgrass',park:'grass',mountain:'mountain',
+      freshwater:'pond',saltwater:'water',beach:'sand',cave:'cave'})){
+    assert.equal(terrainAt(map,[1,2],biome),expected);
+    const data=PokeEco.EncounterTerrain[expected];
+    const png=Buffer.from(data.image.split(',')[1],'base64');
+    const layout=Buffer.from(data.layout,'base64');
+    assert.equal(layout.length,32*14*2);
+    assert.ok(png.includes('tRNS'));
+    const tiles=png.readUInt32BE(16)*png.readUInt32BE(20)/64;
+    for(let i=0;i<layout.length;i+=2)assert.ok((layout.readUInt16LE(i)&1023)<tiles);
+  }
+  const lake={getLayer:id=>id==='fr-water',project:p=>p,queryRenderedFeatures:pt=>{
+    assert.deepEqual(pt,[30,35]);
+    return [{layer:{id:'fr-water'}}];
+  }};
+  assert.equal(terrainAt(lake,[30,35],'park'),'water');
+  assert.equal(terrainAt(lake,[30,35],'cave'),'cave');
+});
+
+test('all four treasure icons and recipe icons are available locally',()=>{
+  require('../js/data/localItems.js');
+  for (const id of ['heart_scale','shoal_salt','pretty_wing','red_shard','floral_bait','tidal_bait','lunar_incense','poffin']){
+    assert.ok(PokeEco.LocalItemIcons[id]?.startsWith('assets/items/'),id);
+  }
+});
