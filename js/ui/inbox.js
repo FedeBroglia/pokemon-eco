@@ -150,8 +150,13 @@
       const frame = element('span', 'contact-picture');
       tile.appendChild(frame);
       const partner = kind === 'partner' && getPartner();
-      const url = kind === 'oak' ? P.RedSpritesBundle?.oak_portrait?.dataUrl
-        : kind === 'partner' && partner ? Data.getFallbackSpriteUrl(partner.speciesId, partner.shiny)
+      if (kind === 'oak') {
+        const oak = element('span','contact-oak');
+        oak.style.backgroundImage = 'url("' + P.RedSpritesBundle.prof_oak.dataUrl + '")';
+        frame.appendChild(oak);
+        return;
+      }
+      const url = kind === 'partner' && partner ? Data.getFallbackSpriteUrl(partner.speciesId, partner.shiny)
         : kind === 'archive' || kind === 'reports' ? GbaAssets.getItemIconUrl('poke_ball') : null;
       if (url) {
         const image = element('img');
@@ -314,7 +319,16 @@
           }
         },'primary-btn'));
       }
-      if (m.idleMode) card.appendChild(button('View mode', () => { read(m); showIdle(m.idleMode); }));
+      if (m.idleMode && !m.dismissed) {
+        card.appendChild(button('View mode', () => { read(m); showIdle(m.idleMode); }));
+        card.appendChild(button('Not now', () => {
+          m.dismissed = true;
+          getState().idleSuggestionAfter = Date.now() + P.IdleModes.SUGGESTION_PAUSE;
+          read(m);
+          save();
+          card.querySelectorAll('button').forEach(el=>el.remove());
+        }));
+      }
       if (m.completed) card.prepend(element('strong', 'thread-caption', 'Mission complete'));
       if (m.contact && !m.exchange && Progression.roles[m.contact]) {
         const job = Progression.mission(getState(), current);

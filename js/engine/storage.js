@@ -99,6 +99,8 @@
       createdAt: today,
       pokedollars: 0,
       autoBattleAllowHealing: null,
+      battleExpShare: true,
+      idleSuggestionAfter: 0,
       party: [],
       box: [],
       partnerUid: null,

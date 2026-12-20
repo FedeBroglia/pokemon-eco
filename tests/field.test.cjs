@@ -1004,3 +1004,44 @@ test('all four treasure icons and recipe icons are available locally',()=>{
     assert.ok(PokeEco.LocalItemIcons[id]?.startsWith('assets/items/'),id);
   }
 });
+
+test('auto chooses a healthy counter, conserves a winning turn and avoids a lethal switch', () => {
+  const unit = id => Combat.createBattleUnit({speciesId:id,level:20},true);
+  const grass = unit(1), water = unit(7), fire = unit(4);
+  const party = [grass.mon, water.mon];
+  assert.equal(Combat.chooseAiSwitch(party,grass,fire,false),1);
+  assert.equal(Combat.chooseAiSwitch(party,water,fire,false),-1);
+  water.mon.hp=1;
+  assert.equal(Combat.chooseAiSwitch(party,grass,fire,false),-1);
+  water.mon.hp=0;
+  assert.equal(Combat.chooseAiSwitch(party,grass,fire,true),-1);
+  const other = unit(7);
+  assert.equal(Combat.chooseAiSwitch([...party,other.mon],grass,fire,true),2);
+  fire.mon.hp=1;
+  grass.stages.spe=6;
+  assert.equal(Combat.chooseAiSwitch([...party,other.mon],grass,fire,false),-1);
+});
+
+test('Exp. Share preserves battle XP, excludes fainted and capped reserves and respects OFF', () => {
+  const save=PokeEco.Storage.createDefaultSave();
+  assert.equal(save.battleExpShare,true);
+  const lead={level:18,hp:22}, bench={level:9,hp:1}, foe={level:19,speciesId:19};
+  const party=[bench,lead,{level:21,hp:0},{level:100,hp:12}];
+  for (const trainer of [false,true]) {
+    const xp=Combat.calculateVictoryXp(foe,trainer);
+    assert.deepEqual(Combat.victoryAwards(party,lead,foe,trainer,true),[{mon:lead,xp},{mon:bench,xp:Math.floor(xp/2)}]);
+    assert.deepEqual(Combat.victoryAwards(party,lead,foe,trainer,false),[{mon:lead,xp}]);
+  }
+});
+
+test('idle reminders pause across modes and daily resets for two hours', () => {
+  const save=PokeEco.Storage.createDefaultSave(), modes=PokeEco.IdleModes;
+  save.started=true;
+  assert.equal(modes.SUGGESTION_PAUSE,7200000);
+  assert.ok(modes.detectSuggestedMode({osmTags:['gym']},save));
+  save.idleSuggestionAfter=Date.now()+modes.SUGGESTION_PAUSE;
+  save.daily={};
+  assert.equal(modes.detectSuggestedMode({osmTags:['cafe']},save),null);
+  save.idleSuggestionAfter=Date.now()-1;
+  assert.ok(modes.detectSuggestedMode({osmTags:['cafe']},save));
+});

@@ -484,6 +484,58 @@
     return best;
   }
 
+  // Compare available attacks without consuming PP or rolling combat outcomes.
+  function likelyHit(a, d) {
+    let hit = 0;
+    for (const slot of a.mon.moves || []) {
+      const mv = PokeEco.CombatData.MOVES[slot.id];
+      if (!slot.pp || !mv?.power) continue;
+      const physical = mv.cat === 'physical';
+      const attack = physical ? 'atk' : 'spa', defense = physical ? 'def' : 'spd';
+      const atk = a.stats[attack] * stageMult(a.stages[attack]) * (physical && a.mon.status === 'BRN' ? .5 : 1);
+      const def = d.stats[defense] * stageMult(d.stages[defense]);
+      const base = (2*a.level/5 + 2)*mv.power*atk/Math.max(1,def)/50 + 2;
+      const stab = a.species.types.includes(mv.type) ? 1.5 : 1;
+      hit = Math.max(hit, base * stab * getTypeEffectiveness(mv.type,d.species.types) * .925 * (mv.acc || 100)/100);
+    }
+    return hit;
+  }
+
+  function chooseAiSwitch(party, active, foe, forced) {
+    let best = -1, threshold = -Infinity;
+    function matchup(unit, switching) {
+      const incoming = likelyHit(foe,unit);
+      const hp = unit.mon.hp - (switching ? incoming : 0);
+      if (hp <= 0) return -Infinity;
+      const readiness = ['SLP','FRZ'].includes(unit.mon.status) ? .18 : unit.mon.status ? .8 : 1;
+      const offense = Math.min(1,likelyHit(unit,foe)/Math.max(1,foe.mon.hp));
+      return readiness * (.04 + offense) / (.12 + incoming/hp);
+    }
+    if (!forced) {
+      if (getEffectiveSpeed(active) >= getEffectiveSpeed(foe) && likelyHit(active,foe) >= foe.mon.hp &&
+          !['SLP','FRZ'].includes(active.mon.status)) return -1;
+      // A voluntary switch costs a turn. Require a clear advantage.
+      threshold = matchup(active,false)*1.6;
+    }
+    party.forEach((mon,i) => {
+      if (!mon || mon === active.mon || mon.hp === 0) return;
+      const candidate = createBattleUnit(mon,true);
+      const score = matchup(candidate,!forced);
+      if (score > threshold) { threshold = score; best = i; }
+    });
+    return best;
+  }
+
+  function victoryAwards(party, winner, defeated, trainer, share) {
+    const amount = calculateVictoryXp(defeated, trainer);
+    const awards = [{mon:winner, xp:amount}];
+    if (share) for (const mon of party) {
+      if (mon && mon !== winner && mon.hp > 0 && mon.level < 100)
+        awards.push({mon, xp:Math.floor(amount/2)});
+    }
+    return awards;
+  }
+
   function chooseAiHealingItem(mon, bag) {
     if (!mon || !bag || mon.hp <= 0) return null;
     const cure = { PSN: 'antidote', SLP: 'awakening', PAR: 'paralyze_heal' }[mon.status];
@@ -553,6 +605,7 @@
     getEffectiveSpeed: getEffectiveSpeed,
     executeSingleAction: executeSingleAction,
     applyEndOfTurnStatus: applyEndOfTurnStatus,
+    chooseAiSwitch, victoryAwards,
     chooseAiMove: chooseAiMove,
     chooseAiHealingItem: chooseAiHealingItem,
     calculateVictoryXp: calculateVictoryXp,

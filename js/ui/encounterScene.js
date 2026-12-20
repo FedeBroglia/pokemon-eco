@@ -91,7 +91,18 @@
       }
     }
 
-    function frame(s, duration) {
+    // Keep the opponent pinned to the shadow. Each slow arc eases to rest
+    // before the next one, without changing the screen-space throw targets.
+    function scheduleArc(s, delay) {
+      clearTimeout(s.arc);
+      if (reduced() || document.hidden || s.focus || s.leaving) return;
+      s.arc = setTimeout(() => {
+        if (s !== current || s.leaving || reduced() || document.hidden || s.focus) return;
+        s.side = -(s.side || (Math.random() < .5 ? 1 : -1));
+        frame(s, 5100 + Math.random()*2600, true);
+      }, delay);
+    }
+    function frame(s, duration, drift = false) {
       const {map, battle} = s;
       const pin = document.getElementById('enc-wild-center');
       const shadow = document.getElementById('enc-wild-shadow');
@@ -102,8 +113,13 @@
       const x = battle ? 56 : 0;
       const y = h*0.04 + (battle ? base*0.84 - 68 : base);
       const padding = {top:Math.max(0,2*y),bottom:Math.max(0,-2*y),left:2*x,right:0};
-      map.easeTo({center:s.point, zoom:Math.max(20, s.home.zoom+1.9), padding,
-        pitch:s.home.pitch, bearing:s.home.bearing, duration:reduced()?0:duration});
+      const arc = drift ? s.side * (.65 + Math.random()*1.45) : 0;
+      const zoom = Math.max(20.05,s.home.zoom+1.9) + (drift ? (Math.random()-.5)*.09 : 0);
+      map.easeTo({center:s.point, zoom, padding,
+        pitch:s.home.pitch === 0 ? 0 : Math.max(s.home.pitch,battle ? 77 : 75),
+        bearing:s.home.bearing + arc, duration:reduced()?0:duration,
+        ...(drift ? {easing:t => (1-Math.cos(Math.PI*t))/2} : {})});
+      scheduleArc(s, duration + 320);
     }
     function finishIntro(s) {
       clearTimeout(s.intro);
@@ -115,6 +131,14 @@
     function restore(s) {
       if (current !== s) return;
       clearTimeout(s.exit);
+      clearTimeout(s.arc);
+      if (s.leaving && !reduced() && !document.hidden) {
+        field.classList.remove('enc-returning');
+        field.classList.add('enc-restored');
+        clearTimeout(s.fade);
+        s.fade = setTimeout(() => field.classList.remove('enc-restored'),300);
+      }
+      field.classList.remove('enc-returning');
       s.map.off('moveend',s.done);
       s.map.off('resize',s.resize);
       finishIntro(s);
@@ -130,12 +154,14 @@
       const s = current;
       if (!s || s.leaving) return;
       s.leaving = true;
+      clearTimeout(s.arc);
       finishIntro(s);
       document.body.classList.remove('enc-throw-focus');
       s.map.stop();
       const point = getReturnPoint() || s.home.center;
       const far = Array.isArray(point) && P.WorldApi.haversineMeters(s.point[1],s.point[0],point[1],point[0]) > 250;
-      const duration = reduced() || document.hidden || far ? 0 : 460;
+      const duration = reduced() || document.hidden || far ? 0 : 610;
+      if (duration) field.classList.add('enc-returning');
       s.map.once('moveend',s.done);
       s.exit = setTimeout(s.done,duration+160);
       s.map.easeTo({...s.home,center:point,duration});
@@ -144,13 +170,28 @@
       const s = current;
       if (!s || s.leaving) return;
       if (box.hidden) return leave();
-      document.body.classList.toggle('enc-throw-focus',stage.classList.contains('catch-focus'));
+      const focus = stage.classList.contains('catch-focus');
+      document.body.classList.toggle('enc-throw-focus',focus);
+      if (focus !== s.focus) {
+        s.focus = focus;
+        if (focus) {
+          clearTimeout(s.arc);
+          s.map.stop();
+        } else scheduleArc(s,700);
+      }
       const battle = stage.classList.contains('in-battle-mode');
       if (battle !== s.battle) {
         s.battle = battle;
         frame(s,590);
       }
     }
+    document.addEventListener('visibilitychange', () => {
+      if (!current || current.leaving) return;
+      if (document.hidden) {
+        clearTimeout(current.arc);
+        current.map.stop();
+      } else frame(current,0);
+    });
     const observer = new MutationObserver(sync);
     observer.observe(box,{attributes:true,attributeFilter:['hidden']});
     observer.observe(stage,{attributes:true,attributeFilter:['class']});
@@ -159,12 +200,17 @@
       const map = getMap();
       if (!map || !field.clientHeight || box.hidden || !Number.isFinite(target?.lat) || !Number.isFinite(target.lon)) return;
       if (map.getCanvas().width === 0 || !map.getStyle()?.layers?.length) return;
-      if (current) restore(current);
+      if (current) {
+        const previous = current.home;
+        restore(current);
+        map.jumpTo(previous);
+      }
+      field.classList.remove('enc-restored');
       const point = [target.lon,target.lat];
       map.stop();
       const home = {center:map.getCenter(),zoom:map.getZoom(),pitch:map.getPitch(),
         bearing:map.getBearing(),padding:map.getPadding()};
-      const s = current = {map,point,home,battle,maxZoom:map.getMaxZoom(),undo:[],marker:target.marker?.getElement()};
+      const s = current = {map,point,home,battle,focus:false,maxZoom:map.getMaxZoom(),undo:[],marker:target.marker?.getElement()};
       s.done = () => restore(s);
       s.resize = () => { if (current === s && !s.leaving) frame(s,0); };
       try {

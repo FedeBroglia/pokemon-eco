@@ -130,7 +130,9 @@
   }
 
   // Smart In-App Context Suggestion (Zero OS push alerts — checks current OSM biome & tags when standing still!)
+  const SUGGESTION_PAUSE = 2 * 60 * 60 * 1000;
   function detectSuggestedMode(env, state) {
+    if (state?.idleSuggestionAfter > Date.now()) return null;
     if (!env || !state || !state.started || state.activeIdleSession) return null;
     const tags = Array.isArray(env.osmTags) ? env.osmTags : [];
     const has = function (k) { return tags.indexOf(k) !== -1; };
@@ -528,7 +530,7 @@
     MODE_META: MODE_META,
     braceletRemaining, braceletElapsed, braceletAttempts, settleBracelet,
     getModeList: getModeList,
-    detectSuggestedMode: detectSuggestedMode,
+    SUGGESTION_PAUSE, detectSuggestedMode: detectSuggestedMode,
     simulateOfflineWalkingRoute: simulateOfflineWalkingRoute,
     resolveSession: resolveSession
   };

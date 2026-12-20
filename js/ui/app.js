@@ -789,8 +789,8 @@
   function applyFieldIcons() {
     // Use the same local sprite sheets as the field and inventory. Keep text accessible.
     const icons = {
-      'tab-storage-btn': 'great_ball', 'tab-bag-btn': 'loot_sack',
-      'tab-pokedex-btn': 'premier_ball', 'tab-mart-btn': 'coin_case', 'btn-toggle-area-info': 'scanner',
+      'tab-storage-btn': 'poke_ball', 'tab-bag-btn': 'forage_bag',
+      'tab-pokedex-btn': 'premier_ball', 'tab-mart-btn': 'amulet_coin', 'btn-toggle-area-info': 'scanner',
       'btn-forage-pouch': 'forage_bag',
       'btn-live-gps': 'vs_seeker', 'btn-open-sign-prefs': 'mineral', 'btn-relock-gps': 'town_map',
 
@@ -802,7 +802,7 @@
       const el = $(id);
       if (!el || !url) return;
       el.classList.add('field-icon');
-      el.style.setProperty('--field-icon', 'url("' + url + '")');
+      el.style.setProperty('--field-icon', 'url("' + new URL(url,document.baseURI).href + '")');
     }
     for (const id of Object.keys(icons)) apply(id, GbaAssets.getItemIconUrl(icons[id]));
     const portraits = PokeEco.RedSpritesBundle || {};
@@ -812,6 +812,11 @@
   function init() {
     applyFieldIcons();
     bindPockets();
+    $('party-exp-share').onclick = () => {
+      state.battleExpShare = state.battleExpShare === false;
+      Storage.save(state);
+      syncExpShare();
+    };
     // Avoid broken-image placeholders when field sprites are temporarily offline.
     document.addEventListener('error', function (event) {
       const img = event.target;
@@ -3456,6 +3461,8 @@
     if (daily.dismissedIdleSuggests.indexOf(key) !== -1) return;
 
     daily.dismissedIdleSuggests.push(key);
+    // Ignoring a message has no click event. Start the quiet period on delivery.
+    state.idleSuggestionAfter = now + IdleModes.SUGGESTION_PAUSE;
     const hints = {
       gym_workout: 'It looks like you’re near a gym. How about training with one of your Pokémon?',
       study_focus: 'Found a quiet place to study? Your partner can keep you company while you focus.',
@@ -7171,6 +7178,11 @@
       onClick: function () { greetTraveler(npcData); }
     });
     pokeCenterMarkers.push({ id: npcData.id, data: npcData, marker: m });
+    // One roll per visit. Leave the normal local population and limits intact.
+    if (Math.random() < .01) {
+      const spot = findEnvironmentPoint(pt.lat,pt.lon,false,5,9);
+      if (spot) spawnWildOnMap(false,null,{speciesId:113,lat:spot.lat,lon:spot.lon,reason:'Visiting Nurse Joy'});
+    }
     if (isManual) showToast(npcData.name + ' is nearby. Stop for healing and supplies.', 'partner');
   }
 
@@ -11880,7 +11892,15 @@
   }
 
   // --- Mainline-Style Visual Grid Pokémon Storage (Grouped by Species + Drag & Drop + Prof. Oak Transfer) ---
+  function syncExpShare() {
+    const button = $('party-exp-share');
+    const enabled = state.battleExpShare !== false;
+    button.setAttribute('aria-pressed',String(enabled));
+    button.textContent = 'Exp. Share ' + (enabled ? 'ON' : 'OFF');
+  }
+
   function renderStorage() {
+    syncExpShare();
     if (activeTab === 'bag') return renderItemBag();
     if (activeTab === 'trainer') return renderTrainerStats();
     $('storage-party-count').textContent = String(state.party.length);
@@ -12051,7 +12071,7 @@
     ].join('');
 
     const gearFieldCards = [
-      state.bag.poke_flute ? '<div class="bag-item-tile"><strong>Poké Flute</strong>Tap Snorlax to play</div>' : '',
+      state.bag.poke_flute ? '<div class="bag-item-tile">' + itemIconImg('poke_flute',38) + '<strong>Poké Flute</strong>Tap Snorlax to play</div>' : '',
       bagItemTile('fishing_lure', 'Fishing Lure', state.bag.fishing_lure || 0),
       ...['repel','super_repel'].filter(id => state.bag[id] > 0).map(id =>
         '<button type="button" class="bag-item-tile" data-repel="' + id + '">' + itemIconImg(id, 38) +
@@ -13371,6 +13391,11 @@
       const alert = npc.marker?.getElement()?.querySelector('.trainer-npc-alert');
       if (alert) alert.hidden = true;
       pendingChallengeNpc = npc;
+      if (walker) {
+        npc.facingRad = Math.atan2((walker.lon-npc.lon)*Math.cos(walker.lat*Math.PI/180), walker.lat-npc.lat);
+        const sprite = npc.marker?.getElement()?.querySelector('.trainer-npc-sprite');
+        renderTrainerFrame(sprite, headingRadToDir4(worldHeadingToScreenHeading(npc.lat,npc.lon,npc.facingRad)), 0);
+      }
       portrait.dataset.kind = npc.kind;
       renderTrainerFrame(portrait, 'down', 0);
     }
@@ -13577,12 +13602,12 @@
 
       if (npc.state === 'retreating') {
         if (alertEl) alertEl.hidden = true;
-        const retreatSpd = 5.4;
+        const retreatSpd = 8;
         const stepM = retreatSpd * dtSec;
         npc.lat += (Math.cos(npc.facingRad) * stepM) / 111320;
         npc.lon += (Math.sin(npc.facingRad) * stepM) / (111320 * cosL);
         npc.stepAccum += dtSec;
-        if (npc.stepAccum >= 0.16) {
+        if (npc.stepAccum >= 0.125) {
           npc.stepAccum = 0;
           npc.stepPhase = npc.stepPhase === 1 ? 2 : 1;
         }
@@ -13669,32 +13694,22 @@
   }
 
   function maybeScheduleAutoBattleTurn() {
-    if (!activeBattle || !activeBattle.autoMode || activeBattle.ended || activeBattle.busy) return;
-    if (activeBattle.forcedSwitch) {
-      const nextIdx = Combat.getFirstHealthyPartyIndex(state.party);
-      if (nextIdx !== -1) {
-        setTimeout(function () {
-          if (activeBattle && activeBattle.autoMode && activeBattle.forcedSwitch && !activeBattle.busy) {
-            runBattleSwitchPokemon(nextIdx);
-          }
-        }, 420);
+    const b = activeBattle;
+    if (!b?.autoMode || b.ended || b.busy) return;
+    clearTimeout(b.autoTimer);
+    b.autoTimer = setTimeout(() => {
+      if (activeBattle !== b || !b.autoMode || b.busy || b.ended) return;
+      if (b.forcedSwitch || !b.switchCooldown) {
+        const next = Combat.chooseAiSwitch(state.party,b.playerUnit,b.foeUnit,b.forcedSwitch);
+        if (next >= 0) return runBattleSwitchPokemon(next);
+        if (b.forcedSwitch) return;
       }
-      return;
-    }
-    setTimeout(function () {
-      if (activeBattle && activeBattle.autoMode && !activeBattle.ended && !activeBattle.busy && !activeBattle.forcedSwitch) {
-        // Optional AI healing item usage (controlled by state.autoBattleAllowHealing setting!)
-        if (state && state.autoBattleAllowHealing === true && Combat.chooseAiHealingItem) {
-          const healId = Combat.chooseAiHealingItem(activeBattle.playerUnit.mon, state.bag);
-          if (healId) {
-            runBattleUseMedicine(healId);
-            return;
-          }
-        }
-        const bestSlot = Combat.chooseAiMove(activeBattle.playerUnit, activeBattle.foeUnit);
-        runBattlePlayerMove(bestSlot);
+      if (state.autoBattleAllowHealing === true) {
+        const medicine = Combat.chooseAiHealingItem(b.playerUnit.mon,state.bag);
+        if (medicine) return runBattleUseMedicine(medicine);
       }
-    }, 480);
+      runBattlePlayerMove(Combat.chooseAiMove(b.playerUnit,b.foeUnit));
+    }, b.forcedSwitch ? 420 : 480);
   }
 
   function showBattleSummaryScreen(title, lines, onContinue) {
@@ -14086,21 +14101,25 @@
 
   function awardCombatVictoryXp(defeatedMon, isTrainer) {
     if (!activeBattle || !activeBattle.playerUnit) return '';
-    const mon = activeBattle.playerUnit.mon;
-    const sp = Data.SPECIES_BY_ID[mon.speciesId];
-    const xp = Combat.calculateVictoryXp(defeatedMon, isTrainer);
-    mon.xp = (mon.xp || 0) + xp;
-    let lvUps = 0;
-    while (mon.level < 100 && mon.xp >= Ecology.xpForNextLevel(mon.level)) {
-      mon.xp -= Ecology.xpForNextLevel(mon.level);
-      mon.level += 1;
-      lvUps++;
+    const unit = activeBattle.playerUnit;
+    const awards = Combat.victoryAwards(state.party,unit.mon,defeatedMon,isTrainer,state.battleExpShare !== false);
+    const lines = [];
+    for (const {mon,xp} of awards) {
+      const oldLevel = mon.level;
+      mon.xp = (mon.xp || 0) + xp;
+      while (mon.level < 100 && mon.xp >= Ecology.xpForNextLevel(mon.level)) {
+        mon.xp -= Ecology.xpForNextLevel(mon.level);
+        mon.level++;
+      }
+      Combat.ensureCombatState(mon);
+      if (mon.level > oldLevel && Progression.reportLevel(state,mon,oldLevel)) syncPokenavUnreadBadge();
+      if (mon === unit.mon) lines.push(unit.name + ' gained +' + xp + ' XP!');
+      if (mon.level > oldLevel) lines.push((mon.nickname || Data.SPECIES_BY_ID[mon.speciesId].name) + ' grew to Lv.' + mon.level + '!');
     }
-    Combat.ensureCombatState(mon);
-    if (lvUps && Progression.reportLevel(state, mon, mon.level - lvUps)) syncPokenavUnreadBadge();
-    activeBattle.playerUnit.level = mon.level;
-    activeBattle.playerUnit.stats = Combat.calcStats(mon);
-    return (mon.nickname || (sp ? sp.name : 'Pokémon')) + ' gained +' + xp + ' XP' + (lvUps > 0 ? (' and grew to Lv.' + mon.level + '!') : '!');
+    if (awards.length > 1) lines.push('Exp. Share · +' + awards[1].xp + ' XP each for ' + (awards.length-1) + ' more.');
+    unit.level = unit.mon.level;
+    unit.stats = Combat.calcStats(unit.mon);
+    return lines.join(' ');
   }
 
   function checkBattleOutcomeAfterTurn(extraLogs) {
@@ -14118,6 +14137,7 @@
       if (b.mode === 'trainer') {
         const nextFoeIdx = b.foeTeam.findIndex(function (m) { return m.hp > 0; });
         if (nextFoeIdx !== -1) {
+          b.switchCooldown = 0;
           b.foeIdx = nextFoeIdx;
           b.foeUnit = Combat.createBattleUnit(b.foeTeam[nextFoeIdx], false);
           setBattleLog(f.name + ' fainted! ' + xpLine + ' ' + b.trainerName + ' sent out ' + b.foeUnit.name + '!');
@@ -14226,6 +14246,7 @@
     if (!activeBattle || activeBattle.busy || activeBattle.ended) return;
     const b = activeBattle;
     b.busy = true;
+    if (b.switchCooldown) b.switchCooldown--;
     showBattleSubmenu('main');
 
     const p = b.playerUnit;
@@ -14293,6 +14314,7 @@
     const wasForced = b.forcedSwitch;
     b.forcedSwitch = false;
     b.busy = true;
+    b.switchCooldown = 2;
     b.playerIdx = newIdx;
     b.playerUnit = Combat.createBattleUnit(state.party[newIdx], true);
     updateBattleHudDom();

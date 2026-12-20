@@ -527,8 +527,8 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
   pointer-events:none;
 }
 .field-encounter #map-window .encounter-target { animation:leave-field 880ms linear both; }
-@keyframes leave-field { 0%,38% {opacity:1} 52%,100% {opacity:0} }
-@keyframes reveal-encounter { 0%,49% {opacity:0} 73%,100% {opacity:1} }
+@keyframes leave-field { 0%,32% {opacity:1} 42%,100% {opacity:0; visibility:hidden} }
+@keyframes reveal-encounter { 0%,53% {opacity:0; visibility:hidden} 65%,100% {opacity:1; visibility:visible} }
 @keyframes field-sweep {
   0%,12% {transform:translate3d(-50%,104%,0)}
   48% {transform:translate3d(-52%,0,0) scale(1.12)}
@@ -542,3 +542,35 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
 @media (prefers-reduced-motion:reduce) {
   .field-encounter #tab-play { transform:none; transition:none; }
 }
+
+/* Cover the entire viewport, including gaps between foreground tiles. */
+#encounter-box.enc-arriving::after, #tab-play.enc-returning::after {
+  content:""; position:absolute; inset:0; background:#0a1829; pointer-events:none;
+  z-index:99; animation:enc-dip 880ms ease-in-out both;
+}
+@keyframes enc-dip {
+  0%,22%,83%,100% {opacity:0}
+  40%,58% {opacity:1}
+}
+#tab-play.enc-returning::after { z-index:2000; animation:enc-uncover 520ms ease-out both; }
+@keyframes enc-uncover { from {opacity:1} to {opacity:0} }
+#tab-play.enc-restored #map-window .maplibregl-marker { animation:enc-map-return 260ms ease-out both; }
+@keyframes enc-map-return { from {filter:opacity(0)} to {filter:opacity(1)} }
+#enc-stage.in-battle-mode #enc-partner-observer::before, .trainer-npc-pin::before {
+  display:block; content:""; position:absolute; border-radius:50%; background:#17232f55;
+  width:32px; height:9px; bottom:-2px; left:10px; pointer-events:none;
+}
+#enc-stage.in-battle-mode #enc-partner-observer::before {
+  width:146px; height:22px; left:36px; bottom:7px;
+}
+@media (prefers-reduced-motion:no-preference) {
+  #enc-stage[data-condition="SLP"]:not(.in-battle-mode) #enc-wild-sprite {
+    animation:enc-breathe 3.4s ease-in-out infinite;
+  }
+  @keyframes enc-breathe { 50% { translate:0 -3px; scale:1.012 1.025; } }
+}
+.party-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; }
+.party-heading h2 { margin:0; }
+#party-exp-share { min-height:40px; font-size:17px; padding:6px 12px; border-radius:20px; }
+#party-exp-share[aria-pressed=true] { color:white; background:var(--teal); }
+.contact-oak { display:block; width:52px; height:104px; background-size:900% 100%; image-rendering:pixelated; }
