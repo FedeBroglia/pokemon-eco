@@ -86,7 +86,7 @@
     const inst = {
       id: def.id,
       startedAt: Date.now(),
-      ...(def.sequential ? {stage:0} : {}),
+      ...(def.sequential ? {stage:0,storyVersion:2} : {}),
       progress: progress
     };
     ms.active.push(inst);
@@ -120,6 +120,13 @@
   function stageOf(inst) {
     const def = REGISTRY[inst?.id];
     if (!def?.sequential) return null;
+    // Keep completed stages (including unclaimed steps) across the longer study.
+    if (inst.id === sleepStudy && !inst.storyVersion) {
+      const original = {research:1,night:3,sleep:2};
+      inst.progress ||= {};
+      for (const st of def.steps) if (inst.progress[st.id] >= original[st.id]) inst.progress[st.id]=st.target;
+      inst.storyVersion=2;
+    }
     // Older surveys advanced automatically. Retain every completed objective.
     if (!Number.isInteger(inst.stage)) {
       const first = def.steps.findIndex(s=>(inst.progress[s.id] || 0)<s.target);
@@ -141,6 +148,7 @@
     if (!inst) return false;
     const def = REGISTRY[inst.id];
     if (!def || !Array.isArray(def.steps) || !def.steps.length) return false;
+    stageOf(inst);
     return def.steps.every(function (st) {
       return ((inst.progress && inst.progress[st.id]) || 0) >= (st.target || 1);
     });
@@ -238,15 +246,15 @@
     summary:'What could wake a sleeping Snorlax?',
     sequential:true,
     steps:[
-      {id:'research', label:'Catch a Jigglypuff, Pidgey, Spearow or Doduo', eventType:'catch', filter:{vocal:true}, target:1,
-        story:'A song can lull a Pokémon to sleep. Could a different sound wake one? Let’s listen to a few calls.',
-        report:'Wonderful work! There’s a rhythm to those calls. I have an idea for our next observation.'},
-      {id:'night', label:'Catch three Pokémon at night', eventType:'catch', filter:{night:true}, target:3,
-        story:'The world sounds different after dark. Let’s see which Pokémon are awake to hear it.',
-        report:'Excellent! Your notes helped me pick out a tune that carries through the quiet.'},
-      {id:'sleep', label:'Catch two Pokémon while asleep', eventType:'catch', filter:{asleep:true}, target:2,
-        story:'Let’s study how deeply Pokémon sleep. Look for zZz on the map, or try a sleep move before you catch one.',
-        report:'That’s it! I think I’ve found a melody that might wake our friend. Come see what I made.'}
+      {id:'research', label:'Catch 3 singers — Jigglypuff, Pidgey, Spearow or Doduo', eventType:'catch', filter:{vocal:true}, target:3,
+        story:'Jigglypuff can sing us to sleep. Could another tune wake Snorlax? Let’s compare a few calls. Listen for the chorus at dawn!',
+        report:'Hear that repeating pattern? I’d like to hear how it sounds when the world goes quiet.'},
+      {id:'night', label:'Catch 6 Pokémon at night', eventType:'catch', filter:{night:true}, target:6,
+        story:'Some daytime Pokémon settle down to sleep at night. Their nocturnal neighbors often nap by day. Let’s see who’s still awake after dark.',
+        report:'Your notes suggest certain sounds are especially good at stirring Snorlax. Let’s see how other sleepers react.'},
+      {id:'sleep', label:'Catch 5 sleeping Pokémon', eventType:'catch', filter:{asleep:true}, target:5,
+        story:'Watch Abra, Slowpoke and Drowzee. Stay still and you may see one doze off. Sleep Powder and other sleep moves count too, if you catch the Pokémon before it wakes!',
+        report:'That’s the tune! I’ve been working on something that can play it. Shall we try it on our sleepy friend?'}
     ],
     reward:{items:{poke_flute:1}}
   });

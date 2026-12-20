@@ -3,3 +3,5 @@
 window.PokeEco.localEffects = {
   poke_flute: ''
 };
+// Optional supplied transparent note sprite, e.g. assets/music_note.png.
+window.PokeEco.musicNoteUrl = '';

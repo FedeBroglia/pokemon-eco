@@ -438,3 +438,41 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
 #enc-stage:is([data-condition="FRZ"],[data-condition="SLP"]):not(.in-battle-mode) #enc-wild-center.is-flying { animation:none; }
 #enc-stage[data-condition="FRZ"] #enc-wild-sprite { filter:brightness(1.25) saturate(.6) drop-shadow(0 0 6px #82e7ff); }
 #enc-stage[data-condition="BRN"] .enc-gen5-sprite.enc-attacking { animation-duration:.55s; }
+
+/* Shared transaction layout */
+:is(#caretaker-modal,#chef-modal) .encounter-head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+:is(#caretaker-modal,#chef-modal) .mart-balance-pill { margin-left:auto; white-space:nowrap; color:var(--teal); background:#e0f2ee; }
+:is(#caretaker-modal,#chef-modal) .pokecenter-card { max-height:84dvh; overflow:auto; }
+:is(#caretaker-modal,#chef-modal) .shop-grid { max-height:52dvh; overflow:auto; padding:3px; grid-template-columns:repeat(auto-fill,minmax(min(105px,42%),1fr)); }
+.shop-item[data-confirm] { outline:3px solid var(--teal); background:#fff7cc; }
+.shop-item:disabled { opacity:.58; }
+#pokenav-missions-list .mission-complete { display:grid; text-align:left; gap:6px; padding:12px; }
+:is(#pokenav-missions-list,#nav-thread) button.mission-complete:disabled { filter:grayscale(1); background:#e1e6e9; color:#38424a; opacity:.72; pointer-events:none; }
+#box-drop-panel h2 { padding:0; border:0; margin:0; }
+#box-filters { grid-template-columns:minmax(0,1fr) auto; align-items:center; }
+#box-filters [name=query] { grid-column:1; min-width:0; }
+#box-results { grid-column:1/-1; max-width:none; }
+#box-panel { position:fixed; margin:auto auto 0; width:min(100%,540px); max-width:100%; max-height:78dvh; padding:16px 14px calc(18px + env(safe-area-inset-bottom)); border:2px solid var(--rim); border-radius:20px 20px 0 0; background:#f7fdfb; color:var(--ink); }
+#box-panel::backdrop { background:#142e4099; }
+#box-panel .box-toolbar { display:grid; grid-template-columns:1fr 1fr; margin:8px 0; }
+#box-panel [name=order] { width:100%; }
+#box-transfer-bar { display:flex; flex-wrap:wrap; gap:6px; position:sticky; top:0; z-index:3; background:#ebf5f4; }
+#smart-transfer { color:white; background:var(--teal); }
+#move-editor { display:grid; gap:7px; margin:10px 0; padding:10px; background:#ecf6f6; border:1px solid var(--rim); border-radius:14px; color:var(--ink); }
+.moves-head { display:flex; align-items:center; justify-content:space-between; }
+.move-slots { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+#move-editor .move-tile,.empty-move { display:grid; place-content:center; gap:4px; min-height:55px; padding:5px 2px; font-size:17px; color:#123d42; line-height:1.05; border:1px solid #7bafa9; border-radius:10px; background:#fff; user-select:none; touch-action:none; overflow-wrap:anywhere; }
+#move-editor .bench .move-tile { background:#f7fbff; border-style:dashed; }
+#move-editor small { font-size:15px; }
+#move-editor .move-tile:is([aria-pressed=true],.drop-move) { background:#ffe8a4; outline:2px solid #aa7116; }
+.move-ghost { position:fixed; left:0; top:0; z-index:20000; pointer-events:none; background:#145d65; color:white; padding:9px; border-radius:8px; }
+
+#wake-scene { position:fixed; z-index:6500; inset:0; display:flex; justify-content:center; align-items:flex-end; padding:16px 16px 15dvh; touch-action:none; }
+#wake-scene strong { color:#163644; background:#fffefa; border:3px solid #1a5363; box-shadow:0 3px 0 #123749; border-radius:12px; padding:16px; font-size:23px; width:min(92vw,430px); }
+.flute-note { position:absolute; top:0; width:20px; height:20px; image-rendering:pixelated; pointer-events:none; opacity:0; animation:flute-rise 1.2s ease-out 2; }
+@keyframes flute-rise { 10%,65% { opacity:1; } to { transform:translate(12px,-55px);opacity:0; } }
+.condition-frame { position:absolute; z-index:2; pointer-events:none; image-rendering:pixelated; object-fit:contain; }
+.condition-source { visibility:hidden; }
+.condition-fallback { animation:condition-rest 5s ease-in-out infinite; }
+@keyframes condition-rest { 50% { translate:0 2px; } }
+#enc-stage.in-battle-mode:is([data-condition="FRZ"],[data-condition="SLP"],[data-condition="PAR"]) .is-flying { animation-duration:10s; }

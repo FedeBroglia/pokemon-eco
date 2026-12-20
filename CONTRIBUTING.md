@@ -30,6 +30,16 @@ Start with a short record in the change description. Include the stable ID, name
 - [ ] Keep habitat clues and `js/engine/oak.js` in sync. Add a Field fact for each new phenomenon. Verify search by name and number, silhouettes before capture and registration via catch and evolution.
 - [ ] Check type surveys, storage groups, favorites, transfer protections and existing regional milestones. Expanding the roster must preserve earned equipment and regional completion.
 
+## Keep this checklist current
+
+- [ ] For every feature or behavior change, update the applicable checklist below and the linked Obsidian checklist in the same round. Add any new integration point, example and regression test. Record deferred assets and ideas in the roadmap. Keep historical release notes separate from current requirements.
+- [ ] For any new mission, write the giver’s motivation, what each observation teaches, a useful tip, the outcome and the next question. Changes to targets must preserve completed steps and earned items. Test the chat claim and Missions fallback against one shared receipt. Show active objectives first and disabled completed cards last.
+- [ ] For a shop or paid service, use the shared grid, a balance in the upper right, one price per tile and explicit confirmation. Check affordability again at payment. Timed stays must stop counting at expiry and survive a reload. Test one older booking.
+- [ ] For a new move, register it in combat data. Exercise learning with empty and full slots, party and PC editing, drag, tap, undo, retained PP, evolution and the Reports shortcut. Recheck status animation, reduced motion and the return to capture. Keep combat stats and transfer suggestions independent of IVs.
+- [ ] Check all sources of gated items, including guarded drops, gifts and direct purchase. Check the first Bag view and category order. Test filters and group navigation before and after a transfer.
+- [ ] For a new field character, cache the greeting per spawn and verify retaps, contact details and the farewell. Confirm the sprite sheet has real moving frames for each travel mode. Test a missing visual or audio asset through the full interaction.
+- [ ] For a new ecology modifier, test 0°, 20°, 37.5°, 55° and both poles. Verify both local seasons, habitat exclusions and the related Oak tip.
+
 ## Before release
 
 Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `git diff --check`. Exercise a phone-sized layout with simulated GPS, an old save and a new save. Test back navigation, reduced motion and missing network data. Update changed script and stylesheet versions in `index.html`. For an approved release verify that Pages serves the tested files.

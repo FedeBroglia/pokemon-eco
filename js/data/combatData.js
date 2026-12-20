@@ -265,7 +265,7 @@
     143: [[1, 'headbutt'], [1, 'rest'], [22, 'body_slam'], [32, 'earthquake']]
   };
 
-  function getLevelUpMoves(species, level) {
+  function getMoveLibrary(species, level) {
     const lv = Math.max(1, Number(level) || 5);
     const sp = species || { id: 1, types: ['Normal'] };
     let pool = [];
@@ -294,9 +294,7 @@
       }
     });
     if (!unlocked.length) unlocked.push('tackle');
-    // Keep the 4 most recent (strongest stage-appropriate) unlocked moves
-    const chosen = unlocked.slice(-4);
-    return chosen.map(function (mid) {
+    return unlocked.map(function (mid) {
       const m = MOVES[mid];
       return { id: mid, pp: m.pp, maxPp: m.pp };
     });
@@ -308,6 +306,7 @@
     BASE_STATS: BASE_STATS,
     TYPE_CHART: TYPE_CHART,
     MOVES: MOVES,
-    getLevelUpMoves: getLevelUpMoves
+    getMoveLibrary,
+    getLevelUpMoves: (sp,level)=>getMoveLibrary(sp,level).slice(-4)
   };
 })(window);

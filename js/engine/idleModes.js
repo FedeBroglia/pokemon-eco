@@ -379,7 +379,6 @@
             caughtTempC: envNow.tempC,
             caughtMoon: envNow.moonName,
             fieldStamps: fieldStamps,
-            ivs: enc.ivs || null,
             heldItem: null,
             note: 'Caught hands-free in Auto-Catch Mode!'
           };

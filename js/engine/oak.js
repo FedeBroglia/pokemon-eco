@@ -52,7 +52,7 @@
     caves:['Look near cave mouths and tunnels. The cool shade and rocky ground draw out Rock and Ground Pokémon.'],
     pairs:['Spotted a Slowpoke? Check the water beside it. Sometimes there’s a Shellder close by!'],
     season:['Seasons turn gradually, and they’re opposite on either side of the equator. As winter settles in, keep an eye out for Ice Pokémon.'],
-    latitude:['Farther from the equator, cold-loving Pokémon become more common. You don’t have to go all the way to a pole!'],
+    latitude:['Warmth-loving Pokémon favor a whole belt around the equator. Farther north or south, even well before the poles, the cold-loving ones take over.'],
     weather:['Try visiting a familiar spot in different weather. Rain suits Water and Bug Pokémon, while the wind favors Flying Pokémon.']
   };
   function phenomenon(state) {

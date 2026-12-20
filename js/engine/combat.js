@@ -1,7 +1,7 @@
 /* ==========================================================================
  * Pokémon Eco — Lightweight Native Gen 1 Turn-Based Combat Engine
  * Pure, self-contained math & state module:
- *  - Official Gen 3/4 stat & damage formulas (Base Stats + IVs + Nature + STAB)
+ *  - Stat and damage calculations (base stats, nature and STAB)
  *  - 4 clean move categories (Damage, Status, Stat Boost/Drop, Heal/Drain)
  *  - Persistent Party HP/Status + Natural Time-Based Healing (8h+ = Full Heal)
  *  - Wild Catch Bonus from Reduced HP & Status Conditions
@@ -38,7 +38,8 @@
   function calcStats(mon) {
     const lv = Math.max(1, Math.min(100, Number(mon.level) || 5));
     const base = getBaseStatsForMon(mon);
-    const ivs = mon.ivs || { hp: 15, atk: 15, def: 15, spa: 15, spd: 15, spe: 15 };
+    // Keep the midrange baseline identical for every individual.
+    const baseline = 15;
     const nMod = NATURE_MODS[mon.nature] || null;
 
     function natMult(stat) {
@@ -48,14 +49,14 @@
       return 1.0;
     }
 
-    const maxHp = Math.floor(((2 * base.hp + (ivs.hp || 15)) * lv) / 100) + lv + 10;
+    const maxHp = Math.floor(((2 * base.hp + baseline) * lv) / 100) + lv + 10;
     return {
       maxHp: maxHp,
-      atk: Math.max(5, Math.floor((Math.floor(((2 * base.atk + (ivs.atk || 15)) * lv) / 100) + 5) * natMult('atk'))),
-      def: Math.max(5, Math.floor((Math.floor(((2 * base.def + (ivs.def || 15)) * lv) / 100) + 5) * natMult('def'))),
-      spa: Math.max(5, Math.floor((Math.floor(((2 * base.spa + (ivs.spa || 15)) * lv) / 100) + 5) * natMult('spa'))),
-      spd: Math.max(5, Math.floor((Math.floor(((2 * base.spd + (ivs.spd || 15)) * lv) / 100) + 5) * natMult('spd'))),
-      spe: Math.max(5, Math.floor((Math.floor(((2 * base.spe + (ivs.spe || 15)) * lv) / 100) + 5) * natMult('spe')))
+      atk: Math.max(5, Math.floor((Math.floor(((2 * base.atk + baseline) * lv) / 100) + 5) * natMult('atk'))),
+      def: Math.max(5, Math.floor((Math.floor(((2 * base.def + baseline) * lv) / 100) + 5) * natMult('def'))),
+      spa: Math.max(5, Math.floor((Math.floor(((2 * base.spa + baseline) * lv) / 100) + 5) * natMult('spa'))),
+      spd: Math.max(5, Math.floor((Math.floor(((2 * base.spd + baseline) * lv) / 100) + 5) * natMult('spd'))),
+      spe: Math.max(5, Math.floor((Math.floor(((2 * base.spe + baseline) * lv) / 100) + 5) * natMult('spe')))
     };
   }
 
@@ -77,26 +78,40 @@
 
     const sp = PokeEco.Data && PokeEco.Data.SPECIES_BY_ID[mon.speciesId];
     const CData = PokeEco.CombatData;
-    if (!Array.isArray(mon.moves) || !mon.moves.length || mon._movesLevel !== mon.level || mon._movesSpecies !== mon.speciesId) {
-      if (CData && sp) {
-        const fresh = CData.getLevelUpMoves(sp, mon.level);
-        // Preserve existing PP on moves the Pokémon already knew
-        const oldPp = {};
-        if (Array.isArray(mon.moves)) {
-          mon.moves.forEach(function (m) { if (m && m.id) oldPp[m.id] = m.pp; });
-        }
-        mon.moves = fresh.map(function (m) {
-          return {
-            id: m.id,
-            pp: typeof oldPp[m.id] === 'number' ? Math.min(m.maxPp, oldPp[m.id]) : m.maxPp,
-            maxPp: m.maxPp
-          };
-        });
-        mon._movesLevel = mon.level;
-        mon._movesSpecies = mon.speciesId;
+    if (CData && sp && (!mon.moves?.length || mon._movesLevel !== mon.level ||
+        mon._movesSpecies !== mon.speciesId || !mon.moveBook)) {
+      const available = CData.getMoveLibrary(sp,mon.level);
+      const prior = mon.moves?.length ? mon.moves : available.slice(-4);
+      const book = mon.moveBook ||= {};
+      for (const slot of [...prior,...available]) {
+        if (CData.MOVES[slot.id] && !Object.hasOwn(book,slot.id)) book[slot.id] = slot.pp;
       }
+      // The active slots are authoritative for spent PP. Store benched moves separately.
+      for (const slot of prior) if (CData.MOVES[slot.id]) book[slot.id]=slot.pp;
+      const chosen = [...new Set([...prior,...available].map(m=>m.id).filter(id=>CData.MOVES[id]))].slice(0,4);
+      mon.moves = chosen.map(id=>slotFromBook(mon,id));
+      mon._movesLevel = mon.level;
+      mon._movesSpecies = mon.speciesId;
     }
     return stats;
+  }
+
+  function slotFromBook(mon,id) {
+    const maxPp = PokeEco.CombatData.MOVES[id].pp;
+    return {id, maxPp, pp:Math.min(maxPp,mon.moveBook[id] ?? maxPp)};
+  }
+
+  function swapMove(mon,id,index) {
+    ensureCombatState(mon);
+    if (!Number.isInteger(index) || !mon.moves?.[index] || !Object.hasOwn(mon.moveBook,id) ||
+        !PokeEco.CombatData.MOVES[id]) return false;
+    const from = mon.moves.findIndex(m=>m.id===id);
+    if (from===index) return false;
+    const old = mon.moves[index];
+    mon.moveBook[old.id] = old.pp;
+    mon.moves[index] = from < 0 ? slotFromBook(mon,id) : mon.moves[from];
+    if (from >= 0) mon.moves[from] = old;
+    return true;
   }
 
   function healPokemonFull(mon) {
@@ -104,6 +119,7 @@
     ensureCombatState(mon);
     mon.hp = mon.maxHp;
     mon.status = null;
+    for (const id of Object.keys(mon.moveBook || {})) if (PokeEco.CombatData.MOVES[id]) mon.moveBook[id]=PokeEco.CombatData.MOVES[id].pp;
     if (Array.isArray(mon.moves)) {
       mon.moves.forEach(function (m) { if (m) m.pp = m.maxPp; });
     }
@@ -222,7 +238,6 @@
       level: enc.level || 5,
       shiny: !!enc.shiny,
       nature: (enc.nature && enc.nature.name) || 'Hardy',
-      ivs: enc.ivs || { hp: 14, atk: 14, def: 14, spa: 14, spd: 14, spe: 14 },
       status: null
     };
     ensureCombatState(wMon);
@@ -259,7 +274,6 @@
         level: lv,
         shiny: false,
         nature: 'Hardy',
-        ivs: { hp: 12, atk: 12, def: 12, spa: 12, spd: 12, spe: 12 },
         status: null
       };
       ensureCombatState(tMon);
@@ -524,7 +538,7 @@
   }
 
   PokeEco.Combat = {
-    canUseMedicine, useMedicine,
+    swapMove, canUseMedicine, useMedicine,
     calcStats: calcStats,
     ensureCombatState: ensureCombatState,
     healPokemonFull: healPokemonFull,

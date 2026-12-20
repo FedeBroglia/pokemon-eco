@@ -335,19 +335,19 @@ test('Fisherman requires a battle contact, distinct Water species and total entr
   register(7); register(8); register(9);
   assert.equal(Progression.mission(save, 'fisherman').count, 3);
   assert.equal(Progression.claimRod(save, 'good_rod'), false);
-  for (let id = 1; id <= 25; id++) register(id);
-  register(54); register(55);
+  const waters=Data.SPECIES_LIST.filter(sp=>sp.types.includes('Water')).map(sp=>sp.id);
+  const land=Data.SPECIES_LIST.filter(sp=>!sp.types.includes('Water')).map(sp=>sp.id);
+  waters.slice(0,11).forEach(register);
+  land.slice(0,18).forEach(register);
   assert.equal(Progression.claimRod(save,'good_rod'),false);
-  register(60);
-  assert.ok(Progression.claimRod(save, 'good_rod'));
-  assert.equal(save.bag.fishing_lure, lures + 10);
-  for (let id = 26; id <= 59; id++) register(id);
-  // 60 total entries, six Water species.
-  assert.equal(Progression.claimRod(save, 'super_rod'), false);
-  [61,62,72,73,79].forEach(register);
+  waters.slice(11,12).forEach(register);
+  assert.ok(Progression.claimRod(save,'good_rod'));
+  assert.equal(save.bag.fishing_lure,lures+10);
+  land.slice(18,50).forEach(register);
+  waters.slice(12,24).forEach(register);
   assert.equal(Progression.claimRod(save,'super_rod'),false);
-  register(80);
-  assert.ok(Progression.claimRod(save, 'super_rod'));
+  waters.slice(24,25).forEach(register);
+  assert.ok(Progression.claimRod(save,'super_rod'));
   assert.equal(Progression.nextRod(save), undefined);
   assert.equal(save.bag.fishing_lure, lures + 15); // five with each rod
   assert.equal(save.pokedollars, 100000);
@@ -479,7 +479,8 @@ test('latitude boosts and suppresses warm and cold species symmetrically and kee
     assert.equal(pole, weight(id, biome, -90));
     const base = weight(id, biome, null);
     for (const lat of [0, 22.5, 45, 67.5, 90]) {
-      const expected = hot ? 1.25 - Math.min(lat,70) / 140 : 0.75 + Math.min(lat,70) / 140;
+      const blend=Math.min(1,Math.max(0,(lat-20)/35));
+      const expected = hot ? 1.25 - blend/2 : 0.75 + blend/2;
       assert.ok(Math.abs(weight(id, biome, lat) / base - expected) < 1e-6);
       assert.equal(weight(id, biome, lat), weight(id, biome, -lat));
     }
@@ -570,13 +571,13 @@ test('insufficient funds send one Oak tip per day even on repeated quantity edit
   assert.match(tip.body, /Transfer.*win trainer battles.*sell treasures/);
 });
 
-test('level reports include learned and replaced moves, once per level and Pokémon', () => {
+test('level reports identify newly unlocked moves, once per level and Pokémon', () => {
   const save = dexSave(1);
   const mon = {uid:'one',speciesId:19,level:20,nickname:'Benny'};
   assert.ok(Progression.reportLevel(save, mon, 19));
   assert.ok(!Progression.reportLevel(save, mon, 19));
   assert.ok(!Progression.reportLevel(save, mon, 20));
-  assert.match(save.pokenavInbox[0].body, /Benny.*20.*Hyper Fang.*Tackle/);
+  assert.match(save.pokenavInbox[0].body, /Benny.*20.*Hyper Fang/);
   assert.ok(Progression.reportLevel(save, {...mon,uid:'two'},19));
   const trainee = {uid:'gym',speciesId:19,level:19,xp:Ecology.xpForNextLevel(19)-1};
   save.party = [trainee];
@@ -627,8 +628,8 @@ test('Oak suggests only weaker ordinary duplicates within active filters, never 
   box[4].sizeCode='TINY ★'; box[5].isStarter=true; box[6].ivs={hp:31};box[7].level=15;
   const s = {box,party:[],partnerUid:'8'};
   const ids = f=>PokeEco.Storage.boxView(s,f).suggestions.map(m=>m.uid);
-  assert.deepEqual(ids({}),['9','10','11','12','13']);
-  assert.deepEqual(ids({query:'#019',max:11,order:'level',type:'Normal',flags:['duplicate']}),['10','9']);
+  assert.deepEqual(ids({}),['6','9','10','11','12','13']);
+  assert.deepEqual(ids({query:'#019',max:11,order:'level',type:'Normal',flags:['duplicate']}),['10','9','6']);
   assert.deepEqual(ids({type:'Water'}),[]);
   assert.equal(s.box.length,15);
 });
@@ -655,15 +656,17 @@ test('sleep study advances in order with one reward per save', () => {
   const record=(id,night=true,asleep=true)=>m.recordWildCatch(s,{wildBehavior:asleep?'sleeping':'idle'},Data.SPECIES_BY_ID[id],{time:night?'night':'day'});
   record(19);record(39);
   assert.deepEqual(inst.progress,{research:1,night:0,sleep:0});
-  record(19);
+  assert.ok(!m.advanceStage(s,m.sleepStudy,0));
+  record(16);record(21);record(19);
   assert.equal(inst.progress.night,0);
   assert.equal(m.advanceStage(s,m.sleepStudy,1),false);
   assert.ok(m.advanceStage(s,m.sleepStudy,0));
   assert.equal(m.advanceStage(s,m.sleepStudy,0),false);
-  record(19);record(19);record(19);
+  for(let i=0;i<6;i++)record(19);
   assert.ok(m.advanceStage(s,m.sleepStudy,1));
   assert.ok(!m.claimMissionReward(s,m.sleepStudy));
-  record(19,false,false); record(19);
+  record(19,false,false); for(let i=0;i<4;i++)record(19);
+  assert.ok(!m.claimMissionReward(s,m.sleepStudy));
   m.recordWildCatch(s,{combatState:{status:'SLP'}},Data.SPECIES_BY_ID[16],{time:'day'});
   assert.equal(s.pokenavInbox.filter(x=>x.missionId===m.sleepStudy).length,3);
   assert.ok(!JSON.stringify(s.pokenavInbox).includes('Flute'));
@@ -721,8 +724,8 @@ test('paralysis rolls one small-ring hold and Ice Beam freezes non-Ice targets',
   } finally {Math.random=rand;}
 });
 
-test('Field Gear comes first and Full Heal needs 40 entries',()=>{
-  assert.equal(Object.keys(PokeEco.Progression.pockets)[0],'field');
+test('All opens with Field Gear first and Full Heal needs 40 entries',()=>{
+  assert.deepEqual(Object.keys(PokeEco.Progression.pockets).slice(0,2),['all','field']);
   for (const n of [3,20,39,40]) assert.equal(PokeEco.Progression.canBuy(dexSave(n),'full_heal'), n>=40);
 });
 test('season peaks switch hemispheres and blend continuously across calendar boundaries',()=>{
@@ -774,4 +777,64 @@ test('content registry links species, moves, evolution targets and Mart entries'
     assert.ok(Data.ITEMS[id] && Progression.waterGoals[id]>0,id);
     assert.equal(Progression.stock[id],undefined,id);
   }
+});
+
+test('moves never auto-replace a full set, preserve benched PP, and survive reload and evolution',()=>{
+  let mon={uid:'friend',speciesId:19,level:19};
+  Combat.ensureCombatState(mon);
+  const old=mon.moves.map(m=>m.id);
+  mon.moves[0].pp=0;
+  mon.level=20;
+  const s=dexSave(1);
+  PokeEco.Progression.reportLevel(s,mon,19);
+  assert.equal(s.pokenavInbox[0].monUid,'friend');
+  assert.deepEqual(mon.moves.map(m=>m.id),old);
+  assert.ok(Combat.swapMove(mon,'hyper_fang',0));
+  assert.equal(Combat.swapMove(mon,'solar_beam',0),false);
+  mon=JSON.parse(JSON.stringify(mon));
+  mon.speciesId=20;
+  Combat.ensureCombatState(mon);
+  assert.ok(Combat.swapMove(mon,old[0],2));
+  assert.equal(mon.moves[2].pp,0);
+  assert.ok(Combat.swapMove(mon,old[0],3));
+  assert.equal(new Set(mon.moves.map(m=>m.id)).size,4);
+  Combat.healPokemonFull(mon);
+  assert.equal(mon.moves[3].pp,mon.moves[3].maxPp);
+});
+test('legacy IV fields are inert and Honey Lure unlocks at 15',()=>{
+  const mon={speciesId:25,level:80};
+  assert.deepEqual(Combat.calcStats(mon),Combat.calcStats({...mon,ivs:{hp:31,atk:1,def:31}}));
+  assert.equal(PokeEco.Progression.canBuy(dexSave(14),'honey_lure'),false);
+  assert.ok(PokeEco.Progression.canBuy(dexSave(15),'honey_lure'));
+});
+test('caretaker grants the same XP for equal distance, honors old bookings and stops on time',()=>{
+  for(const level of [3,50]){
+    const state=PokeEco.Storage.createDefaultSave();
+    const stay=state.caretakerStay={mon:{level,xp:0},walkedMeters:0,returnAt:Date.now()+3600000};
+    DistanceService.recordDistanceWalked(state,800,'gps');
+    stay.returnAt=Date.now()-1;
+    DistanceService.recordDistanceWalked(state,800,'gps');
+    assert.equal(Ecology.applyCaretakerTraining(stay),1000);
+    assert.equal(stay.mon.level>level,level===3);
+  }
+  const legacy={mon:{level:40},gainLevels:2};
+  Ecology.applyCaretakerTraining(legacy);
+  assert.equal(legacy.mon.level,42);
+});
+test('stones are required at every level and get consumed',()=>{
+  for (const [speciesId,level,item] of [[25,5,'thunder_stone'],[90,6,'water_stone']]){
+    const mon={speciesId,level};
+    assert.equal(Ecology.getEvolutionOptions(mon,{},{}).some(o=>o.ready),false);
+    const bag={[item]:1};
+    const opt=Ecology.getEvolutionOptions(mon,bag,{}).find(o=>o.ready);
+    assert.ok(opt);
+    assert.ok(Ecology.evolvePokemonInstance(mon,opt.toId,bag,opt.consumeItemId));
+    assert.equal(bag[item],0);
+  }
+});
+test('fossil specimens cycle independently from the ancient species notebook',()=>{
+  const s={};
+  const items=Array.from({length:4},()=>PokeEco.Mail.specimen(s).item);
+  assert.deepEqual(items,['helix_fossil','dome_fossil','old_amber','helix_fossil']);
+  assert.equal(s.fossilLessons,undefined);
 });

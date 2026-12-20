@@ -568,11 +568,10 @@
   function boxView(state, f = {}, env) {
     const data = PokeEco.Data.SPECIES_BY_ID;
     const counts = {}, best = {};
-    const score = m => (m.level || 1) * 1000 + Object.values(m.ivs || {}).reduce((a,b) => a + Number(b), 0);
     for (const mon of [...state.party, ...state.box]) {
       const id = mon.speciesId;
       counts[id] = (counts[id] || 0) + 1;
-      if (!best[id] || score(mon) > score(best[id])) best[id] = mon;
+      if (!best[id] || mon.level > best[id].level) best[id] = mon;
     }
     const query = (f.query || '').toLowerCase().trim().replace(/^#?0+(?=\d)/,'').replace(/^#/,'');
     const specialSize = m => m.isUltraRareSize || /huge|tiny/i.test(m.sizeCode);
@@ -580,7 +579,7 @@
       !specialSize(m) && !m.heldItem && !m.everstoneEvolved && !m.statOverrideSpeciesId && m.uid !== state.partnerUid &&
       sp.stage !== 0 && !['rare','ultra_rare'].includes(sp.rarityTier) && !sp.traits.includes('fossil_revival_only') &&
       !m.fieldStamps?.some(t => /egg|true-to-self|event/i.test(t)) && !m.isEvent && !m.isGift &&
-      !Object.values(m.ivs || {}).some(v => v === 31) && !(m.friendship >= 140);
+      !(m.friendship >= 140);
     const matches = m => {
       const sp = data[m.speciesId];
       if (!sp || (query && ![sp.name,m.nickname,m.caughtPlaceName,m.caughtArea,...(m.fieldStamps||[])].some(s=>s?.toLowerCase().includes(query)) && String(sp.id) !== query)) return false;
@@ -601,7 +600,7 @@
       });
     };
     const visible = state.box.filter(matches);
-    const sorters = { level:(a,b)=>score(b)-score(a), low:(a,b)=>score(a)-score(b),
+    const sorters = { level:(a,b)=>b.level-a.level, low:(a,b)=>a.level-b.level,
       dex:(a,b)=>a.speciesId-b.speciesId, name:(a,b)=>data[a.speciesId].name.localeCompare(data[b.speciesId].name),
       friendship:(a,b)=>(b.friendship??70)-(a.friendship??70), height:(a,b)=>b.heightMeters-a.heightMeters };
     if (f.order === 'recent') visible.reverse();

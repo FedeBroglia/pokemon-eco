@@ -472,7 +472,7 @@
     linking_cord:  { id: 'linking_cord',  name: 'Linking Cord',  category: 'trade', price: 2500, desc: 'Offline mainline trade-evolution item for Kadabra, Machoke, Graveler, and Haunter.' },
     honey_lure:    { id: 'honey_lure',    name: 'Honey Lure',    category: 'lure',     price: 500,  desc: 'Draws extra encounters in your habitat.' },
     fishing_lure:  { id: 'fishing_lure',  name: 'Fishing Lure',  category: 'field',    price: 120,  desc: 'Limited bait consumed (1× per cast) when fishing at Water Ripples.' },
-    repel:         { id: 'repel',         name: 'Repel',         category: 'field',    price: 350,  desc: 'Lasts 1 hour: walk right through wild Pokémon on the map without triggering collisions.' },
+    repel:         { id: 'repel',         name: 'Repel',         category: 'field',    price: 350,  desc: 'Avoid automatic wild encounters for 30 minutes.' },
     potion:        { id: 'potion',        name: 'Potion',        category: 'medicine', price: 200,  healHp: 20,  desc: 'Restores 20 HP to a single Pokémon in battle or Storage.' },
     super_potion:  { id: 'super_potion',  name: 'Super Potion',  category: 'medicine', price: 600,  healHp: 50,  desc: 'Restores 50 HP to a single Pokémon in battle or Storage.' },
     antidote: { id: 'antidote', name: 'Antidote', category: 'medicine', price: 100, cureStatus: 'PSN', desc: 'Cures poison in one Pokémon.' },

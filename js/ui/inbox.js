@@ -66,10 +66,23 @@
     state.fossilLessons = [...seen, sp.id];
     return facts[sp.id] || ['Here’s a sketch of ' + sp.name + '!', sp.apiFlavor || sp.flavor];
   }
-  P.Mail = { recentMessages, trimHistory, contactOf, markRead, readThread, fossilLesson, recordExchange };
+  function specimen(state) {
+    const entries = [
+      [138,'helix_fossil','See that spiral? The shell curled around Omanyte as it grew.'],
+      [140,'dome_fossil','See the smooth dome? That was the hard shell on Kabuto’s back.'],
+      [142,'old_amber','A drop of sticky tree resin can harden into amber. This one holds a clue to Aerodactyl!']
+    ].filter(([id,item])=>Data.SPECIES_BY_ID[id] && Data.ITEMS[item]);
+    const i = (state.fossilIndex || 0) % entries.length;
+    state.fossilIndex = i+1;
+    const [species,item,detail] = entries[i];
+    const name=Data.ITEMS[item].name;
+    return {species,item,lines:['Here’s a close look at '+name+'. '+detail,
+      'If you ever find one like this, bring it to me!']};
+  }
+  P.Mail = { specimen, recentMessages, trimHistory, contactOf, markRead, readThread, fossilLesson, recordExchange };
 
   P.createInbox = function ({ getState, getRows, getPartner, trainerFrame, updateBadge, refreshProfile,
-      showToast, showIdle, showContacts, renderResearch }) {
+      showToast, showIdle, showContacts, openMoves, finishResearch, renderResearch }) {
     const $ = id => document.getElementById(id);
     const grid = $('contact-grid'), thread = $('nav-thread'), log = $('thread-log');
     const search = $('oak-search'), results = $('oak-results');
@@ -88,7 +101,7 @@
       ],
       caretaker: [
         ['Friendship', () => Oak.friendship(getPartner()), 'caretaker-friendship'],
-        ['A day in care', ['A little play, a little rest, and plenty of attention. I take one Pokémon at a time for 24 hours.', 'It’ll gain two or three levels, up to Lv. 100. I’ll message you when it’s ready to come home.']]
+        ['A day in care', ['A little play, a little rest, and plenty of attention. I take one Pokémon at a time for 24 hours.', 'Every walk you take helps your Pokémon gain experience while it stays with me. I’ll message you when it’s ready to come home.']]
       ],
       fisherman: [
         ['Casting a line', ['Watch the water. See those little rings? That’s where I’d cast.', 'One lure per cast. The Mart sells them singly or in packs of five once you’ve earned a rod.']],
@@ -104,13 +117,14 @@
       ],
       fossil_maniac: [
         ['Ancient Pokémon', () => fossilLesson(getState())],
+        ['Fossils', () => specimen(getState())],
         ['Fossil research', ['A fossil is a clue to what used to live here. Even a tiny mark in stone can tell us how a Pokémon moved!', 'Save your money. You won’t find fossils at the Mart or among your party’s finds.']]
       ]
     };
     const requests = {
       old_rod: 'My old rod has seen me through a lot. Show me one Water species in your Pokédex and I’ll know you’re serious.',
-      good_rod: 'Ready to try deeper water? I’ll trust you with my Good Rod once you’ve registered 25 species, including ' + Progression.waterGoals.good_rod + ' different Water types.',
-      super_rod: 'This is my finest rod. Show me 60 species, including ' + Progression.waterGoals.super_rod + ' different Water types, and it’s yours.',
+      good_rod: 'Still reckon you can beat my record? I’ll trust you with my Good Rod once you’ve registered ' + Progression.rods.good_rod + ' species, including ' + Progression.waterGoals.good_rod + ' different Water types.',
+      super_rod: 'The biggest one I ever caught took this rod halfway across the lake! Show me ' + Progression.rods.super_rod + ' species, including ' + Progression.waterGoals.super_rod + ' different Water types, and it’s yours.',
       bug_survey: 'Can I peek at your Pokédex? I need three different Bug Pokémon for my notebook!'
     };
     let current = null, view = 'messages', limit = 12, previousScroll = 0;
@@ -253,25 +267,42 @@
       const card = element('article', 'thread-bubble' + (m.read ? '' : ' unread'));
       const heading = element('div', 'thread-stamp');
       const title = ['archive', 'partner'].includes(current) ? [m.sender, m.title].filter(Boolean).join(' · ') : m.title;
-      heading.append(element('strong', '', title), element('small', '', m.date));
+
       // Early trainer messages pointed at a call button that has since moved.
-      const body = m.id === 'sleep_ready' && !getState().bag.poke_flute ?
+      const staleRod = m.contact==='fisherman' && m.id?.startsWith('ready_') &&
+        Progression.mission(getState(),'fisherman')?.id === m.id.slice(6) && !Progression.mission(getState(),'fisherman').ready;
+      const body = staleRod ? 'Bring your Pokédex down to the pier. Let’s see how many kinds of Water Pokémon you’ve found!' :
+        m.id === 'sleep_ready' && !getState().bag.poke_flute ?
         'I think I’ve found a melody that might wake our friend. Open Missions to finish our research.' :
         m.contact && !m.exchange ? String(m.body || '')
         .replace('Give me a call for your reward.', 'Check Missions for your reward.')
         .replace('Call me and show me your Pokédex.', 'Show me your Pokédex under Missions.')
         .replace('Call me if you’d like to help', 'Message me if you’d like to help') : m.body;
+      heading.append(element('strong','',staleRod ? 'Fishing survey' : title), element('small','',m.date));
       card.append(heading, element('div', '', body));
       photo(card,m.attachment);
-      if (m.missionId) {
-        const inst = getState().missions?.active?.find(a=>a.id===m.missionId);
+      if (m.levelReport && m.monUid && [...getState().party,...getState().box].some(p=>p.uid===m.monUid))
+        card.appendChild(button('Review moves',()=>openMoves(m.monUid),'primary-btn'));
+      if ((m.missionId || m.id==='sleep_ready') && !pending) {
+        const inst = getState().missions?.active?.find(a=>a.id===(m.missionId || Missions.sleepStudy));
         const stage = Missions.stageOf(inst);
-        if (stage?.done && stage.index === m.stage) card.appendChild(button(stage.last ? 'Finish research' : 'Next stage →', () => {
+        if (stage?.done && (stage.index === m.stage || (m.id==='sleep_ready' && stage.last))) card.appendChild(button(stage.last ? 'Finish research' : 'Next stage →', () => {
           if (pending) return;
-          if (stage.last) return showMissions();
+          if (stage.last) {
+            if (finishResearch(inst.id)) {
+              readThread(getState(),current);
+              save();
+              renderThread(getState().pokenavInbox.find(x=>x.completed===inst.id));
+            }
+            return;
+          }
           if (Missions.advanceStage(getState(), inst.id, stage.index)) {
+            const next = Missions.stageOf(inst);
+            const note = {id:inst.id+'_brief_'+next.index, sender:m.sender, contact:current, read:true,
+              title:'Stage '+(next.index+1),body:next.step.story+'\n'+next.step.label,date:Storage.getTodayKey()};
+            getState().pokenavInbox.unshift(note);
             save();
-            showMissions();
+            renderThread(note);
           }
         },'primary-btn'));
       }
@@ -280,11 +311,11 @@
       if (m.contact && !m.exchange && Progression.roles[m.contact]) {
         const job = Progression.mission(getState(), current);
         const ready = job?.ready && m.id === 'ready_' + job.id;
-        card.appendChild(button(ready ? 'Review reward' : 'See missions', () => {
+        if (ready) card.appendChild(claimButton(job));
+        else card.appendChild(button('See missions', () => {
           if (pending) return;
           read(m);
-          if (ready) reviewMission(job);
-          else showMissions();
+          showMissions();
         }));
       }
       if (m.surveyReady && !pending && m === latestSurvey) {
@@ -361,7 +392,9 @@
     function renderActions() {
       const lookup = view === 'species';
       const choices = $('thread-actions');
-      const options = topics[current] || [];
+      const options = [...(topics[current] || [])];
+      const study = current==='oak' && getState().missions?.active?.find(m=>m.id===Missions.sleepStudy);
+      if (study) options.splice(1,0,['Research tip',()=>Missions.stageOf(study)]);
       $('thread-back').setAttribute('aria-label', view !== 'messages' ? 'Back to chat' : inDex() ? 'Back to entry' : 'Back to contacts');
       $('thread-missions').hidden = view !== 'messages' || current === 'reports';
       $('thread-missions').disabled = !!pending;
@@ -371,8 +404,20 @@
       if (lookup) return;
       choices.replaceChildren();
       for (const [label, reply, id] of options) {
-        const title = label === 'Ancient Pokémon' && getState().fossilLessons?.length ? 'Ask more' : label;
+        const title = label === 'Ancient Pokémon' && getState().fossilLessons?.length ? 'More ancient Pokémon'
+          : label === 'Fossils' && getState().fossilIndex ? 'More fossils' : label;
         const btn = button(title, reply ? () => {
+          if (label === 'Research tip') {
+            const stage=reply();
+            const details=stage.done ? [stage.step.report] :
+              [stage.step.story,stage.step.label+' · '+study.progress[stage.step.id]+'/'+stage.step.target];
+            return exchange('How can I help with The Sound of Sleep?',details,
+              {missionId:study.id,stage:stage.index});
+          }
+          if (label === 'Better rods') {
+            const mission=Progression.mission(getState(),current);
+            if (mission) return reviewMission(mission);
+          }
           if (label === 'Bug survey') {
             const m = Progression.mission(getState(), current);
             if (m) return reviewMission(m);
@@ -381,11 +426,13 @@
           const lines = typeof reply === 'function' ? reply() : reply;
           if (label === 'Ancient Pokémon') {
             const species = getState().fossilLessons.at(-1);
-            const item = {138:'helix_fossil',140:'dome_fossil',142:'old_amber'}[species];
-            const useItem = item && Math.random() < .45;
-            const caption = useItem ? 'This is the ' + Data.ITEMS[item].name + '. If you ever find one like this, bring it to me!' :
-              'Here’s my picture of ' + Data.SPECIES_BY_ID[species].name + '!';
-            return exchange(prompts[title], [...lines,caption], {attachment:{species,item:useItem ? item : null}});
+            const caption = 'Here’s my picture of ' + Data.SPECIES_BY_ID[species].name + '!';
+            return exchange(title===label ? prompts[label] : prompts['Ask more'], [...lines,caption], {attachment:{species}});
+          }
+          if (label === 'Fossils') {
+            const {species,item}=lines;
+            return exchange(title===label ? 'What does a fossil look like?' : 'Could I see another fossil?',
+              lines.lines,{attachment:{species,item}});
           }
           exchange(prompts[title], lines);
         } : chooseSpecies);
@@ -413,7 +460,7 @@
       const next = m.ready ? 'You’ve done it! Your reward is ready.' : 'You need ' + needs.join(' and ') + '.';
       exchange(m.id === 'bug_survey' ? prompts['Bug survey'] : 'How am I doing on the ' + m.reward + ' survey?',
         (m.id === 'bug_survey' ? 'Lemme count!\n' + m.progress + '\n' + (m.ready ? 'All three! You’re a bug expert!' : 'Just ' + remaining + ' more to go!')
-          : 'Let’s check your progress.\n' + m.progress + '\n' + next), { survey: m.id, surveyReady: m.ready });
+          : 'One day you might land a bigger one than mine! Let’s see what you’ve caught.\n' + m.progress + '\n' + next), { survey: m.id, surveyReady: m.ready });
     }
     function claimButton(m) {
       const state = getState(), fishing = current === 'fisherman';
@@ -425,7 +472,7 @@
           : 'WHOA! Look at all those bugs! Here, take five Poké Balls. Race you to the next one!', { completed: m.id });
         refreshProfile();
       }, 'primary-btn');
-      btn.id = 'claim-rod';
+      btn.classList.add('claim-survey');
       return btn;
     }
     function showMissions() {
@@ -435,19 +482,9 @@
       renderThread();
     }
     function missionList(t) {
-      const state = getState();
-      const completed = [];
-      if (current === 'oak') {
-        renderResearch(log, t.active, showMissions);
-        for (const id of state.missions.completed) {
-          const def = Missions.getDefinition(id);
-          if (def && (def.giver || names.oak) === names.oak) completed.push([def.title,def.summary]);
-        }
-      } else {
+      if (current === 'oak') renderResearch(log, t.active, showMissions);
+      else {
         const fishing = current === 'fisherman';
-        if (fishing) {
-          for (const key of Object.keys(Progression.rods)) if (state.bag[key]) completed.push([Data.ITEMS[key].name+' + 5 lures',requests[key]]);
-        } else if (current === 'bug_catcher' && state.bugSurveyComplete) completed.push(['Bug survey',requests.bug_survey]);
         const m = t.active[0];
         if (m) {
           const reward = m.reward + (fishing ? ' + 5 lures' : '');
@@ -457,16 +494,29 @@
           log.appendChild(card);
         }
       }
+      if (!completedCards(log,current) && !t.active.length) log.appendChild(element('div','thread-bubble','No missions yet.'));
+    }
+    function completedCards(list,kind) {
+      const state = getState(), completed = [];
+      for (const id of state.missions?.completed || []) {
+        const def = Missions.getDefinition(id);
+        if (def && (!kind || (def.giver || names.oak) === names[kind])) completed.push([def.title,def.summary]);
+      }
+      if (!kind || kind === 'fisherman') {
+        for (const key of Object.keys(Progression.rods)) if (state.bag[key]) completed.push([Data.ITEMS[key].name+' + 5 lures',requests[key]]);
+      }
+      if ((!kind || kind === 'bug_catcher') && state.bugSurveyComplete) completed.push(['Bug survey',requests.bug_survey]);
       if (completed.length) {
-        log.appendChild(element('strong', 'thread-caption', 'Completed'));
+        list.appendChild(element('strong', 'thread-caption', 'Completed'));
         for (const [title, detail] of completed) {
           const card = element('button','review-mission mission-complete');
           card.type = 'button';
           card.disabled = true;
           card.append(element('strong','',title),element('span','',detail),element('strong','mission-cta','Completed'));
-          log.appendChild(card);
+          list.appendChild(card);
         }
-      } else if (!t.active.length) log.appendChild(element('div', 'thread-bubble', 'No missions yet.'));
+       }
+      return completed.length;
     }
     function renderThread(target) {
       const t = tasks(current);
@@ -594,7 +644,7 @@
       }
     };
     return {
-      back, close, inDex,
+      back, close, inDex, completedCards,
       render() {
         if (!current) renderGrid();
         else if (view === 'messages' && !inDex() && !pending) {

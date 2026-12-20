@@ -2,7 +2,7 @@
   'use strict';
   const { Data } = global.PokeEco;
   const pockets = {
-    field: 'Field Gear', all: 'All', ball: 'Poké Balls', berry: 'Berries & Treats', medicine: 'Medicine',
+    all: 'All', field: 'Field Gear', ball: 'Poké Balls', berry: 'Berries & Treats', medicine: 'Medicine',
     gear: 'Held & Stones', fossil: 'Fossils', treasure: 'Treasures'
   };
   // The same allowlist gates the grid and the in-encounter purchase path.
@@ -11,9 +11,9 @@
     razz_berry: 0, pinap_berry: 0,
     potion: 'battle', antidote: 3, awakening: 3, paralyze_heal: 3, super_potion: 10,
     full_heal: 40, revive: 'battle', hyper_potion: 45, max_potion: 65,
-    fishing_lure: 'rod', fishing_lure_pack: 'rod', repel: 0, super_repel: 35, honey_lure: 0
+    fishing_lure: 'rod', fishing_lure_pack: 'rod', repel: 0, super_repel: 35, honey_lure: 15
   };
-  const rods = { old_rod: 1, good_rod: 25, super_rod: 60 };
+  const rods = { old_rod: 1, good_rod: 30, super_rod: 75 };
   function caught(save) {
     return Data.SPECIES_LIST.reduce((n, sp) => n + (save.pokedex?.[sp.id]?.caught ? 1 : 0), 0);
   }
@@ -31,19 +31,18 @@
   }
   function levelNews(mon, before) {
     const sp = Data.SPECIES_BY_ID[mon.speciesId];
-    const { getLevelUpMoves, MOVES } = global.PokeEco.CombatData;
-    const ids = lv => getLevelUpMoves(sp, lv).map(move => move.id);
-    const previous = ids(before), current = ids(mon.level);
-    const changes = (a,b) => a.filter(id => !b.includes(id)).map(id => MOVES[id].name).join(', ');
-    const learned = changes(current, previous), lost = changes(previous, current);
-    const name = mon.nickname || sp.name;
-    return name + ' reached Lv. ' + mon.level + '!' +
-      (learned ? ' Learned ' + learned + '.' : '') + (lost ? ' Replaced ' + lost + '.' : '');
+    const { getMoveLibrary, MOVES } = global.PokeEco.CombatData;
+    const old = new Set(getMoveLibrary(sp,before).map(m=>m.id));
+    const unlocked = getMoveLibrary(sp,mon.level).filter(m=>!old.has(m.id)).map(m=>MOVES[m.id].name);
+    return (mon.nickname || sp.name) + ' reached Lv. ' + mon.level + '!' +
+      (unlocked.length ? ' New moves available — ' + unlocked.join(', ') + '.' : '');
   }
   function reportLevel(save, mon, before) {
     if (!mon || !(mon.level > before)) return false;
+    if (!mon.moves?.length) mon.moves=global.PokeEco.CombatData.getLevelUpMoves(Data.SPECIES_BY_ID[mon.speciesId],before);
+    global.PokeEco.Combat.ensureCombatState(mon);
     return addMessage(save, 'level_' + mon.uid + '_' + mon.level, 'PokéNav Reports',
-      'Level up!', levelNews(mon, before), { levelReport: true, contact:'reports' });
+      'Level up!', levelNews(mon, before), { levelReport: true, monUid:mon.uid, contact:'reports' });
   }
   function purchase(save, id, qty) {
     if (!canBuy(save, id) || !Number.isInteger(qty) || qty < 1 || qty > 99) return null;
@@ -58,7 +57,7 @@
   function nextRod(save) {
     return Object.keys(rods).find(id => !(save.bag[id] > 0));
   }
-  const waterGoals = { old_rod: 1, good_rod: 6, super_rod: 12 };
+  const waterGoals = { old_rod: 1, good_rod: 12, super_rod: 25 };
   const roles = { fisherman: 'Fisherman', bug_catcher: 'Bug Catcher' };
   function countType(save, type) {
     return Data.SPECIES_LIST.filter(sp => save.pokedex?.[sp.id]?.caught && !(type === 'Water' && save.pokedex[sp.id].starterOnly) && sp.types.includes(type)).length;
@@ -161,7 +160,8 @@
     const n = caught(save);
     const next = milestones().find(([,goal]) => goal > n);
     if (!next) return save.battleKit && canBuy(save, 'fishing_lure') ? 'All Poké Mart items unlocked' : 'All species milestones reached';
-    return (next[1] - n) + ' more ' + (next[1]-n === 1 ? 'entry' : 'entries') + ' for ' + Data.ITEMS[next[0]].name + ' · ' + n + '/' + next[1];
+    const names = milestones().filter(([,goal])=>goal===next[1]).map(([id])=>Data.ITEMS[id].name);
+    return (next[1] - n) + ' more ' + (next[1]-n === 1 ? 'entry' : 'entries') + ' for ' + names.join(', ') + ' · ' + n + '/' + next[1];
   }
   global.PokeEco.Progression = { pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
     waterGoals, roles, finishBattle, meet, mission, claimSurvey, nextUnlock, sync, addMessage, levelNews, reportLevel, moneyAdvice, moneyTip };

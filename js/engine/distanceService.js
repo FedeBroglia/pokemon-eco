@@ -54,6 +54,10 @@
       return { addedMeters: 0, eggMinutesReduced: 0 };
     }
     const d = ensureDistanceState(state);
+    const stay = state.caretakerStay;
+    if (stay && !stay.returned && Date.now() < stay.returnAt && !stay.gainLevels) {
+      stay.walkedMeters = (stay.walkedMeters || 0) + distM;
+    }
     d.totalDistanceMeters = +(d.totalDistanceMeters + distM).toFixed(2);
     d.dailyDistanceMeters = +(d.dailyDistanceMeters + distM).toFixed(2);
     if (state.stats) {

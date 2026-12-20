@@ -255,6 +255,12 @@
     return pool.length ? pool[Math.floor(random()*pool.length)] : null;
   }
   // Local mid-season peaks. Cosine interpolation keeps the change smooth at each peak.
+  function climateBands(latitude) {
+    const a=Math.abs(latitude);
+    // Stable tropical and high-latitude zones with a continuous intervening gradient.
+    const polar=Math.max(0, Math.min(1,(a-20)/35));
+    return {polar,seasonStrength:0.25+0.75*Math.sin(Math.PI*polar)};
+  }
   function seasonBlend(env, date = new Date()) {
     if (!Number.isFinite(env.lat) || env.sourceMode === 'Manual Override') return [[env.season || 'Spring',1]];
     const offset = PokeEco.WorldApi.getLocalTimeInfo(date,env.utcOffsetSec,env.lon).offsetSec;
@@ -291,6 +297,8 @@
       env.lastRainAt <= Date.now() && Date.now() - env.lastRainAt <= 7200000;
     const moon = env.moon || 'waxing_gibbous';
     const seasons = seasonBlend(env);
+    const {polar,seasonStrength} = climateBands(env.lat || 0);
+    const seasonalScale = Number.isFinite(env.lat) && env.sourceMode !== 'Manual Override' ? seasonStrength : 1;
     const astroEvent = env.astroEvent || null;
     const deviceCharging = !!env.deviceCharging;
     const birthdayActive = !!env.birthdayActive;
@@ -550,7 +558,6 @@
       }
       const climate = climatePreference(sp);
       if (climate && Number.isFinite(env.lat) && Math.abs(env.lat) <= 90) {
-        const polar = Math.min(1, Math.abs(env.lat) / 70);
         const boost = 1 + (climate === 'polar' ? 1 : -1) * (polar - 0.5) * 0.5;
         weight *= boost;
         reasons.push((climate === 'polar' ? 'Polar' : 'Equatorial') + ' latitude ×' + boost.toFixed(2));
@@ -637,6 +644,7 @@
         else if (name === 'Winter' && (sp.types.includes('Ice') || sp.types.includes('Steel'))) seasonalBonus += 0.25*share;
         else if (name === 'Spring' && (sp.types.includes('Grass') || sp.types.includes('Bug'))) seasonalBonus += 0.2*share;
       }
+      seasonalBonus *= seasonalScale;
       if (seasonalBonus > 0) {
         weight *= 1 + seasonalBonus;
         reasons.push(seasons.map(([name])=>name).join(' / ') + ' ×' + (1+seasonalBonus).toFixed(2));
@@ -1057,10 +1065,10 @@
   // --- Exact Pokémon: Let's Go Catch Combo / Chaining Table (No Lure / No Shiny Charm) ---
   function getCatchComboBonus(catchCombo, speciesId) {
     const count = (catchCombo && catchCombo.activeSpeciesId === speciesId) ? (catchCombo.count || 0) : 0;
-    if (count >= 31) return { count: count, shinyRolls: 12, maxIvs: 4, catchMult: 1.50, xpMult: 2.5, tierLabel: 'Chain 31+ (12× Shiny · 4 IVs · +50% Catch · 2.5× XP)' };
-    if (count >= 21) return { count: count, shinyRolls: 8,  maxIvs: 3, catchMult: 1.30, xpMult: 2.0, tierLabel: 'Chain 21–30 (8× Shiny · 3 IVs · +30% Catch · 2.0× XP)' };
-    if (count >= 11) return { count: count, shinyRolls: 4,  maxIvs: 2, catchMult: 1.15, xpMult: 1.5, tierLabel: 'Chain 11–20 (4× Shiny · 2 IVs · +15% Catch · 1.5× XP)' };
-    return { count: count, shinyRolls: 1, maxIvs: 0, catchMult: 1.00, xpMult: 1.0, tierLabel: count > 0 ? ('Chain ' + count) : '' };
+    if (count >= 31) return { count: count, shinyRolls: 12, catchMult: 1.50, xpMult: 2.5, tierLabel: 'Chain 31+ (12× Shiny · +50% Catch · 2.5× XP)' };
+    if (count >= 21) return { count: count, shinyRolls: 8,  catchMult: 1.30, xpMult: 2.0, tierLabel: 'Chain 21–30 (8× Shiny · +30% Catch · 2.0× XP)' };
+    if (count >= 11) return { count: count, shinyRolls: 4,  catchMult: 1.15, xpMult: 1.5, tierLabel: 'Chain 11–20 (4× Shiny · +15% Catch · 1.5× XP)' };
+    return { count: count, shinyRolls: 1, catchMult: 1.00, xpMult: 1.0, tierLabel: count > 0 ? ('Chain ' + count) : '' };
   }
 
   // --- Scrapbook Wild Behavior Roll & Ecological Field Research Stamps ---
@@ -1113,15 +1121,6 @@
     return stamps;
   }
 
-  function rollPerfectIvSummary(guaranteedMaxIvs) {
-    const statNames = ['HP', 'Atk', 'Def', 'SpA', 'SpD', 'Spe'];
-    const ivs = {};
-    statNames.forEach(function (k) { ivs[k] = Math.floor(Math.random() * 32); });
-    const count = Math.min(6, Math.max(0, guaranteedMaxIvs || 0));
-    const shuffled = statNames.slice().sort(function () { return Math.random() - 0.5; });
-    for (let i = 0; i < count; i++) ivs[shuffled[i]] = 31;
-    return ivs;
-  }
 
   // --- Partner Weather & Biome Mood Buff Check (2× Partner Friendship when in favorite environment!) ---
   function isPartnerInFavoriteEnv(partner, env) {
@@ -1411,7 +1410,7 @@
     const sp = hit.species;
     const level = Math.max(evolutionFloor(sp.id), wildLevel(env && env.partyLevel, hit.weatherBoost, leader));
 
-    // Apply Exact Let's Go Catch Combo shiny rolls & guaranteed max IVs!
+    // Apply Exact Let's Go Catch Combo shiny rolls!
     const combo = getCatchComboBonus(catchCombo, sp.id);
     let shiny = false;
     for (let r = 0; r < combo.shinyRolls; r++) {
@@ -1425,7 +1424,6 @@
       gender: rollGender(sp.genderRate),
       ability: rollAbility(sp),
       shiny: shiny,
-      ivs: rollPerfectIvSummary(combo.maxIvs),
       comboCountAtSpawn: combo.count,
       size: rollSizeVariation(sp.heightDm),
       nature: rollNature(),
@@ -1585,6 +1583,22 @@
   }
 
   // Rebalanced Mainline-Paced Leveling Curve (prevents instant over-leveling & premature evolution!)
+  function applyCaretakerTraining(stay) {
+    const mon = stay.mon;
+    if (stay.gainLevels) {
+      mon.level = Math.min(100,mon.level+stay.gainLevels);
+      return 0;
+    }
+    // One point per estimated step. Use only distance recorded during the stay.
+    const xp = Math.max(0,Math.floor((stay.walkedMeters || 0)/0.8));
+    mon.xp = (mon.xp || 0) + xp;
+    while (mon.level < 100 && mon.xp >= xpForNextLevel(mon.level)) {
+      mon.xp -= xpForNextLevel(mon.level++);
+    }
+    if (mon.level >= 100) mon.xp=0;
+    return xp;
+  }
+
   function xpForNextLevel(level) {
     return Math.floor(75 + level * level * 8.5);
   }
@@ -2002,7 +2016,7 @@
     return { type: 'encounter', encounter: createSpecialEncounter(sid, env, 'Hooked with ' + rodName + '!') };
   }
 
-  function rollGroundItemBall() {
+  function rollGroundItemBall(save) {
     const tierRoll = Math.random();
     if (tierRoll < 0.40) {
       return { kind: 'item', item: PokeEco.Data.ITEMS.poke_ball, qty: Math.random() < 0.5 ? 1 : 2 };
@@ -2023,7 +2037,7 @@
         return { kind: 'item', item: PokeEco.Data.ITEMS.great_ball, qty: 1 };
       }
       if (sub < 0.80) return { kind: 'item', item: PokeEco.Data.ITEMS.fishing_lure, qty: 1 };
-      if (sub < 0.92) return { kind: 'item', item: PokeEco.Data.ITEMS.repel, qty: 1 };
+      if (sub < 0.92 || !PokeEco.Progression.canBuy(save,'honey_lure')) return { kind: 'item', item: PokeEco.Data.ITEMS.repel, qty: 1 };
       return { kind: 'item', item: PokeEco.Data.ITEMS.honey_lure, qty: 1 };
     }
 
@@ -2194,7 +2208,7 @@
     OSM_BY_ID: OSM_BY_ID,
     TRAIT_DEFINITIONS: TRAIT_DEFINITIONS,
     ESCAPE_BEHAVIOR_DEFINITIONS: ESCAPE_BEHAVIOR_DEFINITIONS,
-    seasonBlend,
+    applyCaretakerTraining, climateBands, seasonBlend,
     computeSpawnTable: computeSpawnTable,
     rollSampleSpawn: rollSampleSpawn,
     rollSizeVariation: rollSizeVariation,
