@@ -261,7 +261,16 @@
       };
       card.appendChild(image);
     }
-    function bubble(m, latestSurvey) {
+    // Old saves predate explicit assignment IDs. Resolve their original invitations too.
+    function assignedMission(m) {
+      if (m.assignment) return m.assignment;
+      if (m.id === 'met_bug_catcher') return 'bug_survey';
+      if (m.id === 'met_fisherman') return 'old_rod';
+      if (m.id === 'oak_sleep_study' || m.id?.startsWith(Missions.sleepStudy + '_brief_')) return Missions.sleepStudy;
+      if (m.completed === 'old_rod') return 'good_rod';
+      if (m.completed === 'good_rod') return 'super_rod';
+    }
+    function bubble(m, latestSurvey, hasCard) {
       // Resolve earlier specimen cards from the same item record as new messages.
       const fossil = current==='fossil_maniac' && Data.ITEMS[m.attachment?.item]?.category==='fossil'
         ? Data.ITEMS[m.attachment.item] : null;
@@ -322,7 +331,7 @@
           }
           if (Missions.advanceStage(getState(), inst.id, stage.index)) {
             const next = Missions.stageOf(inst);
-            const note = {id:inst.id+'_brief_'+next.index, sender:m.sender, contact:current, read:true,
+            const note = {id:inst.id+'_brief_'+next.index, assignment:inst.id, sender:m.sender, contact:current, read:true,
               title:'Stage '+(next.index+1),body:next.step.story+'\n'+next.step.label,date:Storage.getTodayKey()};
             getState().pokenavInbox.unshift(note);
             save();
@@ -341,7 +350,7 @@
         }));
       }
       if (m.completed) card.prepend(element('strong', 'thread-caption', 'Mission complete'));
-      if (m.contact && !m.exchange && Progression.roles[m.contact]) {
+      if (!hasCard && m.contact && !m.exchange && Progression.roles[m.contact]) {
         const job = Progression.mission(getState(), current);
         const ready = job?.ready && m.id === 'ready_' + job.id;
         if (ready) card.appendChild(claimButton(job));
@@ -502,7 +511,7 @@
         Progression.sync(state);
         exchange('Here’s my Pokédex!', fishing
           ? 'You’ve earned my trust. Take the ' + m.reward + ' and these five lures. Let me know what bites!'
-          : 'WHOA! Look at all those bugs! Here, take five Poké Balls. Race you to the next one!', { completed: m.id });
+          : 'WHOA! Look at all those bugs! Here, take five Poké Balls. Race you to the next one!', { completed: m.id, assignment:fishing ? Progression.mission(state,current)?.id : null });
         refreshProfile();
       }, 'primary-btn');
       btn.classList.add('claim-survey');
@@ -531,10 +540,10 @@
       if (label || completed) card.appendChild(element('strong','mission-cta',completed ? 'Completed' : label));
       list.appendChild(card);
     }
-    function missionList(list, kind = null) {
+    function missionList(list, kind = null, inline = false) {
       const state = getState();
       list.replaceChildren();
-      const refresh = () => kind ? showMissions() : missionList(list);
+      const refresh = () => inline ? renderThread() : kind ? showMissions() : missionList(list);
       const roles = Object.keys(Progression.roles);
       const rodTitle = id => Data.ITEMS[id].name + ' + 5 lures';
       for (const role of roles) {
@@ -622,8 +631,26 @@
       }
       let focus;
       const latestSurvey = all.find(m => m.survey);
+      // Project live progress onto the newest invitation, without copying mission state into mail.
+      const offers = new Map(), anchors = new Map();
+      for (const msg of all.slice(0,limit)) {
+        const id = assignedMission(msg);
+        if (id && msg !== pending && !anchors.has(id)) anchors.set(id,msg);
+      }
+      if (anchors.size) {
+        const cards = document.createElement('div');
+        missionList(cards,current,true);
+        for (const card of cards.querySelectorAll('[data-mission]')) {
+          const anchor = anchors.get(card.dataset.mission);
+          if (!anchor) continue;
+          if (pending) card.disabled = true;
+          offers.set(anchor,card);
+        }
+      }
       for (const msg of all.slice(0, limit).reverse()) {
-        const card = bubble(msg, latestSurvey);
+        const offer = offers.get(msg);
+        const card = bubble(msg, latestSurvey, !!offer);
+        if (offer) log.appendChild(offer);
         if (msg === target) focus = card;
       }
       if (all.length <= limit && log.children.length >= 26) {
@@ -704,7 +731,7 @@
     }
     function matches() {
       results.replaceChildren();
-      const found = Oak.search(search.value);
+      const found = Oak.search(search.value,$('oak-generation').value);
       if (!found.length) results.textContent = 'No match. Try a name or Pokédex number.';
       for (const sp of found) {
         const btn = button('#' + String(sp.id).padStart(3, '0') + ' ' + sp.name, () => ask(sp));
@@ -716,6 +743,7 @@
     $('thread-back').onclick = back;
     $('thread-missions').onclick = showMissions;
     search.oninput = matches;
+    $('oak-generation').onchange = matches;
     search.onkeydown = e => {
       if (e.key === 'Enter') {
         e.preventDefault();

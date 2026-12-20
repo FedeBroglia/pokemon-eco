@@ -640,6 +640,8 @@ test('Oak suggests only weaker ordinary duplicates within active filters, never 
   assert.deepEqual(ids({}),['6','9','10','11','12','13']);
   assert.deepEqual(ids({query:'#019',max:11,order:'level',type:'Normal',flags:['duplicate']}),['10','9','6']);
   assert.deepEqual(ids({type:'Water'}),[]);
+  assert.deepEqual(ids({generation:'2'}),[]);
+  assert.deepEqual(ids({generation:'1'}),ids({}));
   assert.equal(s.box.length,15);
 });
 
@@ -1164,7 +1166,7 @@ test('Oak gives the incoming evolution requirements for every registered and unk
   assert.doesNotMatch(answer(1),/also evolve/);
 });
 
-test('frozen summit favors Jynx but preserves the probability of Articuno and aquatic species',()=>{
+test('frozen summit favors Jynx but keeps reserved species absent and aquatic odds stable',()=>{
   const climate={tempC:-10,weather:'snow',elevationM:6000};
   climate.snowDepthM=1;
   const summit=table('mountain',[],climate);
@@ -1175,7 +1177,7 @@ test('frozen summit favors Jynx but preserves the probability of Articuno and aq
     base=table('mountain',[],climate);
   } finally { PokeEco.FieldRules.frozenSummit=frozenSummit; }
   assert.ok(row(summit,124).percent>row(base,124).percent);
-  assert.ok(row(summit,144));
+  assert.equal(row(summit,144), undefined);
   for (const id of [144,87,91,131]) assert.ok(Math.abs((row(summit,id)?.percent||0)-(row(base,id)?.percent||0))<1e-8,id);
 });
 test('trainer selection leaves unsuitable rolls empty and reserves shoreline weight for Water trainers',()=>{
@@ -1197,16 +1199,22 @@ test('delayed trainer messages persist and deliver only once',()=>{
   assert.equal(p.deliverContacts(restored,now+32000),false);
   assert.equal(restored.pokenavInbox.filter(m=>m.id==='met_fisherman').length,1);
 });
-test('landmarks only activate for supported species and stop after capture',()=>{
-  const {sites,available}=PokeEco.FieldRules;
-  assert.equal(new Set(sites.map(s=>s.id)).size,sites.length);
-  assert.deepEqual(sites.filter(s=>available(s,{})).map(s=>s.id).sort(),[144,145,146,150]);
+test('all mapped sites are preview only, even in severe weather and forced encounters',()=>{
+  const {sites,reserved}=PokeEco.FieldRules;
+  assert.equal(new Set(sites.map(s=>s.id)).size,61);
   for(const site of sites) {
     assert.ok(Math.abs(site.lat)<=90 && Math.abs(site.lon)<=180 && site.radius>0);
-    assert.ok(!available(site,{landmarkCaptures:{[site.id]:true}}));
-    if(!site.preview)assert.ok(PokeEco.Oak.where(Data.SPECIES_BY_ID[site.id],[]).join(' ').includes(site.country));
+    assert.ok(site.preview && reserved(site.id));
+    const sp=Data.SPECIES_BY_ID[site.id];
+    if(!sp) continue;
+    assert.match(PokeEco.Oak.where(sp,[]).join(' '),/future/);
+    assert.equal(Ecology.createSpecialEncounter(sp.id,{}),null);
+    for (const biome of ['mountain','glacier','volcanic','city']) {
+      const t=table(biome,[],{weather:'snow',thunderstorm:true,tempC:biome==='volcanic'?45:-15,snowDepthM:1});
+      assert.equal(row(t,sp.id),undefined);
+    }
   }
-  assert.doesNotMatch(PokeEco.Oak.where(Data.SPECIES_BY_ID[151],[]).join(' '),/Amazon/);
+  assert.match(PokeEco.Oak.where(Data.SPECIES_BY_ID[151],[]).join(' '),/Amazon/);
   const {landmarkMatches}=PokeEco.FieldRules;
   assert.deepEqual(landmarkMatches("mEw").map(site=>site.id),[151,150]);
   assert.equal(landmarkMatches('MEW')[0].preview,true);
@@ -1215,11 +1223,20 @@ test('landmarks only activate for supported species and stop after capture',()=>
   assert.deepEqual(landmarkMatches("Paris"),[]);
 });
 
-test('catch result lists the actual XP earned by each eligible Pokémon, respecting Lucky Egg and level cap',()=>{
+test('catch accounting retains the actual XP earned by each eligible Pokémon, respecting Lucky Egg and level cap',()=>{
   const members=[{uid:'a',speciesId:1,level:50,xp:0},{uid:'b',speciesId:25,nickname:'Spark',level:48,xp:0,heldItem:'lucky_egg'},
     {uid:'c',speciesId:4,level:100,xp:0}];
   const reward=Ecology.awardSharedCatchXp(members,{level:12},null,{partnerUid:'a',firstThrow:true});
   assert.deepEqual(reward.awards,[{name:'Bulbasaur',xp:members[0].xp},{name:'Spark',xp:members[1].xp}]);
   assert.equal(members[1].xp,Math.round(Math.round(reward.gained*.18)*1.5));
   assert.equal(members[2].xp,0);
+});
+
+test('generation boundaries and search restrict results without changing the catalog',()=>{
+  const {generationOf,matchesGeneration}=PokeEco.FieldRules;
+  assert.deepEqual([151,152,251,252,386,387].map(generationOf),[1,2,2,3,3,4]);
+  assert.ok(matchesGeneration(251,'2') && matchesGeneration(252,''));
+  assert.equal(PokeEco.Oak.search('Pikachu','1')[0].id,25);
+  assert.deepEqual(PokeEco.Oak.search('Pikachu','2'),[]);
+  assert.equal(PokeEco.Oak.search('').length,Data.SPECIES_LIST.length);
 });

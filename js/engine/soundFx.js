@@ -688,6 +688,7 @@
     playMusicCue(key, duration) { player?.cue(resolveScene({key}), duration); },
     nextTrack: () => player?.nextTrack(),
     previousTrack: () => player?.previousTrack(),
+    toggleMusicPause: () => player?.togglePause(),
     setSongPopup(value) { settings.showSongPopup = value; saveSettings(); },
     duckMusic(value) { ducked = value; syncMusicGain(); },
     unlock: unlock,

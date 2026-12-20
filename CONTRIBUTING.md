@@ -73,7 +73,7 @@ Start with a short record in the change description. Include the stable ID, name
 ## Field and encounter integration
 
 - [ ] Review Generations II and III together. Include all six regional starters, existing save compatibility, fixed equipment milestones, cross-generation evolution branches and both caught and unseen Pokédex answers. Oak should explain the actual incoming level, item or special condition using the evolution rule.
-- [ ] Check js/engine/fieldRules.js for a matching landmark. Confirm the location, public access and radius before enabling a preview. Test the map star, Oak's hint, full-health retry after defeat, no duplicate after capture or reload, and unchanged ordinary legendary odds. Check snow cover, altitude, cold and aquatic restrictions separately.
+- [ ] Check js/engine/fieldRules.js for a matching landmark. Confirm the location, public access and radius before enabling a preview. Check map star, Oak’s future hint, developer search and old saves. Keep every mapped resident, Legendary, Mythical and Ultra Beast out of all encounter sources, including forced rolls, severe weather, migrations and restored pins. Preserve previously caught individuals. Check snow cover, altitude, cold and aquatic restrictions separately.
 - [ ] Add combat trainers to the weighted pool with a group and habitat weight. Sample the current spawn table after the trainer opportunity roll. Keep water trainers within their shared shore allocation. Test no suitable class, first meeting, dismissal, loss, victory, farewell and delayed mail across a reload. Keep visitors separate and check departure after service.
 - [ ] Exercise field moves, catching and combat on the live map. Check weather during throws, feedback contrast, hit and shadow placement and developer-only overlays. Verify regular level gains stay quiet and grouped move notices open the right party member.
 - [ ] Test the intro from black, silent starter registration, evolution and hatching with reduced motion. Test an interrupted area change and a short river crossing. Check victory music returns to the previous position after registration, including during a track load.
@@ -81,6 +81,15 @@ Start with a short record in the change description. Include the stable ID, name
 - [ ] Check developer landmark search for names, partial matches and preview stars. A preview must never spawn a resident or give a live sighting hint. Include all new species in the habitat review, with water restrictions, time and weather bonuses.
 - [ ] Verify the catch summary shows the XP actually granted, including level caps and held items. Returning must end the fanfare even if the Pokédex opens. Check the hit label over both defenders. On a wipeout, check nurse mail and resume the prior field recording after dismissing the summary.
 - [ ] Check onboarding with a blank save, an import and a developer replay. Keep name, appearance, birthday, explanation and choice separate. Check February 29 and invalid dates. Verify immediate music on the first permitted audio interaction.
+
+## Generation and feature checks
+
+- [ ] For every species, record its National number, generation, encounter route or explicit exclusion, climate, water constraints, rarity, time and place tags. Review Cut, Headbutt, Dig, Rock Smash, fishing, idle, migration, overhead poses, single companions and egg eligibility separately. Test that a bonus cannot override a lock or create a chain.
+- [ ] Verify regular and shiny field, front and back sprites, idle aliases, both cries, credits, stats, type, moves and any required ability or weather form. Check starter selection, seen and caught records, previous generations’ branches and Oak’s advice against the same evolution rules.
+- [ ] Test generation filters in the Dex, Oak lookup, PC and transfer selections, radar, developer spawn picker, ecology table and editor. Exercise a boundary ID, an empty result and reset. Preserve protections and global progress across filters.
+- [ ] In PC order, drag a stored individual onto another. Try Send to party on a full and partial team, including the partner and Cancel. Verify IDs, follower and order after reload. Tap the actual evolution item to confirm, verify Cancel costs nothing and double taps spend once.
+- [ ] Give new mission messages an assignment ID. Show the shared mission card under the invitation with live progress, advancement and completed state. Check delayed delivery, old saves and duplicate reward prevention.
+- [ ] Verify the catch report gives one party XP total with no individual list. Keep trainer victory music free of placeholder chimes. Test Pause and Play between tracks, during scene changes and after backgrounding. Sound effects and cries must remain independent.
 
 ## Before release
 

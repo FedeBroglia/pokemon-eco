@@ -587,7 +587,7 @@
       !(m.friendship >= 140);
     const matches = m => {
       const sp = data[m.speciesId];
-      if (!sp || (query && ![sp.name,m.nickname,m.caughtPlaceName,m.caughtArea,...(m.fieldStamps||[])].some(s=>s?.toLowerCase().includes(query)) && String(sp.id) !== query)) return false;
+      if (!sp || !PokeEco.FieldRules.matchesGeneration(m.speciesId, f.generation) || (query && ![sp.name,m.nickname,m.caughtPlaceName,m.caughtArea,...(m.fieldStamps||[])].some(s=>s?.toLowerCase().includes(query)) && String(sp.id) !== query)) return false;
       if (f.type && !sp.types.includes(f.type) || f.rarity && sp.rarityTier !== f.rarity) return false;
       if (f.min && m.level < +f.min || f.max && m.level > +f.max) return false;
       if (f.size && (m.sizeCode || 'M') !== f.size) return false;

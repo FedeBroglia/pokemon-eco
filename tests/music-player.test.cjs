@@ -233,3 +233,20 @@ test('catch victory lasts only while open, defeat pauses until return and restor
   assert.equal(starts.at(-1).offset,3.3);
   assert.ok(starts.at(-1).fade>0);
 });
+
+test('manual pause persists through refreshes and resumes the same track and playhead',async()=>{
+  const {player,tick,starts,events,timers}=fixture();
+  await player.setScenes([field],true);
+  await tick(12345);
+  await player.togglePause();
+  await player.setScenes([field],true);
+  await player.cue(scene('event','reward'),3000);
+  await tick(600000);
+  assert.equal(starts.length,1);
+  assert.equal(timers.size,0);
+  assert.ok(events.at(-1).paused && !events.at(-1).playing);
+  await player.togglePause();
+  assert.equal(starts.at(-1).offset,12.345);
+  assert.equal(starts.at(-1).file,starts[0].file);
+  assert.ok(events.at(-1).playing && !events.at(-1).paused);
+});

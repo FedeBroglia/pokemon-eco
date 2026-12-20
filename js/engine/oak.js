@@ -67,10 +67,11 @@
     return phenomena[key];
   }
 
-  function search(query) {
+  function search(query, generation) {
     const normalize = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9♀♂]/g, '');
     const q = normalize(query).replace(/^0+(?=\d)/, '');
-    return Data.SPECIES_LIST.filter(sp => !q || normalize(sp.name).includes(q) || String(sp.id) === q);
+    return Data.SPECIES_LIST.filter(sp => global.PokeEco.FieldRules.matchesGeneration(sp.id, generation) &&
+      (!q || normalize(sp.name).includes(q) || String(sp.id) === q));
   }
 
   function recognition(sp) {

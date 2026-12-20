@@ -1,6 +1,13 @@
-// Preview coordinates indicate regions for future species. Only released sites enable encounters.
+// All stars are previews. No landmark species can be rolled by a wild encounter source.
 (function(P){
   const sites = [
+    {"id":380,"name":"Latias","country":"Italy","place":"Rialto Bridge, Venice","lat":45.438,"lon":12.3359,"radius":700,"preview":true,"provisional":true},
+    {"id":381,"name":"Latios","country":"Italy","place":"Punta della Dogana, Venice","lat":45.431,"lon":12.3367,"radius":700,"preview":true,"provisional":true},
+    {"id":803,"name":"Poipole","country":"Singapore","place":"Gardens by the Bay, Supertree Grove","lat":1.2816,"lon":103.8636,"radius":700,"preview":true,"provisional":true},
+    {"id":804,"name":"Naganadel","country":"Singapore","place":"Helix Bridge, Marina Bay","lat":1.2878,"lon":103.8617,"radius":700,"preview":true,"provisional":true},
+    {"id":251,"name":"Celebi","country":"Japan","place":"Shiratani Unsuikyo, Yakushima","lat":30.379,"lon":130.574,"radius":700,"preview":true,"provisional":true},
+    {"id":385,"name":"Jirachi","country":"Japan","place":"Sendai, Tanabata festival area","lat":38.261,"lon":140.875,"radius":700,"preview":true,"provisional":true},
+    {"id":386,"name":"Deoxys","country":"United States","place":"Meteor Crater Visitor Center, Arizona","lat":35.027,"lon":-111.023,"radius":700,"preview":true,"provisional":true},
     {"id":646,"name":"Kyurem","country":"Antarctica","place":"Antarctic Peninsula","lat":-63.4,"lon":-57,"radius":700,"preview":true},
     {"id":641,"name":"Tornadus","country":"Argentina","place":"El Chaltén, Patagonia (Mount Fitz Roy viewpoint)","lat":-49.30028,"lon":-72.92019,"radius":700,"preview":true},
     {"id":806,"name":"Blacephalon","country":"Australia","place":"New South Wales (Quarry Wharf, likely near Moruya)","lat":-35.91148,"lon":150.1321,"radius":700,"preview":true},
@@ -14,7 +21,7 @@
     {"id":795,"name":"Pheromosa","country":"Costa Rica","place":"Dulce Nombre, Cartago (Lankester Botanical Garden)","lat":9.839,"lon":-83.89,"radius":700,"preview":true},
     {"id":791,"name":"Solgaleo","country":"Croatia","place":"Zadar (Greeting to the Sun)","lat":44.117,"lon":15.22,"radius":700,"preview":true},
     {"id":805,"name":"Stakataka","country":"Egypt","place":"Luxor (Luxor Temple)","lat":25.699,"lon":32.64,"radius":700,"preview":true},
-    {"id":144,"name":"Articuno","country":"France","place":"Chamonix (Aiguille du Midi)","lat":45.87867,"lon":6.88737,"radius":600,"preview":false},
+    {"id":144,"name":"Articuno","country":"France","place":"Chamonix (Aiguille du Midi)","lat":45.87867,"lon":6.88737,"radius":600,"preview":true},
     {"id":644,"name":"Zekrom","country":"Germany","place":"Black Forest, Baden-Württemberg","lat":48,"lon":8,"radius":700,"preview":true},
     {"id":484,"name":"Palkia","country":"Greece","place":"Delphi (Temple of Apollo)","lat":38.482,"lon":22.501,"radius":700,"preview":true},
     {"id":486,"name":"Regigigas","country":"Iceland","place":"Bláskógabyggð (Thingvellir National Park)","lat":64.256,"lon":-21.13,"radius":700,"preview":true},
@@ -38,7 +45,7 @@
     {"id":249,"name":"Lugia","country":"Portugal","place":"Nazaré (Praia do Norte / Sítio da Nazaré)","lat":39.61,"lon":-9.086,"radius":700,"preview":true},
     {"id":796,"name":"Xurkitree","country":"Singapore","place":"Singapore (Supertree Grove at Gardens by the Bay)","lat":1.282,"lon":103.864,"radius":700,"preview":true},
     {"id":481,"name":"Mesprit","country":"Slovenia","place":"Bled (Lake Bled)","lat":46.368,"lon":14.094,"radius":700,"preview":true},
-    {"id":146,"name":"Moltres","country":"South Korea","place":"Seogwipo, Jeju Island (Yeongsil Trail on Hallasan)","lat":33.3402,"lon":126.4792,"radius":1800,"preview":false},
+    {"id":146,"name":"Moltres","country":"South Korea","place":"Seogwipo, Jeju Island (Yeongsil Trail on Hallasan)","lat":33.3402,"lon":126.4792,"radius":1800,"preview":true},
     {"id":485,"name":"Heatran","country":"Spain","place":"Haría, Lanzarote (Cueva de los Verdes)","lat":29.161,"lon":-13.438,"radius":700,"preview":true},
     {"id":639,"name":"Terrakion","country":"Spain","place":"Antequera, Málaga province (El Torcal de Antequera)","lat":36.953,"lon":-4.545,"radius":700,"preview":true},
     {"id":716,"name":"Xerneas","country":"Sweden","place":"Gamla Uppsala (Site of the Sacred Tree at Uppsala — Yggdrasil lore; custom swap from Angel Oak, South Carolina)","lat":59.8995,"lon":17.6319,"radius":700,"preview":true},
@@ -51,15 +58,17 @@
     {"id":794,"name":"Buzzwole","country":"United States","place":"Los Angeles, California (Venice Beach)","lat":33.985,"lon":-118.47,"radius":700,"preview":true},
     {"id":383,"name":"Groudon","country":"United States","place":"Yellowstone National Park, Wyoming","lat":44.46,"lon":-110.828,"radius":700,"preview":true},
     {"id":645,"name":"Landorus","country":"United States","place":"Near Strong City, Kansas (Spring Hill Ranch)","lat":38.43,"lon":-96.561,"radius":700,"preview":true},
-    {"id":150,"name":"Mewtwo","country":"United States","place":"New York City, New York (Times Square)","lat":40.758,"lon":-73.9855,"radius":700,"preview":false},
+    {"id":150,"name":"Mewtwo","country":"United States","place":"New York City, New York (Times Square)","lat":40.758,"lon":-73.9855,"radius":700,"preview":true},
     {"id":785,"name":"Tapu Koko","country":"United States","place":"Honolulu, Hawaii (Tantalus Lookout)","lat":21.332,"lon":-157.82,"radius":700,"preview":true},
-    {"id":145,"name":"Zapdos","country":"United States","place":"Near Boulder City, Nevada (Hoover Dam, Nevada–Arizona border)","lat":36.01609,"lon":-114.73804,"radius":700,"preview":false},
+    {"id":145,"name":"Zapdos","country":"United States","place":"Near Boulder City, Nevada (Hoover Dam, Nevada–Arizona border)","lat":36.01609,"lon":-114.73804,"radius":700,"preview":true},
     {"id":151,"name":"Mew","country":"Brazil","place":"Amazon rainforest, near the Museu da Amazônia in Manaus","lat":-3.00719,"lon":-59.93985,"radius":2500,"preview":true}
   ];
   const frozenSummit = e => e.elevationM >= 3000 && e.tempC <= 0 && (e.snowDepthM >= .02 || e.biome === 'glacier');
-  const siteFor = id => sites.find(s=>s.id===id);
-  function available(site,state) {
-    return !site.preview && !!P.Data.SPECIES_BY_ID[site.id] && !state.landmarkCaptures?.[site.id];
+  const byId = new Map(sites.map(site => [site.id,site]));
+  const siteFor = id => byId.get(Number(id));
+  function reserved(id) {
+    const sp = P.Data.SPECIES_BY_ID[id];
+    return !!(siteFor(id) || sp?.stage === 0 || sp?.legendary || sp?.mythical || sp?.ultraBeast);
   }
 
   // Only called after the existing periodic trainer roll succeeds. Services have a separate roll.
@@ -92,5 +101,12 @@
       .sort((a,b)=>Number(normalize(b.name)===query)-Number(normalize(a.name)===query));
   }
 
-  P.FieldRules={sites,siteFor,available,landmarkMatches,frozenSummit,trainerPool,chooseTrainer};
+  const generationEnds = [151,251,386,493,649,721,809,905,1025];
+  function generationOf(id) {
+    return id > 0 ? generationEnds.findIndex(end => id <= end) + 1 : 0;
+  }
+  function matchesGeneration(id, generation) {
+    return !generation || generationOf(id) === Number(generation);
+  }
+  P.FieldRules={generationOf,matchesGeneration,sites,siteFor,reserved,landmarkMatches,frozenSummit,trainerPool,chooseTrainer};
 })(window.PokeEco);

@@ -160,7 +160,7 @@
     save.contacts[npc.kind] = sender;
     queueContact(save, 'met_' + npc.kind, sender, 'New contact',
       npc.kind === 'fisherman' ? 'You can battle, I’ll give you that! Bring me news of the Water Pokémon you catch. I have a few more tricks to teach you.'
-        : 'That was SO close! I almost dropped my net! Wanna go bug hunting with me?', { contact: npc.kind });
+        : 'That was SO close! I almost dropped my net! Wanna go bug hunting with me?', { contact: npc.kind, assignment: npc.kind === 'fisherman' ? 'old_rod' : 'bug_survey' });
     return true;
   }
   function mission(save, kind) {

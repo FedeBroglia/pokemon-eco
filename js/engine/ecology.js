@@ -351,17 +351,7 @@
       if (hasTrait(sp, 'disguise_only')) return;
       if (hasTrait(sp, 'fossil_revival_only')) return;
 
-      // Ecological Legendary conditions
-      if (sp.stage === 0) {
-        if (sp.id === 145 && (env.thunderstorm || (heavyDownpour && gustSurge))) {
-          rows.push({ species: sp, weight: 0.45, weatherBoost: true, reasons: ['Thunderstorm / Severe Storm Legendary Trigger (0.45)'] });
-        } else if (sp.id === 144 && (coldSnap || snowOnGround) && (weatherId === 'snow' || biome === 'glacier')) {
-          rows.push({ species: sp, weight: 0.35, weatherBoost: true, reasons: ['Deep Freeze / Glacier Legendary Trigger (0.35)'] });
-        } else if (sp.id === 146 && (heatwave && (highAltitude || biome === 'volcanic'))) {
-          rows.push({ species: sp, weight: 0.35, weatherBoost: true, reasons: ['Heatwave Summit / Volcanic Trigger (0.35)'] });
-        }
-        return;
-      }
+      if (PokeEco.FieldRules.reserved(sp.id)) return;
 
       // Trait- & Rule-driven Hard Ecological Gates
       if (!isAllowedInBiome(sp, biome, osmTags, nearWater, coldSnap, snowOnGround, onOpenWater)) return;
@@ -768,7 +758,7 @@
       }
     });
 
-    // Redistribute only ordinary spawn weight. Keep Articuno's share and aquatic rules intact.
+    // Redistribute only ordinary spawn weight. Keep aquatic rules intact.
     if (PokeEco.FieldRules?.frozenSummit(env)) {
       const ordinary=rows.filter(r=>r.species.stage!==0 && !r.species.types.includes('Water'));
       const mass=ordinary.reduce((sum,r)=>sum+r.weight,0);
@@ -1436,7 +1426,7 @@
 
   function createEncounterFromTable(tableResult, env, catchCombo, leader) {
     const hit = rollSampleSpawn(tableResult);
-    if (!hit) return null;
+    if (!hit || PokeEco.FieldRules.reserved(hit.species.id)) return null;
     const sp = hit.species;
     const level = Math.max(evolutionFloor(sp.id), wildLevel(env && env.partyLevel, hit.weatherBoost, leader));
 
@@ -2179,13 +2169,10 @@
       129: 'Look for little splashes in a pond or a slow river. An Old Rod and a lure should do the trick.',
       131: 'For a wild Lapras, look along the coast on Friday. If you have a Super Rod, try fishing in ripples, too.',
       143: 'Snorlax loves a nap on a bridge. Look along the span and near either end.',
-      144: 'Articuno follows deep cold. Look for snow or freezing temperatures together with snowfall or a glacier.',
-      145: 'Zapdos follows thunderstorms, or heavy rain with strong gusts. Keep an eye on the radar from shelter.',
-      146: 'Moltres appears during heatwaves on volcanic ground or high in the mountains, above about 1,000 metres.',
       124: 'On snowy mountain peaks, look for Jynx where the snow stays frozen.',
     };
     const site=PokeEco.FieldRules?.siteFor(sp.id);
-    if (site && !site.preview) special[sp.id]=['I’ve heard reports of ' + sp.name + ' near ' + site.place.replace(/^Near /,'') + ', ' + site.country + '.',special[sp.id]].filter(Boolean).join(' ');
+    if (site) return ['I’ve marked ' + site.place.replace(/^Near /,'') + ', ' + site.country + ' with a star. You’ll be able to meet ' + sp.name + ' there in the future.'];
     const clues = special[sp.id] ? [special[sp.id]] : [];
     if (sp.stage === 0) return clues;
     const home = checkRegionalHome(sp.id, 0, 0);
