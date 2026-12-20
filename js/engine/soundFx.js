@@ -49,7 +49,7 @@
   let ctx = null;
   let idleMuted = false;
   let bgmGain, player, ducked = false;
-  let lastMusicContext = [], silentUntil = 0;
+  let lastMusicContext = [];
 
   let settings = {
     muted: false,
@@ -162,7 +162,6 @@
         bgmGain.connect(ctx.destination);
         player = PokeEco.createMusicPlayer(ctx, bgmGain, detail =>
           global.dispatchEvent(new CustomEvent('musicchange', { detail })));
-        if (silentUntil > Date.now()) player.silence(silentUntil - Date.now());
         ctx.addEventListener('statechange', syncMusicGain);
       } catch (e) { return null; }
     }
@@ -174,7 +173,9 @@
   }
 
   const playlists = new Map();
+  const defeat = { key:'defeat', category:'situation', tracks:[], quiet:true };
   function resolveScene({ key, token }) {
+    if (key === 'defeat') return defeat;
     if (!playlists.has(key)) {
       const entry = PokeEco.musicMap[key];
       const slot = (entry.category === 'environment' ? 'biome:' : 'action:') + key;
@@ -689,7 +690,6 @@
     previousTrack: () => player?.previousTrack(),
     setSongPopup(value) { settings.showSongPopup = value; saveSettings(); },
     duckMusic(value) { ducked = value; syncMusicGain(); },
-    quietAfterLoss() { silentUntil = Date.now() + 60000; player?.silence(60000); },
     unlock: unlock,
     getSettings: getSettings,
     isMuted: isMuted,

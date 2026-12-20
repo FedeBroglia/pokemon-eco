@@ -33,7 +33,8 @@
     const random = options.random || Math.random;
     const cache = new Map(), cursors = new Map(), remainingSongs = new WeakMap();
     let stack = [], cues = [], voice, playing, pending, timer, deadline, enabled = false;
-    let quietUntil = 0, wake, failed;
+    let failed;
+    const immediate = new Set(['oak_intro','evolution','bug_intro','fish_intro','nurse_joy','fossil_maniac','chef','caretaker','oak_field']);
     const warming = new Map();
     function rememberAudio(url,data) {
       cache.delete(url);
@@ -54,7 +55,7 @@
     const rotating = frame => frame?.category === 'environment' && frame.tracks.length > 1;
     const canSkip = frame => frame?.tracks.length > 1 && !frame.perEncounter && !frame.cue;
     const hold = () => 300000 + Math.floor(random() * 180000);
-    const allowed = () => enabled && now() >= quietUntil && !!song(top());
+    const allowed = () => enabled && !!song(top());
 
     // A biome keeps its unused songs across visits for this play session.
     function draw(tracks, avoid) {
@@ -74,7 +75,7 @@
       onChange({ track, category: frame?.category, key: frame?.key, reason: frame?.reason,
         number: (frame?.index || 0) + 1, total: frame?.tracks.length || 0,
         playing: !!voice && playing === frame, canSkip: allowed() && canSkip(frame),
-        quiet: now() < quietUntil, unavailable: !!failed && failed === frame, announce });
+        quiet: !!frame?.quiet, unavailable: !!failed && failed === frame, announce });
     }
     function pauseTimer() {
       if (timer != null) {
@@ -112,7 +113,7 @@
       const frame = top();
       if (!allowed()) {
         cancel();
-        stop(0);
+        stop(frame?.quiet && enabled ? .65 : 0);
         report();
         return;
       }
@@ -140,9 +141,8 @@
         const data = preloaded || await audio.load(context, track.url, job.signal);
         if (job !== pending || !allowed()) return;
         rememberAudio(track.url,data);
-        const fade = voice ? .85 : .18;
-        const intro = frame.key === 'oak_intro' && !frame.heard;
-        const attack = frame.perEncounter || frame.oneShot || frame.key === 'evolution' ? 0 : intro ? 5 : fade;
+        const fade = voice || frame.heard ? .85 : .18;
+        const attack = frame.perEncounter || frame.oneShot || immediate.has(frame.key) ? 0 : fade;
         // The opening beat of a battle is always at full gain. Only the outgoing song fades.
         stop(frame.perEncounter ? .08 : frame.oneShot ? .14 : fade);
         voice = audio.play(context, output, frame.oneShot ? {buffer:data.buffer} : data,
@@ -205,7 +205,7 @@
       return update();
     }
     function cue(scene, duration) {
-      if (!enabled || now() < quietUntil || !scene.tracks.length || !(scene.oneShot || duration > 0)) return;
+      if (!enabled || top()?.quiet || !scene.tracks.length || !(scene.oneShot || duration > 0)) return;
       if (top()?.key === scene.key) return;
       if (scene.key==='wild_win' && top()?.key==='evolved') {
         if (cues.length===1) cues.unshift({...scene,index:0,cue:true,remaining:duration,offset:0,reason:'Event'});
@@ -216,13 +216,6 @@
       cues.push({ ...scene, index: 0, cue: true, remaining: duration || 6000, offset: 0, reason: 'Event' });
       return update();
     }
-    function silence(ms) {
-      cues = [];
-      quietUntil = now() + ms;
-      clock.clearTimeout(wake);
-      wake = clock.setTimeout(update, ms);
-      return update();
-    }
-    return { setScenes, silence, cue, prepare, untilLoop:()=>voice?.untilLoop?.() ?? 0, nextTrack: () => skip(1), previousTrack: () => skip(-1) };
+    return { setScenes, cue, prepare, untilLoop:()=>voice?.untilLoop?.() ?? 0, nextTrack: () => skip(1), previousTrack: () => skip(-1) };
   };
 })(window.PokeEco);

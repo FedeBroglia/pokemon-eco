@@ -78,6 +78,10 @@ Start with a short record in the change description. Include the stable ID, name
 - [ ] Exercise field moves, catching and combat on the live map. Check weather during throws, feedback contrast, hit and shadow placement and developer-only overlays. Verify regular level gains stay quiet and grouped move notices open the right party member.
 - [ ] Test the intro from black, silent starter registration, evolution and hatching with reduced motion. Test an interrupted area change and a short river crossing. Check victory music returns to the previous position after registration, including during a track load.
 
+- [ ] Check developer landmark search for names, partial matches and preview stars. A preview must never spawn a resident or give a live sighting hint. Include all new species in the habitat review, with water restrictions, time and weather bonuses.
+- [ ] Verify the catch summary shows the XP actually granted, including level caps and held items. Returning must end the fanfare even if the Pokédex opens. Check the hit label over both defenders. On a wipeout, check nurse mail and resume the prior field recording after dismissing the summary.
+- [ ] Check onboarding with a blank save, an import and a developer replay. Keep name, appearance, birthday, explanation and choice separate. Check February 29 and invalid dates. Verify immediate music on the first permitted audio interaction.
+
 ## Before release
 
 Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `git diff --check`. Exercise a phone-sized layout with simulated GPS, an old save and a new save. Test back navigation, reduced motion and missing network data. Update changed script and stylesheet versions in `index.html`. For an approved release verify that Pages serves the tested files.

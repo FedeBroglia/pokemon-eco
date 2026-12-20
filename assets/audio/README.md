@@ -13,11 +13,14 @@ replacement during a visit and remembers the remaining songs when the player ret
 Biking, travel, weather and ordinary menus leave the current song alone. The Sound menu
 shows the trigger and playlist position in Developer Mode.
 
-NPC themes continue through service screens. Each active idle mode has a song while
-the game is visible. Starting an encounter brings in the new recording at full gain.
-The same recording continues across a catch and a battle. After a loss, music pauses
-for one minute. A catch celebration runs for 12 seconds independently of the animation.
-Registration shares the wild victory cue. A simultaneous catch and registration play it once. Evolution plays its own congratulations cue before the registration celebration.
+RSE Introductions starts at full volume when the browser permits playback. NPC
+themes start without a fade and continue through service screens. Each active
+idle mode has a song while visible. The same encounter recording continues
+across catching and battle. Defeat fades the battle song out until the player
+leaves the result panel. Field music then resumes from its saved position.
+The catch summary owns the victory theme until the player returns. A new
+Pokédex entry for that catch skips the second fanfare. Standalone registrations
+use a four-second cue. Evolution plays its congratulations cue first.
 Cries and effects have their own volume controls.
 
 Open **Sound → Customize Area & Action Music** to select one recording, enter paths
@@ -53,7 +56,7 @@ MP3s only when it finds a repeat. The local recordings are ignored by Git.
 Update `js/data/musicMap.js` and run `node tools/prepare-soundtrack.cjs` to copy
 the listed tracks and their loop data to `assets/audio/music/`. Remove retired
 release copies when changing this list. The preparation script never deletes files.
-The evolution completion recording is a single cue in `assets/audio/evolution-complete.mp3`. Five reserved character and lab tracks remain available for later use.
+The evolution completion recording is a single cue in `assets/audio/evolution-complete.mp3`. Six reserved character and lab tracks remain available for later use.
 
 The analyzer estimates a period from spectral autocorrelation, compares
 levels across repeated passages, then aligns the stereo waveforms to the

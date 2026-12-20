@@ -174,7 +174,7 @@ window.PokeEco.musicMap = {
     {"file":"HGSS Disc 1 - 64 - Burned Tower.mp3","title":"Burned Tower","game":"HGSS"}
   ] },
   oak_intro: { "label":"Welcome, starter selection and naming","category":"situation", tracks: [
-    {"file":"FRLG Disc 1 - 05 - Professor Oak.mp3","title":"Professor Oak","game":"FRLG"}
+    {"file":"RSE Disc 1 - 04 - Introductions.mp3","title":"Introductions","game":"RSE"}
   ] },
   encounter: { "label":"Wild encounters, battle and auto-battle","category":"situation","perEncounter":true, tracks: [
     {"file":"FRLG Disc 1 - 13 - Battle! (Wild Pokémon).mp3","title":"Battle! (Wild Pokémon)","game":"FRLG"},
@@ -191,7 +191,7 @@ window.PokeEco.musicMap = {
   mew: { "label":"Mew encounter or battle","category":"situation","perEncounter":true, tracks: [
     {"file":"RSE Disc 3 - 17 - Battle! (Mew).mp3","title":"Battle! (Mew)","game":"RSE"}
   ] },
-  wild_win: { "label":"Wild victory and 12-second catch celebration","category":"situation", tracks: [
+  wild_win: { "label":"Wild victory, catch results and registration","category":"situation", tracks: [
     {"file":"FRLG Disc 1 - 14 - Victory! (Wild Pokémon).mp3","title":"Victory! (Wild Pokémon)","game":"FRLG"}
   ] },
   bug_intro: { "label":"Bug Catcher challenge","category":"situation", tracks: [
@@ -258,6 +258,7 @@ window.PokeEco.musicMap = {
   ] }
 };
 window.PokeEco.reservedMusic = [
+  {"file":"FRLG Disc 1 - 05 - Professor Oak.mp3","title":"Professor Oak","game":"FRLG"},
   {
     "file": "RSE Disc 1 - 07 - May.mp3",
     "title": "May",

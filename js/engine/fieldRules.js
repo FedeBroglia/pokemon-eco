@@ -54,7 +54,7 @@
     {"id":150,"name":"Mewtwo","country":"United States","place":"New York City, New York (Times Square)","lat":40.758,"lon":-73.9855,"radius":700,"preview":false},
     {"id":785,"name":"Tapu Koko","country":"United States","place":"Honolulu, Hawaii (Tantalus Lookout)","lat":21.332,"lon":-157.82,"radius":700,"preview":true},
     {"id":145,"name":"Zapdos","country":"United States","place":"Near Boulder City, Nevada (Hoover Dam, Nevada–Arizona border)","lat":36.01609,"lon":-114.73804,"radius":700,"preview":false},
-    {"id":151,"name":"Mew","country":"Brazil","place":"Amazon rainforest, near the Museu da Amazônia in Manaus","lat":-3.00719,"lon":-59.93985,"radius":2500,"preview":false}
+    {"id":151,"name":"Mew","country":"Brazil","place":"Amazon rainforest, near the Museu da Amazônia in Manaus","lat":-3.00719,"lon":-59.93985,"radius":2500,"preview":true}
   ];
   const frozenSummit = e => e.elevationM >= 3000 && e.tempC <= 0 && (e.snowDepthM >= .02 || e.biome === 'glacier');
   const siteFor = id => sites.find(s=>s.id===id);
@@ -84,5 +84,13 @@
     for(const [key,p] of Object.entries(pool)) if((roll-=p)<0) return key;
     return null;
   }
-  P.FieldRules={sites,siteFor,available,frozenSummit,trainerPool,chooseTrainer};
+  function landmarkMatches(input) {
+    const normalize = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+    const query = normalize(input);
+    if (query.length < 2) return [];
+    return sites.filter(site=>normalize(site.name).startsWith(query))
+      .sort((a,b)=>Number(normalize(b.name)===query)-Number(normalize(a.name)===query));
+  }
+
+  P.FieldRules={sites,siteFor,available,landmarkMatches,frozenSummit,trainerPool,chooseTrainer};
 })(window.PokeEco);

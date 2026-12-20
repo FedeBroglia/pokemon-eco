@@ -79,7 +79,7 @@ test('NPC menus and visibility pauses retain playhead and 5–8 minute countdown
   assert.notEqual(starts.at(-1).file, first);
 });
 
-test('one theme per battle, cycle by encounter identity, hold defeat across menus for 60 seconds', async () => {
+test('one theme per battle, cycle by encounter identity, hold defeat until the summary closes', async () => {
   const { player, events, starts, tick } = fixture();
   const battle = { ...scene('trainer_battle','a','b','c'), perEncounter: true, token: {} };
   await player.setScenes([field,battle],true);
@@ -90,11 +90,12 @@ test('one theme per battle, cycle by encounter identity, hold defeat across menu
   assert.equal(events.at(-1).canSkip, false);
   await player.setScenes([field,{...battle,token:{}}],true);
   assert.equal(starts.at(-1).file,'b');
-  await player.silence(60000);
-  await player.setScenes([field,popup],true);
-  await tick(59999);
+  await player.setScenes([field,{...scene('defeat'),quiet:true}],true);
+  await tick(70000);
   assert.equal(events.at(-1).playing,false);
-  await tick(1);
+  await player.setScenes([field],true);
+  assert.equal(events.at(-1).playing,true);
+  await player.setScenes([field,popup],true);
   assert.equal(starts.at(-1).file,'kitchen');
 });
 
@@ -123,7 +124,7 @@ test('mixed soundtrack, ocean Surf arrangements and trainer selection', () => {
   assert.deepEqual(map.saltwater.tracks.filter(t=>t.title==='Surf').map(t=>t.game).sort(), ['FRLG','HGSS','RSE']);
   assert.equal(map.trainer_battle.tracks.length,4);
   assert.ok(map.trainer_battle.perEncounter && map.encounter.perEncounter);
-  assert.equal(map.oak_intro.tracks[0].title,'Professor Oak');
+  assert.equal(map.oak_intro.tracks[0].title,'Introductions');
   const songs = Object.values(map).flatMap(v=>v.tracks);
   const selected = [...new Set(songs.concat(window.PokeEco.reservedMusic).map(t=>t.file).filter(Boolean))].sort();
   const manifest = require('../assets/audio/music/loop-points.json');
@@ -137,10 +138,14 @@ test('mixed soundtrack, ocean Surf arrangements and trainer selection', () => {
   assert.ok(songs.every(t=>t.title && t.title!=='Epilogue'));
 });
 
-test('welcome comes in slowly, encounter music has an immediate attack', async () => {
+test('welcome, NPC introductions and encounters start without fading in', async () => {
   const { player, starts } = fixture();
   await player.setScenes([scene('oak_intro','welcome')],true);
-  assert.equal(starts.at(-1).fade,5);
+  assert.equal(starts.at(-1).fade,0);
+  for (const key of ['nurse_joy','chef','caretaker','fossil_maniac','bug_intro','fish_intro','oak_field']) {
+    await player.setScenes([field,scene(key,key)],true);
+    assert.equal(starts.at(-1).fade,0);
+  }
   const battle = { ...scene('encounter','a','b'), perEncounter:true };
   await player.setScenes([field,battle],true);
   assert.equal(starts.at(-1).fade,0);
@@ -162,7 +167,7 @@ test('all field songs get a turn before a repeat, including return visits', asyn
   assert.notEqual(starts.at(-1).file,previous);
 });
 
-test('catch and registration share one 12-second victory, evolution finishes first, new battles take priority', async () => {
+test('duplicate cues do not extend a celebration, evolution finishes first, new battles take priority', async () => {
   const { player, audio, events, tick } = fixture();
   let finish;
   const play = audio.play;
@@ -203,4 +208,28 @@ test('travel needs continuous presence and cancels a switch during the loop wait
   stay('park',1,'park');
   stay('city',32,'park',2000);
   stay('city',1,'city');
+});
+
+test('catch victory lasts only while open, defeat pauses until return and restores the previous field offset',async()=>{
+  const {player,starts,events,tick}=fixture();
+  const battle={...scene('encounter','battle'),perEncounter:true};
+  const loss={...scene('defeat'),quiet:true};
+  await player.setScenes([field],true);
+  await tick(2300);
+  const original=starts.at(-1).file;
+  await player.setScenes([field,battle],true);
+  await player.setScenes([field,scene('wild_win','won')],true);
+  await tick(18000);
+  assert.equal(events.at(-1).key,'wild_win');
+  await player.setScenes([field],true);
+  assert.equal(starts.at(-1).offset,2.3);
+  await tick(1000);
+  await player.setScenes([field,battle],true);
+  await player.setScenes([field,loss],true);
+  assert.equal(events.at(-1).playing,false);
+  await tick(300);
+  await player.setScenes([field],true);
+  assert.equal(starts.at(-1).file,original);
+  assert.equal(starts.at(-1).offset,3.3);
+  assert.ok(starts.at(-1).fade>0);
 });

@@ -1200,11 +1200,26 @@ test('delayed trainer messages persist and deliver only once',()=>{
 test('landmarks only activate for supported species and stop after capture',()=>{
   const {sites,available}=PokeEco.FieldRules;
   assert.equal(new Set(sites.map(s=>s.id)).size,sites.length);
-  assert.deepEqual(sites.filter(s=>available(s,{})).map(s=>s.id).sort(),[144,145,146,150,151]);
+  assert.deepEqual(sites.filter(s=>available(s,{})).map(s=>s.id).sort(),[144,145,146,150]);
   for(const site of sites) {
     assert.ok(Math.abs(site.lat)<=90 && Math.abs(site.lon)<=180 && site.radius>0);
     assert.ok(!available(site,{landmarkCaptures:{[site.id]:true}}));
     if(!site.preview)assert.ok(PokeEco.Oak.where(Data.SPECIES_BY_ID[site.id],[]).join(' ').includes(site.country));
   }
-  assert.match(PokeEco.Oak.where(Data.SPECIES_BY_ID[151],[]).join(' '),/Amazon/);
+  assert.doesNotMatch(PokeEco.Oak.where(Data.SPECIES_BY_ID[151],[]).join(' '),/Amazon/);
+  const {landmarkMatches}=PokeEco.FieldRules;
+  assert.deepEqual(landmarkMatches("mEw").map(site=>site.id),[151,150]);
+  assert.equal(landmarkMatches('MEW')[0].preview,true);
+  assert.equal(landmarkMatches('Ho oh')[0].id,250);
+  assert.equal(landmarkMatches('Zapdos')[0].id,145);
+  assert.deepEqual(landmarkMatches("Paris"),[]);
+});
+
+test('catch result lists the actual XP earned by each eligible Pokémon, respecting Lucky Egg and level cap',()=>{
+  const members=[{uid:'a',speciesId:1,level:50,xp:0},{uid:'b',speciesId:25,nickname:'Spark',level:48,xp:0,heldItem:'lucky_egg'},
+    {uid:'c',speciesId:4,level:100,xp:0}];
+  const reward=Ecology.awardSharedCatchXp(members,{level:12},null,{partnerUid:'a',firstThrow:true});
+  assert.deepEqual(reward.awards,[{name:'Bulbasaur',xp:members[0].xp},{name:'Spark',xp:members[1].xp}]);
+  assert.equal(members[1].xp,Math.round(Math.round(reward.gained*.18)*1.5));
+  assert.equal(members[2].xp,0);
 });

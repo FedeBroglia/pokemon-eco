@@ -354,7 +354,7 @@ body.has-universal-back .maplibregl-ctrl-top-right,
   transition-duration: 490ms;
   pointer-events: none;
 }
-#enc-stage.catch-focus > :not(#enc-catch-ball-stage),
+#enc-stage.catch-focus > :not(#enc-catch-ball-stage,#hit-feedback),
 body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
   visibility: hidden !important;
   opacity: 0 !important;
@@ -635,12 +635,23 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
 #song-signboard button { flex:none; min-width:38px; min-height:40px; pointer-events:auto; padding:3px; }
 .idle-lock-card { position:relative; }
 #idle-mute { position:absolute; top:8px; right:8px; z-index:3; }
-#enc-stage > #hit-feedback:not([hidden]) {
+#enc-stage > .hit-feedback:not([hidden]) {
   visibility:visible !important; opacity:1 !important; position:absolute; z-index:120; top:28%; left:50%; width:91%;
   transform:translateX(-50%); font-size:clamp(19px,5vw,27px); text-align:center; font-weight:bold; color:#ffe886;
   paint-order:stroke fill; -webkit-text-stroke:4px #291e32; text-shadow:0 3px #291e32; pointer-events:none;
 }
-#hit-feedback:not([hidden]) ~ #enc-throw-grade { visibility:hidden; }
+#enc-stage .hit-feedback span { display:inline-block; }
+#enc-stage.catch-result #enc-battle-deck { transform:none; pointer-events:auto; opacity:1; z-index:100; }
+#enc-stage.catch-result :is(.enc-top-bar,.enc-capture-only,#enc-wild-center,#enc-partner-observer,#enc-guarded-ball,#battle-log,#enc-catch-banner,#hit-feedback) { display:none !important; }
+#battle-summary-body { max-height:30dvh; overflow-y:auto; }
+#oak-identity-card [hidden] { display:none !important; }
+#oak-identity-card .oak-fields-grid { grid-template-columns:1fr; }
+#oak-identity-card .oak-fields-grid:has(#oak-name[hidden]):has(#oak-birthday[hidden]) { display:none; }
+#oak-identity-card .oak-card-footer { justify-content:flex-end; }
+#oak-identity-card #btn-setup-import { margin-right:auto; }
+#oak-identity-card .oak-form-hint { color:#963b29; }
+#oak-25d-stage.step-5 .oak-stage-actors { transform:scale(.86); }
+#place-results .place-result-btn { text-align:left; white-space:normal; }
 .enc-berry-fed-pop { animation-duration:1.55s !important; }
 #enc-stage.in-battle-mode #enc-partner-observer::before {
   border-radius:0;

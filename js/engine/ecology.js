@@ -1658,7 +1658,7 @@
     const comboSoft = combo.xpMult > 1 ? (1 + (combo.xpMult - 1) * 0.45) : 1.0;
     const baseGained = Math.max(8, Math.round(rawXp * berryMult * comboSoft));
 
-    const events = [];
+    const events = [], awards = [];
     party.forEach(function (mon) {
       const isPartner = mon.uid === partnerUid;
       // Global Friendship Rule: catch Friendship goes STRICTLY to the Following Partner (never full party outside Café Mode!)
@@ -1674,6 +1674,7 @@
       let monXp = Math.max(3, Math.round(baseGained * (isPartner ? 0.75 : 0.18)));
       if (mon.heldItem === 'lucky_egg') monXp = Math.round(monXp * 1.5);
       mon.xp = (mon.xp || 0) + monXp;
+      awards.push({ name:mon.nickname || PokeEco.Data.SPECIES_BY_ID[mon.speciesId].name, xp:monXp });
 
       let leveled = false;
       while (mon.level < 100 && mon.xp >= xpForNextLevel(mon.level)) {
@@ -1707,7 +1708,7 @@
       }
     });
 
-    return { gained: baseGained, events: events, bonusList: bonusList };
+    return { gained: baseGained, events, bonusList, awards };
   }
 
   // --- Partner-Only Friendship-Unlocked Field Abilities (MOs) ---

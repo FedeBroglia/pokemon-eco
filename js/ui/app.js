@@ -175,6 +175,7 @@
   function canStepBack() {
     if (getTopOpenBackModalId()) return true;
     if (!$('encounter-box').hidden) {
+      if (continueSummary) return true;
       return activeBattle ? !activeBattle.forcedSwitch && battleSheets.some(id => !$(id).hidden)
         : encounterSheets.some(id => !$(id).hidden);
     }
@@ -279,7 +280,8 @@
       return;
     }
     if (!$('encounter-box').hidden) {
-      if (activeBattle && !activeBattle.forcedSwitch && !activeBattle.ended) showBattleSubmenu('main');
+      if (continueSummary) $('btn-battle-summary-ok').click();
+      else if (activeBattle && !activeBattle.forcedSwitch && !activeBattle.ended) showBattleSubmenu('main');
       else if (!activeBattle) encounterSheets.forEach(id => { $(id).hidden = true; });
       return;
     }
@@ -301,7 +303,7 @@
     const id = state.pendingDiscoveries.shift();
     const returnTab = activeTab === 'pokedex' ? null : activeTab;
     if (returnTab) switchTab('pokedex', {fromBack:true});
-    openPokedexDetail(id, { isNewDiscovery:true, returnTab });
+    openPokedexDetail(id, { isNewDiscovery:true, returnTab, skipFanfare:celebratedCatches.delete(id) });
     Storage.save(state);
   }
 
@@ -444,6 +446,9 @@
   let activeEncounter = null;
   let encounterLocked = false;
   let catchCloseTimerId = null;
+  let catchSummaryOpen = false;
+  let continueSummary = null;
+  const celebratedCatches = new Set();
   let encAttacking = false;
   let encAttackTimerId = null;
   let encAttackEndTimerId = null;
@@ -1754,6 +1759,10 @@
     }
     if ($('btn-close-enc-details')) $('btn-close-enc-details').addEventListener('click', closeEncDrawers);
     $('btn-search-place').addEventListener('click', handleSearchPlace);
+    $('input-place').addEventListener('input', () => {
+      placeRequest++;
+      showLandmarks($('input-place').value.trim());
+    });
     $('input-place').addEventListener('keydown', function (ev) {
       if (ev.key === 'Enter') { ev.preventDefault(); handleSearchPlace(); }
     });
@@ -1819,7 +1828,7 @@
     // Encounter controls
     $('btn-sim-encounter').addEventListener('click', handleSimulateEncounter);
     $('btn-enc-flee').addEventListener('click', function () {
-      if (encounterLocked && activeEncounter) return;
+      if (catchSummaryOpen || (encounterLocked && activeEncounter)) return;
       stopPogoRingLoop();
       clearCatchShakeTimers();
       pogoThrowing = false;
@@ -2013,29 +2022,19 @@
   }
 
   function syncOakIdentityValidation() {
-    const nameVal = (($('setup-username') && $('setup-username').value) || '').trim();
-    const mVal = ($('oak-bday-month') && $('oak-bday-month').value) || '';
-    const dVal = ($('oak-bday-day') && $('oak-bday-day').value) || '';
-    const okGender = oakIntroState.gender === 'boy' || oakIntroState.gender === 'girl';
-    const okName = nameVal.length > 0;
-    const okBday = mVal.length === 2 && dVal.length === 2;
-    const allOk = okGender && okName && okBday;
-
-    if ($('btn-oak-identity-next')) $('btn-oak-identity-next').disabled = !allOk;
+    const step = oakIntroState.step;
+    const month = Number($('oak-bday-month').value);
+    const day = Number($('oak-bday-day').value);
+    // February 29 is valid even though we don't collect the player's birth year.
+    const invalidDay = month && day && day > new Date(2000, month, 0).getDate();
+    const valid = step === 1 ? !!$('setup-username').value.trim()
+      : step === 2 ? ['boy','girl'].includes(oakIntroState.gender)
+      : step === 3 && month && day && !invalidDay;
+    $('btn-oak-identity-next').disabled = !valid;
     const hint = $('oak-identity-hint');
-    if (hint) {
-      if (allOk) {
-        hint.textContent = 'All set, ' + nameVal + '! Tap Continue to choose your starter Pokémon.';
-        hint.classList.add('is-ready');
-      } else {
-        const missing = [];
-        if (!okGender) missing.push('Gender');
-        if (!okName) missing.push('Name');
-        if (!okBday) missing.push('Birthday');
-        hint.textContent = 'Required before starting: ' + missing.join(', ') + '.';
-        hint.classList.remove('is-ready');
-      }
-    }
+    hint.hidden = step !== 3 || !invalidDay;
+    hint.textContent = hint.hidden ? '' : 'Choose a day in that month.';
+    return !!valid;
   }
 
   function buildOakPokeballTable() {
@@ -2086,7 +2085,7 @@
   function confirmOakStarterChoice() {
     if (!oakIntroState.inspectedStarterId) return;
     oakIntroState.chosenStarterId = oakIntroState.inspectedStarterId;
-    oakIntroState.step = 4;
+    oakIntroState.step = 6;
     renderOakIntroStep();
   }
 
@@ -2124,8 +2123,9 @@
 
     $('intro-music').hidden = SoundFx.getSettings().musicVol > 0 || SoundFx.isMuted();
     panel.hidden = false;
-    renderOakIntroStep();
     syncActiveMusicContext();
+    if (SoundFx.getSettings().musicVol > 0) SoundFx.unlock();
+    renderOakIntroStep();
   }
 
   function closeOakIntroOverlay() {
@@ -2161,7 +2161,19 @@
     requestAnimationFrame(()=>['oak-showcase-img','oak-portrait-img','oak-player-preview-img'].forEach(id=>alignFeet($(id))));
     if (st === 0) {
       if (dlg) say(dlg, 'Hello there! Welcome to the world of Pokémon. I’m Professor Oak.');
-    } else if (st === 1) {
+    } else if (st >= 1 && st <= 3) {
+      idCard.hidden = false;
+      nextBtn.hidden = true;
+      $('oak-name').hidden = st !== 1;
+      $('oak-appearance').hidden = st !== 2;
+      $('oak-birthday').hidden = st !== 3;
+      $('btn-setup-import').hidden = st !== 1 || oakIntroState.replayMode;
+      $('oak-question').textContent = ['','Your name','Your appearance','Your birthday'][st];
+      say(dlg, st === 1 ? 'First things first! What’s your name?'
+        : st === 2 ? 'Nice to meet you, ' + oakIntroState.name + '! What do you look like?'
+        : 'And when’s your birthday? I’ll mark it on my calendar!');
+      syncOakIdentityValidation();
+    } else if (st === 4) {
       const spS = Data.SPECIES_BY_ID[oakIntroState.showcaseId] || Data.SPECIES_BY_ID[25];
       if (showImg && spS) {
         showImg.src = Data.getAnimatedSpriteUrl ? Data.getAnimatedSpriteUrl(spS.id, false) : Data.getFallbackSpriteUrl(spS.id, false);
@@ -2170,19 +2182,14 @@
         if (SoundFx) SoundFx.playCry(spS.id, { volume: 0.44, pitchSpread: 0.04 });
       }
       if (dlg) {
-        say(dlg, 'Look, a ' + spS.name + '! I wonder what other Pokémon live near your home.');
+        say(dlg, 'Every Trainer starts with a partner. My ' + spS.name + ' and I go way back! I’ve brought four Pokémon for you to meet. Choose the one you’d like to travel with.');
       }
-    } else if (st === 2) {
-      if (idCard) idCard.hidden = false;
-      if (nextBtn) nextBtn.hidden = true;
-      if (dlg) say(dlg, 'Tell me a little about yourself. What’s your name, and when’s your birthday?');
-      syncOakIdentityValidation();
-    } else if (st === 3) {
+    } else if (st === 5) {
       if (starterCard) starterCard.hidden = false;
       if (nextBtn) nextBtn.hidden = true;
       buildOakPokeballTable();
       if (dlg) say(dlg, 'Time to meet your partner, ' + oakIntroState.name + '! Tap a Poké Ball to see who’s inside.');
-    } else if (st === 4) {
+    } else if (st === 6) {
       const spC = Data.SPECIES_BY_ID[oakIntroState.chosenStarterId || 1];
       if (playerImg) {
         const pEntry = oakIntroState.gender === 'girl' ? bundle.leaf_portrait : bundle.red_portrait;
@@ -2203,25 +2210,14 @@
   }
 
   function advanceOakIntroStep() {
-    if (oakIntroState.step === 0) {
-      oakIntroState.step = 1;
+    const st = oakIntroState.step;
+    if (st < 5) {
+      if (st >= 1 && st <= 3 && !syncOakIdentityValidation()) return;
+      if (st === 1) oakIntroState.name = $('setup-username').value.trim().slice(0,24);
+      if (st === 3) oakIntroState.birthday = $('oak-bday-month').value + '-' + $('oak-bday-day').value;
+      oakIntroState.step++;
       renderOakIntroStep();
-    } else if (oakIntroState.step === 1) {
-      oakIntroState.step = 2;
-      renderOakIntroStep();
-    } else if (oakIntroState.step === 2) {
-      const nameVal = (($('setup-username') && $('setup-username').value) || '').trim();
-      const mVal = ($('oak-bday-month') && $('oak-bday-month').value) || '';
-      const dVal = ($('oak-bday-day') && $('oak-bday-day').value) || '';
-      if (!nameVal || (oakIntroState.gender !== 'boy' && oakIntroState.gender !== 'girl') || mVal.length !== 2 || dVal.length !== 2) {
-        syncOakIdentityValidation();
-        return;
-      }
-      oakIntroState.name = nameVal.slice(0, 24);
-      oakIntroState.birthday = mVal + '-' + dVal;
-      oakIntroState.step = 3;
-      renderOakIntroStep();
-    } else if (oakIntroState.step === 4) {
+    } else if (st === 6) {
       if (oakIntroState.replayMode && state && state.started) {
         state.gender = oakIntroState.gender || state.gender || 'boy';
         Storage.save(state);
@@ -2657,8 +2653,9 @@
       if ($('egg-hatch-dialog').open && !$('egg-hatch-dialog').dataset.finished) push('hatch');
       if (enteringEncounter === true || showing('encounter-box')) {
         const wild = activeBattle?.wildEncounter || activeEncounter;
-        if (activeBattle?.musicOutcome === 'win') push(activeBattle.mode === 'trainer' ? 'trainer_win' : 'wild_win');
-        else if (activeBattle?.musicOutcome === 'loss') { /* Silence continues across menus. */ }
+        if (catchSummaryOpen) push('wild_win');
+        else if (activeBattle?.musicOutcome === 'win') push(activeBattle.mode === 'trainer' ? 'trainer_win' : 'wild_win');
+        else if (activeBattle?.musicOutcome === 'loss') scenes.push({key:'defeat'});
         else if (activeBattle?.mode === 'trainer') push('trainer_battle', activeBattle);
         else if (wild) {
           const id = Number(wild.speciesId || wild.species?.id);
@@ -2738,7 +2735,7 @@
       if (info.playing && ['bug_intro','fish_intro'].includes(info.key)) SoundFx.prepareMusic('trainer_battle');
       const trigger = PokeEco.musicMap[info.key];
       const reason = trigger?.category === 'environment' ? 'Biome · ' + trigger.label : trigger?.label;
-      $('music-trigger').textContent = info.quiet ? 'Team defeated · 60 seconds of silence' :
+      $('music-trigger').textContent = info.quiet ? 'Team defeated · field music resumes on return' :
         reason ? reason + ' (' + info.key + ') · ' + info.reason + (info.total > 1 ? ' · ' + info.number + '/' + info.total : '') :
         'Waiting for a music trigger';
       if (!info.playing || info.category !== 'environment' || info.announce) clearBanner();
@@ -9199,19 +9196,49 @@
     }
   }
 
+  let placeRequest = 0;
+  function showLandmarks(query) {
+    const box = $('place-results');
+    box.replaceChildren();
+    box.hidden = true;
+    if (!state.devMode) return false;
+    const results = PokeEco.FieldRules.landmarkMatches(query);
+    for (const site of results) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'place-result-btn';
+      const title = document.createElement('strong');
+      const note = site.preview ? 'Star only' : state.landmarkCaptures?.[site.id] ? 'Caught' : 'Encounter';
+      title.textContent = site.name + ' · ' + note;
+      btn.append(title, document.createElement('br'), site.place + ', ' + site.country);
+      btn.onclick = () => {
+        if (!state.devMode) return;
+        placeRequest++;
+        selectPlaceResult({...site,shortName:site.place});
+        $('play-tools-drawer').hidden = true;
+      };
+      box.appendChild(btn);
+    }
+    box.hidden = !results.length;
+    return results.some(site=>site.name.toLowerCase()===query.toLowerCase());
+  }
+
   function handleSearchPlace() {
+    const request = ++placeRequest;
     const query = ($('input-place').value || '').trim();
     const box = $('place-results');
     if (!query) {
       setStatus('Enter a place name to search (e.g. "Central Park, New York" or "Gamla Uppsala").');
       return;
     }
+    if (showLandmarks(query)) return;
     setStatus('Searching OpenStreetMap for "' + query + '"...');
     box.hidden = true;
     box.innerHTML = '';
 
     WorldApi.searchPlaceName(query)
       .then(function (results) {
+        if (request !== placeRequest) return;
         if (!results.length) {
           setStatus('No locations found for "' + query + '". Try adding a city or country name.');
           return;
@@ -9235,6 +9262,7 @@
         setStatus('Found ' + results.length + ' matches for "' + query + '". Pick one below:');
       })
       .catch(function (err) {
+        if (request !== placeRequest) return;
         setStatus('Place search failed (' + err.message + '). You can still enter Lat/Lon manually.');
       });
   }
@@ -10527,8 +10555,7 @@
             spinStrength = 0;
             missedReason = activeEncounter.species.name + ' attacked and deflected your ' + Data.ITEMS[bid].name + '!';
             if (gradeEl) {
-              gradeEl.textContent = 'DEFLECTED!';
-              gradeEl.hidden = false;
+              impactText('DEFLECTED!');
             }
             if (SoundFx) SoundFx.playBallBounceOff();
           } else {
@@ -10547,9 +10574,7 @@
               grade = (grade ? grade + ' + ' : '') + 'CURVEBALL!';
             }
             if (gradeEl && grade) {
-              gradeEl.textContent = grade + (state.devMode ? ' (×' + mult.toFixed(2) + ')' : '');
-              impactText(gradeEl.textContent);
-              gradeEl.hidden = false;
+              impactText(grade + (state.devMode ? ' (×' + mult.toFixed(2) + ')' : ''));
             }
             setTimeout(function () {
               finishThrowReset();
@@ -10586,8 +10611,7 @@
         state.bag[bid] = Math.max(0, (state.bag[bid] || 0) - 1);
         Storage.save(state);
         if (gradeEl) {
-          gradeEl.textContent = deflected ? 'DEFLECTED!' : 'MISSED!';
-          gradeEl.hidden = false;
+          impactText(deflected ? 'DEFLECTED!' : 'MISSED!');
         }
         if ($('enc-log')) {
           $('enc-log').textContent = (missedReason || 'Missed!') + ' (' + Data.ITEMS[bid].name + ' lost — ' + (state.bag[bid] || 0) + ' left).';
@@ -10845,8 +10869,7 @@
         state.bag[bid] = Math.max(0, (state.bag[bid] || 0) - 1);
         Storage.save(state);
         if (gradeEl) {
-          gradeEl.textContent = 'DEFLECTED!';
-          gradeEl.hidden = false;
+          impactText('DEFLECTED!');
         }
         if ($('enc-log')) {
           $('enc-log').textContent = activeEncounter.species.name + ' attacked and knocked your ' + Data.ITEMS[bid].name + ' away! Wait for its attack to end.';
@@ -10866,9 +10889,7 @@
       else if (snapRingScale <= 0.60) { grade = 'GREAT!'; mult = 1.40; bonusXp = 50; }
       else if (snapRingScale <= 0.85) { grade = 'NICE!'; mult = 1.15; bonusXp = 20; }
       if (gradeEl && grade) {
-        gradeEl.textContent = grade + (state.devMode ? ' (×' + mult.toFixed(2) + ')' : '');
-              impactText(gradeEl.textContent);
-        gradeEl.hidden = false;
+        impactText(grade + (state.devMode ? ' (×' + mult.toFixed(2) + ')' : ''));
       }
       setTimeout(function () {
         resetThrowBallElement();
@@ -11165,6 +11186,7 @@
     const enc = activeEncounter;
     const sp = enc.species;
     const sz = enc.size;
+    for (const hit of impacts.values()) hit.clear();
 
     $('enc-wild-center').classList.remove('knocked-out');
     $('enc-partner-observer').classList.remove('knocked-out');
@@ -11850,16 +11872,15 @@
       : 'CAUGHT! ' + (finalShiny ? '[SHINY] ' : '') + finalSp.name +
         ' (' + finalSize.actualHeightM.toFixed(2) + ' m, ' + formatDeltaPct(finalSize.deltaPct) + ', ' + enc.nature.name + ') stored in ' + dest + '.';
 
-    const xpBonusTag = (xpRes.bonusList && xpRes.bonusList.length) ? (' (' + xpRes.bonusList.join(', ') + ')') : '';
-    msg += ' +' + xpRes.gained + ' Catch XP' + xpBonusTag +
-      (state.catchCombo.count >= 2 ? (' · Combo ×' + state.catchCombo.count) : '') + '.' + guardedRewardText;
-    if (lvEvs.length) {
-      msg += '\nLevel Ups: ' + lvEvs.map(function (e) { return e.name + ' → Lv.' + e.level; }).join(', ') + '.';
-    }
-    if (evoReadyEvs.length) {
-      msg += '\nEVOLUTION READY (Menu → Pokémon): ' +
-        evoReadyEvs.map(function (e) { return e.name + ' can evolve into ' + e.toName + '!'; }).join(' ');
-    }
+    const lines = xpRes.awards.map(a => a.name + '  +' + a.xp + ' XP');
+    if (!lines.length) lines.push('Everyone is already at the level cap.');
+    if (xpRes.bonusList.length) lines.push(xpRes.bonusList.join(' · '));
+    if (lvEvs.length) lines.push(lvEvs.map(e => e.name + ' → Lv. ' + e.level).join(' · '));
+    if (evoReadyEvs.length) lines.push(evoReadyEvs.map(e => e.name + ' can evolve into ' + e.toName + '!').join(' '));
+    if (guardedRewardText) lines.push(guardedRewardText.trim());
+    if (disguise) lines.push(enc.species.name + ' was a Ditto in disguise!');
+    lines.push('Sent to ' + dest + '.');
+    msg += ' ' + lines.join(' ');
 
     const banner = $('enc-catch-banner');
     if (banner) {
@@ -11884,22 +11905,26 @@
     if (activeTab === 'storage' || activeTab === 'bag') renderStorage();
     setStatus(msg.replace(/\n/g, ' '));
     markEncounterFinished();
-    // Let the celebration finish over the field, independently of the short catch animation.
-    syncActiveMusicContext();
-    SoundFx?.playMusicCue('wild_win', 12000);
-
-    if (catchCloseTimerId) clearTimeout(catchCloseTimerId);
-    catchCloseTimerId = setTimeout(function () {
-      catchCloseTimerId = null;
-      if ($('enc-catch-banner')) $('enc-catch-banner').hidden = true;
-      if ($('enc-catch-ball-stage')) $('enc-catch-ball-stage').hidden = true;
+    if (isNew) celebratedCatches.add(finalSp.id);
+    catchSummaryOpen = true;
+    encounterLocked = true;
+    stopPogoRingLoop();
+    $('enc-stage').classList.add('catch-result');
+    $('enc-battle-deck').setAttribute('aria-hidden','false');
+    showEncounterSummary(banner.textContent, lines, 'Return to adventure', () => {
+      catchSummaryOpen = false;
+      $('enc-stage').classList.remove('catch-result');
+      $('enc-battle-deck').setAttribute('aria-hidden','true');
+      showBattleSubmenu('main');
+      banner.hidden = true;
+      $('enc-catch-ball-stage').hidden = true;
       resetThrowBallElement();
       $('encounter-box').hidden = true;
-      encounterLocked = false;
+      encounterLocked = pogoThrowing = false;
       syncActiveMusicContext();
-      showToast(msg.split('\n')[0], 'encounter');
       presentDiscoveries();
-    }, 1500);
+    });
+    syncActiveMusicContext();
   }
 
   // --- Classic GBA Evolution Animation Scene ---
@@ -11978,7 +12003,7 @@
         syncActiveMusicContext();
         if (!isEverstone) {
           SoundFx.playMusicCue('evolved');
-          SoundFx.playMusicCue('wild_win',12000);
+          SoundFx.playMusicCue('wild_win',4000);
         }
         SoundFx.playCry(isEverstone ? fromSp.id : toSp.id, { delayMs: 850, volume: 0.44, pitchSpread: 0.05 });
       }
@@ -13231,7 +13256,7 @@
     modal.hidden = false;
 
     if (isNewDiscovery) {
-      SoundFx?.playMusicCue('wild_win',12000);
+      if (!opts.skipFanfare) SoundFx?.playMusicCue('wild_win',4000);
       dexDiscoveryTimerId = setTimeout(function () {
         dexDiscoveryTimerId = null;
         title.textContent = numStr + ' ' + sp.name + (d.shinyCaught ? ' ★' : '');
@@ -14046,15 +14071,29 @@
     if (!activeBattle) return;
     const outcome = activeBattle.foeUnit.mon.hp <= 0 ? 'win' : 'loss';
     activeBattle.musicOutcome = outcome;
-    if (outcome === 'loss') SoundFx?.quietAfterLoss();
+    if (partyWipedOut()) {
+      const nurse = (state.contacts ||= {}).nurse_joy ||= travelerName('nurse_joy');
+      Progression.addMessage(state, 'nurse_rest_' + Date.now(), nurse, 'Time for a rest',
+        'Your whole team has fainted. You can’t battle until at least one Pokémon is back on its feet. Use a Revive from your Bag, then a Potion. You can also switch in a healthy Pokémon from your PC or visit me for a full heal.',
+        {contact:'nurse_joy'});
+      PokeEco.Mail.trimHistory(state,'nurse_joy');
+      Storage.save(state);
+      syncPokenavUnreadBadge();
+    }
     if (Progression.finishBattle(state, activeBattle.mode, outcome)) {
       Storage.save(state);
       syncPokenavUnreadBadge();
       lines.push('Oak sent 5 Potions and 4 Revives! Both are now at the Mart.');
     }
     activeBattle.autoMode = false;
-    activeBattle.onSummaryContinue = onContinue || null;
     syncAutoBattleButton();
+    showEncounterSummary(title, lines, 'Continue', onContinue || closeBattleCleanly);
+    syncActiveMusicContext();
+  }
+
+  function showEncounterSummary(title, lines, buttonText, onContinue) {
+    continueSummary = onContinue;
+    $('btn-battle-summary-ok').textContent = buttonText;
     if ($('battle-summary-title')) $('battle-summary-title').textContent = title;
     if ($('battle-summary-body')) {
       $('battle-summary-body').innerHTML = lines.map(function (ln) {
@@ -14062,27 +14101,55 @@
       }).join('');
     }
     showBattleSubmenu('summary');
+    syncPhoneBack();
   }
 
-  let impactTimer;
-  function impactText(text) {
-    const el = $('hit-feedback');
-    clearTimeout(impactTimer);
-    el.textContent = text;
+  const impacts = new Map();
+  function impactText(text, target) {
+    const stage = $('enc-stage');
+    const base = $('hit-feedback');
+    const id = target ? (target === activeBattle?.playerUnit ? 'enc-partner-back' : 'enc-wild-sprite') : '';
+    const old = impacts.get(id);
+    if (old) old.clear();
+    const el = id ? document.createElement('div') : base;
+    el.className = 'hit-feedback';
     el.hidden = false;
-    el.getAnimations().forEach(a=>a.cancel());
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
-      el.animate([{transform:'translateX(-50%) scale(.72)'},{transform:'translateX(-50%) scale(1.1)'},{transform:'translateX(-50%) scale(1)'}],{duration:230});
-    impactTimer=setTimeout(()=>el.hidden=true,1500);
+    const label = document.createElement('span');
+    label.textContent = text;
+    el.replaceChildren(label);
+    if (id) {
+      el.setAttribute('role','status');
+      stage.appendChild(el);
+      const rect = $(id).getBoundingClientRect();
+      const bounds = stage.getBoundingClientRect();
+      const x = rect.left + rect.width / 2 - bounds.left;
+      const y = rect.top + rect.height / 2 - bounds.top;
+      el.style.left = x + 'px';
+      el.style.width = Math.max(90, 2 * Math.min(x, bounds.width-x) - 8) + 'px';
+      el.style.top = Math.max(4, y - el.offsetHeight/2) + 'px';
+    }
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!reduced) label.animate([
+      {transform:'scale(.72)',offset:0},{transform:'scale(1.1)',offset:.08},
+      {transform:'scale(1)',offset:.16},{transform:'translateX(0)',opacity:1,offset:.83},
+      {transform:'translateX(65px)',opacity:0,offset:1}
+    ],{duration:1450,fill:'forwards'});
+    const timer = setTimeout(clear,1450);
+    function clear() {
+      clearTimeout(timer);
+      if (id) el.remove(); else el.hidden=true;
+      impacts.delete(id);
+    }
+    impacts.set(id,{clear});
   }
-  function setBattleLog(text) {
+  function setBattleLog(text, target) {
     const feedback=[];
     if (/critical hit/i.test(text)) feedback.push('Critical hit!');
     if (/super effective/i.test(text)) feedback.push('Super effective!');
     if (/not very effective/i.test(text)) feedback.push('Not very effective…');
     if (/doesn.t affect|no effect/i.test(text)) feedback.push('No effect!');
-    if (feedback.length) impactText(feedback.join(' '));
-    if ($('battle-log')) $('battle-log').textContent = text;
+    if (feedback.length) impactText(feedback.join(' '), target);
+    $('battle-log').textContent = text;
   }
 
   function updateBattleHudDom() {
@@ -14289,8 +14356,7 @@
       forcedSwitch: false,
       runWarned: false,
       ended: false,
-      xpLines: [],
-      onSummaryContinue: null
+      xpLines: []
     };
 
     const encBox = $('encounter-box');
@@ -14374,6 +14440,7 @@
     if (activeBattle && (activeBattle.busy || activeBattle.ended || activeBattle.forcedSwitch)) return;
     if (!activeBattle || activeBattle.mode !== 'wild' || !activeBattle.wildEncounter) return;
     const enc = activeBattle.wildEncounter;
+    for (const hit of impacts.values()) hit.clear();
     PokeEco.battleMotion.clear();
     enc.returnedFromBattle = true;
     activeBattle = null;
@@ -14428,6 +14495,7 @@
   }
 
   function closeBattleCleanly() {
+    for (const hit of impacts.values()) hit.clear();
     PokeEco.battleMotion.clear();
     if (partnerSlideOutTimerId) {
       clearTimeout(partnerSlideOutTimerId);
@@ -14617,7 +14685,7 @@
     const second = playerFirst ? { a: f, d: p, m: foeMove } : { a: p, d: f, m: moveSlot };
 
     const logs1 = Combat.executeSingleAction(first.a, first.d, first.m);
-    setBattleLog(logs1.join(' '));
+    setBattleLog(logs1.join(' '), first.d);
     updateBattleHudDom();
 
     setTimeout(function () {
@@ -14629,7 +14697,7 @@
       const logs2 = Combat.executeSingleAction(second.a, second.d, second.m);
       const eot = Combat.applyEndOfTurnStatus(p).concat(Combat.applyEndOfTurnStatus(f));
       const all2 = logs2.concat(eot);
-      setBattleLog(all2.join(' '));
+      setBattleLog(all2.join(' '), second.d);
       updateBattleHudDom();
       Storage.save(state);
       setTimeout(function () {
@@ -14656,7 +14724,7 @@
       if (!activeBattle || activeBattle.ended) return;
       const foeMove = Combat.chooseAiMove(f, p);
       const logs = Combat.executeSingleAction(f, p, foeMove).concat(Combat.applyEndOfTurnStatus(p), Combat.applyEndOfTurnStatus(f));
-      setBattleLog(logs.join(' '));
+      setBattleLog(logs.join(' '), p);
       updateBattleHudDom();
       Storage.save(state);
       setTimeout(function () { checkBattleOutcomeAfterTurn(); }, 420);
@@ -14687,7 +14755,7 @@
       const f = b.foeUnit;
       const foeMove = Combat.chooseAiMove(f, p);
       const logs = Combat.executeSingleAction(f, p, foeMove).concat(Combat.applyEndOfTurnStatus(p), Combat.applyEndOfTurnStatus(f));
-      setBattleLog(logs.join(' '));
+      setBattleLog(logs.join(' '), p);
       updateBattleHudDom();
       Storage.save(state);
       setTimeout(function () { checkBattleOutcomeAfterTurn(); }, 420);
@@ -14789,13 +14857,9 @@
     }
     if ($('btn-battle-summary-ok')) {
       $('btn-battle-summary-ok').addEventListener('click', function () {
-        if (activeBattle && typeof activeBattle.onSummaryContinue === 'function') {
-          const fn = activeBattle.onSummaryContinue;
-          activeBattle.onSummaryContinue = null;
-          fn();
-        } else {
-          closeBattleCleanly();
-        }
+        const finish = continueSummary;
+        continueSummary = null;
+        if (finish) finish();
       });
     }
     document.querySelectorAll('[data-bat-back="1"]').forEach(function (btn) {
