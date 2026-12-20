@@ -79,6 +79,7 @@
   }
 
   function where(sp, rows, registered) {
+    if(PokeEco.FieldRules.eggOnly(sp.id)) return [registered?recognition(sp):'Ah, '+sp.name+'!', ...Ecology.habitatClues(sp)];
     const name = sp.name;
     const hints = Ecology.habitatClues(sp).concat(Ecology.evolutionClues(sp));
     let opening;

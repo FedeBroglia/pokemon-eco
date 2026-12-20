@@ -35,7 +35,7 @@ Start with a short record in the change description. Include the stable ID, name
 - [ ] For every feature or behavior change, update the applicable checklist below and the linked Obsidian checklist in the same round. Add any new integration point, example and regression test. Record deferred assets and ideas in the roadmap. Keep historical release notes separate from current requirements.
 - [ ] For any new mission, write the giver’s motivation, what each observation teaches, a useful tip, the outcome and the next question. Changes to targets must preserve completed steps and earned items. Test the chat claim and Missions fallback against one shared receipt. Show active objectives first and disabled completed cards last.
 - [ ] For a shop or paid service, use the shared grid, a balance in the upper right, one price per tile and explicit confirmation. Check affordability again at payment. Timed stays must stop counting at expiry and survive a reload. Test one older booking.
-- [ ] For a new move, register it in combat data. Exercise learning with empty and full slots, party and PC editing, drag, tap, undo, retained PP, evolution and the Reports shortcut. Recheck status animation, reduced motion and the return to capture. Keep combat stats and transfer suggestions independent of IVs.
+- [ ] For a new move, register it in combat data. Exercise learning with empty and full slots, party and PC editing, drag, tap, undo, retained PP, evolution and the level notification shortcut. Recheck status animation, reduced motion and the return to capture. Keep combat stats and transfer suggestions independent of IVs.
 - [ ] Check all sources of gated items, including guarded drops, gifts and direct purchase. Check the first Bag view and category order. Test filters and group navigation before and after a transfer.
 - [ ] For a new field character, cache the greeting per spawn and verify retaps, contact details and the farewell. Confirm the sprite sheet has real moving frames for each travel mode. Test a missing visual or audio asset through the full interaction.
 - [ ] For a new ecology modifier, test 0°, 20°, 37.5°, 55° and both poles. Verify both local seasons, habitat exclusions and the related Oak tip.
@@ -94,7 +94,7 @@ Start with a short record in the change description. Include the stable ID, name
 ## Regional data and regression checks
 
 - [ ] Edit `tools/regional-habitats.json` and the rules in `tools/regions.py`. From the repository root run `python tools/regions.py "<PokeAPI data/v2/csv>" "<Downloaded assets>"` and then `node tools/import-assets.cjs "<Downloaded assets>"`. Review generated data, credits and asset changes together.
-- [ ] Run `node --test tests/regions.test.cjs`. Verify all 386 entries, starter choices, the 213 wild additions and 22 exclusions. Check the baby egg pool independently of egg acquisition. Only use airborne poses when both variants support them. Shiny Delibird lacks a Float sheet.
+- [ ] Run `node --test tests/regions.test.cjs`. Verify all 386 entries, starter choices, the 203 wild additions and 32 exclusions. Check the baby egg pool independently of egg acquisition. Only use airborne poses when both variants support them. Shiny Delibird lacks a Float sheet.
 - [ ] Exercise held trades with either cost missing, each branching evolution after reload and the extra Shedinja with and without room and a ball. Check bonus registration and one HP. Check direct damage and status separately.
 - [ ] Test weather changes across the map, capture and battle. Verify Castform keeps its identity and research pays once. Reveal Kecleon before catching it. Check that migration, field moves and companions respect exclusions.
 
@@ -109,9 +109,12 @@ Start with a short record in the change description. Include the stable ID, name
 
 - [ ] Add recurring objectives to `js/engine/fieldJobs.js`. Check availability, catch source, size and gender, legacy progress, save and reload, stale claim IDs, full egg slots, and direct claims from chat and Missions.
 - [ ] Give each new trainer a habitat weight, valid map position, party, sprite, dialogue, post-battle contact and chat topics. Save each assignment once. Document proposed missions separately from shipped ones.
-- [ ] Check party HP and disabled slots, encounter-only lead selection, potion targets and the universal close control. Confirm Delibird and future grounded fliers stand on their shadows.
+- [ ] Check party HP and disabled slots, the PKMN grid in battle, a clear capture screen, potion targets and the universal close control. Confirm Delibird and future grounded fliers stand on their shadows.
 - [ ] Keep fishing markers during camera movement, verify water and test a cast after the ripple timeout. Check the same marker on cancel, single lure charge, hooked encounter and camera restoration. Exercise field animations under reduced motion.
-- [ ] Route field alerts through history and saved preferences. Keep level reports silent and move shortcuts available. Confirm collection text, single harvest and the muted berry cue.
+- [ ] Route field alerts through history and saved preferences. Keep level-ups out of chat. Test dismissal, muted history and View moves only for a full set with a newly benched move. Confirm collection text, single harvest and the muted berry cue.
+
+- [ ] Test egg-only species against wild, companion, idle, restored, forced, migration and developer spawns. Verify Oak’s advice and use local dates on both sides of a seasonal event.
+- [ ] Verify offshore loot with and without a rod, stable tile placement and separated fishing spots. Compare water at rest across a scale cycle, grass variation and the Cut tree before and during impact. Check fishing drift with reduced motion on and off.
 
 ## Before release
 

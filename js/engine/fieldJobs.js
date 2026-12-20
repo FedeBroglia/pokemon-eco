@@ -4,7 +4,7 @@
   'use strict';
   const {Data,Ecology}=P;
   const roles=['bug_catcher','caretaker','fossil_maniac'];
-  const babies=[172,173,174,175,236,238,239,240,298,360];
+  const babies=Data.hooks['Baby egg'];
   const fossils=['helix_fossil','dome_fossil','root_fossil','claw_fossil','old_amber'];
   const titles=['A spiral in stone','Tracks on the seabed','A forest underwater','Claws in the shallows','A drop of ancient sunlight'];
   const pick=list=>list[Math.floor(Math.random()*list.length)];
@@ -35,7 +35,7 @@
         ['pair',2,'Do they play alike? Catch two of the same species.'],
         ['genders',2,'Catch a male and a female Pokémon. They can be different species.'],
         ['friend',1,'Raise a partner’s friendship. Share a berry or take a walk together.'],
-        ...(s.eggs?.length ? [['baby',1,'I’m planning a nursery. Catch or hatch a baby Pokémon, like Pichu or Azurill.']] : [])
+        ...(s.eggs?.length ? [['baby',1,'I’m planning a nursery. Hatch a baby Pokémon, like Pichu or Azurill.']] : [])
       ];
       if(s.eggs?.length) options.push(['hatch',1,'Let me know when a little one hatches. Hatch an egg in your Pokémon menu.']);
       task=choose(options.filter(row=>row[0]!=='friend' || s.party?.some(m=>m.friendship<255)),previous?.key);
@@ -90,7 +90,8 @@
   function current(s,role) {
     const j=s.fieldJobs?.[role];
     if(!j) return null;
-    return {...j,ready:j.count>=j.need,progress:j.count+'/'+j.need+' · '+j.reward,
+    const detail=j.key==='baby'?j.detail.replace('Catch or hatch','Hatch'):j.detail;
+    return {...j,detail,ready:j.count>=j.need,progress:j.count+'/'+j.need+' · '+j.reward,
       blocked:j.egg && (s.eggs?.length||0)>=6};
   }
   function record(s,event,o={}) {
@@ -106,7 +107,7 @@
       } else if(key==='smash') {
         if(event!=='smash') continue;
       } else if(key==='baby') {
-        if(!['catch','hatch'].includes(event)||!babies.includes(o.id)) continue;
+        if(event!=='hatch'||!babies.includes(o.id)) continue;
       } else if(!sp || (!caught && !(key==='different' && event==='registration' && j.legacy))) continue;
       else if(key==='pair') {
         if(!j.seen.includes(o.id)){ j.seen.push(o.id); j.count=1; continue; }

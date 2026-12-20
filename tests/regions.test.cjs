@@ -34,7 +34,7 @@ test('386 unique species with all battle views, playable moves, field sheets and
   assert.deepEqual([1,2,3].map(g=>Oak.search('',g).length),[151,100,135]);
 });
 
-test('360 habitat scenarios cover exactly the 213 wild additions and their migrations',()=>{
+test('360 habitat scenarios cover exactly the 203 wild additions and their migrations',()=>{
   const wild=new Set(), migration=new Set();
   for(const biome of Object.keys(Ecology.BIOME_META))
     for(const time of ['day','night','dawn','dusk'])
@@ -51,7 +51,15 @@ test('360 habitat scenarios cover exactly the 213 wild additions and their migra
           if(m.evoId) migration.add(m.evoId);
         }
       }
-  assert.equal(wild.size,213);
+  assert.equal(wild.size,203);
+  for(const id of Data.hooks['Baby egg']) {
+    assert.equal(wild.has(id),false);
+    for(const mode of ['Idle visitor','Companion']) assert.ok(!Data.hooks[mode].includes(id));
+    assert.ok(!migration.has(id));
+    assert.equal(Ecology.createSpecialEncounter(id,env),null);
+    assert.match(Oak.where(byId[id],[]).join(' '),/Egg/);
+    assert.equal(FieldRules.reserved(id),false);
+  }
   for(const k of ['Water migration','Flying migration','Land migration'])
     for(const id of Data.hooks[k]) assert.ok(migration.has(id),byId[id].name);
   for(const k of ['Star only','Evolution only','Fossil research'])
@@ -62,6 +70,19 @@ test('360 habitat scenarios cover exactly the 213 wild additions and their migra
   }
 });
 
+test('Delibird deliveries follow the local Christmas calendar in summer and winter',()=>{
+  const share=(stamp,off,biome='city')=>{
+    const result=Ecology.computeSpawnTable({...env,biome,lat:-31,weather:'clear',tempC:34,utcOffsetSec:off},new Date(stamp));
+    const bird=result.rows.find(r=>r.species.id===225);
+    return bird?.reasons.some(reason=>reason.includes('Christmas'))?bird.percent:0;
+  };
+  assert.ok(share('2026-12-24T23:30Z',7200)>11.99);
+  assert.ok(Math.abs(share('2026-12-24T23:30Z',0)-6)<.2);
+  assert.equal(share('2026-12-24T01:00Z',-7200),0);
+  assert.ok(share('2026-12-26T12:00Z',0)>5.99);
+  assert.equal(share('2026-12-27T01:00Z',0),0);
+  assert.equal(share('2026-12-25T10:00Z',0,'saltwater'),0);
+});
 test('every incoming evolution branch has a target, method, item data and an Oak hint',()=>{
   for(const [id,rules] of Object.entries(PokeEco.Regions.rules)){
     for(const rule of rules){

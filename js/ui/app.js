@@ -745,10 +745,36 @@
   window.addEventListener('resize', positionToastStack);
 
   // Smoothly Stacked, Gently Fading FireRed Notifications (muted while catching so spawn toasts never distract!)
+  function addMoveShortcut(container, notice) {
+    if(!Progression.reviewTarget(state,notice)) return;
+    const view=document.createElement('button');
+    view.type='button';
+    view.className='view-level-moves';
+    view.textContent='View moves';
+    view.onclick=()=>{
+      const mon=Progression.reviewTarget(state,notice);
+      if(!mon || activeBattle || isCatchScreenActive()) return;
+      inboxUI.close();
+      closeDrawers();
+      switchTab('storage');
+      openStorageMonModal(mon,state.party.includes(mon));
+      $('move-editor').scrollIntoView({block:'center'});
+    };
+    container.insertBefore(view,container.querySelector('.toast-close-btn'));
+  }
+
+  function displayLevelNotice() {
+    const notice=state.notificationHistory?.find(h=>h.variant==='level' && h.pending);
+    if(!notice || document.hidden || isAnyUiOverlayOpen() || getTopOpenBackModalId() || $('toast-stack').childElementCount) return;
+    delete notice.pending;
+    Storage.save(state);
+    showToast(notice.msg,'level',null,{notice});
+  }
+
   function showToast(msg, variant, itemIconId, opts) {
     if (!msg) return;
     // Record every notification into PokéNav Notification History (max 40 newest)
-    if (state) {
+    if (state && !opts?.notice) {
       if (!Array.isArray(state.notificationHistory)) state.notificationHistory = [];
       state.notificationHistory.unshift({
         ts: Date.now(),
@@ -787,6 +813,7 @@
     const iconHtml = icoUrl ? '<img class="toast-item-ico" src="' + icoUrl + '" alt="" />' : '';
     el.innerHTML = iconHtml + '<span class="toast-body-text">' + escapeHtml(msg) + '</span>' +
       '<button type="button" class="toast-close-btn" aria-label="Dismiss" title="Dismiss">✕</button>';
+    if(opts?.notice) addMoveShortcut(el,opts.notice);
     TypeIcons.inText(el.querySelector('.toast-body-text'));
     el.title = 'Click to dismiss';
     const closeBtn = el.querySelector('.toast-close-btn');
@@ -1087,15 +1114,6 @@
       const target = $('st-modal-actions').querySelector('[data-evolve]');
       target?.scrollIntoView({block:'center'});
     },
-    openMoves(uid) {
-      const mon = [...state.party,...state.box].find(m => m.uid === uid);
-      if (!mon || activeBattle) return;
-      inboxUI.close();
-      closeDrawers();
-      switchTab('storage');
-      openStorageMonModal(mon,state.party.includes(mon));
-      $('move-editor').scrollIntoView({block:'center'});
-    },
     finishResearch,
     openInbox: () => switchPokenavTab('inbox')
   });
@@ -1369,7 +1387,7 @@
     if ($('btn-global-back-to-play')) {
       $('btn-global-back-to-play').addEventListener('click', handleUniversalBack);
     }
-    for(const group of ['inbox','partner','encounter']) {
+    for(const group of ['inbox','partner','encounter','level']) {
       $('notify-'+group).onchange=e=>{
         (state.alerts ||= {})[group]=e.target.checked;
         Storage.save(state);
@@ -1851,7 +1869,7 @@
     const devSpSel = $('ctrl-dev-spawn-species');
     const spawnSearch = $('dev-species-search');
     function filterSpawns() {
-      const matches = PokeEco.Oak.search(spawnSearch.value,$('dev-species-generation').value).filter(sp=>!PokeEco.FieldRules.reserved(sp.id) && !sp.evolutionOnly && !sp.traits.includes('fossil_revival_only'));
+      const matches = PokeEco.Oak.search(spawnSearch.value,$('dev-species-generation').value).filter(sp=>!PokeEco.FieldRules.blockedInWild(sp.id) && !sp.evolutionOnly && !sp.traits.includes('fossil_revival_only'));
       devSpSel.replaceChildren(...matches.map(sp => new Option('#' + String(sp.id).padStart(3,'0') + ' ' + sp.name,sp.id)));
       if (!matches.length) devSpSel.add(new Option('No matches',''));
       $('btn-spawn-specific').disabled = !matches.length;
@@ -3695,7 +3713,7 @@
   function renderNotificationHistory() {
     const box = $('pokenav-notif-history');
     if (!box) return;
-    for(const group of ['inbox','partner','encounter']) $('notify-'+group).checked=state.alerts?.[group]!==false;
+    for(const group of ['inbox','partner','encounter','level']) $('notify-'+group).checked=state.alerts?.[group]!==false;
     const hist = (state && Array.isArray(state.notificationHistory)) ? state.notificationHistory : [];
     if (!hist.length) {
       box.innerHTML = '<div class="help-text" style="margin:4px 0;">No recent notifications recorded yet.</div>';
@@ -3708,6 +3726,7 @@
         '<span>' + escapeHtml(h.msg || '') + '</span>' +
       '</div>';
     }).join('');
+    hist.forEach((h,i)=>{if(h.variant==='level') addMoveShortcut(box.children[i],h);});
   }
 
   function renderPokenavInbox() {
@@ -3810,7 +3829,7 @@
     const existingIds = {};
     mapSpawns.forEach(function (m) { if (m && m.id) existingIds[m.id] = true; });
     state.persistedSpawns.forEach(function (ps) {
-      if (!ps || !ps.encounter || !ps.encounter.speciesId || PokeEco.FieldRules.reserved(ps.encounter.speciesId)) return;
+      if (!ps || !ps.encounter || !ps.encounter.speciesId || PokeEco.FieldRules.blockedInWild(ps.encounter.speciesId)) return;
       if (ps.id && existingIds[ps.id]) return;
       if (ps.departAt && now >= ps.departAt) return;
       const dist = WorldApi.haversineMeters(walker.lat, walker.lon, ps.lat, ps.lon);
@@ -3980,16 +3999,23 @@
   }
 
   // Water Ripples dynamically spawn & fade on top of water — strictly capped (max 2–3) & uncommon!
+  function openSea() {
+    return env.biome==='saltwater' && !env.onBridge;
+  }
+  function rippleLimit() {
+    const cap=worldAssetRates?.water_ripple_max ?? 2;
+    return Math.min(10,Math.max(0,Math.floor(cap))+(openSea() && cap>0 ? 1 : 0));
+  }
   function startDynamicRippleLoop() {
     if (waterRippleTimerId) clearTimeout(waterRippleTimerId);
     function tickRipple() {
-      const delayMs = 22000 + Math.floor(Math.random() * 14000);
+      const delayMs = openSea() ? 12000+Math.random()*6000 : 22000+Math.random()*14000;
       waterRippleTimerId = setTimeout(function () {
         const now = Date.now();
         // Always prune expired dynamic ripples (and enforce strict cap if any extras ever exist)
         const keep = [];
         let keptRipples = 0;
-        const maxRipples = Math.min(3, Math.max(0, typeof worldAssetRates.water_ripple_max === 'number' ? worldAssetRates.water_ripple_max : 2));
+        const maxRipples = rippleLimit();
         worldAssets.forEach(function (a) {
           if (a.kind === 'water_ripple') {
             if (a === fishingSession?.asset) { keptRipples++; keep.push(a); return; }
@@ -4006,8 +4032,8 @@
         worldAssets = keep;
 
         const nearW = !!(env.onWater || env.nearWater || env.biome === 'freshwater' || env.biome === 'saltwater' || env.biome === 'beach' || env.biome === 'wetland');
-        // Low 26% spawn probability per ~28s cycle so lakes never get flooded with ripples!
-        if (!document.hidden && walker && map && nearW && keptRipples < maxRipples && Math.random() < 0.26) {
+        // Replenish open ocean faster than shorelines and freshwater.
+        if (!document.hidden && walker && map && nearW && keptRipples < maxRipples && Math.random() < (openSea() ? .80 : .26)) {
           const rip = spawnOneWorldAsset(walker.lat, walker.lon, 'water_ripple');
           if (rip) rip.expiresAt = now + 42000 + Math.floor(Math.random() * 14000);
         }
@@ -4021,8 +4047,9 @@
   function startMapSpriteAnimLoop() {
     if (mapSpriteAnimTimerId) clearInterval(mapSpriteAnimTimerId);
     mapSpriteAnimTimerId = setInterval(function () {
+      if(state.started && activeTab==='play') displayLevelNotice();
       if (map && !document.hidden && Date.now() >= nextWaterChange) {
-        nextWaterChange = Date.now() + 3400;
+        nextWaterChange = Date.now() + 1850;
         GbaAssets.tickWater(map, activeTab === 'play' && !state.activeIdleSession, matchMedia('(prefers-reduced-motion: reduce)').matches);
       }
       if (document.hidden || !PmdSprites || activeTab !== 'play' || isCatchScreenActive() || state.activeIdleSession) return;
@@ -4863,7 +4890,7 @@
     } else {
       enc = Ecology.createEncounterFromTable(lastTableResult, env, state.catchCombo);
     }
-    if (!enc || PokeEco.FieldRules.reserved(enc.speciesId)) return null;
+    if (!enc || PokeEco.FieldRules.blockedInWild(enc.speciesId)) return null;
 
     let pt;
     const isBridgeSnorlax =
@@ -5499,7 +5526,7 @@
   }
 
   function startSpecialEncounter(enc, reasonText, abilityPartner, source) {
-    if (!enc || PokeEco.FieldRules.reserved(enc.speciesId) || enc.species?.evolutionOnly || enc.species?.traits?.includes('fossil_revival_only')) return;
+    if (!enc || PokeEco.FieldRules.blockedInWild(enc.speciesId) || enc.species?.evolutionOnly || enc.species?.traits?.includes('fossil_revival_only')) return;
     if (enc.speciesId === 352 && !enc.revealed) {
       spawnWildOnMap(false,null,{encounter:enc,forcedState:'idle'});
       showToast('A faint red stripe appeared on the map…');
@@ -6063,7 +6090,7 @@
                 removeWorldAsset(ga);
                 let gMsg = '';
                 let gIco = null;
-                const found = Ecology.rollGroundItemBall(state);
+                const found = Ecology.rollGroundItemBall(state,ga.offshore);
                 if (found.kind === 'coins') {
                   state.pokedollars += found.coins;
                   gMsg = pNameG + ' opened a Poké Ball on the ground and brought you ₽' + found.coins.toLocaleString() + '!';
@@ -6329,6 +6356,7 @@
       rain_puddle: 'Rain Puddle',
       ocean_wave: 'Ocean Surf Wave'
     };
+    if (asset.kind==='cut_bush') flatClass+=' cut-sapling';
     if (mimicBush(asset)) {
       flatClass += ' mimic-bush';
       titles.cut_bush = 'An unusually stiff sapling. Try Cut!';
@@ -6442,9 +6470,10 @@
   }
 
   // Finds a real candidate coordinate strictly INSIDE visible blue water (for water ripples) or on OPEN DRY LAND (never on buildings or water!)
-  function findEnvironmentPoint(lat, lon, wantWater, minM, maxM) {
+  function findEnvironmentPoint(lat, lon, wantWater, minM, maxM, forRipple=false) {
     for (let attempt = 0; attempt < 64; attempt++) {
       const pt = randomPointAround(lat, lon, minM || 20, maxM || 110);
+      if (forRipple && worldAssets.some(a=>a.kind==='water_ripple' && WorldApi.haversineMeters(pt.lat,pt.lon,a.lat,a.lon)<18)) continue;
       const renderedW = isPointOnRenderedWater(pt.lat, pt.lon, !!wantWater);
       if (wantWater) {
         if (renderedW === true) return pt;
@@ -6543,12 +6572,12 @@
       spec = { kind: requestedKind, wantWater: false };
     }
 
-    const pt = findEnvironmentPoint(lat, lon, !!spec.wantWater, 20, 108);
+    const pt = findEnvironmentPoint(lat, lon, !!spec.wantWater, 20, spec.kind==='water_ripple'?78:108, spec.kind==='water_ripple');
     if (!pt) return null;
 
     const asset = {
       id: 'ast_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
-      kind: spec.kind,
+      kind: spec.kind, offshore:spec.kind==='item_ball' && spec.wantWater && openSea(),
       subType: spec.subType || null,
       lat: pt.lat,
       lon: pt.lon,
@@ -6621,6 +6650,10 @@
         if (r <= 0) { spec = pool[i]; break; }
       }
 
+      // With only one kind of object in the ocean pool, reducing its
+      // relative weight would do nothing. Thin the weekly slots instead.
+      const offshore=spec.kind==='item_ball' && spec.wantWater && openSea();
+      if(offshore && hashTileSeed(staticId+'_sea') < 0x100000000*.10) continue;
       // Pick a deterministic spot inside the tile — land objects NEVER on water/buildings; ocean item balls on water!
       let aLat = null;
       let aLon = null;
@@ -6644,7 +6677,7 @@
 
       addWorldAssetMarker({
         id: staticId,
-        staticId: staticId,
+        staticId: staticId, offshore,
         kind: spec.kind,
         subType: spec.subType || null,
         lat: aLat,
@@ -6727,12 +6760,14 @@
       }
     }
 
-    // Seed 1 initial dynamic Water Ripple if currently on/near water (additional ripples spawn & fade dynamically!)
+    // Seed an extra fishing spot at sea. Respect a disabled ripple setting.
     const nearW = !!(env.onWater || env.nearWater || env.biome === 'freshwater' || env.biome === 'saltwater' || env.biome === 'beach' || env.biome === 'wetland');
     const activeRipples = worldAssets.filter(function (a) { return a.kind === 'water_ripple'; }).length;
-    if (nearW && activeRipples === 0) {
+    const seedCount=Math.min(rippleLimit(), openSea()?2:1);
+    for(let n=activeRipples;nearW && n<seedCount;n++){
       const rip = spawnOneWorldAsset(lat, lon, 'water_ripple');
-      if (rip) rip.expiresAt = Date.now() + 50000;
+      if (!rip) break;
+      rip.expiresAt = Date.now() + 50000;
     }
 
     syncAmbientWeatherAssets(lat, lon);
@@ -7286,7 +7321,7 @@
           return;
         }
       }
-      const found = Ecology.rollGroundItemBall(state);
+      const found = Ecology.rollGroundItemBall(state,asset.offshore);
       let msg = '';
       let icoId = null;
       if (found.kind === 'coins') {
@@ -11466,7 +11501,6 @@
       }
     }
 
-    renderCatchParty(enc);
     const partnerObs = $('enc-partner-observer');
     const partnerBack = $('enc-partner-back');
     if (partnerObs) partnerObs.hidden = true;
@@ -12522,25 +12556,6 @@
     return b;
   }
 
-  function renderCatchParty(enc) {
-    const row=$('catch-party');
-    row.replaceChildren();
-    for(const mon of state.party) Combat.ensureCombatState(mon);
-    const lead=state.party.find(m=>m.uid===enc.leadUid && m.hp>0)||state.party.find(m=>m.hp>0);
-    enc.leadUid=lead?.uid;
-    for(const mon of state.party) {
-      const button=partyTile(mon,true);
-      button.disabled=mon.hp<=0;
-      button.setAttribute('aria-pressed',String(mon===lead));
-      button.onclick=()=>{
-        if(activeEncounter!==enc || activeBattle || encounterLocked || pogoThrowing || mon.hp<=0) return;
-        enc.leadUid=mon.uid;
-        for(const other of row.children) other.setAttribute('aria-pressed',String(other===button));
-      };
-      row.append(button);
-    }
-  }
-
   function pickMedicineTarget(id) {
     const item = Data.ITEMS[id];
     const picker = $('medicine-picker'), targets = $('medicine-targets');
@@ -13086,7 +13101,7 @@
           (mon.caughtAt ? (' · ' + escapeHtml(mon.caughtAt)) : '') + '</div>');
 
     body.innerHTML =
-      '<div><strong>Size:</strong> ' + mon.heightMeters.toFixed(2) + ' m (' + formatDeltaPct(mon.sizeDeltaPct || 0) + ' vs ' + (mon.baseHeightM || (sp.heightDm / 10)).toFixed(2) + ' m avg) — <strong>' + escapeHtml(mon.sizeCode || 'M') + '</strong></div>' +
+      '<div><strong>Size:</strong> ' + (mon.heightMeters ?? sp.heightDm/10).toFixed(2) + ' m (' + formatDeltaPct(mon.sizeDeltaPct || 0) + ' vs ' + (mon.baseHeightM || (sp.heightDm / 10)).toFixed(2) + ' m avg) — <strong>' + escapeHtml(mon.sizeCode || 'M') + '</strong></div>' +
       scrapbookLine +
       stampsHtml +
       (mon.note ? '<div><strong>Field Note:</strong> ' + escapeHtml(mon.note) + '</div>' : '') +
@@ -14590,16 +14605,11 @@
 
     (state.party || []).forEach(function (mon, idx) {
       Combat.ensureCombatState(mon);
-      const sp = Data.SPECIES_BY_ID[mon.speciesId];
-      const isCurrent = idx === activeBattle.playerIdx;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'battle-sub-row';
-      btn.disabled = activeBattle.busy || isCurrent || mon.hp <= 0;
-      btn.innerHTML =
-        '<span><strong>' + escapeHtml(mon.nickname || (sp ? sp.name : 'Pokémon')) + '</strong> Lv.' + mon.level +
-        (mon.status ? (' [' + mon.status + ']') : '') + (isCurrent ? ' (Active)' : '') + '</span>' +
-        '<span>' + mon.hp + '/' + mon.maxHp + ' HP</span>';
+      const isCurrent=idx===activeBattle.playerIdx;
+      const btn=partyTile(mon,true);
+      btn.setAttribute('aria-pressed',String(isCurrent));
+      btn.disabled=activeBattle.busy || isCurrent || mon.hp<=0;
+      if(mon.status) btn.lastElementChild.textContent+=' '+mon.status;
       btn.addEventListener('click', function () {
         if (activeBattle && !activeBattle.busy) runBattleSwitchPokemon(idx);
       });
@@ -14731,7 +14741,6 @@
     PokeEco.battleMotion.clear();
     enc.returnedFromBattle = true;
     enc.leadUid=activeBattle.playerUnit.mon.uid;
-    renderCatchParty(enc);
     activeBattle = null;
     Storage.save(state);
 
@@ -14823,7 +14832,7 @@
         mon.level++;
       }
       Combat.ensureCombatState(mon);
-      if (mon.level > oldLevel && Progression.reportLevel(state,mon,oldLevel)) syncPokenavUnreadBadge();
+      if (mon.level > oldLevel) Progression.reportLevel(state,mon,oldLevel);
       if (mon === unit.mon) lines.push(unit.name + ' gained +' + xp + ' XP!');
       if (mon.level > oldLevel) lines.push((mon.nickname || Data.SPECIES_BY_ID[mon.speciesId].name) + ' grew to Lv.' + mon.level + '!');
     }

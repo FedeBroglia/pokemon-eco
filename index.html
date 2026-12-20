@@ -13,7 +13,7 @@
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="styles/main.css?v=fishing1" />
-  <link rel="stylesheet" href="styles/mobile.css?v=quests1" />
+  <link rel="stylesheet" href="styles/mobile.css?v=shore1" />
 </head>
 <body class="play-mode awaiting-location">
   <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
@@ -340,7 +340,7 @@
             <label><input type="checkbox" id="notify-inbox"> New message previews</label>
             <label><input type="checkbox" id="notify-partner"> Partner updates</label>
             <label><input type="checkbox" id="notify-encounter"> Wild activity</label>
-            <p>Level-ups are saved quietly in PokéNav Reports.</p>
+            <label><input type="checkbox" id="notify-level"> Level-ups</label>
           </fieldset>
           <button type="button" id="btn-clear-notif-history">Clear history</button>
           <div id="pokenav-notif-history" class="pokenav-notif-history"></div>
@@ -1145,7 +1145,7 @@
         </div>
 
         <!-- Capture Bottom Action Row: BATTLE (Bottom-Left) · Throwable Poké Ball (Center) · BAG (Bottom-Right) -->
-        <div id="catch-party" class="enc-capture-only" role="group" aria-label="Choose your lead for this battle"></div>
+
         <div class="enc-bottom-bar enc-capture-only">
           <button type="button" id="btn-enc-switch-battle" class="enc-drawer-fab enc-battle-corner-btn">BATTLE</button>
 
@@ -1356,16 +1356,16 @@
   <script defer src="js/data/firered_assets_bundle.js"></script>
   <script defer src="js/data/localItems.js?v=quests1"></script>
   <script defer src="js/data/regions.js?v=regions1"></script>
-  <script defer src="js/data/gen1.js?v=regions1"></script>
+  <script defer src="js/data/gen1.js?v=shore1"></script>
   <script defer src="js/data/combatData.js?v=regions1"></script>
-  <script defer src="js/engine/storage.js?v=quests1"></script>
+  <script defer src="js/engine/storage.js?v=shore1"></script>
   <script defer src="js/engine/combat.js?v=quests1"></script>
   <script defer src="js/engine/missions.js?v=regions1"></script>
   <script defer src="js/engine/distanceService.js?v=regions1"></script>
   <script defer src="js/data/skyCalendar.js?v=regions1"></script>
   <script defer src="js/engine/worldApi.js?v=regions1"></script>
   <script defer src="js/engine/walker.js?v=regions1"></script>
-  <script defer src="js/engine/gbaAssets.js?v=quests1"></script>
+  <script defer src="js/engine/gbaAssets.js?v=shore1"></script>
   <script defer src="js/engine/weatherFx.js?v=regions1"></script>
   <script defer src="js/engine/partnerMotion.js?v=regions1"></script>
   <script defer src="js/engine/pmdSprites.js?v=regions1"></script>
@@ -1374,20 +1374,20 @@
   <script defer src="js/engine/bgm.js?v=regions1"></script>
   <script defer src="js/engine/bgmManager.js?v=regions1"></script>
   <script defer src="js/engine/soundFx.js?v=quests1"></script>
-  <script defer src="js/engine/fieldRules.js?v=quests1"></script>
-  <script defer src="js/engine/ecology.js?v=regions1"></script>
-  <script defer src="js/engine/idleModes.js?v=quests1"></script>
-  <script defer src="js/engine/oak.js?v=regions1"></script>
-  <script defer src="js/engine/fieldJobs.js?v=quests1"></script>
-  <script defer src="js/engine/progression.js?v=quests1"></script>
+  <script defer src="js/engine/fieldRules.js?v=shore1"></script>
+  <script defer src="js/engine/ecology.js?v=shore1"></script>
+  <script defer src="js/engine/idleModes.js?v=shore1"></script>
+  <script defer src="js/engine/oak.js?v=shore1"></script>
+  <script defer src="js/engine/fieldJobs.js?v=shore1"></script>
+  <script defer src="js/engine/progression.js?v=shore1"></script>
   <script defer src="js/engine/landscape.js?v=regions1"></script>
   <script defer src="js/ui/battleMotion.js?v=regions1"></script>
   <script defer src="js/ui/typeIcons.js?v=regions1"></script>
   <script defer src="js/ui/moveEditor.js?v=regions1"></script>
-  <script defer src="js/ui/inbox.js?v=quests1"></script>
+  <script defer src="js/ui/inbox.js?v=shore1"></script>
   <script defer src="js/data/encounterTerrain.js?v=regions1"></script>
-  <script defer src="js/ui/encounterScene.js?v=quests1"></script>
-  <script defer src="js/ui/app.js?v=quests1"></script>
+  <script defer src="js/ui/encounterScene.js?v=shore1"></script>
+  <script defer src="js/ui/app.js?v=shore1"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

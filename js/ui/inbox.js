@@ -77,15 +77,10 @@
     const item=entries[i];
     return {item:item.id,lines:[item.desc]};
   }
-  function canReviewMoves(m) {
-    // Older reports stored the list only in their sentence.
-    return !!(m.levelReport && m.monUid && (Array.isArray(m.newMoveIds)
-      ? m.newMoveIds.length : m.body?.includes('New moves available — ')));
-  }
-  P.Mail = { canReviewMoves, specimen, recentMessages, trimHistory, contactOf, markRead, readThread, fossilLesson, recordExchange };
+  P.Mail = { specimen, recentMessages, trimHistory, contactOf, markRead, readThread, fossilLesson, recordExchange };
 
   P.createInbox = function ({ getState, getRows, getPartner, trainerFrame, updateBadge, refreshProfile,
-      showToast, showIdle, showContacts, openMoves, openEvolution, finishResearch, openInbox }) {
+      showToast, showIdle, showContacts, openEvolution, finishResearch, openInbox }) {
     const $ = id => document.getElementById(id);
     const grid = $('contact-grid'), thread = $('nav-thread'), log = $('thread-log');
     const search = $('oak-search'), results = $('oak-results');
@@ -310,16 +305,6 @@
       photo(card,m.attachment);
       if (m.evolutionReport && [...getState().party,...getState().box].some(p=>p.uid===m.monUid && p.evolutionNotice?.length))
         card.appendChild(button('View evolution',()=>openEvolution(m.monUid),'primary-btn'));
-      const changes=m.team || [m];
-      const shown=new Set();
-      for(const row of changes) {
-        if (!canReviewMoves({...row,levelReport:m.levelReport}) || shown.has(row.monUid)) continue;
-        const mon=[...getState().party,...getState().box].find(p=>p.uid===row.monUid);
-        if(!mon) continue;
-        shown.add(row.monUid);
-        const label=changes.length===1?'Review moves':'Review moves · '+(mon.nickname || PokeEco.Data.SPECIES_BY_ID[mon.speciesId].name);
-        card.appendChild(button(label,()=>openMoves(row.monUid),'primary-btn'));
-      }
       if ((m.missionId || m.id==='sleep_ready') && !pending) {
         const inst = getState().missions?.active?.find(a=>a.id===(m.missionId || Missions.sleepStudy));
         const stage = Missions.stageOf(inst);

@@ -306,6 +306,8 @@ body.has-universal-back .maplibregl-ctrl-top-right,
 .contact-tile small { color:#365769; margin-top:4px; }
 .contact-tile .is-ready { color:#096157; font-weight:bold; }
 .nav-history { margin-top:18px; }
+.view-level-moves { flex-shrink:0; padding:6px; color:white; background:var(--teal); font:inherit; border-radius:6px; }
+.notif-hist-item:has(.view-level-moves) { grid-template-columns:auto 1fr auto; align-items:center; }
 .alert-settings { display:grid; gap:8px; border:2px solid #abc8c9; border-radius:10px; margin-bottom:12px; }
 .alert-settings label { display:flex; align-items:center; gap:10px; min-height:32px; }
 .alert-settings input { width:20px; height:20px; accent-color:var(--teal); }
@@ -752,10 +754,10 @@ body:not(.field-encounter) #fishing-minigame { background-color:#358cc2; }
 .fishing-spot .world-asset-img { width:60px!important; }
 #fishing-minigame.on-map :is(#fishing-player,#fishing-waves) { display:none; }
 #fishing-minigame.on-map .fishing-target { left:var(--spot-x); top:var(--spot-y); }
-#fishing-minigame.on-map:not([data-phase=ready])::before {
-  top:var(--spot-y);left:var(--spot-x);bottom:auto;
-  height:max(0px,calc(var(--foot-y) - var(--spot-y) - min(31vw,16dvh,137px)));
-}
+#fishing-minigame.on-map:not([data-phase=ready])::before {display:none;}
+.cast-line {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:pixelated;animation:line-out .43s step-end;}
+[data-phase=ready] .cast-line {display:none;}
+@media(prefers-reduced-motion:reduce){.cast-line{animation:none;}}
 #fishing-player { position:absolute; width:var(--angler); height:auto; bottom:26%; left:50%; transform:translateX(-50%); }
 .fishing-controls { bottom:max(4%,env(safe-area-inset-bottom)); flex-direction:column; width:95%; }
 #btn-fishing-reel { border-radius:50%; width:clamp(72px,11dvh,98px); aspect-ratio:1; padding:0; font-size:22px; background:var(--accent); box-shadow:inset 0 -6px #e6a44e,0 4px var(--ink); }
@@ -785,6 +787,8 @@ body:not(.field-encounter) #fishing-minigame { background-color:#358cc2; }
 .field-impact.headbutt_tree .world-asset-img {
   visibility:visible; transform-origin:50% 100%; animation:tree-impact .8s ease-out forwards;
 }
+.cut-sapling .world-asset-img {height:32px!important; object-fit:cover;object-position:0 50%;}
+.cut-sapling .breaking-frames {width:32px;height:32px;}
 .breaking-frames {
   display:block; position:absolute; width:42px; height:42px;
   background:url(../assets/field/cuttable_tree.png) 0 0/400% 100% no-repeat;
@@ -821,7 +825,7 @@ body:not(.field-encounter) #fishing-minigame { background-color:#358cc2; }
 .battle-targets .party-tile { aspect-ratio:1; padding:1px; font-size:14px; }
 .battle-targets .party-tile img {height:31px; image-rendering:pixelated;}
 .battle-targets button:disabled {opacity:.55;filter:grayscale(.8);}
-#medicine-targets .party-tile, #catch-party .party-tile, #battle-bag-list .party-tile {
+#medicine-targets .party-tile, #battle-pkmn-list .party-tile, #battle-bag-list .party-tile {
   min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
   border:2px solid #2f5d63; background:#fffced; color:#143c48; padding:4px;
   line-height:1; gap:3px; font-size:16px; border-radius:10px;
@@ -831,19 +835,14 @@ body:not(.field-encounter) #fishing-minigame { background-color:#358cc2; }
 #medicine-targets .party-tile img { width:44%; height:38%; object-fit:contain; }
 .party-health { height:6px; width:88%; background:#344e56; border-radius:2px; overflow:hidden; }
 .party-health i { display:block; height:100%; }
-#medicine-targets button:disabled,#catch-party button:disabled { opacity:.68; filter:grayscale(.8); }
-#catch-party {
-  position:absolute; z-index:16; left:50%; transform:translateX(-50%); display:flex; gap:4px;
-  width:min(96vw,360px); justify-content:center; top:calc(max(12px,env(safe-area-inset-top)) + 75px);
+#medicine-targets button:disabled,#battle-pkmn-list button:disabled:not([aria-pressed=true]) { opacity:.58; filter:grayscale(.8); }
+#battle-pkmn-list {
+  display:grid;grid-template-columns:repeat(3,minmax(0,90px));justify-content:center;
+  max-height:min(210px,42dvh); gap:6px;padding:3px;
 }
-#catch-party .party-tile { width:54px; padding:3px 1px; font-size:14px; gap:2px; background:#fffbeaeb; }
-#catch-party .party-tile img { height:32px; width:100%; object-fit:contain; image-rendering:pixelated; }
-#catch-party .party-tile[aria-pressed=true] { background:#ffe798; box-shadow:0 0 0 2px #fff7d3; border-color:#9b6107; }
-#enc-stage.in-battle-mode #catch-party { display:none; }
-@media(max-height:560px) {
-  #catch-party {left:6px; top:76px; transform:none; width:96px; flex-wrap:wrap;}
-  #catch-party .party-tile {width:44px;}
-}
+#battle-pkmn-list .party-tile { min-height:77px; font-size:15px; gap:3px; }
+#battle-pkmn-list .party-tile img { height:34px; image-rendering:pixelated; }
+#battle-pkmn-list .party-tile[aria-pressed=true] { background:#ffe798; color:#143c48; opacity:1; border-color:#9b6107; }
 #btn-global-back-to-play {z-index:10010;}
 body:has(#enc-stage.in-battle-mode) .battle-top-controls {padding-right:48px;}
 .dialog-dismiss { position:absolute; top:6px; right:6px; min-width:40px; min-height:40px; color:white; background:#135265; border-radius:50%; font-size:22px; z-index:2; }

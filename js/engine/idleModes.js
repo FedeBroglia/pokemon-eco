@@ -88,7 +88,7 @@
     }
   };
 
-  const STUDY_VISITORS = [63,96,137,122,175,235,280,287,307,358,360]; // Abra, Drowzee, Porygon, Mr. Mime
+  const STUDY_VISITORS = [63,96,137,122,235,280,287,307,358]; // Abra, Drowzee, Porygon, Mr. Mime
   const CAFE_VISITORS = [52,143,39,133,179,183,190,209,241,287,300,315];  // Meowth, Snorlax, Jigglypuff, Eevee
 
   // Sessions carry their starting allowance, so reopening the game cannot extend a run.
@@ -474,7 +474,7 @@
       state.bag[dropId] = (state.bag[dropId] || 0) + dropQty;
       result.itemsEarned.push({ id: dropId, name: (Data.ITEMS[dropId] && Data.ITEMS[dropId].name) || dropId, qty: dropQty });
       if (Math.random()<.25) {
-        const team = [236,288,296,307];
+        const team = [288,296,307];
         const visitor = Ecology.createSpecialEncounter(team[Math.floor(Math.random()*team.length)],envNow,'Training partner');
         if (visitor) result.manualEncounters.push(visitor);
       }

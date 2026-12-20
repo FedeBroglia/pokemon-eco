@@ -99,7 +99,7 @@
     // before the next one, without changing the screen-space throw targets.
     function scheduleArc(s, delay) {
       clearTimeout(s.arc);
-      if (s.fishing || reduced() || document.hidden || s.focus || s.leaving) return;
+      if ((s.fishing && !s.projectLine) || reduced() || document.hidden || s.focus || s.leaving) return;
       s.arc = setTimeout(() => {
         if (s !== current || s.leaving || reduced() || document.hidden || s.focus) return;
         s.side = -(s.side || (Math.random() < .5 ? 1 : -1));
@@ -115,18 +115,20 @@
     }
     // Keep both native markers in view. The camera faces along the cast and
     // the line follows their projected positions throughout the ease.
-    function fishingFrame(s,duration) {
+    function fishingFrame(s,duration,drift) {
       const player=s.angler.getLngLat();
       const [lon,lat]=s.point;
       const cos=Math.cos(player.lat*Math.PI/180);
       const dx=((lon-player.lng+540)%360-180)*cos, dy=lat-player.lat;
       const distance=Math.max(.5,111320*Math.hypot(dx,dy));
-      const bearing=Math.atan2(dx,dy)*180/Math.PI;
+      const bearing=Math.atan2(dx,dy)*180/Math.PI+(drift?s.side*(2.4+Math.random()*1.7):0);
       const h=field.clientHeight;
       const pitch=55;
-      const zoom=Math.log2(40075017*cos*h*.94/(512*distance));
+      const zoom=Math.log2(40075017*cos*h*.94/(512*distance))+(drift?s.side*(.025+Math.random()*.045):0);
       s.map.easeTo({center:player,zoom:Math.min(22,zoom),bearing,pitch,
-        padding:{top:h*.43,bottom:0,left:0,right:0}, duration:reduced()?0:duration});
+        padding:{top:h*.43,bottom:0,left:0,right:0}, duration:reduced()?0:duration,
+        ...(drift?{easing:t=>(1-Math.cos(Math.PI*t))/2}:{})});
+      scheduleArc(s,duration+300);
       s.projectLine();
     }
     function attachFishing(s) {
@@ -136,16 +138,33 @@
       el.classList.add('fishing-angler');
       s.marker.classList.add('fishing-spot');
       fishingBox.classList.add('on-map');
+      const line=document.createElement('canvas');
+      line.className='cast-line';
+      line.setAttribute('aria-hidden','true');
+      fishingBox.prepend(line);
+      const ctx=line.getContext('2d');
       s.projectLine=()=>{
         const a=s.map.project(s.angler.getLngLat()), b=s.map.project(s.point);
         const style=fishingBox.style;
         style.setProperty('--spot-x',b.x+'px');
         style.setProperty('--spot-y',b.y+'px');
-        style.setProperty('--foot-y',a.y+'px');
+        // Integer steps at one third resolution avoid smoothed diagonal strokes.
+        const w=field.clientWidth,h=field.clientHeight;
+        if(line.width!==Math.ceil(w/3)) line.width=Math.ceil(w/3);
+        if(line.height!==Math.ceil(h/3)) line.height=Math.ceil(h/3);
+        ctx.clearRect(0,0,line.width,line.height);
+        const x=a.x/3, y=(a.y-Math.min(.4*w,.21*h,178)*(fishingBox.classList.contains('from-surf') ? .86 : .75))/3;
+        const dx=b.x/3-x,dy=b.y/3-y,steps=Math.min(1000,Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))));
+        for(let i=0;i<=steps && steps>0;i++){
+          const t=i/steps, px=Math.round(x+t*dx),py=Math.round(y+t*dy+3*t*(1-t));
+          ctx.fillStyle='#18395999';ctx.fillRect(px+1,py,1,1);
+          ctx.fillStyle='#f5ffed';ctx.fillRect(px,py,1,1);
+        }
       };
       s.map.on('move',s.projectLine);
       s.detach=()=>{
         s.map.off('move',s.projectLine);
+        line.remove();
         el.classList.remove('fishing-angler');
         s.marker.classList.remove('fishing-spot');
         fishingBox.classList.remove('on-map');
@@ -153,7 +172,7 @@
       };
     }
     function frame(s, duration, drift = false) {
-      if(s.fishing && s.projectLine) return fishingFrame(s,duration);
+      if(s.fishing && s.projectLine) return fishingFrame(s,duration,drift);
       const {map, battle} = s;
       const pin = document.getElementById('enc-wild-center');
       // The shadow expands about a fixed center even as sprites finish loading.

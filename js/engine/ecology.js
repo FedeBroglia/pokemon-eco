@@ -248,9 +248,9 @@
     81:[100], 83:[54], 86:[90], 90:[79], 92:[93], 96:[97], 98:[90], 100:[81],
     102:[103], 104:[105,115], 105:[104], 111:[128], 115:[104], 116:[118], 118:[116], 120:[90], 123:[127], 127:[123]
   };
-  for (const [a,b] of [[25,172],[124,238],[113,242],[127,214],[179,241],[183,194],[183,298],
+  for (const [a,b] of [[113,242],[127,214],[179,241],[183,194],
       [184,183],[204,273],[216,217],[220,221],[226,223],[234,234],[261,262],[270,283],
-      [270,194],[270,60],[278,279],[311,312],[313,314],[335,336],[202,360],[363,364]]) {
+      [270,194],[270,60],[278,279],[311,312],[313,314],[335,336],[363,364]]) {
     (companions[a] ||= []).push(b);
     if (a!==b) (companions[b] ||= []).push(a);
   }
@@ -302,7 +302,10 @@
     return [[names[i],1-mix],[names[(i+1)%4],mix]];
   }
 
-  function computeSpawnTable(env) {
+  function computeSpawnTable(env, date = new Date()) {
+    // Use the map's calendar, including trips across the date line.
+    const localDate=new Date(+date+1000*PokeEco.WorldApi.getLocalTimeInfo(date,env.utcOffsetSec,env.lon).offsetSec);
+    const christmas=localDate.getUTCMonth()===11 && localDate.getUTCDate()>=24 && localDate.getUTCDate()<=26;
     const speciesList = PokeEco.Data.SPECIES_LIST;
     const weatherId = env.weather || 'partly_cloudy';
     const tempC = typeof env.tempC === 'number' ? env.tempC : 20;
@@ -323,7 +326,7 @@
     const afterRain = weatherId !== 'rain' && !env.thunderstorm && rainMm === 0 && env.lastRainAt &&
       env.lastRainAt <= Date.now() && Date.now() - env.lastRainAt <= 7200000;
     const moon = env.moon || 'waxing_gibbous';
-    const seasons = seasonBlend(env);
+    const seasons = seasonBlend(env,date);
     const {polar,seasonStrength} = climateBands(env.lat || 0);
     const seasonalScale = Number.isFinite(env.lat) && env.sourceMode !== 'Manual Override' ? seasonStrength : 1;
     const astroEvent = env.astroEvent || null;
@@ -378,7 +381,7 @@
       if (sp.evolutionOnly || hasTrait(sp, 'disguise_only')) return;
       if (hasTrait(sp, 'fossil_revival_only')) return;
 
-      if (PokeEco.FieldRules.reserved(sp.id)) return;
+      if (PokeEco.FieldRules.blockedInWild(sp.id)) return;
 
       // Trait- & Rule-driven Hard Ecological Gates
       if (!isAllowedInBiome(sp, biome, osmTags, nearWater, coldSnap, snowOnGround, onOpenWater)) return;
@@ -832,6 +835,23 @@
         adjusted+=row.weight;
       }
       if (adjusted) for(const row of ordinary) row.weight*=mass/adjusted;
+    }
+    // Delibird makes deliveries in both hemispheres. Keep the normal table
+    // outside the holiday and leave underwater and cave encounters alone.
+    if(christmas && !onOpenWater && !['freshwater','saltwater','cave'].includes(biome)) {
+      const sp=PokeEco.Data.SPECIES_BY_ID[225];
+      if(sp && sp.weightMult!==0) {
+        const row=rows.find(r=>r.species.id===225);
+        const other=rows.reduce((sum,r)=>sum+(r===row?0:r.weight),0);
+        const share=localDate.getUTCDate()===25 ? .12 : .06;
+        const weight=other*share/(1-share);
+        if(weight>0){
+          const delivery=row || {species:sp,weatherBoost:hasBoostedType(sp,weatherId),reasons:[],weight:0};
+          delivery.weight=Math.max(delivery.weight,weight);
+          delivery.reasons.push('Christmas deliveries · Dec 24–26');
+          if(!row) rows.push(delivery);
+        }
+      }
     }
     let totalWeight = 0;
     for (let i = 0; i < rows.length; i++) totalWeight += rows[i].weight;
@@ -1546,7 +1566,7 @@
 
   function createEncounterFromTable(tableResult, env, catchCombo, leader) {
     const hit = rollSampleSpawn(tableResult);
-    if (!hit || hit.species.evolutionOnly || hasTrait(hit.species,'fossil_revival_only') || PokeEco.FieldRules.reserved(hit.species.id)) return null;
+    if (!hit || hit.species.evolutionOnly || hasTrait(hit.species,'fossil_revival_only') || PokeEco.FieldRules.blockedInWild(hit.species.id)) return null;
     const sp = hit.species.id===351 ? PokeEco.Data.weatherSpecies(351,env) : hit.species;
     const level = Math.max(evolutionFloor(sp.id), wildLevel(env && env.partyLevel, hit.weatherBoost, leader));
 
@@ -2177,8 +2197,20 @@
     return { type: 'encounter', encounter: createSpecialEncounter(sid, env, 'Hooked with ' + rodName + '!') };
   }
 
-  function rollGroundItemBall(save) {
+  function rollGroundItemBall(save, offshore=false) {
     const tierRoll = Math.random();
+    // Keep the existing rare tail. Replace some common offshore pickups
+    // with supplies that help on the water, even before the first rod.
+    if(offshore && tierRoll<.94) {
+      if(tierRoll<.20) return {kind:'item',item:PokeEco.Data.ITEMS.poke_ball,qty:1};
+      if(tierRoll<.40) return {kind:'item',item:PokeEco.Data.ITEMS.potion,qty:1};
+      if(tierRoll<.55) return {kind:'coins',coins:20+10*Math.floor(Math.random()*7)};
+      const lure=PokeEco.Progression.canBuy(save,'fishing_lure');
+      const id=tierRoll<.75 ? (lure?'fishing_lure':'poke_ball') :
+        tierRoll<.85 ? (Math.random()<.5?'razz_berry':'pinap_berry') :
+        tierRoll<.89 ? 'great_ball' : tierRoll<.92 ? 'net_ball' : 'dive_ball';
+      return {kind:'item',item:PokeEco.Data.ITEMS[id],qty:1};
+    }
     if (tierRoll < 0.40) {
       return { kind: 'item', item: PokeEco.Data.ITEMS.poke_ball, qty: Math.random() < 0.5 ? 1 : 2 };
     }
@@ -2313,9 +2345,11 @@
       349: 'Try your Good Rod or Super Rod along quiet rivers. Its favorite stretches change from week to week.',
       351: 'Watch the sky when the weather changes. Sunshine, rain and snow each give Castform a different shape!',
       352: 'Look for a faint red stripe among the trees. Tap it once to reveal Kecleon.',
+      225: 'Watch for Delibird making deliveries from December 24 to 26, especially on Christmas Day!',
       369: 'Try a Super Rod on a cool night along the coast.',
       124: 'On snowy mountain peaks, look for Jynx where the snow stays frozen.',
     };
+    if(PokeEco.FieldRules.eggOnly(sp.id)) return ['This little one only hatches from an Egg. The Caretaker can help you find one!'];
     if (sp.id===292) return ['Leave a spot in your party and bring a spare Poké Ball when your Nincada evolves at level 20 or above. Check the empty shell!'];
     if (sp.evolutionOnly) return ['I’ve never seen one in the wild.'];
     const site=PokeEco.FieldRules?.siteFor(sp.id);

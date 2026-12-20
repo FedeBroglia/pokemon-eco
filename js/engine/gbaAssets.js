@@ -681,21 +681,6 @@
     '...OOOKKKKOOO...'
   ];
 
-  // 2) Cut Bush (Iconic FireRed Cuttable Thorny Plant!)
-  const CUT_BUSH_GRID = [
-    '....KKKKKKKK....',
-    '..KKHLLGGLLHKK..',
-    '.KHLGLLLLLLGLHK.',
-    'KHLLGKLLLLKGLLHK',
-    'KLGLLGGGGGGLLGLK',
-    'KGGgGGGGGGGGgGGK',
-    'KggGGgGGGGgGGggK',
-    '.KggGGGGGGGGggK.',
-    '..KggGgTTgGggK..',
-    '...KKKTTTTKKK...',
-    '...OOKKKKKKOO...'
-  ];
-
   // 3) Rock Smash Cracked Boulder
   const ROCK_GRID = [
     '....KKKKKKKK....',
@@ -914,7 +899,7 @@
 
   function getWorldAssetUrl(kind, subType, frameIdx) {
     const ow = PokeEco.FireRedAssetsBundle && PokeEco.FireRedAssetsBundle.overworld;
-    if (kind === 'cut_bush' && ow && ow.cut_bush) return ow.cut_bush;
+    if (kind === 'cut_bush') return 'assets/field/cuttable_tree.png';
     if (kind === 'smash_rock' && ow && ow.smash_rock) return ow.smash_rock;
     if (kind === 'item_ball' && ow && ow.item_ball) return ow.item_ball;
     if (kind === 'poke_center') return cachedGrid('ast_poke_center', POKE_CENTER_GRID, PC_PAL, 2);
@@ -928,7 +913,6 @@
       return cachedGrid('ast_wave_' + f, WAVE_FRAMES[f], WAVE_PAL, 2);
     }
     if (kind === 'headbutt_tree') return cachedGrid('ast_tree', TREE_GRID, WORLD_PAL, 2);
-    if (kind === 'cut_bush') return cachedGrid('ast_cut', CUT_BUSH_GRID, WORLD_PAL, 2);
     if (kind === 'smash_rock') return cachedGrid('ast_rock', ROCK_GRID, WORLD_PAL, 2);
     if (kind === 'item_ball') return cachedGrid('ast_ball', ITEM_BALL_GRID, WORLD_PAL, 2);
     if (kind === 'dig_patch') return cachedGrid('ast_dig', DIG_PATCH_GRID, WORLD_PAL, 2);
@@ -1132,13 +1116,34 @@
 
   // A second fill uses the same local, repeating tile at a slightly different
   // scale. MapLibre blends the opacity natively, with no per-frame uploads.
+  // Assemble a larger repeat from the four original 16px grass quadrants.
+  // A fixed seed keeps the pattern continuous when panning or reloading.
+  function grassPattern(img) {
+    const c=document.createElement('canvas');
+    c.width=c.height=256;
+    const ctx=c.getContext('2d');
+    ctx.imageSmoothingEnabled=false;
+    let seed=579;
+    for(let y=0;y<c.height;y+=16) for(let x=0;x<c.width;x+=16) {
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      const variant=seed>>>30;
+      ctx.save();
+      ctx.translate(x+8,y+8);
+      ctx.scale(seed&0x20000?-1:1,1);
+      ctx.drawImage(img,(variant%2)*16,(variant>>1)*16,16,16,-8,-8,16,16);
+      ctx.restore();
+    }
+    return ctx.getImageData(0,0,c.width,c.height);
+  }
   function installWater(map, img) {
     if (!map.getLayer('fr-water') || map.getLayer('fr-water-glint')) return;
-    if (!map.hasImage('fr-water-small')) map.addImage('fr-water-small', img, {pixelRatio:1.06});
+    // Scale the supplied wave pattern by 25%. Crossfade in the renderer
+    // so the CPU never needs to upload a new texture on each frame.
+    if (!map.hasImage('fr-water-small')) map.addImage('fr-water-small', img, {pixelRatio:1.25});
     map.addLayer({
       id:'fr-water-glint',type:'fill',source:'openmaptiles','source-layer':'water',
       paint:{'fill-pattern':'fr-water-small','fill-opacity':0,'fill-antialias':false,
-        'fill-opacity-transition':{duration:3200, delay:0}}
+        'fill-opacity-transition':{duration:1750, delay:0}}
     }, 'fr-waterway');
   }
   function tickWater(map, visible, reduce) {
@@ -1149,7 +1154,7 @@
       return;
     }
     if (!map.queryRenderedFeatures({layers:['fr-water']}).length) return;
-    map.setPaintProperty('fr-water-glint','fill-opacity',opacity ? 0 : .48);
+    map.setPaintProperty('fr-water-glint','fill-opacity',opacity ? 0 : .92);
   }
 
   // --- Official pret/pokefirered Grass, Concrete & Water Seamless MapLibre Textures (NOT applied to buildings!) ---
@@ -1190,7 +1195,7 @@
       img.onload = function () {
         try {
           if (map && typeof map.addImage === 'function' && !map.hasImage(spec.id)) {
-            map.addImage(spec.id, img, { pixelRatio: 1 });
+            map.addImage(spec.id, spec.id==='fr-tex-grass'?grassPattern(img):img, { pixelRatio: 1 });
           }
           applyToLayers();
           if (spec.id==='fr-tex-water') installWater(map,img);

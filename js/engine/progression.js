@@ -41,25 +41,24 @@
     return (mon.nickname || sp.name) + ' reached Lv. ' + mon.level + '!' +
       (unlocked.length ? ' New moves available — ' + unlocked.join(', ') + '.' : '');
   }
+  function reviewTarget(save,notice) {
+    if(!notice?.newMoveIds?.length) return null;
+    const mon=[...save.party,...save.box].find(m=>m.uid===notice.monUid);
+    if(mon?.moves?.length!==4) return null;
+    return notice.newMoveIds.some(id=>Object.hasOwn(mon.moveBook||{},id) && !mon.moves.some(slot=>slot.id===id)) ? mon : null;
+  }
   function reportLevel(save, mon, before) {
-    if (!mon || !(mon.level > before)) return false;
+    if (!mon || !(mon.level > before) || mon.lastLevelNotice===mon.uid+'_'+mon.level) return false;
     if (!mon.moves?.length) mon.moves=global.PokeEco.CombatData.getLevelUpMoves(Data.SPECIES_BY_ID[mon.speciesId],before);
     global.PokeEco.Combat.ensureCombatState(mon);
-    const newMoveIds = movesUnlocked(mon,before);
-    const id='level_'+mon.uid+'_'+mon.level;
-    const inbox=save.pokenavInbox ||= [];
-    if (inbox.some(m=>m.id===id || m.team?.some(row=>row.id===id))) return false;
-    const now=Date.now(), line={id, monUid:mon.uid,newMoveIds,body:levelNews(mon,before,newMoveIds)};
-    const group=inbox.find(m=>m.team && now-m.created<7000);
-    if(group) {
-      group.team.push(line);
-      group.body=group.team.map(r=>r.body).join('\n');
-      group.read=true;
-      return true;
-    }
-    return addMessage(save,id,'PokéNav Reports','Team update',line.body,{
-      levelReport:true,newMoveIds,monUid:mon.uid,contact:'reports',team:[line],created:now,read:true
-    });
+    const ids=movesUnlocked(mon,before);
+    const waiting=ids.filter(id=>!mon.moves.some(slot=>slot.id===id));
+    const history=save.notificationHistory ||= [];
+    history.unshift({ts:Date.now(),variant:'level',msg:levelNews(mon,before,ids),
+      monUid:mon.uid,newMoveIds:waiting,pending:true});
+    if(history.length>40) history.length=40;
+    mon.lastLevelNotice=mon.uid+'_'+mon.level;
+    return true;
   }
   // The regular evolution picker remains the authority. A save may be triggered
   // by a GPS update, so only rebuild options when relevant inputs change.
@@ -134,7 +133,6 @@
     save.pokenavInbox ||= [];
     if (save.pokenavInbox.some(m => m.id === id)) return false;
     save.pokenavInbox.unshift({ id, sender, title, body, date: global.PokeEco.Storage.getTodayKey(), read: false, ...extra });
-    if (extra?.levelReport) global.PokeEco.Mail?.trimHistory(save,'reports');
     return true;
   }
   function finishBattle(save, mode, outcome) {
@@ -259,5 +257,5 @@
     return (next[1] - n) + ' more ' + (next[1]-n === 1 ? 'entry' : 'entries') + ' for ' + names.join(', ') + ' · ' + n + '/' + next[1];
   }
   global.PokeEco.Progression = { pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
-    trainers, questRoles, carePack, waterGoals, roles, finishBattle, meet, queueContact, deliverContacts, CONTACT_DELAY_MS, mission, claimSurvey, nextUnlock, sync, addMessage, levelNews, reportLevel, reportEvolutions, moneyAdvice, moneyTip };
+    trainers, questRoles, carePack, waterGoals, roles, finishBattle, meet, queueContact, deliverContacts, CONTACT_DELAY_MS, mission, claimSurvey, nextUnlock, sync, addMessage, levelNews, reviewTarget, reportLevel, reportEvolutions, moneyAdvice, moneyTip };
 })(window);

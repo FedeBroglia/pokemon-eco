@@ -595,13 +595,13 @@ test('level reports identify newly unlocked moves, once per level and Pokémon',
   assert.ok(Progression.reportLevel(save, mon, 19));
   assert.ok(!Progression.reportLevel(save, mon, 19));
   assert.ok(!Progression.reportLevel(save, mon, 20));
-  assert.match(save.pokenavInbox[0].body, /Benny.*20.*Hyper Fang/);
+  assert.match(save.notificationHistory[0].msg, /Benny.*20.*Hyper Fang/);
   assert.ok(Progression.reportLevel(save, {...mon,uid:'two'},19));
   const trainee = {uid:'gym',speciesId:19,level:19,xp:Ecology.xpForNextLevel(19)-1};
   save.party = [trainee];
   PokeEco.IdleModes.resolveSession({modeId:'gym_workout', claimedMs:900000},null,{},save);
   assert.equal(trainee.level,20);
-  assert.match(save.pokenavInbox[0].body, /Rattata.*Hyper Fang/);
+  assert.match(save.notificationHistory[0].msg, /Rattata.*Hyper Fang/);
 });
 
 test('current capture modifiers still use sleep ×2 and paralysis, burn and poison ×1.5', () => {
@@ -812,7 +812,7 @@ test('moves never auto-replace a full set, preserve benched PP, and survive relo
   mon.level=20;
   const s=dexSave(1);
   PokeEco.Progression.reportLevel(s,mon,19);
-  assert.equal(s.pokenavInbox[0].monUid,'friend');
+  assert.equal(s.notificationHistory[0].monUid,'friend');
   assert.deepEqual(mon.moves.map(m=>m.id),old);
   assert.ok(Combat.swapMove(mon,'hyper_fang',0));
   assert.equal(Combat.swapMove(mon,'solar_beam',0),false);
@@ -874,29 +874,44 @@ test('fossil specimens cycle independently from the ancient species notebook',()
   assert.equal(s.fossilLessons,undefined);
 });
 
-test('only a move unlock adds the Review moves action to level reports',()=>{
-  const {Progression,Mail}=PokeEco;
+test('level notices stay out of mail and offer moves only when replacement is required',()=>{
   const s=dexSave(1);
   const m={speciesId:19,uid:'party-member',level:19};
+  s.party.push(m);
   Combat.ensureCombatState(m);
   for (const level of [20,21]) {
     m.level=level;
     Progression.reportLevel(s,m,level-1);
   }
-  assert.equal(s.pokenavInbox.length,1);
-  assert.equal(s.pokenavInbox[0].read,true);
-  const [unlocked,ordinary]=s.pokenavInbox[0].team.map(row=>({...row,levelReport:true}));
-  assert.equal(Mail.canReviewMoves(ordinary),false);
-  assert.match(ordinary.body,/Lv. 21!/);
-  assert.equal(Mail.canReviewMoves(unlocked),true);
+  assert.equal(s.pokenavInbox.length,0);
+  const [ordinary,unlocked]=s.notificationHistory;
+  assert.match(ordinary.msg,/Lv. 21!/);
+  assert.equal(Progression.reviewTarget(s,ordinary),null);
+  assert.equal(Progression.reviewTarget(s,unlocked),m);
   assert.deepEqual(unlocked.newMoveIds,['hyper_fang']);
-  for (const old of [ordinary,unlocked]) {
-    const legacy={...old};delete legacy.newMoveIds;
-    assert.equal(Mail.canReviewMoves(legacy),old===unlocked);
+  Combat.swapMove(m,'hyper_fang',0);
+  assert.equal(Progression.reviewTarget(s,unlocked),null);
+  const small={speciesId:19,uid:'starter',level:1};
+  s.party.push(small);
+  Combat.ensureCombatState(small);
+  const before=small.moves.length;
+  small.level=7;
+  Progression.reportLevel(s,small,1);
+  assert.ok(small.moves.length>before);
+  assert.equal(Progression.reviewTarget(s,s.notificationHistory[0]),null);
+});
+test('offshore supplies respect rod eligibility and the rare tail',t=>{
+  const s=dexSave(0);
+  let roll=.66;
+  t.mock.method(Math,'random',()=>roll);
+  const loot=()=>Ecology.rollGroundItemBall(s,true).item.id;
+  assert.equal(loot(),'poke_ball');
+  s.bag.old_rod=1;
+  assert.equal(loot(),'fishing_lure');
+  for(const [r,id] of [[.31,'potion'],[.90,'net_ball'],[.93,'dive_ball'],[.941,'linking_cord']]){
+    roll=r;
+    assert.equal(loot(),id);
   }
-  m.uid='second-member';
-  Progression.reportLevel(s,m,18);
-  assert.equal(Mail.canReviewMoves({...s.pokenavInbox[0].team.at(-1),levelReport:true}),true);
 });
 test('fossil specimens use shared item text and leave the species a mystery',()=>{
   const state={};

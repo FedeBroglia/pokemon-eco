@@ -292,7 +292,10 @@
   const BUNDLE_POKEMON = (BUNDLE && BUNDLE.pokemon) || {};
 
   const regions = PokeEco.Regions;
-  const hooks = regions.hooks;
+  const hooks = {...regions.hooks};
+  for (const key of ['Companion','Idle visitor']) {
+    hooks[key]=hooks[key].filter(id=>!hooks['Baby egg'].includes(id));
+  }
   const more = regions.roster.map(sp => {
     const time = sp.tags.find(t=>['day','night','dawn','dusk'].includes(t));
     const temp = sp.tags.find(t=>['humid','cold','hot'].includes(t));

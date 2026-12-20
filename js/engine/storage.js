@@ -309,7 +309,16 @@
       }
       if (!Array.isArray(merged.eggs)) merged.eggs = [];
       if (!Array.isArray(merged.pokenavInbox)) merged.pokenavInbox = [];
-      for (const message of merged.pokenavInbox) if (message?.levelReport) message.read=true;
+      // Retire the old chat format without replaying past level-ups.
+      const oldReports=merged.pokenavInbox.filter(m=>m?.levelReport);
+      if(oldReports.length){
+        merged.pokenavInbox=merged.pokenavInbox.filter(m=>!m?.levelReport);
+        const history=merged.notificationHistory ||= [];
+        for(const report of oldReports) for(const row of report.team||[report]){
+          history.push({variant:'level',ts:report.created||0,msg:row.body,monUid:row.monUid,newMoveIds:row.newMoveIds});
+        }
+        merged.notificationHistory=history.sort((a,b)=>b.ts-a.ts).slice(0,40);
+      }
       if (!Array.isArray(merged.notificationHistory)) merged.notificationHistory = [];
       if (!Array.isArray(merged.pendingEvents)) merged.pendingEvents = [];
       if (!Array.isArray(merged.persistedSpawns)) merged.persistedSpawns = [];
