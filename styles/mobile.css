@@ -157,7 +157,22 @@ body.has-universal-back .maplibregl-ctrl-top-right,
 }
 /* Anchor the badge to its own button even when the joystick is wider. */
 .field-left #btn-fab-pokenav { position: relative; inset: auto; }
-.field-left #pokenav-unread-dot { top: 1px; right: 3px; pointer-events: none; }
+#btn-fab-pokenav:has(#pokenav-unread-dot:not([hidden])) {
+  padding:5px!important; min-width:54px; justify-content:center;
+}
+#pokenav-nearby-preview[hidden],#pokenav-unread-dot[hidden] { display:none; }
+#pokenav-unread-dot {
+  position:static; display:grid; place-items:center; width:auto; min-width:40px; height:40px;
+  padding:0 5px; border:2px solid #911e39; border-radius:50%; pointer-events:none;
+  background:#cd2643; color:white; font-size:25px; line-height:1;
+  box-shadow:inset 0 -3px #a41535;
+}
+@media(prefers-reduced-motion:no-preference) {
+  #pokenav-unread-dot:not([hidden]) { animation:nav-pulse 1.65s ease-in-out 3; }
+}
+@keyframes nav-pulse {
+  50% { background:#a01430; box-shadow:inset 0 -3px #81132b,0 0 0 6px #ff627a66; }
+}
 .field-left .play-hud-row { flex-wrap: wrap; }
 .field-left #ctrl-joy-speed { max-width: 100%; min-width: 0; }
 .awaiting-location .field-left { display: none; }
@@ -836,12 +851,30 @@ body:not(.field-encounter) #fishing-minigame { background-color:#358cc2; }
 .party-health { height:6px; width:88%; background:#344e56; border-radius:2px; overflow:hidden; }
 .party-health i { display:block; height:100%; }
 #medicine-targets button:disabled,#battle-pkmn-list button:disabled:not([aria-pressed=true]) { opacity:.58; filter:grayscale(.8); }
+#enc-battle-deck:has(#battle-menu-pkmn:not([hidden]) #btn-bat-pkmn-back:not([hidden])) #battle-log,
+.party-switch-head:has([hidden]) {display:none;}
+.party-switch-head {display:flex;justify-content:space-between;align-items:center;padding:0 3px;font-size:21px;color:#193449;}
+#btn-bat-pkmn-back {font-size:17px;min-width:72px;min-height:36px;border-radius:9px;border:2px solid #2f5d63;background:#fffced;color:#193449;}
 #battle-pkmn-list {
-  display:grid;grid-template-columns:repeat(3,minmax(0,90px));justify-content:center;
-  max-height:min(210px,42dvh); gap:6px;padding:3px;
+  display:grid; grid-template-columns:repeat(3,minmax(0,148px)); justify-content:center;
+  max-height:min(306px,47dvh); gap:7px; padding:2px;
 }
-#battle-pkmn-list .party-tile { min-height:77px; font-size:15px; gap:3px; }
-#battle-pkmn-list .party-tile img { height:34px; image-rendering:pixelated; }
+#battle-pkmn-list .party-tile {
+  min-height:0; font-size:17px; gap:5px; padding:6px 3px; border-radius:12px;
+  color:#193449; box-shadow:inset 0 -3px #19344914;
+}
+#battle-pkmn-list .party-tile strong { font-size:clamp(15px,4.7vw,19px); line-height:1.1; }
+#battle-pkmn-list .party-tile :is(img,canvas) {
+  width:94%; height:clamp(40px,8dvh,68px); object-fit:contain; image-rendering:pixelated;
+}
+#battle-pkmn-list .party-health {height:7px;}
+@media(max-height:550px) and (min-width:580px) {
+  #enc-battle-deck:has(#battle-menu-pkmn:not([hidden]) #btn-bat-pkmn-back:not([hidden])) #battle-log,
+.party-switch-head:has([hidden]) {display:none;}
+.party-switch-head {display:flex;justify-content:space-between;align-items:center;padding:0 3px;font-size:21px;color:#193449;}
+#btn-bat-pkmn-back {font-size:17px;min-width:72px;min-height:36px;border-radius:9px;border:2px solid #2f5d63;background:#fffced;color:#193449;}
+#battle-pkmn-list {grid-template-columns:repeat(6,minmax(0,134px));}
+}
 #battle-pkmn-list .party-tile[aria-pressed=true] { background:#ffe798; color:#143c48; opacity:1; border-color:#9b6107; }
 #btn-global-back-to-play {z-index:10010;}
 body:has(#enc-stage.in-battle-mode) .battle-top-controls {padding-right:48px;}

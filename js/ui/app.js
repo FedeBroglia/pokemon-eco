@@ -3007,15 +3007,12 @@
   }
 
   function syncPokenavUnreadBadge() {
-    const inbox = (state && Array.isArray(state.pokenavInbox)) ? state.pokenavInbox : [];
-    const unread = inbox.filter(function (m) { return m && !m.read; }).length;
-    renderPokenavNearbyPreview();
-    const dot = $('pokenav-unread-dot');
+    const unread = (state.pokenavInbox||[]).filter(m=>m && !m.read);
+    renderPokenavNearbyPreview(unread);
     const badge = $('pokenav-inbox-count');
-    if (dot) dot.hidden = state.alerts?.inbox===false || unread <= 0;
     if (badge) {
-      badge.hidden = unread <= 0;
-      badge.textContent = String(unread);
+      badge.hidden = unread.length===0;
+      badge.textContent = String(unread.length);
     }
   }
 
@@ -9908,13 +9905,20 @@
     }
   }
 
-  function renderPokenavNearbyPreview() {
+  function renderPokenavNearbyPreview(unread=(state.pokenavInbox||[]).filter(m=>m && !m.read)) {
     const box = $('pokenav-nearby-preview');
+    const count=unread.length;
     if (!box) return;
-    const message = state.alerts?.inbox!==false && state.pokenavInbox?.find(m => !m.read);
-    $('btn-fab-pokenav').setAttribute('aria-label', message ? 'Open message from ' + message.sender : 'Open PokéNav');
-    if (message) {
-      box.innerHTML = itemIconImg('air_mail', 34);
+    const button=$('btn-fab-pokenav');
+    const badge=$('pokenav-unread-dot');
+    const show=count>0 && state.alerts?.inbox!==false;
+    const label=show ? count+' unread message'+(count===1?'':'s')+'. Open message from '+unread[0].sender : 'Open PokéNav';
+    button.setAttribute('aria-label',label);
+    button.title=label;
+    badge.hidden=!show;
+    box.hidden=show;
+    if (show) {
+      if(badge.textContent!==String(count)) badge.textContent=String(count);
       return;
     }
     if (!lastTableResult || !Array.isArray(lastTableResult.rows) || !lastTableResult.rows.length) {
@@ -14607,6 +14611,10 @@
       Combat.ensureCombatState(mon);
       const isCurrent=idx===activeBattle.playerIdx;
       const btn=partyTile(mon,true);
+      const name=document.createElement('strong');
+      name.textContent=mon.nickname || Data.SPECIES_BY_ID[mon.speciesId].name;
+      btn.prepend(name);
+      PmdSprites.showPartyPortrait(btn.querySelector('img'),mon.speciesId,mon.shiny);
       btn.setAttribute('aria-pressed',String(isCurrent));
       btn.disabled=activeBattle.busy || isCurrent || mon.hp<=0;
       if(mon.status) btn.lastElementChild.textContent+=' '+mon.status;

@@ -255,7 +255,7 @@
     if (a!==b) (companions[b] ||= []).push(a);
   }
   function migrationCandidates(rows,env) {
-    const eligible = new Set(rows.map(r=>r.species.id));
+    const eligible = new Set(rows.filter(r=>!r.noMigration).map(r=>r.species.id));
     const regional = [];
     for (const kind of ['Flying migration','Land migration','Water migration']) {
       const overhead = kind==='Flying migration', wantWater = kind==='Water migration';
@@ -305,7 +305,7 @@
   function computeSpawnTable(env, date = new Date()) {
     // Use the map's calendar, including trips across the date line.
     const localDate=new Date(+date+1000*PokeEco.WorldApi.getLocalTimeInfo(date,env.utcOffsetSec,env.lon).offsetSec);
-    const christmas=localDate.getUTCMonth()===11 && localDate.getUTCDate()>=24 && localDate.getUTCDate()<=26;
+    const christmas=localDate.getUTCMonth()===11 && localDate.getUTCDate()>=24 && localDate.getUTCDate()<=25;
     const speciesList = PokeEco.Data.SPECIES_LIST;
     const weatherId = env.weather || 'partly_cloudy';
     const tempC = typeof env.tempC === 'number' ? env.tempC : 20;
@@ -836,23 +836,13 @@
       }
       if (adjusted) for(const row of ordinary) row.weight*=mass/adjusted;
     }
-    // Delibird makes deliveries in both hemispheres. Keep the normal table
-    // outside the holiday and leave underwater and cave encounters alone.
-    if(christmas && !onOpenWater && !['freshwater','saltwater','cave'].includes(biome)) {
-      const sp=PokeEco.Data.SPECIES_BY_ID[225];
-      if(sp && sp.weightMult!==0) {
-        const row=rows.find(r=>r.species.id===225);
-        const other=rows.reduce((sum,r)=>sum+(r===row?0:r.weight),0);
-        const share=localDate.getUTCDate()===25 ? .12 : .06;
-        const weight=other*share/(1-share);
-        if(weight>0){
-          const delivery=row || {species:sp,weatherBoost:hasBoostedType(sp,weatherId),reasons:[],weight:0};
-          delivery.weight=Math.max(delivery.weight,weight);
-          delivery.reasons.push('Christmas deliveries · Dec 24–26');
-          if(!row) rows.push(delivery);
-        }
-      }
-    }
+    // Set the holiday share only after the other species have been balanced.
+    const deliveries=christmas && !onOpenWater && !['freshwater','saltwater','cave'].includes(biome);
+    const homeClimate=tempC<=8 || weatherId==='snow' || polar===1;
+    const delibird=PokeEco.Data.SPECIES_BY_ID[225];
+    const birdIndex=rows.findIndex(r=>r.species.id===225);
+    const birdRow=rows[birdIndex];
+    if(birdRow && (deliveries || !homeClimate)) rows.splice(birdIndex,1);
     let totalWeight = 0;
     for (let i = 0; i < rows.length; i++) totalWeight += rows[i].weight;
 
@@ -866,6 +856,21 @@
         row.weight = others / 99;
         row.reasons.push('Rare starter limit (≤1%)');
       }
+    }
+
+    if(deliveries && delibird && delibird.weightMult!==0 && totalWeight>0) {
+      // A quarter of the other species' weight gives exactly one fifth of the final pool.
+      const weight=totalWeight/4;
+      rows.push({species:delibird,weight,weatherBoost:hasBoostedType(delibird,weatherId),
+        reasons:['Christmas deliveries · December 24–25 · 20%']});
+      totalWeight+=weight;
+    } else if(!homeClimate && birdRow && totalWeight>0) {
+      // Cap warm strays without introducing the species in new habitats.
+      birdRow.weight=Math.min(birdRow.weight,totalWeight/4999);
+      birdRow.noMigration=true;
+      birdRow.reasons.push('Warm climate · at most 1 in 5,000');
+      rows.push(birdRow);
+      totalWeight+=birdRow.weight;
     }
 
     rows.forEach(function (r) {
@@ -2345,7 +2350,7 @@
       349: 'Try your Good Rod or Super Rod along quiet rivers. Its favorite stretches change from week to week.',
       351: 'Watch the sky when the weather changes. Sunshine, rain and snow each give Castform a different shape!',
       352: 'Look for a faint red stripe among the trees. Tap it once to reveal Kecleon.',
-      225: 'Watch for Delibird making deliveries from December 24 to 26, especially on Christmas Day!',
+      225: 'Delibird makes its rounds on December 24 and 25. The rest of the year, try cold weather or the far north and south. A warm-weather sighting is a real treat!',
       369: 'Try a Super Rod on a cool night along the coast.',
       124: 'On snowy mountain peaks, look for Jynx where the snow stays frozen.',
     };

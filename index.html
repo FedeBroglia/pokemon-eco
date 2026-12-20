@@ -13,7 +13,7 @@
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="styles/main.css?v=fishing1" />
-  <link rel="stylesheet" href="styles/mobile.css?v=shore1" />
+  <link rel="stylesheet" href="styles/mobile.css?v=winter1" />
 </head>
 <body class="play-mode awaiting-location">
   <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
@@ -1186,8 +1186,11 @@
           </div>
 
           <div id="battle-menu-pkmn" class="battle-submenu" hidden>
+            <div class="party-switch-head">
+              <strong>Switch Pokémon</strong>
+              <button type="button" id="btn-bat-pkmn-back" class="battle-back-btn" data-bat-back="1">Back</button>
+            </div>
             <div id="battle-pkmn-list" class="battle-sub-list"></div>
-            <button type="button" id="btn-bat-pkmn-back" class="battle-back-btn" data-bat-back="1">Back</button>
           </div>
 
           <!-- Post-Battle Victory / Results Summary Panel (XP, Level-Ups, Coins, Poké Balls & Guarded Loot!) -->
@@ -1368,14 +1371,14 @@
   <script defer src="js/engine/gbaAssets.js?v=shore1"></script>
   <script defer src="js/engine/weatherFx.js?v=regions1"></script>
   <script defer src="js/engine/partnerMotion.js?v=regions1"></script>
-  <script defer src="js/engine/pmdSprites.js?v=regions1"></script>
+  <script defer src="js/engine/pmdSprites.js?v=winter1"></script>
   <script defer src="js/data/localEffects.js?v=regions1"></script>
   <script defer src="js/data/musicMap.js?v=regions1"></script>
   <script defer src="js/engine/bgm.js?v=regions1"></script>
   <script defer src="js/engine/bgmManager.js?v=regions1"></script>
   <script defer src="js/engine/soundFx.js?v=quests1"></script>
   <script defer src="js/engine/fieldRules.js?v=shore1"></script>
-  <script defer src="js/engine/ecology.js?v=shore1"></script>
+  <script defer src="js/engine/ecology.js?v=winter1"></script>
   <script defer src="js/engine/idleModes.js?v=shore1"></script>
   <script defer src="js/engine/oak.js?v=shore1"></script>
   <script defer src="js/engine/fieldJobs.js?v=shore1"></script>
@@ -1387,7 +1390,7 @@
   <script defer src="js/ui/inbox.js?v=shore1"></script>
   <script defer src="js/data/encounterTerrain.js?v=regions1"></script>
   <script defer src="js/ui/encounterScene.js?v=shore1"></script>
-  <script defer src="js/ui/app.js?v=shore1"></script>
+  <script defer src="js/ui/app.js?v=winter1"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

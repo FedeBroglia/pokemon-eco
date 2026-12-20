@@ -116,6 +116,13 @@ Start with a short record in the change description. Include the stable ID, name
 - [ ] Test egg-only species against wild, companion, idle, restored, forced, migration and developer spawns. Verify Oak’s advice and use local dates on both sides of a seasonal event.
 - [ ] Verify offshore loot with and without a rod, stable tile placement and separated fishing spots. Compare water at rest across a scale cycle, grass variation and the Cut tree before and during impact. Check fishing drift with reduced motion on and off.
 
+## Party, contacts and seasonal encounters
+
+- [ ] Check names, HP and static overworld portraits at narrow phone widths, including shiny and missing sheets. Test both voluntary and forced switches with fainted slots.
+- [ ] Count unread messages across contacts. Open one thread, verify the remaining count, then check the all-read preview, disabled previews and reduced motion.
+- [ ] For each trainer, compare their introduction, first message, advice and mission follow-up. Each should have a distinct purpose.
+- [ ] Check seasonal probabilities after normalization, both local date boundaries, warm and polar habitats, excluded terrain, disabled species and migration eligibility.
+
 ## Before release
 
 Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `git diff --check`. Exercise a phone-sized layout with simulated GPS, an old save and a new save. Test back navigation, reduced motion and missing network data. Update changed script and stylesheet versions in `index.html`. For an approved release verify that Pages serves the tested files.

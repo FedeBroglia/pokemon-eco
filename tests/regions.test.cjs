@@ -70,19 +70,37 @@ test('360 habitat scenarios cover exactly the 203 wild additions and their migra
   }
 });
 
-test('Delibird deliveries follow the local Christmas calendar in summer and winter',()=>{
-  const share=(stamp,off,biome='city')=>{
-    const result=Ecology.computeSpawnTable({...env,biome,lat:-31,weather:'clear',tempC:34,utcOffsetSec:off},new Date(stamp));
-    const bird=result.rows.find(r=>r.species.id===225);
-    return bird?.reasons.some(reason=>reason.includes('Christmas'))?bird.percent:0;
+test('Delibird visits on both local Christmas dates, including summer, and spares caves and open water',()=>{
+  const share=(stamp,off,biome='city',tempC=34)=>{
+    const table=Ecology.computeSpawnTable({...env,biome,lat:-31,weather:'clear',tempC,utcOffsetSec:off},new Date(stamp));
+    assert.ok(Math.abs(table.rows.reduce((sum,r)=>sum+r.percent,0)-100)<1e-6);
+    const bird=table.rows.find(r=>r.species.id===225);
+    return bird?.reasons.some(reason=>reason.startsWith('Christmas deliveries'))?bird.percent:0;
   };
-  assert.ok(share('2026-12-24T23:30Z',7200)>11.99);
-  assert.ok(Math.abs(share('2026-12-24T23:30Z',0)-6)<.2);
+  for(const day of [24,25]){
+    for(const biome of ['city','park','mountain','glacier'])
+      assert.ok(Math.abs(share('2026-12-'+day+'T12:00Z',0,biome,biome==='glacier'?-7:34)-20)<1e-6);
+    for(const biome of ['cave','freshwater','saltwater']) assert.equal(share('2026-12-'+day+'T12:00Z',0,biome),0);
+  }
   assert.equal(share('2026-12-24T01:00Z',-7200),0);
-  assert.ok(share('2026-12-26T12:00Z',0)>5.99);
-  assert.equal(share('2026-12-27T01:00Z',0),0);
-  assert.equal(share('2026-12-25T10:00Z',0,'saltwater'),0);
+  assert.equal(share('2026-12-25T23:30Z',7200),0);
+  assert.equal(share('2026-12-26T12:00Z',0),0);
+  assert.ok(Math.abs(share('2026-12-26T00:30Z',-7200)-20)<1e-6);
 });
+
+test('Warm Delibird sightings are capped and cannot create a migration outside Christmas',()=>{
+  const local={...env,biome:'mountain',elevationM:2600,tempC:18,utcOffsetSec:0};
+  const table=overrides=>Ecology.computeSpawnTable({...local,...overrides},new Date('2026-12-26T12:00Z')).rows;
+  const bird=rows=>rows.find(r=>r.species.id===225);
+  const warm=table({});
+  assert.ok(bird(warm).percent<=.02000001 && bird(warm).percent>0);
+  assert.ok(!Ecology.migrationCandidates(warm,local).some(m=>m.speciesId===225));
+  for(const weather of [{weather:'snow'},{tempC:0},{lat:-62},{lat:60}]){
+    assert.ok(!bird(table(weather)).noMigration);
+    assert.ok(Ecology.migrationCandidates(table(weather),{...local,...weather}).some(m=>m.speciesId===225));
+  }
+});
+
 test('every incoming evolution branch has a target, method, item data and an Oak hint',()=>{
   for(const [id,rules] of Object.entries(PokeEco.Regions.rules)){
     for(const rule of rules){

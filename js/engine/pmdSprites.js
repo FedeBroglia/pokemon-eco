@@ -206,7 +206,7 @@
       return hit;
     }
 
-    const record = { state: 'loading', img: null, rows: 1, cols: 1 };
+    const record = { state: 'loading', img: null, rows: 1, cols: 1, onReady: [] };
     if (sheetCache.size >= MAX_SHEETS) sheetCache.delete(sheetCache.keys().next().value);
     sheetCache.set(key, record);
 
@@ -220,6 +220,7 @@
       record.cols = Math.max(1, Math.round(img.naturalWidth / (frameW || 32)));
       record.rows = Math.max(1, Math.round(img.naturalHeight / (frameH || 32)));
       Object.assign(record, measureFrameBounds(img, frameW || 32, frameH || 32, record.rows, record.cols));
+      for (const paint of record.onReady.splice(0)) paint();
     };
     img.onerror = function () {
       if (shiny && !triedFallback) {
@@ -229,10 +230,45 @@
         return;
       }
       record.state = 'err';
+      record.onReady.length = 0;
     };
 
     img.src = getSheetUrl(speciesId, fileAnimName, shiny);
     return record;
+  }
+
+  // Use a single south-facing pose. Trim the transparent margins only once
+  // per sheet, so a tiny species remains legible next to a larger one.
+  function showPartyPortrait(fallback, speciesId, shiny) {
+    const spec=resolveAnimSpec(speciesId,['Idle','Walk']);
+    if (!spec) return;
+    const sheet=getOrLoadSheet(speciesId,spec.fileAnimName,!!shiny,spec.w,spec.h);
+    function paint() {
+      if (!fallback.parentElement) return;
+      const canvas=document.createElement('canvas');
+      canvas.setAttribute('aria-hidden','true');
+      const ctx=canvas.getContext('2d');
+      if (!sheet.portrait) {
+        canvas.width=spec.w;
+        canvas.height=spec.h;
+        ctx.drawImage(sheet.img,0,0);
+        const pixels=ctx.getImageData(0,0,spec.w,spec.h).data;
+        let left=spec.w,top=spec.h,right=-1,bottom=-1;
+        for(let y=0;y<spec.h;y++) for(let x=0;x<spec.w;x++){
+          if(pixels[(y*spec.w+x)*4+3]<=20) continue;
+          left=Math.min(left,x);right=Math.max(right,x);
+          top=Math.min(top,y);bottom=Math.max(bottom,y);
+        }
+        if(right<0) return;
+        sheet.portrait=[left,top,right-left+1,bottom-top+1];
+      }
+      const [x,y,w,h]=sheet.portrait;
+      canvas.width=w;canvas.height=h;
+      ctx.drawImage(sheet.img,x,y,w,h,0,0,w,h);
+      fallback.replaceWith(canvas);
+    }
+    if(sheet.state==='ok') paint();
+    else if(sheet.state==='loading') sheet.onReady.push(paint);
   }
 
   // Maps map heading radians (0=N, PI/2=E, PI=S, 3PI/2=W) to PMDCollab 8-dir rows:
@@ -405,6 +441,7 @@
     resolveAnimSpec: resolveAnimSpec,
     getSheetUrl: getSheetUrl,
     headingRadToPmdRow: headingRadToPmdRow,
+    showPartyPortrait,
     drawSpriteFrame: drawSpriteFrame,
     preloadCommonAnims: preloadCommonAnims
   };
