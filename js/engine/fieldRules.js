@@ -74,7 +74,12 @@
   // Only called after the existing periodic trainer roll succeeds. Services have a separate roll.
   const classes = [
     {kind:'fisherman', group:'water', weight: ctx => ctx.fishing && ctx.shore ? 1 : 0},
-    {kind:'bug_catcher', group:'land', weight: ctx => ctx.bugs > 0 ? Math.min(1,ctx.bugs/12) : 0}
+    {kind:'swimmer', group:'water', weight: c=>c.shore && c.env.biome ? (c.env.onWater ? 3 : .7) : 0},
+    {kind:'bug_catcher', group:'land', weight: ctx => ctx.bugs > 0 ? Math.min(1,ctx.bugs/12) : 0},
+    {kind:'hiker',group:'land',weight:c=>['cave','mountain','volcanic','desert','glacier','alpine'].includes(c.env.biome) ? 1.5 : c.env.elevationM>700 ? .4 : 0},
+    {kind:'breeder',group:'land',weight:c=>['park','farmland','grassland'].includes(c.env.biome) ? .65 : c.env.osmTags?.includes('garden') ? .5 : 0},
+    {kind:'bird_keeper',group:'land',weight:c=>['park','forest','grassland','wetland','beach','farmland'].includes(c.env.biome) ? (c.env.time==='night' ? .08:.5) : 0},
+    {kind:'ace_trainer',group:'land',weight:c=>c.env.biome ? (['city','industrial'].includes(c.env.biome) ? .7 : .16) : 0}
   ];
   function trainerPool(env,rows,shore,fishing) {
     const bugs=(rows||[]).reduce((sum,r)=>sum+(r.species.types.includes('Bug') ? r.percent : 0),0);

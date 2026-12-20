@@ -69,7 +69,7 @@
     return wipe;
   }
 
-  function create({getMap, getReturnPoint, onRestore}) {
+  function create({getMap, getReturnPoint, getPlayerMarker, onRestore}) {
     const box = document.getElementById('encounter-box');
     const stage = document.getElementById('enc-stage');
     const ball = document.getElementById('enc-catch-ball-stage');
@@ -99,7 +99,7 @@
     // before the next one, without changing the screen-space throw targets.
     function scheduleArc(s, delay) {
       clearTimeout(s.arc);
-      if (reduced() || document.hidden || s.focus || s.leaving) return;
+      if (s.fishing || reduced() || document.hidden || s.focus || s.leaving) return;
       s.arc = setTimeout(() => {
         if (s !== current || s.leaving || reduced() || document.hidden || s.focus) return;
         s.side = -(s.side || (Math.random() < .5 ? 1 : -1));
@@ -113,7 +113,47 @@
       const {x,y} = s.map.project(s.point);
       ball.style.setProperty('--ball-ground', x + 'px, ' + y + 'px');
     }
+    // Keep both native markers in view. The camera faces along the cast and
+    // the line follows their projected positions throughout the ease.
+    function fishingFrame(s,duration) {
+      const player=s.angler.getLngLat();
+      const [lon,lat]=s.point;
+      const cos=Math.cos(player.lat*Math.PI/180);
+      const dx=((lon-player.lng+540)%360-180)*cos, dy=lat-player.lat;
+      const distance=Math.max(.5,111320*Math.hypot(dx,dy));
+      const bearing=Math.atan2(dx,dy)*180/Math.PI;
+      const h=field.clientHeight;
+      const pitch=55;
+      const zoom=Math.log2(40075017*cos*h*.94/(512*distance));
+      s.map.easeTo({center:player,zoom:Math.min(22,zoom),bearing,pitch,
+        padding:{top:h*.43,bottom:0,left:0,right:0}, duration:reduced()?0:duration});
+      s.projectLine();
+    }
+    function attachFishing(s) {
+      s.angler=getPlayerMarker?.();
+      if(!s.angler || !s.marker) return;
+      const el=s.angler.getElement();
+      el.classList.add('fishing-angler');
+      s.marker.classList.add('fishing-spot');
+      fishingBox.classList.add('on-map');
+      s.projectLine=()=>{
+        const a=s.map.project(s.angler.getLngLat()), b=s.map.project(s.point);
+        const style=fishingBox.style;
+        style.setProperty('--spot-x',b.x+'px');
+        style.setProperty('--spot-y',b.y+'px');
+        style.setProperty('--foot-y',a.y+'px');
+      };
+      s.map.on('move',s.projectLine);
+      s.detach=()=>{
+        s.map.off('move',s.projectLine);
+        el.classList.remove('fishing-angler');
+        s.marker.classList.remove('fishing-spot');
+        fishingBox.classList.remove('on-map');
+        s.detach=null;
+      };
+    }
     function frame(s, duration, drift = false) {
+      if(s.fishing && s.projectLine) return fishingFrame(s,duration);
       const {map, battle} = s;
       const pin = document.getElementById('enc-wild-center');
       // The shadow expands about a fixed center even as sprites finish loading.
@@ -155,6 +195,7 @@
         s.fade = setTimeout(() => field.classList.remove('enc-restored'),300);
       }
       field.classList.remove('enc-returning');
+      s.detach?.();
       s.map.off('moveend',s.done);
       s.map.off('resize',s.resize);
       s.map.off('move',s.pinBall);
@@ -179,7 +220,7 @@
       const point = getReturnPoint() || s.home.center;
       const far = Array.isArray(point) && P.WorldApi.haversineMeters(s.point[1],s.point[0],point[1],point[0]) > 250;
       const duration = reduced() || document.hidden || far ? 0 : 610;
-      if (duration) field.classList.add('enc-returning');
+      if (duration && !s.fishing) field.classList.add('enc-returning');
       s.map.once('moveend',s.done);
       s.exit = setTimeout(s.done,duration+160);
       s.map.easeTo({...s.home,center:point,duration});
@@ -239,6 +280,7 @@
       // return position. No trip to the overworld between reel and catch.
       if (current?.fishing && !current.leaving && !fishing &&
           current.point[0] === target.lon && current.point[1] === target.lat) {
+        current.detach?.();
         current.fishing = false;
         current.battle = battle;
         frame(current,520);
@@ -261,7 +303,8 @@
       try {
         const name = terrainAt(map,point,biome);
         mask(s);
-        map.setMaxZoom(Math.max(21,s.maxZoom));
+        map.setMaxZoom(Math.max(fishing?22:21,s.maxZoom));
+        if (fishing) attachFishing(s);
         map.on('resize',s.resize);
         document.getElementById('toast-stack')?.replaceChildren();
         document.body.classList.add('field-encounter');

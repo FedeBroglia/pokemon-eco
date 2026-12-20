@@ -941,6 +941,7 @@
       return cachedGrid('ast_pollen_' + f, POLLEN_FRAMES[f], WORLD_PAL, 2);
     }
     if (kind === 'berry_tree') {
+      // Use a leafy, unfruited frame for both crops. The Pinap sheet starts with a bare stalk.
       if (subType === 'soil') return 'assets/field/dirt_pile.png';
       return subType === 'sprout' ? 'assets/field/sprout.png' : 'assets/field/razz.png';
     }

@@ -105,6 +105,14 @@ Start with a short record in the change description. Include the stable ID, name
 - [ ] Check Razz and Pinap crops against fruit, soil and sprout frames. Keep configured zero weights, dense vegetation bonuses and water exclusions. Check one care pack per day across nurse encounters.
 - [ ] Test either side of Mart thresholds and old gift receipts after the sample is used. For recurring tasks test existing completions, stale claim buttons, duplicate catches, a complete Dex, reward caps and chat cards.
 
+## Field assignments, alerts and encounters
+
+- [ ] Add recurring objectives to `js/engine/fieldJobs.js`. Check availability, catch source, size and gender, legacy progress, save and reload, stale claim IDs, full egg slots, and direct claims from chat and Missions.
+- [ ] Give each new trainer a habitat weight, valid map position, party, sprite, dialogue, post-battle contact and chat topics. Save each assignment once. Document proposed missions separately from shipped ones.
+- [ ] Check party HP and disabled slots, encounter-only lead selection, potion targets and the universal close control. Confirm Delibird and future grounded fliers stand on their shadows.
+- [ ] Keep fishing markers during camera movement, verify water and test a cast after the ripple timeout. Check the same marker on cancel, single lure charge, hooked encounter and camera restoration. Exercise field animations under reduced motion.
+- [ ] Route field alerts through history and saved preferences. Keep level reports silent and move shortcuts available. Confirm collection text, single harvest and the muted berry cue.
+
 ## Before release
 
 Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `git diff --check`. Exercise a phone-sized layout with simulated GPS, an old save and a new save. Test back navigation, reduced motion and missing network data. Update changed script and stylesheet versions in `index.html`. For an approved release verify that Pages serves the tested files.

@@ -309,6 +309,7 @@
       }
       if (!Array.isArray(merged.eggs)) merged.eggs = [];
       if (!Array.isArray(merged.pokenavInbox)) merged.pokenavInbox = [];
+      for (const message of merged.pokenavInbox) if (message?.levelReport) message.read=true;
       if (!Array.isArray(merged.notificationHistory)) merged.notificationHistory = [];
       if (!Array.isArray(merged.pendingEvents)) merged.pendingEvents = [];
       if (!Array.isArray(merged.persistedSpawns)) merged.persistedSpawns = [];
@@ -440,7 +441,7 @@
         entry.starterOnly = false;
         entry.wildCaught = true;
         const sp = PokeEco.Data.SPECIES_BY_ID[speciesId];
-        if (sp?.types.includes('Bug')) PokeEco.Progression?.recordBugCatch(state);
+        PokeEco.FieldJobs?.record(state,'catch',{id:speciesId,size:o.sizeCode,move:o.move,gender:o.gender});
         if (sp?.types.includes('Water') && !state.firstWaterCatch && !state.bag?.old_rod && !state.bag?.good_rod && !state.bag?.super_rod) {
           state.firstWaterCatch = speciesId;
           state.fisherIntroPending = true;
@@ -461,7 +462,10 @@
       }
     }
     state.pokedex[speciesId] = entry;
-    if (o.caught && entry.count === 1) PokeEco.Progression?.sync(state);
+    if (o.caught && entry.count === 1) {
+      if (!o.wild) PokeEco.FieldJobs?.record(state,'registration',{id:speciesId});
+      PokeEco.Progression?.sync(state);
+    }
   }
 
   function addCaughtPokemon(state, mon) {

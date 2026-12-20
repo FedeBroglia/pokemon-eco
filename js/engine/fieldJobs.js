@@ -1,0 +1,164 @@
+// One saved assignment per contact. New catches are events, never inferred
+// from current party or PC contents. No random choices during rendering.
+(function(P) {
+  'use strict';
+  const {Data,Ecology}=P;
+  const roles=['bug_catcher','caretaker','fossil_maniac'];
+  const babies=[172,173,174,175,236,238,239,240,298,360];
+  const fossils=['helix_fossil','dome_fossil','root_fossil','claw_fossil','old_amber'];
+  const titles=['A spiral in stone','Tracks on the seabed','A forest underwater','Claws in the shallows','A drop of ancient sunlight'];
+  const pick=list=>list[Math.floor(Math.random()*list.length)];
+  const choose=(list,last)=>pick(list.filter(row=>row[0]!==last));
+  function issue(s,role,previous) {
+    const n=(previous?.number || (role==='bug_catcher' ? s.bugSurveyPage || (s.bugSurveyComplete?1:0) : 0))+1;
+    let id=role+'_'+n, title, task, items={}, egg=false, stage=0;
+    if(role==='bug_catcher') {
+      id=n===1?'bug_survey':'bug_survey_'+n;
+      const species=pick([10,13,165,167,265]);
+      const choices=[
+        ['species',1,'I left a page for '+Data.SPECIES_BY_ID[species].name+'! Can you catch one for me to sketch?',species],
+        ['large',1,'I need a foldout page! Catch an XL or larger Bug Pokémon.'],
+        ['small',1,'Think it’ll fit on a stamp? Catch an XS or smaller Bug Pokémon.'],
+        ['tree',1,'What’s hiding in the leaves? Catch a Bug Pokémon you find with Headbutt or Cut.'],
+        ['different',3,'I’ve got three colors left! Catch three different Bug species.'],
+        ['bugs',Math.min(9,2+Math.floor(n/2)),'Let’s count bugs! Catch Bug Pokémon. Repeats count too.']
+      ];
+      const partner=s.party?.find(m=>m.uid===s.partnerUid) || s.party?.[0];
+      const canSearch=partner && ['cut','headbutt'].some(move=>Ecology.getPartnerMoStatus(partner,move).unlocked);
+      task=choose(choices.filter(row=>row[0]!=='tree'||canSearch),previous?.key);
+      title='Bug notebook · '+n;
+      items.poke_ball=Math.max(2*task[1]+3, Math.min(17,5+2*(n-1)));
+      if(n>=4) items.lure_ball=Math.min(5,n-3);
+    } else if(role==='caretaker') {
+      const options=[
+        ['fairy',2,'My little ones love a bit of magic. Catch two Fairy Pokémon.'],
+        ['pair',2,'Do they play alike? Catch two of the same species.'],
+        ['genders',2,'Catch a male and a female Pokémon. They can be different species.'],
+        ['friend',1,'Raise a partner’s friendship. Share a berry or take a walk together.'],
+        ...(s.eggs?.length ? [['baby',1,'I’m planning a nursery. Catch or hatch a baby Pokémon, like Pichu or Azurill.']] : [])
+      ];
+      if(s.eggs?.length) options.push(['hatch',1,'Let me know when a little one hatches. Hatch an egg in your Pokémon menu.']);
+      task=choose(options.filter(row=>row[0]!=='friend' || s.party?.some(m=>m.friendship<255)),previous?.key);
+      title='Nursery helpers · '+n;
+      const roll=Math.random();
+      egg=n===1 || roll<.36;
+      if(!egg) items=roll<.40 ? {lucky_egg:1} : roll<.75 ? {poffin:2} : {razz_berry:3,pinap_berry:3};
+    } else {
+      stage=previous ? (previous.stage+1)%4 : 0;
+      const dig=Math.floor((n-1)/4);
+      if(dig>=fossils.length) return null;
+      title=titles[dig]+' · '+(stage+1)+'/4';
+      const clues=['a coiled shell','a ridged shell','a root-like imprint','a pair of claws','a glint of amber'];
+      task=[
+        ['water',3+dig,'I found '+clues[dig]+'! Catch Water Pokémon so I can compare them with the imprint.'],
+        ['rock',2+dig,'Now for the surrounding stone. Catch Rock Pokémon so we can study their armor.'],
+        ['ground',2+dig,'Something burrowed through the sediment. Catch Ground Pokémon to help identify the tracks.'],
+        ['smash',2+dig,'We’ve narrowed it down! Break rocks with Rock Smash to uncover the specimen.']
+      ][stage];
+      if(stage===3) items[fossils[dig]]=1;
+    }
+    const [key,need,detail,species]=task;
+    const reward=egg?'Mystery Egg':Object.entries(items).map(([id,qty])=>qty===1 ? Data.ITEMS[id].name :
+      qty+' '+(id.endsWith('berry')?Data.ITEMS[id].name.replace(/y$/,'ies'):Data.ITEMS[id].name+'s')).join(' + ') || 'Next stage';
+    return {role,id,number:n,title,stage,key,need,detail,species,items,egg,reward,count:0,seen:[]};
+  }
+  // Preserve a partially filled or ready notebook on the first load of an old save.
+  function restorePage(s,job) {
+    const page=job.number-1, goal=[3,6,10,15,21,28][page];
+    const seen=Data.SPECIES_LIST.filter(sp=>s.pokedex?.[sp.id]?.caught && sp.types.includes('Bug')).map(sp=>sp.id);
+    const count=goal?seen.length:s.bugSurveyCatches||0;
+    if(!count) return;
+    job.legacy=true;
+    job.key=goal?'different':'bugs';
+    job.need=goal||Math.min(30,8+(page-6)*2);
+    job.count=Math.min(count,job.need);
+    job.seen=goal?seen:[];
+    job.detail=goal?'Help me finish my old notebook! Register different Bug species. Evolutions count too!':'Let’s finish counting wild Bug Pokémon. Repeats count too!';
+    job.items.poke_ball=Math.max(job.items.poke_ball,job.need*2+3);
+    job.reward=job.reward.replace(/^\d+/,String(job.items.poke_ball));
+  }
+  function start(s,role,notify=true) {
+    if(!roles.includes(role)||!s.started||!s.contacts?.[role]) return false;
+    const jobs=s.fieldJobs ||= {};
+    if(Object.hasOwn(jobs,role)) return false;
+    const job=jobs[role]=issue(s,role);
+    if(role==='bug_catcher' && notify) restorePage(s,job);
+    friendship(s,s.party?.find(m=>m.uid===s.partnerUid)||s.party?.[0]);
+    if(notify) P.Progression.addMessage(s,'task_'+job.id,s.contacts[role],job.title,job.detail,{contact:role,assignment:job.id});
+    return true;
+  }
+  function current(s,role) {
+    const j=s.fieldJobs?.[role];
+    if(!j) return null;
+    return {...j,ready:j.count>=j.need,progress:j.count+'/'+j.need+' · '+j.reward,
+      blocked:j.egg && (s.eggs?.length||0)>=6};
+  }
+  function record(s,event,o={}) {
+    const sp=Data.SPECIES_BY_ID[o.id], bug=sp?.types.includes('Bug');
+    const caught=event==='catch';
+    for(const j of Object.values(s.fieldJobs||{})) {
+      if(!j || j.count>=j.need) continue;
+      const key=j.key;
+      if(key==='friend') {
+        if(event!=='friend') continue;
+      } else if(key==='hatch') {
+        if(event!=='hatch') continue;
+      } else if(key==='smash') {
+        if(event!=='smash') continue;
+      } else if(key==='baby') {
+        if(!['catch','hatch'].includes(event)||!babies.includes(o.id)) continue;
+      } else if(!sp || (!caught && !(key==='different' && event==='registration' && j.legacy))) continue;
+      else if(key==='pair') {
+        if(!j.seen.includes(o.id)){ j.seen.push(o.id); j.count=1; continue; }
+      } else if(key==='different'||key==='genders') {
+        const val=key==='genders'?o.gender:o.id;
+        if((key==='different'?!bug:!['♂','♀'].includes(val)) || j.seen.includes(val)) continue;
+        j.seen.push(val);
+      } else if(key==='species') { if(o.id!==j.species) continue; }
+      else if(key==='large') { if(!bug||!['XL','XXL','HUGE ★'].includes(o.size)) continue; }
+      else if(key==='small') { if(!bug||!['XS','XXS','TINY ★'].includes(o.size)) continue; }
+      else if(key==='tree') { if(!bug||!['headbutt','cut'].includes(o.move)) continue; }
+      else if(key==='bugs') { if(!bug) continue; }
+      else if(!sp.types.some(type=>type.toLowerCase()===key)) continue;
+      j.count++;
+      if(j.count>=j.need) P.Progression.addMessage(s,'ready_'+j.id,s.contacts[j.role],j.title,
+        j.role==='bug_catcher'?'YES! Come see my drawings and grab your balls!':
+        j.role==='caretaker'?'Beautiful work! I have a little something for you.':
+        j.stage===3?'The specimen came out in one piece! Come collect your fossil.':'That settles it! Let’s look at the next clue.',
+        {contact:j.role,assignment:j.id});
+    }
+  }
+  function friendship(s,partner) {
+    const job=s.fieldJobs?.caretaker;
+    if(!partner || job?.key!=='friend' || job.count) return;
+    if(job.partner===partner.uid && partner.friendship>job.bond) record(s,'friend');
+    job.partner=partner.uid;
+    job.bond=partner.friendship ?? 70;
+  }
+  function giveEgg(s) {
+    s.eggs ||= [];
+    if(s.eggs.length>=6) return false;
+    s.eggs.push(Ecology.createRandomEgg({areaName:'Daycare nursery'}));
+    return true;
+  }
+  function claim(s,role,id) {
+    const j=current(s,role);
+    if(!s.started || !j?.ready || j.id!==id || (j.egg && !giveEgg(s))) return false;
+    for(const [key,n] of Object.entries(j.items)) s.bag[key]=(s.bag[key]||0)+n;
+    const log=(s.fieldJobHistory ||= {})[role] ||= [];
+    log.unshift({id,title:j.title,detail:j.detail,reward:j.reward});
+    if(log.length>30) log.length=30;
+    if(role==='bug_catcher'){ s.bugSurveyComplete=true; s.bugSurveyPage=j.number; }
+    if(role==='fossil_maniac' && j.items.claw_fossil) s.relicanthSurvey=true;
+    const next=s.fieldJobs[role]=issue(s,role,j);
+    friendship(s,s.party?.find(m=>m.uid===s.partnerUid)||s.party?.[0]);
+    const note=j.items.claw_fossil?'A living fossil! I’ve marked a lead on Relicanth. Your next coastal Super Rod bite is worth investigating.':
+      role==='bug_catcher'?'WHOA! A whole page! Here, take '+j.reward+'!':
+      role==='caretaker'?'Thank you for looking after them! Your reward is here — '+j.reward+'!':
+      j.stage===3?'You found the '+j.reward+'! Bring it to me in the field to revive it.':'Excellent fieldwork! I have a new lead.';
+    P.Progression.addMessage(s,'finished_'+id,s.contacts[role],j.title,note+(next?' '+next.detail:''),
+      {contact:role,completed:id,assignment:next?.id});
+    return true;
+  }
+  P.FieldJobs={roles,start,current,record,friendship,giveEgg,claim};
+})(window.PokeEco);

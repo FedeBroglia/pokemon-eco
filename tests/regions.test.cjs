@@ -5,7 +5,7 @@ const path = require('node:path');
 global.window = global;
 for (const name of ['data/pokeapi_bundle','data/regions','data/gen1','data/combatData','data/skyCalendar',
   'data/pmd_anims_bundle','engine/pmdSprites','engine/storage','engine/missions','engine/combat',
-  'engine/worldApi','engine/fieldRules','engine/ecology','engine/oak','engine/progression']) require('../js/'+name);
+  'engine/worldApi','engine/fieldRules','engine/ecology','engine/oak','engine/fieldJobs','engine/progression']) require('../js/'+name);
 const { Data, Combat, CombatData, Ecology, FieldRules, Oak, Missions, Storage, PmdSprites } = PokeEco;
 const byId=Data.SPECIES_BY_ID;
 const env={biome:'park',weather:'clear',time:'day',lat:39,lon:-79};

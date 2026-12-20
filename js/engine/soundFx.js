@@ -13,6 +13,7 @@
   const CRY_LATEST_BASE = 'assets/cries/latest/';
   const OFFICIAL_SFX_BASE = 'https://raw.githubusercontent.com/pagefaultgames/pokerogue-assets/main/audio/';
   const OFFICIAL_SFX_URLS = {
+    berry_pick: 'assets/field/berry-pick.mp3',
     poke_flute: null,
     heal: OFFICIAL_SFX_BASE + 'bgm/heal.mp3',
     cut: OFFICIAL_SFX_BASE + 'battle_anims/PRSFX-%20Cut.wav',
@@ -598,6 +599,7 @@
   }
 
   function playFieldMove(moveId) {
+    if (moveId === 'berry_pick') return playOfficialSfx('berry_pick',{volume:.55});
     if (moveId === 'poke_flute') {
       if (OFFICIAL_SFX_URLS.poke_flute) playOfficialSfx('poke_flute', {volume:0.65});
       return;

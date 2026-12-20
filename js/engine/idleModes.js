@@ -386,7 +386,7 @@
           };
           Storage.addCaughtPokemon(state, mon);
           global.PokeEco.Missions?.recordWildCatch(state, enc, sp, enc.routeEnv || envNow, mon.shiny);
-          Storage.recordDex(state, sp.id, { caught: true, wild:true, shiny: mon.shiny, heightMeters: mon.heightMeters, fieldStamps: fieldStamps });
+          Storage.recordDex(state, sp.id, { caught: true, wild:true, sizeCode:mon.sizeCode, gender:mon.gender, shiny: mon.shiny, heightMeters: mon.heightMeters, fieldStamps: fieldStamps });
           state.stats.totalCatches = (state.stats.totalCatches || 0) + 1;
           if (mon.shiny) state.stats.shinyCatches = (state.stats.shinyCatches || 0) + 1;
           result.caughtMons.push({ speciesId: sp.id, name: sp.name, level: mon.level, shiny: mon.shiny, ballId: bid });

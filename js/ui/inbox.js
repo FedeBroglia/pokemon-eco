@@ -17,7 +17,7 @@
     return true;
   }
   const HISTORY = 30;
-  const protectedMail = m => !m.read || (!m.claimed && (m.reward || m.caretakerReturn));
+  const protectedMail = m => !m.read || m.nurseryEgg || (!m.claimed && (m.reward || m.caretakerReturn));
   function recentMessages(inbox, kind, target) {
     let remaining = HISTORY;
     return inbox.filter(m => {
@@ -121,7 +121,7 @@
       fossil_maniac: [
         ['Ancient Pokémon', () => fossilLesson(getState())],
         ['Fossils', () => specimen(getState())],
-        ['Fossil research', ['A fossil is a clue to what used to live here. Even a tiny mark in stone can tell us how a Pokémon moved!', 'Save your money. You won’t find fossils at the Mart or among your party’s finds.']]
+        ['Fossil research', () => [getState().fieldJobs?.fossil_maniac?.detail || 'A fossil is a clue to what used to live here. Even a tiny mark in stone can tell us how a Pokémon moved!', 'Save your money. You won’t find fossils at the Mart or among your party’s finds.']]
       ]
     };
     const requests = {
@@ -271,7 +271,6 @@
       if (m.id === 'met_bug_catcher') return 'bug_survey';
       if (m.id === 'met_fisherman') return 'old_rod';
       if (m.id === 'oak_sleep_study' || m.id?.startsWith(Missions.sleepStudy + '_brief_')) return Missions.sleepStudy;
-      if (m.completed === 'bug_survey') return 'bug_survey_2';
       if (m.completed === 'old_rod') return 'good_rod';
       if (m.completed === 'good_rod') return 'super_rod';
     }
@@ -356,18 +355,21 @@
       }
       if (m.completed) card.prepend(element('strong', 'thread-caption', 'Mission complete'));
       if (!hasCard && m.contact && !m.exchange && Progression.roles[m.contact]) {
-        const job = Progression.mission(getState(), current);
-        const ready = job?.ready && m.id === 'ready_' + job.id;
-        if (ready) card.appendChild(claimButton(job));
-        else card.appendChild(button('See missions', () => {
+        if (!Progression.mission(getState(),current) && !Progression.trainers[current]) card.appendChild(button('See missions', () => {
           if (pending) return;
           read(m);
           showMissions();
         }));
       }
-      if (m.surveyReady && !pending && m === latestSurvey) {
-        const mission = Progression.mission(getState(), current);
-        if (mission?.id === m.survey && mission.ready) card.appendChild(claimButton(mission));
+      if (m.nurseryEgg) {
+        card.appendChild(button('Collect Mystery Egg',()=>{
+          const s=getState();
+          if(!m.nurseryEgg) return;
+          if(!P.FieldJobs.giveEgg(s)) return showToast('All six egg spots are full. Hatch one and come back.');
+          delete m.nurseryEgg;
+          m.body='Your egg is in the Pokémon menu. Take good care of it!';
+          save(); renderThread(); refreshProfile();
+        },'primary-btn'));
       }
       if ((m.reward || m.caretakerReturn) && !m.claimed)
         card.appendChild(button(m.caretakerReturn ? 'Welcome home' : 'Claim gift', () => claim(m), 'primary-btn'));
@@ -425,6 +427,7 @@
       search.focus();
     }
     const prompts = {
+      'Field advice':'Any tips for exploring around here?',
       'Field fact':'What can change which Pokémon I see in the wild?',
       'Earning money':'How can I earn more Pokédollars?', 'Wild berries':'Where can I gather berries in the wild?',
       'Razz or Pinap?':'When should I use a Razz Berry instead of a Pinap Berry?',
@@ -440,6 +443,8 @@
       const lookup = view === 'species';
       const choices = $('thread-actions');
       const options = [...(topics[current] || [])];
+      const trainer=Progression.trainers[current];
+      if(trainer) options.push(['Field advice',trainer.note]);
       const study = current==='oak' && getState().missions?.active?.find(m=>m.id===Missions.sleepStudy);
       if (study) options.splice(1,0,['Research tip',()=>Missions.stageOf(study)]);
       $('thread-back').setAttribute('aria-label', view !== 'messages' ? 'Back to chat' : inDex() ? 'Back to entry' : 'Back to contacts');
@@ -498,28 +503,33 @@
     }
     function reviewMission(m) {
       if (!m) return;
+      if(m.role) return exchange('How am I doing with '+m.title+'?', [m.detail,
+        (m.ready?'You did it! ':'So far, ')+m.count+' of '+m.need+'. '+(m.ready?'Your mission card is ready.':'Keep going!')], {assignment:m.id});
       const remaining = Math.max(0, m.need - m.count);
       const total = Math.max(0, m.total - m.registered);
       const needs = [];
       if (remaining) needs.push(remaining + ' more ' + m.type + ' ' + (remaining === 1 ? 'type' : 'types'));
       if (total) needs.push(total + ' more Pokédex ' + (total === 1 ? 'entry' : 'entries') + ' in total');
       const next = m.ready ? 'You’ve done it! Your reward is ready.' : 'You need ' + needs.join(' and ') + '.';
-      exchange(m.type === 'Bug' ? prompts['Bug survey'] : 'How am I doing on the ' + m.reward + ' survey?',
-        (m.type === 'Bug' ? 'Lemme count!\n' + m.progress + '\n' + (m.ready ? 'Page ' + (m.page + 1) + ' is full! You’re a bug expert!' : 'Just ' + remaining + ' more to go!')
-          : 'One day you might land a bigger one than mine! Let’s see what you’ve caught.\n' + m.progress + '\n' + next), { survey: m.id, surveyReady: m.ready });
+      exchange('How am I doing on the ' + m.reward + ' survey?',
+        'One day you might land a bigger one than mine! Let’s see what you’ve caught.\n' + m.progress + '\n' + next, { survey: m.id, surveyReady: m.ready });
     }
-    function claimButton(m) {
-      const state = getState(), fishing = current === 'fisherman';
-      const btn = button('Take ' + m.reward + (fishing ? ' + 5 lures' : ''), () => {
-        if (pending || !(fishing ? Progression.claimRod(state, m.id) : Progression.claimSurvey(state,m.id))) return;
-        Progression.sync(state);
-        exchange('Here’s my Pokédex!', fishing
-          ? 'You’ve earned my trust. Take the ' + m.reward + ' and these five lures. Let me know what bites!'
-          : ['WHOA! Take ' + m.reward + '!', Progression.mission(state,current).detail], { completed: m.id, assignment:Progression.mission(state,current)?.id });
-        refreshProfile();
-      }, 'primary-btn');
-      btn.classList.add('claim-survey');
-      return btn;
+    function takeMission(role,m,refresh) {
+      const state=getState();
+      if(pending) return;
+      if(role==='fisherman') {
+        if(!Progression.claimRod(state,m.id)) return;
+        Progression.addMessage(state,'claimed_'+m.id,state.contacts[role],m.reward,
+          'You’ve earned my trust. Take the '+m.reward+' and these five lures. Let me know what bites!',
+          {contact:role,completed:m.id,assignment:Progression.mission(state,role)?.id});
+      } else {
+        if(m.blocked) return showToast('Hatch an egg first. I’ll save your reward!');
+        if(!P.FieldJobs.claim(state,role,m.id)) return;
+      }
+      Progression.sync(state);
+      if(current===role) readThread(state,role);
+      save(); refreshProfile(); refresh();
+      showToast(m.reward==='Next stage'?'Next stage unlocked!':'Received '+m.reward+(role==='fisherman'?' and five lures':'')+'!');
     }
     function showMissions() {
       if (pending) return;
@@ -548,16 +558,17 @@
       const state = getState();
       list.replaceChildren();
       const refresh = () => inline ? renderThread() : kind ? showMissions() : missionList(list);
-      const roles = Object.keys(Progression.roles);
+      const roles = Progression.questRoles;
       const rodTitle = id => Data.ITEMS[id].name + ' + 5 lures';
       for (const role of roles) {
         if (kind && role !== kind) continue;
         const m = Progression.mission(state,role);
         if (!m) continue;
         missionCard(list, {
-          id:m.id, giver:nameOf(role), title:role === 'fisherman' ? rodTitle(m.id) : 'Bug survey ' + (m.page+1) + ' · ' + m.reward,
-          detail:m.detail || requests[m.id], progress:m.progress, label:m.ready ? 'Review reward' : 'Check progress',
+          id:m.id, giver:nameOf(role), title:m.title || rodTitle(m.id),
+          detail:m.detail || requests[m.id], progress:m.progress, label:m.blocked?'Egg slots full · Hatch one first':m.ready ? (m.reward==='Next stage'?'Start next stage':'Claim '+m.reward) : 'Ask about progress',
           action() {
+            if(m.ready) return takeMission(role,m,refresh);
             if (!kind) {
               openInbox();
               open(role);
@@ -602,12 +613,9 @@
           if (state.bag[id]) completed.push({id,giver:nameOf('fisherman'),title:rodTitle(id),detail:requests[id]});
         }
       }
-      if (!kind || kind === 'bug_catcher') {
-        const pages = Progression.bugPage(state);
-        for (let page = pages-1; page >= Math.max(0,pages-30); page--) {
-          const task = Progression.bugTask(state,page);
-          completed.push({id:task.id,giver:nameOf('bug_catcher'),title:'Bug survey ' + (page+1) + ' · ' + task.reward,detail:task.detail});
-        }
+      for(const role of P.FieldJobs.roles) if(!kind || role===kind) {
+        for(const task of state.fieldJobHistory?.[role] || [])
+          completed.push({...task,giver:nameOf(role),progress:task.reward});
       }
       if (completed.length) {
         list.appendChild(element('strong','thread-caption','Completed'));
@@ -619,7 +627,7 @@
       const t = tasks(current);
       const mission = view === 'missions', lookup = view === 'species';
       $('thread-name').textContent = nameOf(current);
-      $('thread-missions').textContent = 'Missions' + (t.active.length ? ' (' + t.active.length + ')' : '');
+      $('thread-missions').textContent = t.ready?'Claim reward':t.active.length?'Mission · '+t.active.length:'Missions';
       renderActions();
       if (lookup) return;
       log.replaceChildren();
@@ -646,6 +654,8 @@
         const id = assignedMission(msg);
         if (id && msg !== pending && !anchors.has(id)) anchors.set(id,msg);
       }
+      const job=Progression.mission(getState(),current);
+      if(job) anchors.delete(job.id);
       if (anchors.size) {
         const cards = document.createElement('div');
         missionList(cards,current,true);
@@ -661,6 +671,12 @@
         const card = bubble(msg, latestSurvey, !!offer);
         if (offer) log.appendChild(offer);
         if (msg === target) focus = card;
+      }
+      if(job && !pending) {
+        const wrapper=element('div');
+        missionList(wrapper,current,true);
+        const pin=wrapper.querySelector('[data-mission="'+job.id+'"]');
+        if(pin) { pin.classList.add('current-task'); log.appendChild(pin); }
       }
       if (all.length <= limit && log.children.length >= 26) {
         [...log.children].slice(0,3).forEach((el,i) => {

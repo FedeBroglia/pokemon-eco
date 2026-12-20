@@ -262,10 +262,20 @@
     const lowPool = [10,13,11,14,46,165,167,265,283];
     const midPool = [10,13,12,15,46,48,165,193,204,267,269,290];
     const highPool = [12,15,47,49,123,127,166,168,193,214,284,291,313,314];
-    const pool = kind === 'fisherman' ? (avgLv >= 22 ? [61,73,117,119,171,195,211,224,318,320,342] : [60,72,98,118,170,194,223,339,341]) : avgLv >= 22 ? highPool : (avgLv >= 11 ? midPool : lowPool);
+    const advanced=avgLv>=22;
+    const pools={
+      fisherman:advanced?[61,73,117,119,171,195,211,224,318,320,342]:[60,72,98,118,170,194,223,339,341],
+      swimmer:advanced?[55,87,121,184,226,279,319,364]:[54,86,120,183,278,318,363],
+      hiker:advanced?[75,95,112,185,232,305,323]:[74,95,111,231,246,304,322],
+      breeder:advanced?[35,40,113,176,183,281,301]:[172,173,174,175,280,298,300],
+      bird_keeper:advanced?[17,22,85,164,277,279,334]:[16,21,84,163,276,278,333],
+      ace_trainer:advanced?[26,59,65,130,197,212,282,330,359]:[25,58,63,133,215,280,328,359]
+    };
+    const pool=pools[kind] || (advanced ? highPool : avgLv>=11 ? midPool : lowPool);
     const team = [];
     for (let i = 0; i < count; i++) {
-      const spId = pool[Math.floor(Math.random() * pool.length)];
+      const options = pool.filter(id=>!team.some(mon=>mon.speciesId===id));
+      const spId = options[Math.floor(Math.random() * options.length)];
       const lv = Math.max(4, Math.min(50, avgLv - 2 + i + Math.floor(Math.random() * 2)));
       const tMon = {
         uid: 'tr_' + spId + '_' + i + '_' + Date.now(),

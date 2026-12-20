@@ -54,11 +54,11 @@
     if(group) {
       group.team.push(line);
       group.body=group.team.map(r=>r.body).join('\n');
-      if (newMoveIds.length) group.read=false;
+      group.read=true;
       return true;
     }
     return addMessage(save,id,'PokéNav Reports','Team update',line.body,{
-      levelReport:true,newMoveIds,monUid:mon.uid,contact:'reports',team:[line],created:now,read:!newMoveIds.length
+      levelReport:true,newMoveIds,monUid:mon.uid,contact:'reports',team:[line],created:now,read:true
     });
   }
   // The regular evolution picker remains the authority. A save may be triggered
@@ -117,7 +117,16 @@
     return Object.keys(rods).find(id => !(save.bag[id] > 0));
   }
   const waterGoals = { old_rod: 1, good_rod: 12, super_rod: 25 };
-  const roles = { fisherman: 'Fisherman', bug_catcher: 'Bug Catcher' };
+  const trainers = {
+    swimmer: {name:'Swimmer',sheet:'swimmer_m',hello:'I was aiming for one more lap. How about a battle instead?',bye:'You left me in your wake!',note:'Look for ripples just off the beach. I’ll keep an eye out for good swimming spots!'},
+    hiker: {name:'Hiker',sheet:'hiker',hello:'See that ridge? I’ve been climbing since dawn! Got time for a battle?',bye:'Whew! Twice as tough as the climb!',note:'If you hear a hollow sound when you break a rock, take a closer look.'},
+    breeder: {name:'Pokémon Breeder',sheet:'picnicker',hello:'I’ve raised this team since they hatched. Want to see what they’ve learned?',bye:'Your team trusts you. I can tell!',note:'Say hello to the Caretaker for me! She always finds a good home for an egg.'},
+    bird_keeper: {name:'Bird Keeper',sheet:'camper',hello:'That whistle? My flock knows it means battle time!',bye:'What a landing! You really clipped our wings.',note:'I’m watching the sky at first light. Let me know if a flock passes over you!'},
+    ace_trainer: {name:'Ace Trainer',sheet:'man_5',hello:'No warm-up. Pick your lead and let’s see what your team can do.',bye:'Well played. Next time I’ll have a new opening.',note:'I’ve been thinking about our battle. A good switch can turn a whole match around.'}
+  };
+  const roles = { fisherman: 'Fisherman', bug_catcher: 'Bug Catcher',
+    ...Object.fromEntries(Object.entries(trainers).map(([k,v])=>[k,v.name])) };
+  const questRoles = ['fisherman',...PokeEco.FieldJobs.roles];
   function countType(save, type) {
     return Data.SPECIES_LIST.filter(sp => save.pokedex?.[sp.id]?.caught && !(type === 'Water' && save.pokedex[sp.id].starterOnly) && sp.types.includes(type)).length;
   }
@@ -158,28 +167,15 @@
     save.contacts ||= {};
     const sender = roles[npc.kind] + ' ' + npc.name;
     save.contacts[npc.kind] = sender;
+    if (trainers[npc.kind]) {
+      queueContact(save, 'met_'+npc.kind,sender,'New contact',trainers[npc.kind].note,{contact:npc.kind});
+      return true;
+    }
+    if(npc.kind==='bug_catcher') PokeEco.FieldJobs.start(save,npc.kind,false);
     queueContact(save, 'met_' + npc.kind, sender, 'New contact',
       npc.kind === 'fisherman' ? 'You can battle, I’ll give you that! Bring me news of the Water Pokémon you catch. I have a few more tricks to teach you.'
-        : 'That was SO close! I almost dropped my net! Wanna go bug hunting with me?', { contact: npc.kind, assignment: npc.kind === 'fisherman' ? 'old_rod' : 'bug_survey' });
+        : 'That was SO close! I almost dropped my net! Wanna go bug hunting with me?', { contact: npc.kind, assignment: npc.kind === 'fisherman' ? 'old_rod' : mission(save,npc.kind)?.id });
     return true;
-  }
-  // The first page retains the original ID and reward. Once the notebook
-  // fills up, fresh catches let the survey continue even on a complete Dex.
-  const bugGoals = [3,6,10,15,21,28];
-  function bugPage(save) {
-    return save.bugSurveyPage ?? (save.bugSurveyComplete ? 1 : 0);
-  }
-  function bugTask(save, page = bugPage(save)) {
-    const repeat = page >= bugGoals.length;
-    const need = repeat ? Math.min(30, 8 + (page-bugGoals.length)*2) : bugGoals[page];
-    const count = repeat ? (save.bugSurveyCatches || 0) : countType(save,'Bug');
-    const balls = Math.min(15,5 + 2*page), lures = Math.min(5,Math.max(0,page-2));
-    const reward = balls + ' Poké Balls' + (lures ? ' + ' + lures + ' Lure Ball' + (lures===1?'':'s') : '');
-    const detail = repeat ? 'Catch ' + need + ' more wild Bug Pokémon. I wanna see how many we can find! Repeats count!'
-      : 'Help me draw ' + need + ' different Bug Pokémon in my notebook! Evolutions count too!';
-    return {id:page ? 'bug_survey_' + (page+1) : 'bug_survey', page, type:'Bug', need, count, balls, lures,
-      total:0, registered:caught(save), reward, detail, ready:count>=need,
-      progress:(repeat?'New Bug catches ':'Bug species ') + Math.min(count,need) + '/' + need};
   }
   function carePack(save) {
     const today = global.PokeEco.Storage.getTodayKey();
@@ -190,8 +186,8 @@
     return true;
   }
   function mission(save, kind) {
-    if (!roles[kind] || !save.contacts?.[kind]) return null;
-    if (kind === 'bug_catcher') return bugTask(save);
+    if (!save.contacts?.[kind]) return null;
+    if (kind !== 'fisherman') return PokeEco.FieldJobs.current(save,kind);
     const id = nextRod(save);
     if (!id) return null;
     const type = 'Water';
@@ -215,22 +211,8 @@
       'Your first rod! The Mart now sells Fishing Lures individually and in packs of five. Use one lure per cast at ripples.');
     return true;
   }
-  function claimSurvey(save, id = 'bug_survey') {
-    const m = mission(save, 'bug_catcher');
-    if (!save.started || !m?.ready || id !== m.id) return false;
-    save.bugSurveyComplete = true;
-    save.bugSurveyPage = m.page + 1;
-    save.bugSurveyCatches = 0;
-    addStock(save,'poke_ball',m.balls);
-    if (m.lures) addStock(save,'lure_ball',m.lures);
-    return true;
-  }
-  function recordBugCatch(save) {
-    if (bugPage(save) < bugGoals.length || !save.contacts?.bug_catcher) return;
-    const m = bugTask(save);
-    if (m.ready) return;
-    save.bugSurveyCatches = m.count + 1;
-    if (save.bugSurveyCatches === m.need) sync(save);
+  function claimSurvey(save, id='bug_survey') {
+    return PokeEco.FieldJobs.claim(save,'bug_catcher',id);
   }
   function addStock(save, id, qty) {
     const key = id === 'fishing_lure_pack' ? 'fishing_lure' : id;
@@ -256,13 +238,15 @@
         'You’ve registered ' + n + ' species! The Mart now stocks ' + item.name + '. I’ve put one in your Bag. ' + explanation);
       changed = true;
     }
-    for (const kind of Object.keys(roles)) {
+    for(const role of PokeEco.FieldJobs.roles) {
+      if(PokeEco.FieldJobs.start(save,role)) changed=true;
+    }
+    for (const kind of ['fisherman']) {
       const m = mission(save, kind);
       if (!m?.ready || save.dexGifts[m.id]) continue;
       save.dexGifts[m.id] = true;
       addMessage(save, 'ready_' + m.id, save.contacts[kind], 'Survey complete',
-        kind === 'bug_catcher' ? 'YES! Page ' + (m.page+1) + ' is full! Come get your ' + m.reward + '!'
-          : 'Now that’s a fine haul. I’ve set the ' + m.reward + ' aside for you.', { contact: kind });
+        'Now that’s a fine haul. I’ve set the ' + m.reward + ' aside for you.', { contact: kind });
       changed = true;
     }
     return changed;
@@ -275,5 +259,5 @@
     return (next[1] - n) + ' more ' + (next[1]-n === 1 ? 'entry' : 'entries') + ' for ' + names.join(', ') + ' · ' + n + '/' + next[1];
   }
   global.PokeEco.Progression = { pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
-    bugPage, bugTask, recordBugCatch, carePack, waterGoals, roles, finishBattle, meet, queueContact, deliverContacts, CONTACT_DELAY_MS, mission, claimSurvey, nextUnlock, sync, addMessage, levelNews, reportLevel, reportEvolutions, moneyAdvice, moneyTip };
+    trainers, questRoles, carePack, waterGoals, roles, finishBattle, meet, queueContact, deliverContacts, CONTACT_DELAY_MS, mission, claimSurvey, nextUnlock, sync, addMessage, levelNews, reportLevel, reportEvolutions, moneyAdvice, moneyTip };
 })(window);

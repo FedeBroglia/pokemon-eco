@@ -306,6 +306,10 @@ body.has-universal-back .maplibregl-ctrl-top-right,
 .contact-tile small { color:#365769; margin-top:4px; }
 .contact-tile .is-ready { color:#096157; font-weight:bold; }
 .nav-history { margin-top:18px; }
+.alert-settings { display:grid; gap:8px; border:2px solid #abc8c9; border-radius:10px; margin-bottom:12px; }
+.alert-settings label { display:flex; align-items:center; gap:10px; min-height:32px; }
+.alert-settings input { width:20px; height:20px; accent-color:var(--teal); }
+.alert-settings p { margin:0; font-size:15px; color:#416270; }
 .nav-history summary { color:var(--teal); cursor:pointer; padding:10px; }
 #area-info-popup:has(.in-thread) .pokenav-footer,
 #pnav-panel-inbox.in-thread > :not(#nav-thread) { display:none !important; }
@@ -506,7 +510,7 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
 .field-encounter #enc-wild-shadow { bottom:var(--foot-offset); transform:translate(-50%,50%); }
 .field-encounter #tab-play > :not(#map-window,#sky-backdrop,#sky-horizon,#weather-palette-shader,#elevation-tint-overlay,.sky-celestial-canvas,.cloud-shadow-canvas,.weather-fx-canvas),
 .field-encounter #map-window .maplibregl-control-container,
-.field-encounter #map-window .maplibregl-marker:not(.encounter-target) {
+.field-encounter #map-window .maplibregl-marker:not(.encounter-target,.fishing-angler,.fishing-spot) {
   visibility:hidden !important;
   pointer-events:none !important;
 }
@@ -695,14 +699,18 @@ select[data-generation] { max-width:100%; min-width:0; min-height:36px; padding:
 .wild-sprite-pin.camouflaged::after { content:""; position:absolute; left:34%; bottom:25%; width:32%; height:4px; background:#dd4355; box-shadow:0 1px #651d32; pointer-events:none; }
 .world-asset-pin.mimic-bush .world-asset-img { transform:scaleY(1.22); transform-origin:bottom; filter:saturate(.6); }
 
-/* 16 × 32 field frames. The supplied Pinap icon sits on the leafy frame. */
+/* The RSE Pinap and Iapapa trees use the same ripe frame. */
 .berry-plant { position:relative; width:40px; height:62px; }
 .berry-plant .world-asset-img { position:absolute; bottom:0; width:40px; height:80px; object-fit:cover; object-position:0 50%; }
 .berry-plant[data-stage=flower] .world-asset-img { object-position:40% 50%; }
-.berry-plant[data-stage=razz_berry] .world-asset-img { object-position:80% 50%; }
+.berry-plant img.harvested { transform-origin:50% 90%; animation:berry-pick .48s ease-out forwards; }
+@keyframes berry-pick {
+  18% { transform:rotate(-13deg); }
+  36% { transform:rotate(12deg); }
+  56% { transform:rotate(-6deg); opacity:1; }
+  100% { transform:scale(.76); opacity:0; }
+}
 .berry-plant:is([data-stage=soil],[data-stage=sprout]) .world-asset-img { height:40px; }
-.berry-fruit { position:absolute; width:24px; height:24px; left:8px; bottom:25px; image-rendering:pixelated; filter:drop-shadow(0 2px 0 #1238); }
-
 /* The map camera frames the ripple at 44% of the viewport. */
 #fishing-minigame {
   position:fixed; inset:0; z-index:5000; touch-action:manipulation; user-select:none;
@@ -723,7 +731,7 @@ body:not(.field-encounter) #fishing-minigame { background-color:#358cc2; }
 .fishing-target { position:absolute; top:44%; left:50%; width:0; height:0; pointer-events:none; }
 .fishing-target img { position:absolute; transform:translate(-50%,-50%); }
 #fishing-waves { width:clamp(84px,26vw,132px); height:clamp(36px,11vw,56px); }
-#fishing-float { width:36px; top:-8px; animation:lure-cast .43s ease-out; }
+#fishing-float { width:27px; top:-8px; animation:lure-cast .43s ease-out; }
 #fishing-alert { width:42px; bottom:16px; display:none; }
 #fishing-minigame { --angler:min(44vw,24dvh,205px); }
 #fishing-minigame:not([data-phase=ready])::before {
@@ -733,6 +741,21 @@ body:not(.field-encounter) #fishing-minigame { background-color:#358cc2; }
 }
 #fishing-minigame.from-surf:not([data-phase=ready])::before { bottom:calc(26% + var(--angler)*.87); }
 @keyframes line-out { from { opacity:0; } to { opacity:1; } }
+.fishing-angler .red-player-canvas { width:min(40vw,21dvh,178px);height:auto; }
+@media(prefers-reduced-motion:no-preference) {
+  .red-player-canvas { transition:width .68s ease; }
+  .fishing-spot .world-asset-pin,.fishing-angler .red-player-pin { transition:transform .68s ease; }
+}
+.fishing-angler .red-player-pin { transform:none; }
+.fishing-spot, .fishing-angler { display:block!important; opacity:1!important; visibility:visible!important; }
+.fishing-spot .world-asset-pin { opacity:1!important; transform:scale(1.75); }
+.fishing-spot .world-asset-img { width:60px!important; }
+#fishing-minigame.on-map :is(#fishing-player,#fishing-waves) { display:none; }
+#fishing-minigame.on-map .fishing-target { left:var(--spot-x); top:var(--spot-y); }
+#fishing-minigame.on-map:not([data-phase=ready])::before {
+  top:var(--spot-y);left:var(--spot-x);bottom:auto;
+  height:max(0px,calc(var(--foot-y) - var(--spot-y) - min(31vw,16dvh,137px)));
+}
 #fishing-player { position:absolute; width:var(--angler); height:auto; bottom:26%; left:50%; transform:translateX(-50%); }
 .fishing-controls { bottom:max(4%,env(safe-area-inset-bottom)); flex-direction:column; width:95%; }
 #btn-fishing-reel { border-radius:50%; width:clamp(72px,11dvh,98px); aspect-ratio:1; padding:0; font-size:22px; background:var(--accent); box-shadow:inset 0 -6px #e6a44e,0 4px var(--ink); }
@@ -755,3 +778,74 @@ body:not(.field-encounter) #fishing-minigame { background-color:#358cc2; }
 @media(prefers-reduced-motion:reduce) {
   #fishing-minigame img, #fishing-minigame:not([data-phase=ready])::before { animation:none; }
 }
+
+/* The marker owns map positioning. Only its contents react to field moves. */
+.field-impact { pointer-events:none; }
+.field-impact .world-asset-img { visibility:hidden; }
+.field-impact.headbutt_tree .world-asset-img {
+  visibility:visible; transform-origin:50% 100%; animation:tree-impact .8s ease-out forwards;
+}
+.breaking-frames {
+  display:block; position:absolute; width:42px; height:42px;
+  background:url(../assets/field/cuttable_tree.png) 0 0/400% 100% no-repeat;
+  image-rendering:pixelated; animation:hm-break .57s steps(4,end) forwards;
+}
+.smash_rock .breaking-frames { background-image:url(../assets/field/breakable_rock.png); }
+.field-impact i {
+  position:absolute; top:22%; left:44%; width:13px; height:13px; opacity:0;
+  background:url(../assets/field/cut_grass.png) center/contain no-repeat;
+  animation:falling-leaves .65s ease-out both; image-rendering:pixelated;
+}
+.field-impact.smash_rock i {
+  top:48%; width:34px; height:17px;
+  background:url(../assets/field/dust.png) 0 0/300% 100% no-repeat;
+  animation:falling-leaves .55s ease-out both,dust-frames .55s steps(3,end) both;
+}
+@keyframes hm-break { from{background-position:0 0} to{background-position:133.3333% 0} }
+@keyframes dust-frames { from{background-position:0 0} to{background-position:150% 0} }
+@keyframes falling-leaves {
+  0%{opacity:0}
+  15%,65%{opacity:1}
+  42%{transform:translate(calc(var(--dx)*.66),var(--dy)) rotate(75deg)}
+  100%{transform:translate(var(--dx),26px) rotate(195deg);opacity:0}
+}
+@keyframes tree-impact {
+  18%,49% { transform:rotate(-18deg) }
+  32%,65% { transform:rotate(14deg) }
+  84% { transform:rotate(-5deg);opacity:1 }
+  100% { transform:rotate(0);opacity:0 }
+}
+#medicine-targets { grid-template-columns:repeat(3,minmax(0,1fr)); width:min(100%,420px); margin:auto; }
+#battle-bag-list:has(.battle-targets) { max-height:min(195px,40dvh); }
+#battle-bag-list .battle-targets { display:grid; grid-template-columns:repeat(3,68px); gap:4px; justify-content:center; }
+.battle-targets .party-tile { aspect-ratio:1; padding:1px; font-size:14px; }
+.battle-targets .party-tile img {height:31px; image-rendering:pixelated;}
+.battle-targets button:disabled {opacity:.55;filter:grayscale(.8);}
+#medicine-targets .party-tile, #catch-party .party-tile, #battle-bag-list .party-tile {
+  min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  border:2px solid #2f5d63; background:#fffced; color:#143c48; padding:4px;
+  line-height:1; gap:3px; font-size:16px; border-radius:10px;
+}
+#medicine-targets .party-tile { aspect-ratio:1; width:100%; }
+.party-tile strong { display:block; max-width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+#medicine-targets .party-tile img { width:44%; height:38%; object-fit:contain; }
+.party-health { height:6px; width:88%; background:#344e56; border-radius:2px; overflow:hidden; }
+.party-health i { display:block; height:100%; }
+#medicine-targets button:disabled,#catch-party button:disabled { opacity:.68; filter:grayscale(.8); }
+#catch-party {
+  position:absolute; z-index:16; left:50%; transform:translateX(-50%); display:flex; gap:4px;
+  width:min(96vw,360px); justify-content:center; top:calc(max(12px,env(safe-area-inset-top)) + 75px);
+}
+#catch-party .party-tile { width:54px; padding:3px 1px; font-size:14px; gap:2px; background:#fffbeaeb; }
+#catch-party .party-tile img { height:32px; width:100%; object-fit:contain; image-rendering:pixelated; }
+#catch-party .party-tile[aria-pressed=true] { background:#ffe798; box-shadow:0 0 0 2px #fff7d3; border-color:#9b6107; }
+#enc-stage.in-battle-mode #catch-party { display:none; }
+@media(max-height:560px) {
+  #catch-party {left:6px; top:76px; transform:none; width:96px; flex-wrap:wrap;}
+  #catch-party .party-tile {width:44px;}
+}
+#btn-global-back-to-play {z-index:10010;}
+body:has(#enc-stage.in-battle-mode) .battle-top-controls {padding-right:48px;}
+.dialog-dismiss { position:absolute; top:6px; right:6px; min-width:40px; min-height:40px; color:white; background:#135265; border-radius:50%; font-size:22px; z-index:2; }
+dialog:has(.dialog-dismiss) {padding-top:48px;}
+#nav-thread .review-mission.current-task { border:2px solid var(--teal); background:#fffbee; box-shadow:0 3px #163e4833; }
