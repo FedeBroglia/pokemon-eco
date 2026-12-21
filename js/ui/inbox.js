@@ -269,6 +269,61 @@
       if (m.completed === 'old_rod') return 'good_rod';
       if (m.completed === 'good_rod') return 'super_rod';
     }
+    // Only the possible evolutions scroll. Fade the whole silhouette in
+    // proportion to how much of its slot is visible, including during a swipe.
+    function branchPreview(line,strip) {
+      const images=Array.from(strip.children);
+      if (images.length<2) return;
+      const panel=element('div','evo-picker');
+      const dots=element('div','evo-pages');
+      panel.append(strip,dots);
+      line.append(panel);
+      strip.tabIndex=0;
+      strip.setAttribute('role','group');
+      strip.setAttribute('aria-label','Available evolutions. Swipe or use left and right arrows.');
+      let selected=0,frame=0;
+      function go(i) {
+        const node=images[Math.max(0,Math.min(images.length-1,i))];
+        const scroll=node.getBoundingClientRect().left-strip.getBoundingClientRect().left;
+        strip.scrollBy({left:scroll+(node.offsetWidth-strip.clientWidth)/2,
+          behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+      }
+      images.forEach((img,i)=>{
+        const label='Evolution '+(i+1)+' of '+images.length;
+        img.alt=label;
+        img.onclick=()=>go(i);
+        const dot=button('',()=>go(i),'evo-page');
+        dot.setAttribute('aria-label',label);
+        dots.append(dot);
+      });
+      function paint() {
+        frame=0;
+        const box=strip.getBoundingClientRect();
+        if(!box.width) return;
+        let best=0;
+        const ratios=images.map((img,i)=>{
+          const rect=img.getBoundingClientRect();
+          const visible=Math.max(0,Math.min(rect.right,box.right)-Math.max(rect.left,box.left));
+          const fraction=Math.min(1,visible/Math.max(1,rect.width));
+          if (fraction>best) {best=fraction; selected=i;}
+          return fraction;
+        });
+        images.forEach((img,i)=>{
+          img.style.opacity=String(ratios[i]>.99?1:.08+.92*ratios[i]);
+          dots.children[i].setAttribute('aria-current',String(i===selected));
+        });
+      }
+      function refresh() { if(!frame) frame=requestAnimationFrame(paint); }
+      strip.addEventListener('scroll',refresh,{passive:true});
+      strip.addEventListener('keydown',e=>{
+        if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+        e.preventDefault();
+        go(e.key==='Home'?0:e.key==='End'?images.length-1:selected+(e.key==='ArrowLeft'?-1:1));
+      });
+      new ResizeObserver(refresh).observe(strip);
+      refresh();
+    }
+
     function bubble(m, latestSurvey, hasCard) {
       // Resolve earlier specimen cards from the same item record as new messages.
       const fossil = current==='fossil_maniac' && Data.ITEMS[m.attachment?.item]?.category==='fossil'
@@ -315,7 +370,8 @@
         line.append(picture(evolving.speciesId,false),element('span','','→'));
         const branches=element('div','evolution-branches');
         for (const id of evolving.evolutionNotice) branches.append(picture(id,true));
-        line.append(branches);
+        if (branches.childElementCount>1) branchPreview(line,branches);
+        else line.append(branches);
         card.append(line,button('View evolution',()=>openEvolution(m.monUid),'primary-btn evolution-ready'));
       }
       if ((m.missionId || m.id==='sleep_ready') && !pending) {

@@ -54,3 +54,13 @@ test('easy catches tighten after the first catch while route species and hard ca
   for(const id of [10,16,19,163,265,276,54])assert.equal(odds(id,false),odds(id,true));
   assert(Math.abs(odds(280,false)/odds(280,true)-.85)<1e-6);
 });
+
+test('Eevee keeps all stone choices and swaps only the friendship branch as daylight changes',()=>{
+  const bag={water_stone:1,thunder_stone:1,fire_stone:1};
+  const ready=(time,friendship)=>E.getEvolutionOptions({speciesId:133,friendship},bag,{time})
+    .filter(o=>o.ready).map(o=>o.toId);
+  for (const time of ['day','dawn','dusk','night']) {
+    assert.deepEqual(ready(time,159),[134,135,136]);
+    assert.deepEqual(ready(time,160),[134,135,136,['dawn','day'].includes(time)?196:197]);
+  }
+});
