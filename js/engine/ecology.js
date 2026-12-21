@@ -1796,7 +1796,7 @@
   }
 
   function xpForNextLevel(level) {
-    return Math.floor(75 + level * level * 8.5);
+    return 2 * (3 * level * level + 3 * level + 1);
   }
 
   function awardSharedCatchXp(party, encounter, berryId, opts) {
@@ -1805,7 +1805,8 @@
     const berry = berryId ? PokeEco.Data.ITEMS[berryId] : null;
     // Scaled-down Pokémon GO-style Catch XP Bonuses (rewards skilled catches without rushing level-ups!)
     const bonusList = [];
-    let rawXp = 14 + Math.min(18, Math.round((encounter.level || 5) * 0.45));
+    const lv = encounter.level || 5;
+    let rawXp = 14 + Math.round(Math.min(lv,40)*0.45 + Math.max(0,lv-40)*1.5);
     if (o.isNew) { rawXp += 28; bonusList.push('New Species +28'); }
     if (o.firstThrow) { rawXp += 6; bonusList.push('First Throw +6'); }
     const gStr = String(o.throwGrade || '');
@@ -2379,7 +2380,7 @@
       338: 'Look among sunlit rocks around noon. The summer solstice is a particularly good day to look!',
       349: 'Try your Good Rod or Super Rod along quiet rivers. Its favorite stretches change from week to week.',
       351: 'Watch the sky when the weather changes. Sunshine, rain and snow each give Castform a different shape!',
-      352: 'Look for a faint red stripe among the trees. Tap it once to reveal Kecleon.',
+
       225: 'Delibird makes its rounds on December 24 and 25. The rest of the year, try cold weather or the far north and south. A warm-weather sighting is a real treat!',
       369: 'Try a Super Rod on a cool night along the coast.',
       124: 'On snowy mountain peaks, look for Jynx where the snow stays frozen.',

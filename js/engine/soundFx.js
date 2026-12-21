@@ -14,7 +14,7 @@
   const OFFICIAL_SFX_BASE = 'https://raw.githubusercontent.com/pagefaultgames/pokerogue-assets/main/audio/';
   const OFFICIAL_SFX_URLS = {
     berry_pick: 'assets/field/berry-pick.mp3',
-    medicine:null, revive:null, menu:null, hit:null, strong:null, weak:null, status:null, miss:null, release:null,
+    message:null, medicine:null, revive:null, menu:null, hit:null, strong:null, weak:null, status:null, miss:null, release:null,
     poke_flute: null,
     heal: OFFICIAL_SFX_BASE + 'bgm/heal.mp3',
     cut: OFFICIAL_SFX_BASE + 'battle_anims/PRSFX-%20Cut.wav',
@@ -218,7 +218,7 @@
     for(const [audio,v] of fallbackSounds) audio.volume=(settings.muted||idleMuted)?0:v*settings.masterVol;
     if (!player) return;
     const enabled = !idleMuted && !settings.muted && settings.musicVol > 0 && !document.hidden;
-    bgmGain.gain.setTargetAtTime(enabled ? settings.musicVol * (ducked ? .15 : .75) : 0, ctx.currentTime, .025);
+    bgmGain.gain.setTargetAtTime(enabled ? settings.musicVol * (ducked || healing ? .15 : .75) : 0, ctx.currentTime, .025);
     player.setScenes(lastMusicContext.map(resolveScene), enabled && ctx.state === 'running');
     if (document.hidden && ctx.state === 'running') ctx.suspend().catch(() => {});
     else if (enabled && ctx.state === 'suspended') ctx.resume().catch(() => {});
@@ -469,6 +469,7 @@
             src.connect(gain);
             gain.connect(masterGain);
             src.start();
+            if(key==='heal') softenForHealing(cached.duration);
             return;
           } catch (e) { /* fall through */ }
         }
@@ -484,6 +485,7 @@
               src.connect(gain);
               gain.connect(masterGain);
               src.start();
+              if(key==='heal') softenForHealing(buf.duration);
               return;
             } catch (e) { /* fall through */ }
           }
@@ -497,7 +499,7 @@
         routeAudio(audio,vol);
         if ('preservesPitch' in audio) audio.preservesPitch = false;
         audio.playbackRate = pitch;
-        audio.play().catch(function () {
+        audio.play().then(()=>{ if(key==='heal') softenForHealing(audio.duration || 2); }).catch(function () {
           if (typeof fallbackFn === 'function') fallbackFn();
         });
       } catch (e) {
@@ -548,6 +550,13 @@
     });
   }
 
+  let healing=false, healTimer;
+  function softenForHealing(duration) {
+    healing=true;
+    syncMusicGain();
+    clearTimeout(healTimer);
+    healTimer=setTimeout(()=>{ healing=false; syncMusicGain(); },duration*1000);
+  }
   function playHealJingle() {
     playOfficialSfx('heal', { volume: 0.65 }, function () {
       const notes = [

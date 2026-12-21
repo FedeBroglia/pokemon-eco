@@ -249,7 +249,9 @@
       const specimen = Data.ITEMS[attachment.item];
       if (!sp && !specimen) return;
       const image = element('img','field-photo' + (attachment.silhouette ? ' mystery-photo' : ''));
-      const item = specimen && (specimen.art || GbaAssets.getItemIconUrl(specimen.id));
+      const specimenPhoto = current==='fossil_maniac' && ['old_amber','dome_fossil'].includes(attachment.item);
+      if (specimenPhoto) image.classList.add('specimen-photo');
+      const item = specimenPhoto ? 'assets/specimens/'+attachment.item+'.png' : specimen && (specimen.art || GbaAssets.getItemIconUrl(specimen.id));
       image.alt = item ? Data.ITEMS[attachment.item].name : attachment.silhouette ? 'Pokémon silhouette' : sp.name;
       image.src = item || Data.getFallbackSpriteUrl(sp.id,false);
       image.loading = 'lazy';
@@ -339,8 +341,9 @@
         const dots = element('div', 'thread-bubble typing');
         dots.setAttribute('aria-label', nameOf(current) + ' is typing');
         for (let i = 0; i < 3; i++) dots.appendChild(element('i'));
-        if (incoming.length) {
+        if (pending===incoming[0]) {
           const skip = button('Show now', () => {
+        messageTick();
             readThread(getState(),current);
             endTyping();
             save();
@@ -481,10 +484,12 @@
     let pending = null, timer = null, answered = false, delivered = 0;
     // Leave unopened mail unread if the player exits before delivery.
     let incoming = [], justArrived = null;
+    function messageTick() { P.SoundFx?.playEffect('message',.22); }
     function deliverIncoming() {
       clearTimeout(timer);
       if (!incoming.length || pending !== incoming[0]) return;
       const next = incoming.shift();
+        messageTick();
       read(next);
       pending = incoming[0] || null;
       delivered = 0;
@@ -506,6 +511,7 @@
       save();
       view = 'messages';
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        messageTick();
         answered = true;
         renderThread(m);
         return;
@@ -515,6 +521,7 @@
       renderThread(m);
       function deliver() {
         if (pending !== m) return;
+        messageTick();
         if (delivered < (m.leadReplies?.length || 0)) {
           delivered++;
           renderThread(m);
@@ -523,6 +530,7 @@
           endTyping();
           answered = true;
           renderThread(m);
+          if (messages(current).some(item=>!item.read)) open(current);
         }
       }
       timer = setTimeout(deliver, 2400);
@@ -835,6 +843,7 @@
         }
       }
       if (readThread(getState(), kind)) {
+        if (!missions) messageTick();
         trimHistory(getState(),kind);
         save();
       }
@@ -876,7 +885,7 @@
     }
     function matches() {
       results.replaceChildren();
-        const found = Oak.search(search.value);
+        const found = Oak.search(search.value).filter(sp=>!P.FieldRules.paused(sp.id) || getState().pokedex?.[sp.id]?.caught);
       if (!found.length) results.textContent = 'No match. Try a name or Pokédex number.';
       for (const sp of found) {
         const btn = button('#' + String(sp.id).padStart(3, '0') + ' ' + sp.name, () => ask(sp));
@@ -896,6 +905,18 @@
     };
     return {
       portrait,
+      receive(message) {
+        if (!current || thread.hidden || view!=='messages' || !thread.getClientRects().length ||
+            contactOf(message)!==current) return false;
+        if (pending) {
+          incoming.push(message);
+          return true;
+        }
+        read(message);
+        messageTick();
+        renderThread(message);
+        return true;
+      },
       back, close, inDex, missionList,
       render() {
         if (!current) renderGrid();

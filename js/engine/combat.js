@@ -576,11 +576,10 @@
 
   function calculateVictoryXp(defeatedMon, isTrainerBattle) {
     const sp = PokeEco.Data.SPECIES_BY_ID[defeatedMon.speciesId];
-    const baseExp = (sp && sp.baseExp) ? sp.baseExp : (sp && sp.stage === 3 ? 210 : sp && sp.stage === 2 ? 135 : 64);
+    const baseExp = sp?.baseXp || sp?.baseExp || 64;
     const lv = defeatedMon.level || 5;
-    const mult = isTrainerBattle ? 1.45 : 1.0;
-    // Deliberate mainline-style leveling pace (just slightly brisker than classic Gen 3)
-    return Math.max(12, Math.round((baseExp * lv * mult) / 9.5));
+    const wild = Math.max(12, Math.round(baseExp * lv / 9.5));
+    return isTrainerBattle ? Math.round(wild * 1.5) : wild;
   }
 
   function getFirstHealthyPartyIndex(party) {

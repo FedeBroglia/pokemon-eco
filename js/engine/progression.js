@@ -162,7 +162,7 @@
   function deliverContacts(save,now=Date.now()) {
     let changed=false;
     save.pendingContacts=(save.pendingContacts||[]).filter(m=>{
-      if(m.due>now) return true;
+      if(m.afterFarewell || m.due>now) return true;
       addMessage(save,m.id,m.sender,m.title,m.body,m.extra);
       changed=true;
       return false;

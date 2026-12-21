@@ -320,11 +320,7 @@
           'source-layer': 'building',
           paint: {
             'fill-extrusion-color': '#d86858',
-            'fill-extrusion-height': [
-              'min',
-              26,
-              ['*', 0.55, ['coalesce', ['get', 'render_height'], ['get', 'height'], 8]]
-            ],
+            'fill-extrusion-height': buildingHeight(),
             'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
             'fill-extrusion-opacity': 0.48,
             'fill-extrusion-vertical-gradient': true
@@ -1298,7 +1294,15 @@
     else injectFireRedUiFrames();
   }
 
+  function buildingHeight(lon,lat) {
+    const base=['min',26,['*',.55,['coalesce',['get','render_height'],['get','height'],8]]];
+    if (!Number.isFinite(lon) || !Number.isFinite(lat)) return base;
+    const metres=['distance',{type:'Point',coordinates:[lon,lat]}];
+    return ['*',base,['interpolate',['linear'],metres,65,1,180,1.04,380,1.12]];
+  }
+
   PokeEco.GbaAssets = {
+    buildingHeight,
     createFireRedMapStyle: createFireRedMapStyle,
     createRasterMapStyle: createRasterMapStyle,
     tickWater, applyFireRedTexturesToMap,

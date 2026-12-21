@@ -90,6 +90,7 @@
     const today = getTodayKey();
     return {
       version: 1,
+      xpCurve: 2,
       started: false,
       trainerName: '',
       gender: 'boy',
@@ -391,6 +392,23 @@
 
       // Auto-migrate existing saves so the Starter Pokémon is always tagged isStarter + starred by default!
       const allMons = merged.party.concat(merged.box);
+      if (parsed.xpCurve !== 2) {
+        for (const mon of [...allMons, merged.caretakerStay?.mon]) {
+          if (!mon?.level || !mon.xp) continue;
+          const oldBar = Math.floor(75 + mon.level ** 2 * 8.5);
+          const newBar = PokeEco.Ecology.xpForNextLevel(mon.level);
+          mon.xp = mon.level >= 100 ? 0 : Math.min(newBar-1,Math.round(mon.xp * newBar / oldBar));
+        }
+        merged.xpCurve = 2;
+      }
+      // A saved farewell won't reopen on reload. Start its delay on return.
+      if (!Array.isArray(merged.pendingContacts)) merged.pendingContacts=[];
+      for (const message of merged.pendingContacts) {
+        if (message.afterFarewell) {
+          delete message.afterFarewell;
+          message.due = Date.now() + PokeEco.Progression.CONTACT_DELAY_MS;
+        }
+      }
       if (allMons.length > 0 && !allMons.some(function (m) { return m && m.isStarter; })) {
         const starterGuess = allMons.find(function (m) {
           return m && (m.caughtArea === 'Starter Choice' || m.caughtArea === 'Starter Lab' || m.note === 'Starter Pokémon');

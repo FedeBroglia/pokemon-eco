@@ -148,3 +148,13 @@ Start with a short record in the change description. Include the stable ID, name
 ## Before release
 
 Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `git diff --check`. Exercise a phone-sized layout with simulated GPS, an old save and a new save. Test back navigation, reduced motion and missing network data. Update changed script and stylesheet versions in `index.html`. For an approved release verify that Pages serves the tested files.
+
+## Field progression and delivery checks
+
+- Keep paused species data readable for owners. Check habitat rolls, saved map entities, field moves, eggs, trainer pools, reward sources, hints and the attainable roster before enabling a species.
+- Validate species base XP, a low-level floor, high yields and the trainer bonus. When changing the curve, migrate partial bars once in Party, PC, nursery and JSON imports. Exercise Exp. Share, catch bonuses and the level cap.
+- Test a canceled and a finished field move, reload a cleared tile and check automatic use. A returning partner has one job. Verify one delivery after reload, no competing abilities and one ball debit on a successful assist.
+- Check cloud shadows at wide zoom and building height at near and far distances. Test both sides of battle, sleep and reduced motion separately from field sprites.
+- Confirm departure locks out other services, first messages wait for farewell, party previews fit six members, and muted or repeated renders play no notification. Keep exact radar odds in developer mode only.
+- Use supplied chat specimens independently of inventory art. Keep asset provenance and incomplete sets documented.
+- For future missions, identify the exclusive reward or unlock before classifying any main mission. Validate sidequest eligibility, retry, expiry and one-time claim across both mission views. Strip encounter-only modifiers on catch, defeat and retreat.

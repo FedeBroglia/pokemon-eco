@@ -67,7 +67,8 @@
   const byId = new Map(sites.map(site => [site.id,site]));
   const siteFor = id => byId.get(Number(id));
   const eggOnly=id=>P.Data.hooks['Baby egg'].includes(Number(id));
-  const blockedInWild=id=>eggOnly(id) || reserved(id);
+  const paused=id=>Number(id)===352;
+  const blockedInWild=id=>paused(id) || eggOnly(id) || reserved(id);
   function reserved(id) {
     const sp = P.Data.SPECIES_BY_ID[id];
     return !!(siteFor(id) || sp?.stage === 0 || sp?.legendary || sp?.mythical || sp?.ultraBeast);
@@ -115,5 +116,5 @@
   function matchesGeneration(id, generation) {
     return !generation || generationOf(id) === Number(generation);
   }
-  P.FieldRules={eggOnly,blockedInWild,generationOf,matchesGeneration,sites,siteFor,reserved,landmarkMatches,frozenSummit,trainerPool,chooseTrainer};
+  P.FieldRules={paused,eggOnly,blockedInWild,generationOf,matchesGeneration,sites,siteFor,reserved,landmarkMatches,frozenSummit,trainerPool,chooseTrainer};
 })(window.PokeEco);

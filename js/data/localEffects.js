@@ -13,6 +13,8 @@ window.PokeEco.localEffects = {
   medicine: 'assets/audio/effects/medicine.wav',
   revive: 'assets/audio/effects/revive.mp3',
   poke_flute: '',
+  heal: 'assets/audio/effects/heal.mp3',
+  message: 'assets/audio/effects/message.wav',
   menu: 'assets/audio/effects/menu.wav',
   cut: 'assets/audio/effects/cut.mp3',
   rock_smash: 'assets/audio/effects/rock_smash.mp3',

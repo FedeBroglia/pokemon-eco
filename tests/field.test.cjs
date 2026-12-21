@@ -842,16 +842,16 @@ test('legacy IV fields are inert and Honey Lure unlocks at 60',()=>{
   assert.equal(p.purchase(previous,'honey_lure',1),null);
 });
 test('caretaker training scales at check-in without walking and preserves old bookings',()=>{
-  for (const [level, xp] of [[3,537],[20,1368],[50,5831],[100,0]]) {
+  for (const [level, xp] of [[3,518],[20,1130],[50,4325],[100,0]]) {
     const state=PokeEco.Storage.createDefaultSave();
     const stay=state.caretakerStay={mon:{level,xp:0},trainingXp:Ecology.caretakerXp(level),returnAt:Date.now()+3600000};
     if (level===20) DistanceService.recordDistanceWalked(state,8000,'gps');
     assert.equal(stay.walkedMeters,undefined);
     assert.equal(Ecology.applyCaretakerTraining(stay),xp);
-    assert.deepEqual(stay.mon,level===3 ? {level:5,xp:175} : {level,xp});
+    assert.deepEqual(stay.mon,level===3 ? {level:6,xp:140} : {level,xp});
   }
   assert.equal(Ecology.applyCaretakerTraining({mon:{level:20},walkedMeters:1600}),2000);
-  assert.equal(Ecology.applyCaretakerTraining({mon:{level:20},walkedMeters:0}),1368);
+  assert.equal(Ecology.applyCaretakerTraining({mon:{level:20},walkedMeters:0}),1130);
   const legacy={mon:{level:40},gainLevels:2};
   Ecology.applyCaretakerTraining(legacy);
   assert.equal(legacy.mon.level,42);

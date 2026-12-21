@@ -34,7 +34,7 @@ test('386 unique species with all battle views, playable moves, field sheets and
   assert.deepEqual([1,2,3].map(g=>Oak.search('',g).length),[151,100,135]);
 });
 
-test('360 habitat scenarios cover exactly the 203 wild additions and their migrations',()=>{
+test('360 habitat scenarios cover exactly the 202 wild additions and their migrations',()=>{
   const wild=new Set(), migration=new Set();
   for(const biome of Object.keys(Ecology.BIOME_META))
     for(const time of ['day','night','dawn','dusk'])
@@ -51,7 +51,11 @@ test('360 habitat scenarios cover exactly the 203 wild additions and their migra
           if(m.evoId) migration.add(m.evoId);
         }
       }
-  assert.equal(wild.size,203);
+  assert.equal(wild.size,202);
+  assert.ok(!wild.has(352));
+  assert.equal(Ecology.createSpecialEncounter(352,env),null);
+  assert.equal(FieldRules.paused(352),true);
+  assert.equal(byId[352].name,'Kecleon');
   for(const id of Data.hooks['Baby egg']) {
     assert.equal(wild.has(id),false);
     for(const mode of ['Idle visitor','Companion']) assert.ok(!Data.hooks[mode].includes(id));
@@ -221,4 +225,46 @@ test('new eggs favor babies without changing the three hatch timers', t => {
   }
   assert.equal(babyCount,60);
   assert.deepEqual(timers,{4:65,10:30,24:5});
+});
+
+test('species yields, trainer bonus, level bars and catch rewards',()=>{
+  for(const sp of Data.SPECIES_LIST) {
+    const target={speciesId:sp.id,level:20};
+    const expected=Math.round(sp.baseXp*20/9.5);
+    assert.equal(Combat.calculateVictoryXp(target,false),expected,sp.name);
+    assert.equal(Combat.calculateVictoryXp(target,true),Math.round(expected*1.5),sp.name);
+  }
+  for(let l=1;l<100;l++) assert.equal(Ecology.xpForNextLevel(l),2*((l+1)**3-l**3));
+  const gain=(level,options)=>Ecology.awardSharedCatchXp([],{level,speciesId:19},null,options).gained;
+  assert.deepEqual([20,40,60,100].map(l=>gain(l)),[23,32,62,122]);
+  assert.equal(gain(60,{firstThrow:true,isNew:true,throwGrade:'EXCELLENT'}),112);
+});
+test('legacy XP moves once, retaining levels, owned Kecleon, daycare and delayed messages',()=>{
+  const old=global.localStorage;
+  const store=new Map();
+  global.localStorage={setItem:(k,v)=>store.set(k,v),getItem:k=>store.get(k)};
+  try {
+    const state=Storage.createDefaultSave();
+    delete state.xpCurve;
+    const member=(uid)=>({uid,level:20,xp:1737,speciesId:352});
+    state.party=[member('lead')]; state.box=[member('pc')];
+    state.caretakerStay={mon:member('care'),trainingXp:1368};
+    state.pokedex[352]={seen:true,caught:true};
+    state.pendingContacts=[{id:'met_hiker',sender:'Hiker',body:'Hi',due:0,afterFarewell:'visitor'}];
+    assert.equal(PokeEco.Progression.deliverContacts(state,Date.now()+100000),false);
+    const start=Date.now();
+    const migrated=Storage.importJson(JSON.stringify(state));
+    Storage.save(migrated);
+    const saved=Storage.load();
+    for (const m of [saved.party[0],saved.box[0],saved.caretakerStay.mon]) {
+      assert.equal(m.level,20);
+      assert.equal(m.xp,1261);
+      assert.equal(m.speciesId,352);
+    }
+    assert.ok(saved.pokedex[352].caught);
+    assert.equal(saved.caretakerStay.trainingXp,1368);
+    assert.equal(PokeEco.Progression.deliverContacts(saved,start+29999),false);
+    assert.equal(PokeEco.Progression.deliverContacts(saved,Date.now()+30001),true);
+    assert.equal(PokeEco.Progression.deliverContacts(saved,Date.now()+30002),false);
+  } finally { global.localStorage=old; }
 });

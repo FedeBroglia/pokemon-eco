@@ -1063,3 +1063,15 @@ button.primary-btn.evolution-ready:not(:disabled) {
 #return-close.primary-btn { color:white; background:#12675f; border:2px solid #144040; border-radius:8px; }
 #return-copy h3 { font-size:18px; }
 #return-copy .reward-row { line-height:1.15; }
+
+/* Specimens stay separate from the handheld item icons. */
+.field-photo.specimen-photo { width: min(150px,48vw); height:128px; object-fit:contain; image-rendering:pixelated; }
+.nurse-preview { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; margin:10px 0 4px; }
+.nurse-preview .party-tile:disabled { min-width:0; display:grid; justify-items:center; gap:2px; font-size:14px; line-height:1.05; padding:4px 1px; opacity:1; background:#f8fbfc; color:#173348; cursor:default; }
+.nurse-preview .party-tile img { height:clamp(34px,6svh,50px); image-rendering:pixelated; }
+.nurse-preview .party-health i { transition:width .66s ease,background .55s; }
+#enc-stage.in-battle-mode #enc-wild-sprite.swimming-hover, #enc-partner-back.swimming-hover { translate:0 -19px; }
+@media (prefers-reduced-motion:no-preference) {
+  #enc-stage.in-battle-mode #enc-wild-sprite.swimming-hover, #enc-partner-back.swimming-hover { animation:swim-back 2.4s ease-in-out infinite alternate; }
+  @keyframes swim-back { from { translate:0 -16px; } to { translate:0 -23px; } }
+}

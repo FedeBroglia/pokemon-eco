@@ -273,9 +273,7 @@
     const padSh = (this.topPadPx || 0) / 3;
     const centerY = (sh + padSh) * 0.5;
     const trueHorizonY = centerY - focalPx * Math.tan(((90 - pitch) * Math.PI) / 180);
-    if (trueHorizonY <= 2) return; // Ground plane fills the entire viewport at this pitch angle!
-
-    const horizonY = Math.min(Math.round(sh * 0.55), Math.round(trueHorizonY + 4));
+    const horizonY = trueHorizonY <= 2 ? 0 : Math.min(Math.round(sh * 0.55), Math.round(trueHorizonY + 4));
 
     // Strictly clip ALL sky elements (Stars, Sun, Moon, 3D Clouds) ABOVE the true horizon line!
     ctx.save();
@@ -447,7 +445,7 @@
     if (this.shadowCtx && this.time !== 'night' && coverage >= 0.22 && this.weather !== 'fog') {
       const sctx = this.shadowCtx;
       const gStep = 3;
-      const startGy = Math.max(0, horizonY + 2);
+      const startGy = horizonY ? horizonY + 2 : 0;
       const maxShadowA = this.weather === 'rain' ? 0.18 : 0.28;
       // Unproject two endpoints once per scan line. Under a pitched, flat map,
       // Mercator coordinates vary linearly across that row. Camera changes
@@ -460,7 +458,7 @@
         return [p.lng/360*40075017/92,Math.asinh(Math.tan(p.lat*Math.PI/180))/(2*Math.PI)*40075017/92];
       };
       for (let py = startGy; py < sh; py += gStep) {
-        const depRad = Math.atan((py - horizonY) / focalPx);
+        const depRad = Math.atan((py - trueHorizonY) / focalPx);
         if (depRad <= 0.03) continue;
         const gDepth = 1.75 / Math.tan(depRad);
         if (gDepth > 18) continue;
