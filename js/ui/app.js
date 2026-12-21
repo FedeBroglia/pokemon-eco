@@ -173,7 +173,7 @@
   let unwinding = false;
 
   function canStepBack() {
-    if (fishingSession || getTopOpenBackModalId()) return true;
+    if (fieldMoves.active || fishingSession || getTopOpenBackModalId()) return true;
     if (!$('encounter-box').hidden) {
       if (continueSummary) return true;
       return activeBattle ? !activeBattle.forcedSwitch && battleSheets.some(id => !$(id).hidden)
@@ -208,7 +208,7 @@
       syncPhoneBack();
     });
     const sync = new MutationObserver(syncPhoneBack);
-    for (const id of [...encounterSheets, ...battleSheets, 'fishing-minigame']) {
+    for (const id of [...encounterSheets, ...battleSheets, 'field-move', 'fishing-minigame']) {
       sync.observe($(id), { attributes: true, attributeFilter: ['hidden'] });
     }
     syncPhoneBack();
@@ -250,6 +250,7 @@
   }
 
   function handleUniversalBack() {
+    if (fieldMoves.active) return fieldMoves.cancel();
     if (fishingSession) return cancelFishingMinigame();
     if (!$('forage-popup-banner').hidden) return $('btn-forage-popup-collect').click();
     if ($('storage-choice').open) return $('storage-choice').close();
@@ -502,6 +503,7 @@
       updateSpriteDepthSorting();
     }
   });
+  const fieldMoves = PokeEco.FieldMoves.create(encounterScene);
   let landscape;
   let mapTileLayer = null;
   let mapMarker = null;
@@ -1884,7 +1886,7 @@
         spawnWildOnMap(true, null, { speciesId: spId, allowSoloOverhead: true, reason: 'Dev Selected Spawn' });
       });
     }
-    $('btn-field-dig').addEventListener('click', function () { handleFieldDig(true); });
+    $('btn-field-dig').addEventListener('click', function () { previewDig(); });
     $('medicine-back').onclick = handleUniversalBack;
     $('btn-sweet-scent').addEventListener('click', function () { handleSweetScent(true); });
     $('btn-spawn-asset').addEventListener('click', handleSpawnObjectOnDemand);
@@ -3778,6 +3780,8 @@
       .filter(function (s) {
         return s && !s.encounter?.landmarkId && !s.isMigration && !s.isOverheadFlock && !s.teleportingOut && (!s.departAt || s.departAt > now);
       })
+      // Keep newly revealed field opponents when an area is already full.
+      .sort((a,b) => Number(!!b.encounter?.fieldMove) - Number(!!a.encounter?.fieldMove))
       .slice(0, 12)
       .map(function (s) {
         const e = s.encounter;
@@ -3801,6 +3805,7 @@
             revealed: !!e.revealed,
             guardedLoot: e.guardedLoot,
             fieldMove: !!e.fieldMove,
+            fieldSource: e.fieldSource,
             level: e.level,
             shiny: !!e.shiny,
             gender: e.gender,
@@ -3893,7 +3898,7 @@
   }
 
   function isCatchScreenActive() {
-    return !!(activeEncounter || encounterLocked || activeBattle || ($('encounter-box') && !$('encounter-box').hidden));
+    return !!(fieldMoves.active || activeEncounter || encounterLocked || activeBattle || ($('encounter-box') && !$('encounter-box').hidden));
   }
 
   function isAnyUiOverlayOpen() {
@@ -5517,7 +5522,7 @@
     const pt = source || randomPointAround(walker.lat, walker.lon, 22, 36, true);
     if (!pt) return;
     // Field move users never override the active battler.
-    if(enc) enc.fieldSource=({cut_bush:'cut',headbutt_tree:'headbutt',smash_rock:'rock_smash'})[source?.kind];
+    if(enc) enc.fieldSource=({cut_bush:'cut',headbutt_tree:'headbutt',smash_rock:'rock_smash',dig_patch:'dig'})[source?.kind];
     return spawnWildOnMap(false, null, { encounter: enc, fieldMove: true, lat: pt.lat, lon: pt.lon,
       forcedState: 'chasing', isOverheadFlock: false });
   }
@@ -6016,12 +6021,7 @@
 
     // 3. Organic In-World Partner Field Ability AI: if your Partner can perform Cut/Smash/Headbutt/Dig on a nearby object (<45m)
     // AND the action is NOT on cooldown, Partner sprints beside it and hops happily (NO "!" exclamation mark!).
-    const ASSET_TO_MO = {
-      cut_bush: { key: 'cut', label: 'Cut', dailyField: 'cutsUsed' },
-      smash_rock: { key: 'rock_smash', label: 'Rock Smash', dailyField: 'rockSmashesUsed' },
-      headbutt_tree: { key: 'headbutt', label: 'Headbutt', dailyField: 'headbuttsUsed' },
-      dig_patch: { key: 'dig', label: 'Dig', dailyField: 'digsUsed' }
-    };
+    const ASSET_TO_MO = PokeEco.FieldMoves.moves;
     const dailyNow = ensureTodayDaily();
     function isMoOnCooldown(moInfo) {
       if (!moInfo) return true;
@@ -6112,7 +6112,7 @@
         // 3b. Field Move Objects (Cut / Rock Smash / Headbutt / Dig):
         // At Full Friendship (255 friendship), Partner OCCASIONALLY (~30%) performs the field move automatically on arrival!
         if (partnerAbilityTarget) {
-          const stillExists = worldAssets.indexOf(partnerAbilityTarget.asset) !== -1;
+          const stillExists = !partnerAbilityTarget.asset.used && worldAssets.indexOf(partnerAbilityTarget.asset) !== -1;
           const dPlayer = stillExists ? WorldApi.haversineMeters(walker.lat, walker.lon, partnerAbilityTarget.asset.lat, partnerAbilityTarget.asset.lon) : 999;
           const moCheck = Ecology.getPartnerMoStatus(partner, partnerAbilityTarget.moveKey);
           const moInfoCur = ASSET_TO_MO[partnerAbilityTarget.asset.kind];
@@ -6127,7 +6127,7 @@
             const a = worldAssets[ai];
             if (a.kind === 'dig_patch' && (env.onWater || env.biome === 'freshwater' || env.biome === 'saltwater')) continue;
             const moInfo = ASSET_TO_MO[a.kind];
-            if (!moInfo || isMoOnCooldown(moInfo)) continue;
+            if (a.used || !moInfo || isMoOnCooldown(moInfo)) continue;
             const moSt = Ecology.getPartnerMoStatus(partner, moInfo.key);
             if (!moSt.unlocked) continue;
             const d = WorldApi.haversineMeters(walker.lat, walker.lon, a.lat, a.lon);
@@ -6143,13 +6143,13 @@
           const cosA = Math.max(0.2, Math.cos((moAsset.lat * Math.PI) / 180));
           partnerTargetLat = moAsset.lat - (5.2 / 111320);
           partnerTargetLon = moAsset.lon - (5.5 / (111320 * cosA));
-          if (isFullFriendship && !moAsset.partnerAutoMoRolled && activeTab === 'play' && !isAnyUiOverlayOpen()) {
+          if (isFullFriendship && !encounterScene.active && !moAsset.partnerAutoMoRolled && activeTab === 'play' && !isAnyUiOverlayOpen()) {
             const dPartnerToMo = WorldApi.haversineMeters(partnerLat, partnerLon, partnerTargetLat, partnerTargetLon);
             if (dPartnerToMo <= 2.4) {
               moAsset.partnerAutoMoRolled = true;
               if (Math.random() < 0.30) {
                 partnerAbilityTarget = null;
-                interactWithWorldAsset(moAsset);
+                interactWithWorldAsset(moAsset, true);
               }
             }
           }
@@ -6296,7 +6296,7 @@
   function clearWorldAssets(includePlanted) {
     const keep = [];
     worldAssets.forEach(function (a) {
-      if (a===fishingSession?.asset || (!includePlanted && a.plantedId)) {
+      if (a===fieldMoves.asset || a===fishingSession?.asset || (!includePlanted && a.plantedId)) {
         keep.push(a);
       } else {
         if (a.marker) a.marker.remove();
@@ -6740,7 +6740,7 @@
     else {
       const keep = [];
       worldAssets.forEach(function (a) {
-        if (a!==fishingSession?.asset && !a.plantedId && WorldApi.haversineMeters(lat, lon, a.lat, a.lon) > 260) {
+        if (a!==fieldMoves.asset && a!==fishingSession?.asset && !a.plantedId && WorldApi.haversineMeters(lat, lon, a.lat, a.lon) > 260) {
           if (a.marker) a.marker.remove();
         } else {
           keep.push(a);
@@ -6810,7 +6810,7 @@
     removeWorldAsset(asset);
   }
 
-  function removeWorldAsset(asset) {
+  function removeWorldAsset(asset, leaveTree = false) {
     if (asset.staticId && state.started) {
       if (!Array.isArray(state.clearedTileAssets)) state.clearedTileAssets = [];
       if (state.clearedTileAssets.indexOf(asset.staticId) === -1) {
@@ -6818,6 +6818,14 @@
         if (state.clearedTileAssets.length > 300) state.clearedTileAssets.shift();
         Storage.save(state);
       }
+    }
+    if (leaveTree) {
+      const el = asset.marker?.getElement();
+      if (el) {
+        el.style.pointerEvents = 'none';
+        el.querySelector('.world-asset-pin')?.removeAttribute('title');
+      }
+      return;
     }
     const idx = worldAssets.indexOf(asset);
     if (idx !== -1) worldAssets.splice(idx, 1);
@@ -7147,8 +7155,42 @@
     });
   }
 
-  function interactWithWorldAsset(asset) {
-    if (fishingSession || asset.used || hmCutInTimerId) return;
+  function useFieldObject(asset, automatic) {
+    const move = PokeEco.FieldMoves.moves[asset.kind];
+    const partner = getLeadPartner();
+    const reason = PokeEco.FieldMoves.check(move,partner,ensureTodayDaily(),env);
+    if (reason) return setFieldLog(reason);
+    function finish() {
+      const daily = ensureTodayDaily();
+      if (asset.used || !worldAssets.includes(asset) || getLeadPartner() !== partner ||
+          PokeEco.FieldMoves.check(move,partner,daily,env)) return;
+      const result = PokeEco.FieldMoves.resolve(asset,state,daily,env,lastTableResult,mimicBush);
+      if (partnerAbilityTarget?.asset === asset) partnerAbilityTarget = null;
+      if (result.encounter) {
+        startSpecialEncounter(result.encounter, move.label + ' revealed ' + result.encounter.species.name + '!', partner, asset);
+      } else if (result.text) {
+        setStatus(result.text);
+        if (automatic) showToast(result.text,null,result.item?.id || result.treasure?.id);
+      }
+      if (automatic && ['cut','rock_smash'].includes(move.key)) animateFieldObject(asset);
+      else removeWorldAsset(asset,move.key === 'headbutt');
+      if (!asset.staticId) Storage.save(state);
+      renderProfileUI();
+      syncFieldMoveControls();
+      return result;
+    }
+    if (automatic) {
+      if (finish()) SoundFx?.playFieldMove(move.key);
+    } else if (!fieldMoves.begin(asset,partner,env.biome,finish)) {
+      setFieldLog('Wait for the map to finish loading, then try again.');
+    } else {
+      // A manual attempt takes priority even when the player later backs out.
+      asset.partnerAutoMoRolled = true;
+    }
+  }
+
+  function interactWithWorldAsset(asset, automatic = false) {
+    if (fishingSession || isCatchScreenActive() || asset.used || hmCutInTimerId) return;
     if (!state.started) {
       setFieldLog('Create your Trainer Profile first to use Field Moves & collect items!');
       setStatus('Create your Trainer Profile first to use Field Moves.');
@@ -7160,138 +7202,9 @@
       return;
     }
 
-    if (asset.kind === 'headbutt_tree') {
-      const daily = ensureTodayDaily();
-      const partner = getLeadPartner();
-      const mo = Ecology.getPartnerMoStatus(partner, 'headbutt');
-      if (!mo.unlocked) {
-        setFieldLog(mo.reason);
-        return;
-      }
-      if ((daily.headbuttsUsed || 0) >= 3) {
-        const pSpH = partner ? Data.SPECIES_BY_ID[partner.speciesId] : null;
-        const pNameH = (partner && (partner.nickname || (pSpH && pSpH.name))) || 'Your Pokémon';
-        setFieldLog(pNameH + ' is tired — try again in a while!');
-        return;
-      }
-      daily.headbuttsUsed = (daily.headbuttsUsed || 0) + 1;
-      const linked = asset.linkedEncounter || null;
-      const res = linked ? { type: 'encounter', encounter: linked } : Ecology.rollHeadbuttOutcome(env);
-      animateFieldObject(asset);
-      Storage.save(state);
-      syncFieldMoveControls();
-      playHmCutIn('headbutt', 'Headbutt', function () {
-        if (res.type === 'coins') {
-          state.pokedollars += res.coins;
-          Storage.save(state);
-          renderProfileUI();
-          showToast(res.text);
-          setStatus(res.text);
-        } else if (res.type === 'item') {
-          state.bag[res.item.id] = (state.bag[res.item.id] || 0) + res.qty;
-          Storage.save(state);
-          renderProfileUI();
-          showToast(res.text, null, res.item.id);
-          setStatus(res.text);
-        } else if (res.encounter) {
-          startSpecialEncounter(res.encounter, linked ? ('Headbutt shook the hiding ' + res.encounter.species.name + ' out of the tree!') : 'Headbutt shook the tree!', partner, asset);
-        }
-      });
-      return;
-    }
-
-    if (asset.kind === 'cut_bush') {
-      const daily = ensureTodayDaily();
-      const partner = getLeadPartner();
-      const mo = Ecology.getPartnerMoStatus(partner, 'cut');
-      if (!mo.unlocked) {
-        setFieldLog(mo.reason);
-        return;
-      }
-      if ((daily.cutsUsed || 0) >= 3) {
-        const pSpC = partner ? Data.SPECIES_BY_ID[partner.speciesId] : null;
-        const pNameC = (partner && (partner.nickname || (pSpC && pSpC.name))) || 'Your Pokémon';
-        setFieldLog(pNameC + ' is tired — try again in a while!');
-        return;
-      }
-      daily.cutsUsed = (daily.cutsUsed || 0) + 1;
-      const linked = asset.linkedEncounter || null;
-      const res = linked ? { type: 'encounter', encounter: linked } : mimicBush(asset)
-        ? {type:'encounter',encounter:Ecology.createSpecialEncounter(185,env,'A tree in disguise!')}
-        : Ecology.rollCutOutcome(env);
-      animateFieldObject(asset);
-      Storage.save(state);
-      syncFieldMoveControls();
-      playHmCutIn('cut', 'Cut', function () {
-        if (res.type === 'coins') {
-          state.pokedollars += res.coins;
-          Storage.save(state);
-          renderProfileUI();
-          showToast(res.text);
-          setStatus(res.text);
-        } else if (res.type === 'item') {
-          state.bag[res.item.id] = (state.bag[res.item.id] || 0) + res.qty;
-          Storage.save(state);
-          renderProfileUI();
-          showToast(res.text, null, res.item.id);
-          setStatus(res.text);
-        } else if (res.encounter) {
-          startSpecialEncounter(res.encounter, linked ? ('Cut flushed the hiding ' + res.encounter.species.name + ' out of the bush!') : 'Cut sliced the thorny plant!', partner, asset);
-        }
-      });
-      return;
-    }
-
-    if (asset.kind === 'smash_rock') {
-      const daily = ensureTodayDaily();
-      const partner = getLeadPartner();
-      const mo = Ecology.getPartnerMoStatus(partner, 'rock_smash');
-      if (!mo.unlocked) {
-        setFieldLog(mo.reason);
-        return;
-      }
-      if ((daily.rockSmashesUsed || 0) >= 3) {
-        const pSpR = partner ? Data.SPECIES_BY_ID[partner.speciesId] : null;
-        const pNameR = (partner && (partner.nickname || (pSpR && pSpR.name))) || 'Your Pokémon';
-        setFieldLog(pNameR + ' is tired — try again in a while!');
-        return;
-      }
-      daily.rockSmashesUsed = (daily.rockSmashesUsed || 0) + 1;
-      const linked = asset.linkedEncounter || null;
-      const res = linked ? { type: 'encounter', encounter: linked } : Ecology.rollRockSmashOutcome(env);
-      PokeEco.FieldJobs.record(state,'smash');
-      animateFieldObject(asset);
-      Storage.save(state);
-      syncFieldMoveControls();
-      playHmCutIn('rock_smash', 'Rock Smash', function () {
-        if (res.type === 'coins') {
-          state.pokedollars += res.coins;
-          Storage.save(state);
-          renderProfileUI();
-          showToast(res.text);
-          setStatus(res.text);
-        } else if (res.type === 'item') {
-          state.bag[res.item.id] = (state.bag[res.item.id] || 0) + res.qty;
-          Storage.save(state);
-          renderProfileUI();
-          showToast(res.text, null, res.item.id);
-          setStatus(res.text);
-        } else if (res.type === 'treasure') {
-          state.treasures[res.treasure.id] = (state.treasures[res.treasure.id] || 0) + 1;
-          Storage.save(state);
-          renderProfileUI();
-          if (activeTab === 'mart') renderMart();
-          showToast(res.text, null, res.treasure.id);
-          setStatus(res.text);
-        } else if (res.encounter) {
-          startSpecialEncounter(res.encounter, linked ? ('Rock Smash uncovered the hiding ' + res.encounter.species.name + '!') : 'Rock Smash shattered the boulder!', partner, asset);
-        }
-      });
-      return;
-    }
+    if (PokeEco.FieldMoves.moves[asset.kind]) return useFieldObject(asset,automatic);
 
     if (asset.kind === 'water_ripple') {
-      if (fishingSession) return;
       faceFishingSpot(asset);
       updateRedSpriteDom(Date.now());
       const rodId = equippedRod();
@@ -7335,40 +7248,6 @@
       if (activeTab === 'mart') renderMart();
       showToast(msg, null, icoId);
       setStatus(msg);
-      return;
-    }
-
-    if (asset.kind === 'dig_patch') {
-      if (asset.linkedEncounter) {
-        const partner = getLeadPartner();
-        const mo = Ecology.getPartnerMoStatus(partner, 'dig');
-        if (!mo.unlocked) { setFieldLog(mo.reason); return; }
-        const daily = ensureTodayDaily();
-        if ((daily.digsUsed || 0) >= 3) {
-          const pSpD = partner ? Data.SPECIES_BY_ID[partner.speciesId] : null;
-          const pNameD = (partner && (partner.nickname || (pSpD && pSpD.name))) || 'Your Pokémon';
-          setFieldLog(pNameD + ' is tired — try again in a while!');
-          return;
-        }
-        daily.digsUsed = (daily.digsUsed || 0) + 1;
-        const linked = asset.linkedEncounter;
-        removeWorldAsset(asset);
-        Storage.save(state);
-        syncFieldMoveControls();
-        playHmCutIn('dig', 'Dig', function () {
-          startSpecialEncounter(linked, 'Dig unearthed the hiding ' + linked.species.name + '!', partner, asset);
-        });
-        return;
-      }
-      const beforeDigs = (state.daily && state.daily.digsUsed) || 0;
-      handleFieldDig(false, asset);
-      const afterDigs = (state.daily && state.daily.digsUsed) || 0;
-      if (afterDigs > beforeDigs) {
-        removeWorldAsset(asset);
-        setFieldLog($('status-line').textContent);
-      } else {
-        setFieldLog($('status-line').textContent);
-      }
       return;
     }
 
@@ -8932,7 +8811,7 @@
         mapGestureDragged = false;
         return;
       }
-      if (fishingSession) return;
+      if (fieldMoves.active || fishingSession) return;
       if (!state.devMode || !state.allowMapTeleport) return;
       const clickLat = ev.lngLat.lat;
       const clickLon = ev.lngLat.lng;
@@ -13400,32 +13279,10 @@
   }
 
   // --- Partner-Only Friendship-Unlocked Dig Field Move (Strictly Blocked on Water!) ---
-  function handleFieldDig(devInstant, source) {
-    if (env.onWater || env.biome === 'freshwater' || env.biome === 'saltwater') {
-      setFieldLog('You cannot use Dig in the middle of the water — head back to dry land!');
-      return;
-    }
+  // Developer preview has no map target and consumes no field charge.
+  function previewDig() {
+    if (env.onWater || ['freshwater','saltwater'].includes(env.biome)) return setFieldLog('Head back to dry land to use Dig.');
     const partner = getLeadPartner();
-    if (!devInstant) {
-      if (!state.started) {
-        setStatus('Create a Trainer Profile above to use Dig!');
-        return;
-      }
-      const mo = Ecology.getPartnerMoStatus(partner, 'dig');
-      if (!mo.unlocked) {
-        setFieldLog(mo.reason);
-        return;
-      }
-      const daily = ensureTodayDaily();
-      const used = daily.digsUsed || 0;
-      if (used >= 3) {
-        const pSpDig = partner ? Data.SPECIES_BY_ID[partner.speciesId] : null;
-        const pNameDig = (partner && (partner.nickname || (pSpDig && pSpDig.name))) || 'Your Pokémon';
-        setFieldLog(pNameDig + ' is tired — try again in a while!');
-        return;
-      }
-      daily.digsUsed = used + 1;
-    }
     state.stats.digsTotal = (state.stats.digsTotal || 0) + 1;
     const res = Ecology.rollDigOutcome(env, lastTableResult);
     Storage.save(state);
@@ -13453,7 +13310,7 @@
         showToast(res.text, null, res.item.id);
         setStatus(res.text);
       } else if (res.type === 'encounter' && res.encounter) {
-        startSpecialEncounter(res.encounter, 'Dig startled a burrowing Pokémon!', partner, source);
+        startSpecialEncounter(res.encounter, 'Dig startled a burrowing Pokémon!', partner);
       }
     });
   }
@@ -14229,7 +14086,7 @@
   }
 
   function tickTrainerNpcs(dtSec, now) {
-    if (!trainerNpcs.length || !walker) return;
+    if (fieldMoves.active || !trainerNpcs.length || !walker) return;
     const fade = getFadeDistancesNow();
     const cosL = Math.max(0.2, Math.cos((walker.lat * Math.PI) / 180));
 

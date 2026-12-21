@@ -178,16 +178,16 @@
       // The shadow expands about a fixed center even as sprites finish loading.
       // Match the encounter's ground contact, including the existing CSS
       // shift into the upper-right battle position. Never move the hit zones.
-      const h = s.fishing ? field.clientHeight : stage.clientHeight;
+      const h = s.fishing || s.action ? field.clientHeight : stage.clientHeight;
       // The sprite is hidden during shakes and the result. Its zero layout
       // height must never pull the camera away from the landing spot.
       let base = 0;
-      if (!s.fishing) {
+      if (!s.fishing && !s.action) {
         s.pinHeight = pin.offsetHeight || s.pinHeight || parseFloat(getComputedStyle(pin).height);
         base = s.pinHeight/2 - parseFloat(getComputedStyle(pin).getPropertyValue('--foot-offset'));
       }
-      const x = battle ? 56 : 0;
-      const y = s.fishing ? -h*.06 : h*0.04 + (battle ? base*0.84 - 68 : base);
+      const x = s.action ? Math.min(field.clientWidth*.19,140) : battle ? 56 : 0;
+      const y = s.action ? -h*.035 : s.fishing ? -h*.06 : h*0.04 + (battle ? base*0.84 - 68 : base);
       const padding = {top:Math.max(0,2*y),bottom:Math.max(0,-2*y),left:2*x,right:0};
       const arc = drift ? s.side * (.65 + Math.random()*1.45) : 0;
       const zoom = Math.max(20.05,s.home.zoom+1.9) + (drift ? (Math.random()-.5)*.09 : 0);
@@ -202,7 +202,7 @@
       clearTimeout(s.hideMarker);
       s.wipe?.remove();
       s.marker?.classList.remove('encounter-target');
-      box.classList.remove('enc-arriving');
+      s.overlay.classList.remove('enc-arriving');
       stage.inert = false;
     }
     function restore(s) {
@@ -251,6 +251,7 @@
         if (fishingBox.hidden) leave();
         return;
       }
+      if (s.action) return;
       if (box.hidden) return leave();
       const focus = stage.classList.contains('catch-focus');
       document.body.classList.toggle('enc-throw-focus',focus);
@@ -291,9 +292,10 @@
     observer.observe(ball,{attributes:true,attributeFilter:['hidden']});
     observer.observe(stage,{attributes:true,attributeFilter:['class']});
 
-    function enter(target, biome, battle = false, fishing = false) {
+    function enter(target, biome, battle = false, fishing = false, action = null) {
+      const overlay = action || (fishing ? fishingBox : box);
       const map = getMap();
-      if (!map || !field.clientHeight || (fishing ? fishingBox : box).hidden || !Number.isFinite(target?.lat) || !Number.isFinite(target.lon)) return;
+      if (!map || !field.clientHeight || overlay.hidden || !Number.isFinite(target?.lat) || !Number.isFinite(target.lon)) return;
       if (map.getCanvas().width === 0 || !map.getStyle()?.layers?.length) return;
       // A hooked encounter inherits the fishing camera and the original
       // return position. No trip to the overworld between reel and catch.
@@ -315,7 +317,7 @@
       map.stop();
       const home = {center:map.getCenter(),zoom:map.getZoom(),pitch:map.getPitch(),
         bearing:map.getBearing(),padding:map.getPadding()};
-      const s = current = {map,point,home,battle,fishing,focus:false,pinned:false,maxZoom:map.getMaxZoom(),undo:[],marker:target.marker?.getElement()};
+      const s = current = {map,point,home,battle,action,overlay,fishing,focus:false,pinned:false,maxZoom:map.getMaxZoom(),undo:[],marker:target.marker?.getElement()};
       s.done = () => restore(s);
       s.pinBall = () => pinBall(s);
       s.resize = () => { if (current === s && !s.leaving) frame(s,0); };
@@ -324,6 +326,16 @@
         mask(s);
         map.setMaxZoom(Math.max(fishing?22:21,s.maxZoom));
         if (fishing) attachFishing(s);
+        if (action) {
+          const place = () => {
+            const {x,y} = map.project(point);
+            action.style.setProperty('--target-x', x+'px');
+            action.style.setProperty('--target-y', y+'px');
+          };
+          map.on('move', place);
+          s.detach = () => map.off('move', place);
+          place();
+        }
         map.on('resize',s.resize);
         document.getElementById('toast-stack')?.replaceChildren();
         document.body.classList.add('field-encounter');
@@ -336,11 +348,12 @@
           const accent = !['water','pond'].includes(name) && water ? (biome==='freshwater'?'pond':'water') :
             types.includes('Rock') && name==='grass'?'mountain': types.includes('Bug') && name==='grass'?'longgrass':null;
           s.wipe = foreground(name,accent);
-          if (s.wipe) box.appendChild(s.wipe);
-          box.classList.add('enc-arriving');
+          if (s.wipe) overlay.appendChild(s.wipe);
+          overlay.classList.add('enc-arriving');
           s.intro = setTimeout(() => finishIntro(s),900);
         }
         frame(s,780);
+        return true;
       } catch (error) {
         // Keep the ordinary encounter backdrop usable if the map is unavailable.
         console.warn('Encounter scenery unavailable',error);
@@ -348,7 +361,10 @@
         restore(s);
       }
     }
-    return {enter, fish: target => enter(target,'freshwater',false,true), get active(){return !!current;}};
+    return {enter,
+      action: (target,biome,overlay) => enter(target,biome,true,false,overlay),
+      endAction: () => { if (current?.action) leave(); },
+      fish: target => enter(target,'freshwater',false,true), get active(){return !!current;}};
   }
   P.EncounterScene = {create,terrainAt};
 })(window.PokeEco);

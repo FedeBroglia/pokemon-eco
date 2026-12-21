@@ -1,0 +1,161 @@
+// Manual field actions share the battle camera but never create a battle.
+(function (P) {
+  'use strict';
+  const moves = {
+    cut_bush:      {key:'cut', label:'Cut', dailyField:'cutsUsed', hits:4},
+    smash_rock:    {key:'rock_smash', label:'Rock Smash', dailyField:'rockSmashesUsed', hits:6},
+    dig_patch:     {key:'dig', label:'Dig', dailyField:'digsUsed', hits:5},
+    headbutt_tree: {key:'headbutt', label:'Headbutt', dailyField:'headbuttsUsed', hits:3}
+  };
+
+  function check(move, partner, daily, env) {
+    const mo = P.Ecology.getPartnerMoStatus(partner, move.key);
+    if (!mo.unlocked) return mo.reason;
+    if (move.key === 'dig' && (env.onWater || ['freshwater','saltwater'].includes(env.biome)))
+      return 'Head back to dry land to use Dig.';
+    if ((daily[move.dailyField] || 0) >= 3)
+      return (partner.nickname || P.Data.SPECIES_BY_ID[partner.speciesId].name) + ' is tired. Rest at a Pokémon Center or try tomorrow.';
+    return '';
+  }
+
+  function resolve(asset, state, daily, env, table, mimic) {
+    if (asset.used) return;
+    const move = moves[asset.kind];
+    const roll = {
+      cut: () => mimic(asset)
+        ? {type:'encounter', encounter:P.Ecology.createSpecialEncounter(185,env,'A tree in disguise!')}
+        : P.Ecology.rollCutOutcome(env),
+      rock_smash: () => P.Ecology.rollRockSmashOutcome(env),
+      headbutt: () => P.Ecology.rollHeadbuttOutcome(env),
+      dig: () => P.Ecology.rollDigOutcome(env,table)
+    };
+    const result = asset.linkedEncounter ? {type:'encounter', encounter:asset.linkedEncounter} : roll[move.key]();
+    asset.used = true;
+    daily[move.dailyField] = (daily[move.dailyField] || 0) + 1;
+    if (move.key === 'rock_smash') P.FieldJobs.record(state,'smash');
+    if (move.key === 'dig') state.stats.digsTotal = (state.stats.digsTotal || 0) + 1;
+    if (result.type === 'coins') state.pokedollars += result.coins;
+    if (result.type === 'item') state.bag[result.item.id] = (state.bag[result.item.id] || 0) + result.qty;
+    if (result.type === 'treasure') state.treasures[result.treasure.id] = (state.treasures[result.treasure.id] || 0) + 1;
+    return result;
+  }
+
+  function create(camera) {
+    const $ = id => document.getElementById(id);
+    const overlay = $('field-move'), target = $('move-target'), object = $('move-object');
+    const partner = $('move-partner'), meter = $('move-meter'), drop = $('move-drop');
+    const back = $('move-back'), tip = $('move-tip');
+    const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let current = null, hold, timer;
+    function stopHold() { clearTimeout(hold); }
+    function close() {
+      if (!current) return;
+      stopHold();
+      clearTimeout(timer);
+      const previous = current.focus;
+      current = null;
+      overlay.hidden = true;
+      camera.endAction();
+      previous?.focus?.({preventScroll:true});
+    }
+    function cancel() {
+      if (!current?.done) close();
+    }
+    function begin(asset, mon, biome, commit) {
+      if (current || camera.active) return;
+      const move = moves[asset.kind];
+      current = {asset,move,commit,hits:0,focus:document.activeElement};
+      overlay.dataset.kind = asset.kind;
+      back.disabled = target.disabled = false;
+      drop.hidden = true;
+      drop.replaceChildren();
+      object.className = '';
+      object.querySelectorAll('span,i').forEach(el => el.remove());
+      object.querySelector('img').src = asset.kind==='smash_rock' ? 'assets/field/breakable_rock.png'
+        : P.GbaAssets.getWorldAssetUrl(asset.kind,asset.subType,0);
+      const sprite = partner.querySelector('img');
+      sprite.alt = mon.nickname || P.Data.SPECIES_BY_ID[mon.speciesId].name;
+      sprite.onerror = () => { sprite.onerror = null; sprite.src = P.Data.getFallbackSpriteUrl(mon.speciesId,!!mon.shiny); };
+      sprite.src = P.Data.getGen5AnimatedUrl(mon.speciesId,!!mon.shiny,true,mon.form);
+      $('move-name').textContent = move.label;
+      meter.replaceChildren(...Array.from({length:move.hits},()=>document.createElement('span')));
+      target.setAttribute('aria-label',move.label + ' with ' + sprite.alt);
+      tip.textContent = 'Tap or hold the ' + ({cut:'tree',rock_smash:'rock',dig:'patch',headbutt:'tree'})[move.key];
+      overlay.hidden = false;
+      if (!camera.action(asset,biome,overlay)) { close(); return; }
+      target.focus({preventScroll:true});
+      return true;
+    }
+    function strike() {
+      const s = current;
+      if (!s || s.done || overlay.classList.contains('enc-arriving') || document.hidden) return;
+      meter.children[s.hits++].classList.add('filled');
+      if (!reduced()) {
+        const heavy = s.move.key==='rock_smash' || s.move.key==='dig';
+        const shake = heavy ? 'translate(6px,-3px)' : 'rotate(10deg)';
+        object.animate([{transform:'none'},{transform:shake},{transform:heavy?'translateX(-5px)':'rotate(-7deg)'},{transform:'none'}],180);
+        partner.animate([{transform:'none'},{transform:'translate(12%,-7%)'},{transform:'none'}],185);
+      }
+      if (s.hits < s.move.hits) return;
+      s.done = true;
+      stopHold();
+      back.disabled = target.disabled = true;
+      const result = s.commit();
+      if (!result) return close();
+      P.SoundFx?.playFieldMove(s.move.key);
+      if (['cut','rock_smash'].includes(s.move.key)) {
+        const frames = document.createElement('span');
+        frames.className = 'breaking-frames';
+        object.append(frames);
+      }
+      object.className = 'field-impact ' + s.asset.kind;
+      if (!reduced()) {
+        for (let i=-2;i<=2;i++) {
+          const bit = document.createElement('i');
+          bit.style.setProperty('--dx',i*32+'px');
+          bit.style.setProperty('--dy',(-32-Math.abs(i)*9)+'px');
+          bit.style.animationDelay = (90+Math.abs(i)*45)+'ms';
+          object.append(bit);
+        }
+      }
+      const enc = result.encounter;
+      const item = result.item || result.treasure;
+      drop.className = result.type;
+      if (result.type === 'coins') drop.textContent = '+' + result.coins + '₽';
+      else if (enc || item) {
+        const img = new Image();
+        img.alt = enc?.species.name || item?.name;
+        img.src = enc ? P.Data.getFallbackSpriteUrl(enc.speciesId,!!enc.shiny) : P.GbaAssets.getItemIconUrl(item.id);
+        drop.append(img);
+      }
+      timer = setTimeout(() => {
+        drop.hidden = false;
+        tip.textContent = enc ? 'A wild ' + enc.species.name + ' appeared!' : (result.text || 'Nothing here this time.');
+        timer = setTimeout(close,1250);
+      },reduced()?0:460);
+    }
+    target.addEventListener('pointerdown', e => {
+      if (!e.isPrimary || e.button!==0 || !current || current.done) return;
+      e.preventDefault();
+      target.setPointerCapture(e.pointerId);
+      strike();
+      function repeat() {
+        strike();
+        if (current && !current.done) hold = setTimeout(repeat,220);
+      }
+      if (current && !current.done) hold = setTimeout(repeat,430);
+    });
+    for (const type of ['pointerup','pointercancel','lostpointercapture']) target.addEventListener(type,stopHold);
+    target.addEventListener('click',e => { if (e.detail===0) strike(); });
+    target.addEventListener('contextmenu',e => e.preventDefault());
+    back.addEventListener('click',cancel);
+    overlay.addEventListener('keydown',e=>{
+      if (e.key==='Escape') { e.preventDefault(); e.stopPropagation(); cancel(); }
+      if (e.key==='Tab') { e.preventDefault(); (document.activeElement===back ? target : back).focus(); }
+    });
+    window.addEventListener('blur',stopHold);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden) {stopHold(); if(current?.done) close();}});
+    return {begin,cancel,get active(){return !!current;},get asset(){return current?.asset;}};
+  }
+  P.FieldMoves = {moves,check,resolve,create};
+})(window.PokeEco);

@@ -13,7 +13,7 @@
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="styles/main.css?v=fishing1" />
-  <link rel="stylesheet" href="styles/mobile.css?v=winter1" />
+  <link rel="stylesheet" href="styles/mobile.css?v=field1" />
 </head>
 <body class="play-mode awaiting-location">
   <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
@@ -1050,6 +1050,17 @@
     <form method="dialog"><button class="primary-btn" autofocus>Continue</button></form>
   </dialog>
 
+  <section id="field-move" role="dialog" aria-modal="true" aria-labelledby="move-name" hidden>
+    <div class="move-stage">
+      <div class="move-status"><strong id="move-name"></strong><div id="move-meter"></div></div>
+      <button type="button" id="move-back">Back</button>
+      <div id="move-partner"><img alt=""></div>
+      <button type="button" id="move-target"><span id="move-object"><img alt=""></span></button>
+      <div id="move-drop" hidden></div>
+      <div id="move-tip" role="status"></div>
+    </div>
+  </section>
+
   <section id="fishing-minigame" aria-label="Fishing" hidden>
     <div class="fishing-top">
       <button type="button" id="btn-fishing-cancel" aria-label="Stop fishing">‹ Back</button>
@@ -1389,8 +1400,9 @@
   <script defer src="js/ui/moveEditor.js?v=regions1"></script>
   <script defer src="js/ui/inbox.js?v=shore1"></script>
   <script defer src="js/data/encounterTerrain.js?v=regions1"></script>
-  <script defer src="js/ui/encounterScene.js?v=shore1"></script>
-  <script defer src="js/ui/app.js?v=winter1"></script>
+  <script defer src="js/ui/encounterScene.js?v=field1"></script>
+  <script defer src="js/ui/fieldMoves.js?v=field1"></script>
+  <script defer src="js/ui/app.js?v=field1"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

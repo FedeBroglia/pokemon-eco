@@ -123,6 +123,12 @@ Start with a short record in the change description. Include the stable ID, name
 - [ ] For each trainer, compare their introduction, first message, advice and mission follow-up. Each should have a distinct purpose.
 - [ ] Check seasonal probabilities after normalization, both local date boundaries, warm and polar habitats, excluded terrain, disabled species and migration eligibility.
 
+## Field moves and trainer writing
+
+- [ ] For a new field object, define the partner requirement, terrain, charges, hit count, source and rewards. Verify tap, hold, cancel, automatic use, motion preferences and camera restoration.
+- [ ] Check a linked encounter, an item, money and a mission counter. Rapid taps or a reload must never duplicate rewards. Verify the supplied art in idle, impact and reveal frames.
+- [ ] Review the trainer draft, question, situational reply, prerequisites and ordered objectives. Check every reward against live item IDs and verify the chat and mission claim share saved progress. Workshop approval alone does not change the game.
+
 ## Before release
 
 Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `git diff --check`. Exercise a phone-sized layout with simulated GPS, an old save and a new save. Test back navigation, reduced motion and missing network data. Update changed script and stylesheet versions in `index.html`. For an approved release verify that Pages serves the tested files.
