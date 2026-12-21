@@ -296,6 +296,7 @@
   }
 
   // Draws one crisp pixel-art frame onto the given <canvas> element
+  const lastPaint = new WeakMap();
   function drawSpriteFrame(canvas, opts) {
     if (!canvas || !opts) return false;
     const spec = resolveAnimSpec(opts.speciesId, opts.animPrefs || ['Idle', 'Walk']);
@@ -307,9 +308,6 @@
     const ctx = canvas.getContext('2d');
     const cw = canvas.width;
     const ch = canvas.height;
-    ctx.clearRect(0, 0, cw, ch);
-    ctx.imageSmoothingEnabled = false;
-
     // PMD 'Idle' sheets are playful emotes/hops that loop every ~0.8s by default.
     // Extending frame 0's calm rest pause to ~3.5s makes standing Pokémon stand calmly
     // and only do an occasional cute idle emote/hop instead of jumping non-stop!
@@ -322,6 +320,15 @@
     const frameIdx = pickFrameIndex(effDurations, opts.elapsedMs || 0) % sheet.cols;
     const rowIdx = headingRadToPmdRow(opts.headingRad, sheet.rows);
 
+    // Only reuse a still grounded frame. Animated lift, shiny effects and
+    // burrowing must keep painting even when the same source frame repeats.
+    const steady = opts.elevationMode==='grounded' && !opts.shiny;
+    const old = lastPaint.get(canvas);
+    if (steady && old && old.sheet===sheet && old.frame===frameIdx && old.row===rowIdx &&
+        old.cw===cw && old.ch===ch && old.result.animUsed===spec.animName) return old.result;
+    ctx.clearRect(0,0,cw,ch);
+    ctx.imageSmoothingEnabled=false;
+    if (!steady && old) lastPaint.delete(canvas);
     const sx = frameIdx * spec.w;
     const sy = rowIdx * spec.h;
 
@@ -422,7 +429,9 @@
     }
 
     const top = dy + (sheet.topByFrame[rowIdx * sheet.cols + frameIdx] || 0) * scale;
-    return { top, animUsed: spec.animName, fileAnimUsed: spec.fileAnimName, rows: sheet.rows, cols: sheet.cols };
+    const result={ top, animUsed: spec.animName, fileAnimUsed: spec.fileAnimName, rows: sheet.rows, cols: sheet.cols };
+    if (steady) lastPaint.set(canvas,{sheet,frame:frameIdx,row:rowIdx,cw,ch,result});
+    return result;
   }
 
   // Preload common animations for a species (Walk, Idle, Sleep) so transitions are instant!

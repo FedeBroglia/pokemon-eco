@@ -806,6 +806,12 @@
           boost('Rival territory',side===id%2?1.6:.65);
         }
       }
+      // Keep a small chance of a shore sighting even for deep-water specialists.
+      const depth = deepWater[sp.id];
+      if (depth) {
+        weight *= depth;
+        reasons.push('Deep water · try fishing ×'+depth);
+      }
       if (typeof sp.weightMult === 'number' && sp.weightMult !== 1.0) {
         weight *= sp.weightMult;
         reasons.push('Abundance Multiplier ×' + sp.weightMult.toFixed(2));
@@ -1646,6 +1652,7 @@
   const MOON_BALL_SPECIES = { 29:1,30:1,31:1,32:1,33:1,34:1,35:1,36:1,39:1,40:1 };
 
   // Full 21-Ball Mainline Catch Rate Calculator
+  const routeRegulars = new Set([10,13,16,19,21,161,163,165,167,261,263,265,276]);
   function computeCatchBallInfo(encounter, ballId, berryId, ctx) {
     const ball = PokeEco.Data.ITEMS[ballId] || PokeEco.Data.ITEMS.poke_ball;
     const berry = berryId ? PokeEco.Data.ITEMS[berryId] : null;
@@ -1728,7 +1735,9 @@
     }
 
     // Slightly tighter base catch curve so Great, Ultra, specialized Poké Balls, Berries & Combat weakening genuinely matter!
-    const baseRatio = Math.max(0.045, Math.min(0.74, (sp.catchRate / 260) * 0.78));
+    const novice = c.firstCatch || routeRegulars.has(sp.id);
+    const baseRatio = Math.max(0.045, Math.min(0.74, (sp.catchRate / 260) * 0.78))
+      * (!novice && sp.catchRate >= 200 ? .85 : 1);
     const levelPenalty = Math.max(0.60, 1 - encounter.level * 0.0075);
     const berryMult = berry && berry.mult ? berry.mult : 1.0;
     const combo = getCatchComboBonus(c.catchCombo, sp.id);
@@ -2146,6 +2155,42 @@
     return mon;
   }
 
+  const deepWater = {
+    170:.22,211:.22,223:.22,318:.22,339:.22,341:.22,349:.12,370:.22,
+    171:.07,224:.07,319:.07,340:.07,342:.07,366:.07,369:.07
+  };
+
+  // Weights are relative to other Pokémon on a successful hook. The best
+  // rod is equipped automatically, so upgrades retain every earlier catch.
+  function fishingPool(rod, env={}, now=Date.now()) {
+    const sea = ['saltwater','beach'].includes(env.biome);
+    if (rod!=='good_rod' && rod!=='super_rod') {
+      return sea ? [[129,72],[72,15],[98,9],[116,4]]
+        : [[129,72],[60,12],[118,9],[54,5],[194,2]];
+    }
+    const good = sea ? [
+      [129,10],[72,7],[98,6],[116,9],[90,9],[120,7],[86,4],[170,env.time==='night'?12:6],
+      [211,6],[223,9],[222,3],[320,4],[370,8],[226,3],[363,3],[79,2],[73,2]
+    ] : [
+      [129,10],[60,6],[118,6],[54,4],[194,7],[79,6],[98,4],[183,6],[61,4],[119,3],
+      [339,10],[341,9],[318,9],[283,5],[270,5],[195,2],[55,2]
+    ];
+    if (!sea) {
+      const week=Math.floor(now/604800000);
+      const eddy=Math.abs(Math.floor((env.lat||0)*250)+Math.floor((env.lon||0)*250)+week)%7===0;
+      good.push([349,eddy?6:1]);
+    }
+    if (rod==='good_rod') return good;
+    const deep = sea ? [
+      [117,10],[99,9],[121,3],[73,5],[91,3],[130,7],[131,3],[147,5],[148,2],
+      [171,11],[224,12],[366,10],[369,env.tempC<15 && env.time==='night'?4:1],[319,7],[80,5]
+    ] : [
+      [130,11],[119,9],[61,7],[55,7],[80,9],[147,8],[148,2],[131,3],[319,10],
+      [340,12],[342,12],[349,4],[184,6],[62,2]
+    ];
+    return deep.concat(good.map(([id,weight])=>[id,id===129?1:weight*.38]));
+  }
+
   function rollFishingOutcome(rodId, env) {
     // Non-zero chance to catch nothing — reduced significantly with better Rods!
     const missChance = rodId === 'super_rod' ? 0.07 : (rodId === 'good_rod' ? 0.16 : 0.28);
@@ -2169,34 +2214,7 @@
       return { type: 'item', item: PokeEco.Data.ITEMS[id], qty: 1, text: 'Fished up 1× ' + PokeEco.Data.ITEMS[id].name + '!' };
     }
 
-    const isSalt = env && (env.biome === 'saltwater' || env.biome === 'beach');
-    let pool;
-    if (rodId === 'super_rod') {
-      pool = isSalt
-        ? [[117, 14], [99, 14], [121, 12], [73, 14], [91, 10], [130, 14], [131, 8], [147, 8], [148, 3], [80, 9]]
-        : [[130, 18], [119, 16], [61, 16], [55, 14], [80, 12], [147, 12], [148, 4], [131, 6], [129, 8]];
-    } else if (rodId === 'good_rod') {
-      pool = isSalt
-        ? [[72, 20], [98, 18], [116, 18], [120, 16], [90, 14], [86, 10], [129, 18]]
-        : [[60, 22], [118, 22], [54, 18], [79, 14], [98, 10], [61, 8], [129, 22]];
-    } else {
-      pool = isSalt
-        ? [[129, 65], [72, 18], [98, 12], [116, 8]]
-        : [[129, 68], [60, 16], [118, 14], [54, 6]];
-    }
-    const advanced = rodId==='super_rod', basic = rodId==='old_rod';
-    if (isSalt) {
-      pool.push([170,env.time==='night'?13:5],[223,10],[211,6]);
-      if (!basic) pool.push([222,5],[320,4],[366,5],[370,8]);
-      if (advanced) pool.push([171,8],[224,8],[369,env.tempC<15 && env.time==='night'?4:1]);
-    } else {
-      pool.push([194,9],[339,10],[341,7]);
-      if (!basic) {
-        const week=Math.floor(Date.now()/604800000);
-        const eddy=Math.abs(Math.floor((env.lat||0)*250)+Math.floor((env.lon||0)*250)+week)%7===0;
-        pool.push([318,7],[349,eddy?6:1]);
-      }
-    }
+    const pool = fishingPool(rodId,env);
     const sid = pickWeightedId(pool);
     const rodName = PokeEco.Data.ITEMS[rodId] ? PokeEco.Data.ITEMS[rodId].name : 'Old Rod';
     return { type: 'encounter', encounter: createSpecialEncounter(sid, env, 'Hooked with ' + rodName + '!') };
@@ -2465,7 +2483,7 @@
     rollHeadbuttOutcome: rollHeadbuttOutcome,
     rollCutOutcome: rollCutOutcome,
     rollRockSmashOutcome: rollRockSmashOutcome,
-    rollFishingOutcome: rollFishingOutcome,
+    fishingPool, rollFishingOutcome: rollFishingOutcome,
     rollGroundItemBall: rollGroundItemBall,
     getHiddenItemForCell: getHiddenItemForCell,
     isAggressiveNature: isAggressiveNature,

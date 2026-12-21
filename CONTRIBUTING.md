@@ -129,6 +129,12 @@ Start with a short record in the change description. Include the stable ID, name
 - [ ] Check a linked encounter, an item, money and a mission counter. Rapid taps or a reload must never duplicate rewards. Verify the supplied art in idle, impact and reveal frames.
 - [ ] Review the trainer draft, question, situational reply, prerequisites and ordered objectives. Check every reward against live item IDs and verify the chat and mission claim share saved progress. Workshop approval alone does not change the game.
 
+## Returning players and field balance
+
+- [ ] Verify catch rates before and after the first catch, early-route exceptions, disabled encounters, special hooks, both water types and the best-rod upgrade path. Keep earlier fish obtainable.
+- [ ] Check return visits under 20 seconds, around 30 seconds and past five minutes. Test location changes, expiring spawns, no GPS, previously claimed mail, Repel and a suspended encounter or idle mode. Never pay the same event twice.
+- [ ] Test shared partner prompt space, alert cooldown, ground contact, split evolutions, active party and PC shortcuts. Compare map projections on a stationary and moving camera. Recheck cached PC cards after rename, favorite, transfer and new evolution availability.
+
 ## Before release
 
 Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `git diff --check`. Exercise a phone-sized layout with simulated GPS, an old save and a new save. Test back navigation, reduced motion and missing network data. Update changed script and stylesheet versions in `index.html`. For an approved release verify that Pages serves the tested files.

@@ -103,7 +103,7 @@
       ],
       fisherman: [
         ['Casting a line', ['Watch the water. See those little rings? That’s where I’d cast.', 'One lure per cast. The Mart sells them singly or in packs of five once you’ve earned a rod.']],
-        ['Better rods', ['A better rod won’t teach you to read the water. Show me a few different Water types first.', 'Check Missions and I’ll tell you how close you are. Your best rod is always ready to cast.']]
+        ['Better rods', ['A Good Rod gets you past the Magikarp. Try a river for Barboach or head out to sea for Remoraid.', 'With a Super Rod, try the riverbed for Crawdaunt or cast out to sea for Clamperl.']]
       ],
       bug_catcher: [
         ['Where to look', ['I found a Caterpie on my SOCK once!', 'Try the woods after rain. Check under the leaves, too. That’s where the really tiny ones hide!']],
@@ -121,8 +121,8 @@
     };
     const requests = {
       old_rod: 'My old rod has seen me through a lot. Show me one Water species in your Pokédex and I’ll know you’re serious.',
-      good_rod: 'Still reckon you can beat my record? I’ll trust you with my Good Rod once you’ve registered ' + Progression.rods.good_rod + ' species, including ' + Progression.waterGoals.good_rod + ' different Water types.',
-      super_rod: 'The biggest one I ever caught took this rod halfway across the lake! Show me ' + Progression.rods.super_rod + ' species, including ' + Progression.waterGoals.super_rod + ' different Water types, and it’s yours.',
+      good_rod: 'Had your fill of Magikarp? My Good Rod can reach Carvanha and Chinchou. It’s yours once you’ve registered ' + Progression.rods.good_rod + ' species, including ' + Progression.waterGoals.good_rod + ' different Water types.',
+      super_rod: 'This one goes deep enough for Whiscash and Clamperl! Show me ' + Progression.rods.super_rod + ' species, including ' + Progression.waterGoals.super_rod + ' different Water types, and it’s yours.',
       bug_survey: 'Can I peek at your Pokédex? I need three different Bug Pokémon for my notebook!'
     };
     let current = null, view = 'messages', limit = 12, previousScroll = 0;
@@ -293,7 +293,8 @@
       // Early trainer messages pointed at a call button that has since moved.
       const staleRod = m.contact==='fisherman' && m.id?.startsWith('ready_') &&
         Progression.mission(getState(),'fisherman')?.id === m.id.slice(6) && !Progression.mission(getState(),'fisherman').ready;
-      const body = fossil ? fossil.desc : staleRod ? 'Bring your Pokédex down to the pier. Let’s see how many kinds of Water Pokémon you’ve found!' :
+      const evolving=m.evolutionReport && [...getState().party,...getState().box].find(p=>p.uid===m.monUid && p.evolutionNotice?.length);
+      const body = evolving ? (evolving.nickname || Data.SPECIES_BY_ID[evolving.speciesId].name)+' can evolve!' : fossil ? fossil.desc : staleRod ? 'Bring your Pokédex down to the pier. Let’s see how many kinds of Water Pokémon you’ve found!' :
         m.id === 'sleep_ready' && !getState().bag.poke_flute ?
         'I think I’ve found a melody that might wake our friend. Open Missions to finish our research.' :
         m.contact && !m.exchange ? String(m.body || '')
@@ -303,8 +304,20 @@
       heading.append(element('strong','',staleRod ? 'Fishing survey' : title), element('small','',m.date));
       card.append(heading, P.TypeIcons.inText(element('div', '', body)));
       photo(card,m.attachment);
-      if (m.evolutionReport && [...getState().party,...getState().box].some(p=>p.uid===m.monUid && p.evolutionNotice?.length))
-        card.appendChild(button('View evolution',()=>openEvolution(m.monUid),'primary-btn'));
+      if (evolving) {
+        const line=element('div','evolution-line');
+        function picture(id,shadow) {
+          const img=element('img',shadow?'evo-shadow':'');
+          img.src=Data.getFallbackSpriteUrl(id,!!evolving.shiny && !shadow);
+          img.alt=shadow?'Possible evolution':Data.SPECIES_BY_ID[id].name;
+          return img;
+        }
+        line.append(picture(evolving.speciesId,false),element('span','','→'));
+        const branches=element('div','evolution-branches');
+        for (const id of evolving.evolutionNotice) branches.append(picture(id,true));
+        line.append(branches);
+        card.append(line,button('View evolution',()=>openEvolution(m.monUid),'primary-btn evolution-ready'));
+      }
       if ((m.missionId || m.id==='sleep_ready') && !pending) {
         const inst = getState().missions?.active?.find(a=>a.id===(m.missionId || Missions.sleepStudy));
         const stage = Missions.stageOf(inst);
