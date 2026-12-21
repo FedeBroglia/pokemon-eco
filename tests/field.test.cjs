@@ -722,7 +722,7 @@ test('field pairs, evolved wild floors and weather windows', () => {
   assert.equal(Ecology.companion(79,[],()=>.9),null);
   assert.equal(Ecology.companion(46,[],()=>0),null);
   assert.equal(Ecology.evolutionFloor(149),55);
-  assert.equal(Ecology.evolutionFloor(65),16);
+  assert.equal(Ecology.evolutionFloor(65),30);
   assert.ok(Ecology.createSpecialEncounter(6,{partyLevel:1}).level>=36);
   const dawn = table('park',[],{time:'dawn'});
   assert.ok(row(dawn,16).reasons.some(s=>s.includes('Dawn chorus')));

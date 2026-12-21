@@ -135,6 +135,11 @@ Start with a short record in the change description. Include the stable ID, name
 - [ ] Check return visits under 20 seconds, around 30 seconds and past five minutes. Test location changes, expiring spawns, no GPS, previously claimed mail, Repel and a suspended encounter or idle mode. Never pay the same event twice.
 - [ ] Test shared partner prompt space, alert cooldown, ground contact, split evolutions, active party and PC shortcuts. Compare map projections on a stationary and moving camera. Recheck cached PC cards after rename, favorite, transfer and new evolution availability.
 
+- [ ] Compare ordinary and special introductions, party and enemy effects, airborne and grounded ball shadows, zoom, cloud movement and reduced motion. Check that Master volume scales music, cries and every new effect without changing the other sliders.
+- [ ] Reload after a few seconds and after five minutes. Confirm the same nearby visitors and weekly pickups, first spawn delay, one-time away rewards and hatching after idle reductions. Check collisions under Repel and arrivals during menus.
+- [ ] Check branching evolution hints, both item icons and the completed card for one of two identical individuals. Verify level floors and habitat inclusion for the whole line.
+- [ ] Test party field move eligibility at zero and high friendship, an exhausted learner, PC exclusion, casting accuracy and buying a lure before casting.
+
 ## Before release
 
 Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `git diff --check`. Exercise a phone-sized layout with simulated GPS, an old save and a new save. Test back navigation, reduced motion and missing network data. Update changed script and stylesheet versions in `index.html`. For an approved release verify that Pages serves the tested files.

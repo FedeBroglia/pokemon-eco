@@ -151,12 +151,17 @@
       this.skyCanvas.height = sh;
     }
     if (this.shadowCanvas && (this.shadowCanvas.width !== sw || this.shadowCanvas.height !== sh)) {
+      this.shadowRows=null;
       this.shadowCanvas.width = sw;
       this.shadowCanvas.height = sh;
     }
   };
 
-  WeatherOverlay.prototype.setCamera = function (bearingDeg, pitchDeg, topPadPx) {
+  WeatherOverlay.prototype.setCamera = function (bearingDeg, pitchDeg, topPadPx, map) {
+    if(map) {
+      this.groundMap=map;
+      this.shadowRows=null;
+    }
     this.bearingDeg = typeof bearingDeg === 'number' ? bearingDeg : 0;
     this.pitchDeg = typeof pitchDeg === 'number' ? pitchDeg : 60;
     if (typeof topPadPx === 'number') this.topPadPx = topPadPx;
@@ -444,6 +449,16 @@
       const gStep = 3;
       const startGy = Math.max(0, horizonY + 2);
       const maxShadowA = this.weather === 'rain' ? 0.10 : 0.16;
+      // Unproject two endpoints once per scan line. Under a pitched, flat map,
+      // Mercator coordinates vary linearly across that row. Camera changes
+      // invalidate it. Cloud drift alone doesn't require a new projection.
+      const map=this.groundMap;
+      if(!map) return;
+      const rows=this.shadowRows ||= [];
+      const project=(x,y)=>{
+        const p=map.unproject([x*this.canvas.width/sw,y*this.canvas.height/sh]);
+        return [p.lng/360*40075017/92,Math.asinh(Math.tan(p.lat*Math.PI/180))/(2*Math.PI)*40075017/92];
+      };
       for (let py = startGy; py < sh; py += gStep) {
         const depRad = Math.atan((py - horizonY) / focalPx);
         if (depRad <= 0.03) continue;
@@ -452,14 +467,15 @@
         const distFade = Math.min(1, depRad * 5.0) * Math.max(0, 1 - gDepth / 18);
         if (distFade < 0.08) continue;
 
+        if(!rows[py]) {
+          const [x,z]=project(0,py), [right,end]=project(sw,py);
+          rows[py]={x,z,dx:(right-x)/sw,dz:(end-z)/sw};
+        }
+        const row=rows[py];
         for (let px = 0; px < sw; px += gStep) {
-          const screenX = (px - sw * 0.5) / focalPx;
-          const gx0 = screenX * gDepth * 0.38;
-          const gz0 = gDepth * 0.38;
-          // Same world basis + slight sun-cast offset so shadows match drifting clouds overhead!
-          const wx = gx0 * cosB + gz0 * sinB + this.cloudDriftX + 0.45;
-          const wz = -gx0 * sinB + gz0 * cosB + this.cloudDriftZ + 0.30;
-          const n = fbmCloud(wx * 0.48, wz * 0.48);
+          const wx = row.x + px*row.dx + this.cloudDriftX;
+          const wz = row.z + px*row.dz + this.cloudDriftZ;
+          const n = fbmCloud(wx * .48, wz * .48);
           if (n <= thresh + 0.04) continue;
           const density = Math.min(1, (n - thresh - 0.04) / Math.max(0.14, 0.90 - thresh));
           const sa = density * maxShadowA * distFade;

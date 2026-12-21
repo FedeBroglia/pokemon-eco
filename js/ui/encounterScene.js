@@ -361,7 +361,14 @@
         restore(s);
       }
     }
-    return {enter,
+    function closeUp(duration) {
+      const s=current;
+      if(!s || s.leaving || reduced()) return;
+      clearTimeout(s.arc);
+      s.map.easeTo({zoom:Math.min(s.map.getMaxZoom(),s.map.getZoom()+.22),duration:300});
+      setTimeout(()=>{if(current===s && !s.leaving) frame(s,300);},duration-300);
+    }
+    return {enter,closeUp,
       action: (target,biome,overlay) => enter(target,biome,true,false,overlay),
       endAction: () => { if (current?.action) leave(); },
       fish: target => enter(target,'freshwater',false,true), get active(){return !!current;}};

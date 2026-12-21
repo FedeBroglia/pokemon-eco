@@ -63,6 +63,16 @@
   // The regular evolution picker remains the authority. A save may be triggered
   // by a GPS update, so only rebuild options when relevant inputs change.
   const checkedEvolution = new WeakMap();
+  function completeEvolution(save,mon,fromId,toId) {
+    const message=save.pokenavInbox?.find(m=>m.evolutionReport && m.monUid===mon.uid);
+    if(message) {
+      Object.assign(message,{id:'evolved_'+mon.uid+'_'+fromId,title:'Evolution complete',
+        evolutionReport:false,completedEvolution:{fromId,toId,shiny:!!mon.shiny},read:true,
+        body:(mon.nickname||Data.SPECIES_BY_ID[fromId].name)+' evolved into '+Data.SPECIES_BY_ID[toId].name+'!'});
+    }
+    mon.evolutionNotice=[];
+    checkedEvolution.delete(mon);
+  }
   function reportEvolutions(save, env) {
     if (!save?.started || !save.bag) return false;
     const inventory = Object.keys(save.bag).filter(id => (id.endsWith('_stone') || id === 'linking_cord' || id === 'prism_scale') && save.bag[id]>0).sort().join(',');
@@ -256,6 +266,6 @@
     const names = milestones().filter(([id,goal])=>goal===next[1] && !save.dexGifts?.[id]).map(([id])=>Data.ITEMS[id].name);
     return (next[1] - n) + ' more ' + (next[1]-n === 1 ? 'entry' : 'entries') + ' for ' + names.join(', ') + ' · ' + n + '/' + next[1];
   }
-  global.PokeEco.Progression = { pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
+  global.PokeEco.Progression = { completeEvolution, pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
     trainers, questRoles, carePack, waterGoals, roles, finishBattle, meet, queueContact, deliverContacts, CONTACT_DELAY_MS, mission, claimSurvey, nextUnlock, sync, addMessage, levelNews, reviewTarget, reportLevel, reportEvolutions, moneyAdvice, moneyTip };
 })(window);

@@ -14,6 +14,7 @@
   const OFFICIAL_SFX_BASE = 'https://raw.githubusercontent.com/pagefaultgames/pokerogue-assets/main/audio/';
   const OFFICIAL_SFX_URLS = {
     berry_pick: 'assets/field/berry-pick.mp3',
+    menu:null, hit:null, strong:null, weak:null, status:null, miss:null, release:null,
     poke_flute: null,
     heal: OFFICIAL_SFX_BASE + 'bgm/heal.mp3',
     cut: OFFICIAL_SFX_BASE + 'battle_anims/PRSFX-%20Cut.wav',
@@ -49,10 +50,19 @@
 
   let ctx = null;
   let idleMuted = false;
-  let bgmGain, player, ducked = false;
+  let bgmGain, masterGain, player, ducked = false;
+  const fallbackSounds = new Map();
+  function routeAudio(audio,volume) {
+    const remove=()=>fallbackSounds.delete(audio);
+    fallbackSounds.set(audio,volume);
+    audio.onended=audio.onerror=remove;
+    audio.volume=settings.masterVol*volume;
+    setTimeout(remove,20000);
+  }
   let lastMusicContext = [];
 
   let settings = {
+    masterVol: 1,
     muted: false,
     sfxVol: 0.75,
     cryVol: 0.75,
@@ -65,6 +75,7 @@
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
+      if(Number.isFinite(parsed.masterVol)) settings.masterVol=Math.max(0,Math.min(1,parsed.masterVol));
         settings.muted = !!parsed.muted;
         if (typeof parsed.sfxVol === 'number') settings.sfxVol = Math.max(0, Math.min(1, parsed.sfxVol));
         if (typeof parsed.cryVol === 'number') settings.cryVol = Math.max(0, Math.min(1, parsed.cryVol));
@@ -158,9 +169,12 @@
       if (!AC) return null;
       try {
         ctx = new AC();
+        masterGain=ctx.createGain();
+        masterGain.gain.value=settings.masterVol;
+        masterGain.connect(ctx.destination);
         bgmGain = ctx.createGain();
         bgmGain.gain.value = settings.musicVol * .75;
-        bgmGain.connect(ctx.destination);
+        bgmGain.connect(masterGain);
         player = PokeEco.createMusicPlayer(ctx, bgmGain, detail =>
           global.dispatchEvent(new CustomEvent('musicchange', { detail })));
         ctx.addEventListener('statechange', syncMusicGain);
@@ -200,6 +214,8 @@
   }
 
   function syncMusicGain() {
+    if(masterGain) masterGain.gain.setTargetAtTime((settings.muted || idleMuted)?0:settings.masterVol,ctx.currentTime,.015);
+    for(const [audio,v] of fallbackSounds) audio.volume=(settings.muted||idleMuted)?0:v*settings.masterVol;
     if (!player) return;
     const enabled = !idleMuted && !settings.muted && settings.musicVol > 0 && !document.hidden;
     bgmGain.gain.setTargetAtTime(enabled ? settings.musicVol * (ducked ? .15 : .75) : 0, ctx.currentTime, .025);
@@ -237,7 +253,8 @@
 
   function setVolume(channel, val) {
     const v = Math.max(0, Math.min(1, Number(val) || 0));
-    if (channel === 'sfx') settings.sfxVol = v;
+    if (channel==='master') {settings.masterVol=v;syncMusicGain();}
+    else if (channel==='sfx') settings.sfxVol=v;
     else if (channel === 'cry') settings.cryVol = v;
     else if (channel === 'music') {
       settings.musicVol = v;
@@ -266,7 +283,7 @@
     gain.gain.linearRampToValueAtTime(vol, now + Math.min(0.015, dur * 0.2));
     gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     osc.connect(gain);
-    gain.connect(ac.destination);
+    gain.connect(masterGain);
     osc.start(now);
     osc.stop(now + dur + 0.02);
   }
@@ -297,7 +314,7 @@
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(ac.destination);
+    gain.connect(masterGain);
     src.start(now);
     src.stop(now + dur + 0.02);
   }
@@ -338,7 +355,7 @@
   function playHtmlAudioCryFallback(speciesId, pitch, volume) {
     try {
       const audio = new Audio(CRY_LEGACY_BASE + Number(speciesId) + '.ogg');
-      audio.volume = Math.max(0.03, Math.min(0.85, volume));
+    routeAudio(audio,volume);
       if ('preservesPitch' in audio) audio.preservesPitch = false;
       if ('mozPreservesPitch' in audio) audio.mozPreservesPitch = false;
       if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = false;
@@ -377,7 +394,7 @@
           src.playbackRate.value = pitch;
           gain.gain.value = volume;
           src.connect(gain);
-          gain.connect(ac.destination);
+          gain.connect(masterGain);
           src.start();
         } catch (e) { /* ignore */ }
       });
@@ -419,7 +436,7 @@
   function preloadCommonOfficialSfx() {
     if (sfxPreloaded) return;
     sfxPreloaded = true;
-    ['heal', 'cut', 'rock_smash', 'headbutt', 'dig', 'flash', 'ball_throw', 'ball_hit', 'ball_bounce', 'ball_shake', 'ball_catch', 'ball_breakout', 'wild_escape', 'item_pickup', 'spawn_rustle', 'sparkle'].forEach(function (k) {
+    ['menu','hit','strong','weak','heal', 'cut', 'rock_smash', 'headbutt', 'dig', 'flash', 'ball_throw', 'ball_hit', 'ball_bounce', 'ball_shake', 'ball_catch', 'ball_breakout', 'wild_escape', 'item_pickup', 'spawn_rustle', 'sparkle'].forEach(function (k) {
       loadSfxBuffer(k);
     });
   }
@@ -450,7 +467,7 @@
             src.playbackRate.value = pitch;
             gain.gain.value = vol;
             src.connect(gain);
-            gain.connect(ac.destination);
+            gain.connect(masterGain);
             src.start();
             return;
           } catch (e) { /* fall through */ }
@@ -465,7 +482,7 @@
               src.playbackRate.value = pitch;
               gain.gain.value = vol;
               src.connect(gain);
-              gain.connect(ac.destination);
+              gain.connect(masterGain);
               src.start();
               return;
             } catch (e) { /* fall through */ }
@@ -477,7 +494,7 @@
       // HTMLAudio fallback if AudioContext isn't running yet
       try {
         const audio = new Audio(url);
-        audio.volume = vol;
+        routeAudio(audio,vol);
         if ('preservesPitch' in audio) audio.preservesPitch = false;
         audio.playbackRate = pitch;
         audio.play().catch(function () {
@@ -698,6 +715,7 @@
     isMuted: isMuted,
     setMuted: setMuted,
     toggleMute: toggleMute,
+    playEffect(key,volume=.45) { playOfficialSfx(key,{volume}); },
     setVolume: setVolume,
     getMusicAssignments: getMusicAssignments,
     setMusicAssignment: setMusicAssignment,

@@ -76,5 +76,27 @@
     }
     run().catch(()=>{ if (live() && !task.canvas.isConnected) stop(img); });
   }
-  P.battleMotion={update, clear(){for(const img of sessions.keys())stop(img);}};
+  function traits(enc,leader) {
+    const label={XS:'small',XXS:'very small','TINY ★':'tiny',XL:'big',XXL:'very big','HUGE ★':'huge'}[enc.size?.code];
+    return [enc.shiny && 'It’s shiny!',label && 'It’s '+label+'!',leader && 'It’s the leader!'].filter(Boolean);
+  }
+  function attack(player,fx) {
+    const source=document.getElementById(player?'enc-partner-observer':'enc-wild-center');
+    const target=document.getElementById(player?'enc-wild-center':'enc-partner-observer');
+    const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const dx=player?1:-1;
+    const physical=fx.category==='physical';
+    if(!still) source.animate([
+      {translate:'0 0'},{translate:(-5*dx)+'px '+(4*dx)+'px',offset:.23},
+      {translate:(dx*(physical?22:8))+'px '+(-dx*(physical?15:6))+'px',offset:.47},{translate:'0 0'}
+    ],{duration:280,easing:'ease-out'});
+    const sound=fx.miss?'miss':!fx.effect?'status':fx.effect>1?'strong':fx.effect<1?'weak':'hit';
+    P.SoundFx?.playEffect(sound,fx.effect ? .54 : .28);
+    if(still || (!fx.miss && !fx.effect)) return;
+    const kick=fx.miss?-23:fx.critical?18:9;
+    target.animate([{translate:'0 0',filter:'none'},
+      {translate:(kick*dx)+'px '+(-kick*dx/2)+'px',filter:fx.miss?'none':'brightness(2)'},
+      {translate:'0 0',filter:'none'}],{delay:100,duration:195});
+  }
+  P.battleMotion={attack,traits,update, clear(){for(const img of sessions.keys())stop(img);}};
 })(window.PokeEco);

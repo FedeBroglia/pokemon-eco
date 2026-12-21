@@ -58,5 +58,19 @@
     return {side:sign,heading:Math.atan2(east/outward+sign*lateral*Math.cos(bearing),
       north/outward-sign*lateral*Math.sin(bearing))};
   }
-  P.FieldReturn={interval,eligible,nextRipple,rippleRoll,population,avoidance};
+
+  // Use the same bounded time window as wild encounters. Keep the next roll
+  // across reloads so quick exits never buy another attempt.
+  function arrivals(last,now) {
+    const elapsed=Math.max(0,now-last);
+    const count=Math.floor(Math.min(elapsed,300000)/60000);
+    return { count, cursor:now-elapsed%60000 };
+  }
+  P.arrivals=arrivals;
+  function rareSignal(enc,natural) {
+    const tier=enc.species.rarityTier;
+    return !!(enc.shiny || enc.size?.isUltraRare || tier==='ultra_rare' ||
+      (natural && tier==='rare' && enc.spawnPercent>0 && enc.spawnPercent<=.3));
+  }
+  P.FieldReturn={interval,eligible,nextRipple,rippleRoll,population,avoidance,rareSignal};
 })(window.PokeEco);

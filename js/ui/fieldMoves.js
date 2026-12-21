@@ -8,17 +8,37 @@
     headbutt_tree: {key:'headbutt', label:'Headbutt', dailyField:'headbuttsUsed', hits:3}
   };
 
+  function remaining(mon,move,daily) {
+    const info=P.Ecology.getPartnerMoStatus(mon,move.key);
+    if(!info.unlocked) return 0;
+    const used=mon?.uid && daily.fieldUses ? daily.fieldUses[mon.uid]?.[move.key] : daily[move.dailyField];
+    return Math.max(0,(info.charges??3)-(used||0));
+  }
+  function spend(mon,move,daily) {
+    if(mon?.uid) {
+      // Preserve charges already spent before this save acquired individual counters.
+      const ledger=(daily.fieldUses??={});
+      const counts=(ledger[mon.uid]??={});
+      counts[move.key]=(counts[move.key]||0)+1;
+    }
+    daily[move.dailyField]=(daily[move.dailyField]||0)+1;
+  }
+  function pick(party,lead,move,daily) {
+    const members=[...new Set([lead,...party])].filter(m=>m && party.includes(m));
+    return members.find(m=>remaining(m,move,daily)) ||
+      members.find(m=>P.Ecology.getPartnerMoStatus(m,move.key).canLearn) || null;
+  }
   function check(move, partner, daily, env) {
     const mo = P.Ecology.getPartnerMoStatus(partner, move.key);
     if (!mo.unlocked) return mo.reason;
     if (move.key === 'dig' && (env.onWater || ['freshwater','saltwater'].includes(env.biome)))
       return 'Head back to dry land to use Dig.';
-    if ((daily[move.dailyField] || 0) >= 3)
+    if (!remaining(partner,move,daily))
       return (partner.nickname || P.Data.SPECIES_BY_ID[partner.speciesId].name) + ' is tired. Rest at a Pokémon Center or try tomorrow.';
     return '';
   }
 
-  function resolve(asset, state, daily, env, table, mimic) {
+  function resolve(asset, state, daily, env, table, mimic,mon) {
     if (asset.used) return;
     const move = moves[asset.kind];
     const roll = {
@@ -31,7 +51,7 @@
     };
     const result = asset.linkedEncounter ? {type:'encounter', encounter:asset.linkedEncounter} : roll[move.key]();
     asset.used = true;
-    daily[move.dailyField] = (daily[move.dailyField] || 0) + 1;
+    spend(mon,move,daily);
     if (move.key === 'rock_smash') P.FieldJobs.record(state,'smash');
     if (move.key === 'dig') state.stats.digsTotal = (state.stats.digsTotal || 0) + 1;
     if (result.type === 'coins') state.pokedollars += result.coins;
@@ -157,5 +177,5 @@
     document.addEventListener('visibilitychange',()=>{if(document.hidden) {stopHold(); if(current?.done) close();}});
     return {begin,cancel,get active(){return !!current;},get asset(){return current?.asset;}};
   }
-  P.FieldMoves = {moves,check,resolve,create};
+  P.FieldMoves = {moves,check,resolve,create,pick,remaining,spend};
 })(window.PokeEco);

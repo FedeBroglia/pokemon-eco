@@ -79,7 +79,7 @@
   }
   P.Mail = { specimen, recentMessages, trimHistory, contactOf, markRead, readThread, fossilLesson, recordExchange };
 
-  P.createInbox = function ({ getState, getRows, getPartner, trainerFrame, updateBadge, refreshProfile,
+  P.createInbox = function ({ evolutionOptions, itemIconImg, getState, getRows, getPartner, trainerFrame, updateBadge, refreshProfile,
       showToast, showIdle, showContacts, openEvolution, finishResearch, openInbox }) {
     const $ = id => document.getElementById(id);
     const grid = $('contact-grid'), thread = $('nav-thread'), log = $('thread-log');
@@ -358,7 +358,20 @@
         .replace('Call me if you’d like to help', 'Message me if you’d like to help') : m.body;
       heading.append(element('strong','',staleRod ? 'Fishing survey' : title), element('small','',m.date));
       card.append(heading, P.TypeIcons.inText(element('div', '', body)));
-      photo(card,m.attachment);
+        photo(card,m.attachment);
+        if(m.completedEvolution) {
+          const {fromId,toId,shiny}=m.completedEvolution;
+          card.classList.add('evo-done');
+          const line=element('div','evolution-line');
+          for(const id of [fromId,toId]) {
+            const img=element('img');
+            img.src=Data.getFallbackSpriteUrl(id,shiny);
+            img.alt=Data.SPECIES_BY_ID[id]?.name || '';
+            if(line.childElementCount) line.append('→');
+            line.append(img);
+          }
+          card.append(line);
+        }
       if (evolving) {
         const line=element('div','evolution-line');
         function picture(id,shadow) {
@@ -369,7 +382,21 @@
         }
         line.append(picture(evolving.speciesId,false),element('span','','→'));
         const branches=element('div','evolution-branches');
-        for (const id of evolving.evolutionNotice) branches.append(picture(id,true));
+          const options=evolutionOptions(evolving);
+          for (const id of evolving.evolutionNotice) {
+            const opt=options.find(o=>o.toId===id);
+            const slot=element('span','evo-slot');
+            slot.append(picture(id,true));
+            const item=opt?.consumeItemId || opt?.rule.held;
+            if (item) {
+              const icon=element('span','evo-token');
+              icon.innerHTML=itemIconImg(item,24);
+              icon.title=Data.ITEMS[item]?.name || item;
+              icon.setAttribute('aria-label',icon.title);
+              slot.append(icon);
+            }
+            branches.append(slot);
+          }
         if (branches.childElementCount>1) branchPreview(line,branches);
         else line.append(branches);
         card.append(line,button('View evolution',()=>openEvolution(m.monUid),'primary-btn evolution-ready'));
@@ -810,7 +837,7 @@
     }
     function matches() {
       results.replaceChildren();
-      const found = Oak.search(search.value,$('oak-generation').value);
+        const found = Oak.search(search.value);
       if (!found.length) results.textContent = 'No match. Try a name or Pokédex number.';
       for (const sp of found) {
         const btn = button('#' + String(sp.id).padStart(3, '0') + ' ' + sp.name, () => ask(sp));
@@ -822,7 +849,6 @@
     $('thread-back').onclick = back;
     $('thread-missions').onclick = showMissions;
     search.oninput = matches;
-    $('oak-generation').onchange = matches;
     search.onkeydown = e => {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -830,6 +856,7 @@
       }
     };
     return {
+      portrait,
       back, close, inDex, missionList,
       render() {
         if (!current) renderGrid();

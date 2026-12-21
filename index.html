@@ -13,15 +13,15 @@
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="styles/main.css?v=fishing1" />
-  <link rel="stylesheet" href="styles/mobile.css?v=branches1" />
+  <link rel="stylesheet" href="styles/mobile.css?v=adventure2" />
 </head>
 <body class="play-mode awaiting-location">
   <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
-  <aside id="return-note" role="status" hidden>
-    <button type="button" id="return-close" aria-label="Dismiss summary">×</button>
-    <strong>While you were away</strong>
+  <dialog id="return-note" aria-labelledby="return-title" hidden>
+    <h2 id="return-title">While you were away</h2>
     <div id="return-copy"></div>
-  </aside>
+    <button type="button" id="return-close" class="primary-btn">Continue</button>
+  </dialog>
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
   <!-- UNIVERSAL TOP-RIGHT GO-BACK X BUTTON (Replaces all duplicate modal/page X buttons!) -->
@@ -36,6 +36,10 @@
             <strong>Sound</strong>
             <button type="button" id="btn-toggle-sound">Mute All</button>
           </div>
+        <label class="audio-slider-row">
+          <span>Master volume <strong id="val-vol-master">100%</strong></span>
+          <input type="range" id="ctrl-vol-master" min="0" max="100" step="1" value="100" />
+        </label>
           <label class="audio-slider-row">
             <span>Music <strong id="val-vol-music">0%</strong></span>
             <input type="range" id="ctrl-vol-music" min="0" max="100" step="5" value="0" />
@@ -101,6 +105,7 @@
           <div class="oak-spotlight-platform"></div>
           <div class="oak-actor-row">
             <img id="oak-portrait-img" class="oak-portrait-img" alt="Professor Oak" />
+              <img class="oak-send" src="assets/items/poke_ball.png" alt="">
             <img id="oak-showcase-img" class="oak-showcase-img" alt="Showcase Pokémon" hidden />
             <img id="oak-player-preview-img" class="oak-portrait-img" alt="Trainer" hidden />
           </div>
@@ -306,7 +311,6 @@
 
       <!-- PokéNav Tab 1: Area Radar (Common + 3 Rares on TOP, Ecology Info on BOTTOM!) -->
       <div id="pnav-panel-radar" class="pnav-panel">
-        <select id="radar-generation" data-generation aria-label="Filter by generation"></select>
           <div class="area-info-subhead">Most Common Nearby Pokémon</div>
         <div id="area-info-spawns" class="pokenav-grid"></div>
         <div class="area-info-subhead pokenav-rares-head">★ 3 Rare Spawns in This Area</div>
@@ -332,7 +336,6 @@
             </div>
             <div id="oak-species" hidden>
               <label for="oak-search">Which Pokémon are you looking for?</label>
-              <select id="oak-generation" data-generation aria-label="Filter by generation"></select>
           <input id="oak-search" type="search" placeholder="Name or Pokédex number" autocomplete="off" aria-controls="oak-results" />
               <div id="oak-results"></div>
             </div>
@@ -1073,6 +1076,7 @@
       <span><img id="fishing-bait" alt="">×<b id="fishing-stock"></b></span>
     </div>
     <div class="fishing-target" aria-hidden="true">
+      <div id="cast-ring"></div>
       <img id="fishing-waves" alt="">
       <img id="fishing-float" alt="">
       <img id="fishing-alert" src="assets/field/alert.png" alt="">
@@ -1087,6 +1091,8 @@
   <div id="encounter-box" class="encounter-modal enc-fullscreen-modal" hidden>
     <div class="encounter-card enc-fullscreen-card">
       <div id="enc-stage" class="enc-stage pogo-stage enc-stage-full biome-park">
+        <div id="enc-feature" role="status" hidden></div>
+        <div id="throw-shadow" hidden></div>
         <!-- Floating Top Action Bar -->
         <div class="enc-top-bar">
           <button type="button" id="btn-toggle-enc-details" data-dev-only="1" class="enc-top-pill enc-capture-only" title="Inspect Wild Pokémon Details &amp; Modifiers">Info</button>
@@ -1378,37 +1384,37 @@
   <script defer src="js/data/gen1.js?v=return1"></script>
   <script defer src="js/data/combatData.js?v=regions1"></script>
   <script defer src="js/engine/storage.js?v=shore1"></script>
-  <script defer src="js/engine/combat.js?v=quests1"></script>
+  <script defer src="js/engine/combat.js?v=adventure2"></script>
   <script defer src="js/engine/missions.js?v=regions1"></script>
   <script defer src="js/engine/distanceService.js?v=regions1"></script>
   <script defer src="js/data/skyCalendar.js?v=regions1"></script>
   <script defer src="js/engine/worldApi.js?v=regions1"></script>
   <script defer src="js/engine/walker.js?v=regions1"></script>
   <script defer src="js/engine/gbaAssets.js?v=shore1"></script>
-  <script defer src="js/engine/weatherFx.js?v=regions1"></script>
+  <script defer src="js/engine/weatherFx.js?v=adventure2"></script>
   <script defer src="js/engine/partnerMotion.js?v=regions1"></script>
   <script defer src="js/engine/pmdSprites.js?v=return1"></script>
-  <script defer src="js/data/localEffects.js?v=regions1"></script>
+  <script defer src="js/data/localEffects.js?v=adventure2"></script>
   <script defer src="js/data/musicMap.js?v=regions1"></script>
   <script defer src="js/engine/bgm.js?v=regions1"></script>
   <script defer src="js/engine/bgmManager.js?v=regions1"></script>
-  <script defer src="js/engine/soundFx.js?v=quests1"></script>
+  <script defer src="js/engine/soundFx.js?v=adventure2"></script>
   <script defer src="js/engine/fieldRules.js?v=shore1"></script>
-  <script defer src="js/engine/ecology.js?v=return1"></script>
+  <script defer src="js/engine/ecology.js?v=adventure2"></script>
   <script defer src="js/engine/idleModes.js?v=shore1"></script>
   <script defer src="js/engine/oak.js?v=shore1"></script>
   <script defer src="js/engine/fieldJobs.js?v=shore1"></script>
-  <script defer src="js/engine/progression.js?v=shore1"></script>
+  <script defer src="js/engine/progression.js?v=adventure2"></script>
   <script defer src="js/engine/landscape.js?v=regions1"></script>
-  <script defer src="js/ui/battleMotion.js?v=regions1"></script>
+  <script defer src="js/ui/battleMotion.js?v=adventure2"></script>
   <script defer src="js/ui/typeIcons.js?v=regions1"></script>
   <script defer src="js/ui/moveEditor.js?v=regions1"></script>
-  <script defer src="js/ui/inbox.js?v=branches1"></script>
+  <script defer src="js/ui/inbox.js?v=adventure2"></script>
   <script defer src="js/data/encounterTerrain.js?v=regions1"></script>
-  <script defer src="js/ui/encounterScene.js?v=field1"></script>
-  <script defer src="js/ui/fieldMoves.js?v=field1"></script>
-  <script defer src="js/engine/fieldReturn.js?v=return1"></script>
-  <script defer src="js/ui/app.js?v=return1"></script>
+  <script defer src="js/ui/encounterScene.js?v=adventure2"></script>
+  <script defer src="js/ui/fieldMoves.js?v=adventure2"></script>
+  <script defer src="js/engine/fieldReturn.js?v=adventure2"></script>
+  <script defer src="js/ui/app.js?v=adventure2"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

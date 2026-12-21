@@ -818,6 +818,8 @@
       }
 
       if (weight > 0.01) {
+        // Preserve habitat eligibility even for a very rare evolution.
+        if (isSpecialRoute(incoming.get(sp.id)?.rule)) { weight*=.15; reasons.push('Special evolution ×0.15'); }
         rows.push({
           species: sp,
           weight: weight,
@@ -1039,8 +1041,8 @@
     if (rule.stone) reqs.push(rule.stone.charAt(0).toUpperCase() + rule.stone.slice(1) + ' Stone');
     if (rule.trade) reqs.push('Linking Cord');
     if (specialRequirement(rule)) reqs.push(specialRequirement(rule));
-    if (rule.friendship) reqs.push('High Friendship (' + rule.friendship + '+)');
-    if (rule.time) reqs.push('Time: ' + rule.time);
+    if (rule.friendship) reqs.push('High friendship');
+    if (rule.time) reqs.push(rule.time==='night'?'Dusk or night':'Dawn or day');
     if (rule.weather) reqs.push('Weather: ' + rule.weather);
     return targetName + ' (' + reqs.join(' + ') + ')';
   }
@@ -1560,10 +1562,16 @@
     return Math.round((levels[(levels.length - 1) >> 1] + levels[levels.length >> 1]) / 2);
   }
 
+  function isSpecialRoute(rule) {
+    return !!(rule && (rule.trade || rule.stone || rule.item || rule.held || rule.friendship || rule.time));
+  }
   function evolutionFloor(id) {
-    // A stone or trade has no minimum of its own. Inherit earlier level requirements.
-    const link = incoming.get(id);
-    return link ? link.rule.level || evolutionFloor(link.parent.id) : 1;
+    const link=incoming.get(id);
+    if (!link) return 1;
+    const required=Math.max(link.rule.level || 1,evolutionFloor(link.parent.id));
+    if ([12,15,267,269].includes(id)) return required;
+    if (incoming.has(link.parent.id)) return Math.max(30,required);
+    return isSpecialRoute(link.rule) ? Math.max(24,required) : required;
   }
 
   function wildLevel(center, boosted, leader, random = Math.random) {
@@ -1887,19 +1895,11 @@
         unlocked: false,
         friendship: friend,
         required: req,
-        reason: pName + ' cannot naturally use ' + moveId.replace('_', ' ') + '. Switch your active Partner in Storage!'
+        reason:'Nobody in your party can use '+moveId.replace('_',' ')+'.'
       };
     }
-    if (friend < req) {
-      return {
-        canLearn: true,
-        unlocked: false,
-        friendship: friend,
-        required: req,
-        reason: pName + ' needs ' + req + ' Friendship to unlock ' + moveId.replace('_', ' ') + ' (currently ' + friend + ' — walk/run together or visit Nurse Joy!).'
-      };
-    }
-    return { canLearn: true, unlocked: true, friendship: friend, required: req, reason: '' };
+    const charges = friend>=200?3:friend>=req?2:1;
+    return {canLearn:true,unlocked:true,friendship:friend,charges,required:0,reason:''};
   }
 
   function getMaxDailyDigs(party) {
@@ -2191,10 +2191,10 @@
     return deep.concat(good.map(([id,weight])=>[id,id===129?1:weight*.38]));
   }
 
-  function rollFishingOutcome(rodId, env) {
+  function rollFishingOutcome(rodId, env, accuracy=0) {
     // Non-zero chance to catch nothing — reduced significantly with better Rods!
     const missChance = rodId === 'super_rod' ? 0.07 : (rodId === 'good_rod' ? 0.16 : 0.28);
-    if (Math.random() < missChance) {
+    if (Math.random() < missChance*(1-.75*Math.max(0,Math.min(1,accuracy)))) {
       return { type: 'nothing', text: 'Not even a nibble... Reeled in an empty hook.' };
     }
     // Fishing can occasionally reel up a lost item/treasure (~16%) or a tiny handful of coins (~10%) instead of a Pokémon!

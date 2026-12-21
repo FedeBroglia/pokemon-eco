@@ -303,7 +303,7 @@
     return defender.mon.speciesId===292 && effect<=1 ? 0 : effect;
   }
 
-  function executeSingleAction(attacker, defender, moveSlot) {
+  function executeSingleAction(attacker, defender, moveSlot, fx={}) {
     const CData = PokeEco.CombatData;
     const logs = [];
     if (!attacker || !defender || attacker.mon.hp <= 0 || defender.mon.hp <= 0) return logs;
@@ -333,6 +333,7 @@
     const mv = (moveSlot && CData.MOVES[moveSlot.id]) || CData.MOVES.tackle;
     if (moveSlot && moveSlot.pp > 0) moveSlot.pp -= 1;
     logs.push(attacker.name + ' used ' + mv.name + '!');
+    fx.category=mv.cat || 'status';
 
     if (mv.splash) {
       logs.push('But nothing happened!');
@@ -343,6 +344,7 @@
     const isSelfTarget = !!(mv.healPct || (mv.statChange && mv.statChange.target === 'self'));
     if (!isSelfTarget && Math.random() * 100 > (mv.acc || 100)) {
       logs.push(attacker.name + '\'s attack missed!');
+      fx.miss=true;
       return logs;
     }
 
@@ -425,6 +427,8 @@
     const dmg = Math.max(1, Math.floor(baseDmg * stab * eff * critMult * randRoll));
 
     defender.mon.hp = Math.max(0, defender.mon.hp - dmg);
+    fx.effect=eff;
+    fx.critical=isCrit;
     if (isCrit) logs.push('A critical hit!');
     if (eff >= 2) logs.push('It\'s super effective! (-' + dmg + ' HP)');
     else if (eff <= 0.5) logs.push('It\'s not very effective... (-' + dmg + ' HP)');
