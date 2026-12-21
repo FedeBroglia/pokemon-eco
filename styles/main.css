@@ -378,6 +378,7 @@ main:not(.play-screen) {
 }
 
 .wild-sprite-pin {
+  z-index: 1;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -385,7 +386,7 @@ main:not(.play-screen) {
   width: 160px;
   height: 200px;
   transform-origin: 50% 94%;
-  transform: scale(calc(var(--map-zoom-scale, 1) * var(--size-scale, 1) * 0.76));
+  transform: scale(calc(calc(var(--map-zoom-scale, 1) * var(--perspective, 1)) * var(--size-scale, 1) * 0.76));
   pointer-events: none;
   user-select: none;
 }
@@ -467,7 +468,7 @@ main:not(.play-screen) {
   align-items: center;
   justify-content: center;
   transform-origin: 50% 90%;
-  transform: scale(var(--map-zoom-scale, 1));
+  transform: scale(calc(var(--map-zoom-scale, 1) * var(--perspective, 1)));
   pointer-events: none;
 }
 
@@ -519,7 +520,7 @@ main:not(.play-screen) {
   width: 160px;
   height: 200px;
   transform-origin: 50% 94%;
-  transform: scale(calc(var(--map-zoom-scale, 1) * 0.78));
+  transform: scale(calc(calc(var(--map-zoom-scale, 1) * var(--perspective, 1)) * 0.78));
   pointer-events: none;
 }
 
@@ -546,14 +547,14 @@ main:not(.play-screen) {
   align-items: center;
   justify-content: center;
   transform-origin: 50% 90%;
-  transform: scale(var(--map-zoom-scale, 1));
+  transform: scale(calc(var(--map-zoom-scale, 1) * var(--perspective, 1)));
   cursor: pointer;
   user-select: none;
   transition: transform 0.12s ease;
 }
 
 .world-asset-pin:hover {
-  transform: scale(calc(var(--map-zoom-scale, 1) * 1.12));
+  transform: scale(calc(calc(var(--map-zoom-scale, 1) * var(--perspective, 1)) * 1.12));
 }
 
 .world-asset-pin.asset-flat {
@@ -568,7 +569,7 @@ main:not(.play-screen) {
 
 .pollen-cloud-pin {
   transform-origin: 50% 50%;
-  transform: scale(var(--map-zoom-scale, 1));
+  transform: scale(calc(var(--map-zoom-scale, 1) * var(--perspective, 1)));
   pointer-events: none;
   opacity: 0.9;
 }
@@ -948,7 +949,7 @@ main:not(.play-screen) {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
   transform-origin: 50% 82%;
-  filter: drop-shadow(0 5px 3px rgba(0, 0, 0, 0.35));
+
 }
 
 .enc-catch-ball-img.ball-drop {
@@ -1065,7 +1066,7 @@ main:not(.play-screen) {
   cursor: pointer;
   transform-origin: 50% 92%;
   /* Matches Red's exact visual height & proportion on the map! */
-  transform: scale(var(--map-zoom-scale, 1));
+  transform: scale(calc(var(--map-zoom-scale, 1) * var(--perspective, 1)));
   pointer-events: auto;
 }
 
@@ -2394,9 +2395,9 @@ body.play-mode .setup-panel {
   object-fit: contain;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
-  transform: scale(1.75);
+  transform: scale(var(--spr-scale, 1.75));
   transform-origin: left bottom;
-  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.35));
+
 }
 
 .pogo-throw-zone {
@@ -2879,7 +2880,7 @@ body.play-mode .setup-panel {
   z-index: 3000;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 4px;
 }
 .audio-mixer-popover[hidden] {
   display: none !important;
@@ -2897,20 +2898,15 @@ body.play-mode .setup-panel {
   font-size: 16px;
 }
 .audio-slider-row {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 17px;
+  display: grid;
+  grid-template-columns: minmax(7.3rem, 47%) minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  font-size: 15px;
   color: #1e293b;
 }
-.audio-slider-row span {
-  display: flex;
-  justify-content: space-between;
-}
-.audio-slider-row input[type="range"] {
-  width: 100%;
-  cursor: pointer;
-}
+.audio-slider-row span { display:flex; justify-content:space-between; align-items:center; gap:4px; }
+.audio-slider-row input[type="range"] { width:100%; min-width:0; margin:0; cursor:pointer; }
 
 /* Overworld Abra Psychic Teleport Vanish Burst */
 .wild-sprite-pin.wild-teleporting {
@@ -2918,9 +2914,9 @@ body.play-mode .setup-panel {
   pointer-events: none;
 }
 @keyframes wildAbraTeleport {
-  0%   { filter: brightness(1); transform: scale(var(--map-zoom-scale, 1)); opacity: 1; }
-  35%  { filter: brightness(3.2) hue-rotate(150deg) drop-shadow(0 0 14px #67e8f9); transform: scale(calc(var(--map-zoom-scale, 1) * 0.7), calc(var(--map-zoom-scale, 1) * 1.55)); opacity: 1; }
-  100% { filter: brightness(6) drop-shadow(0 0 22px #ffffff); transform: scale(calc(var(--map-zoom-scale, 1) * 0.12), calc(var(--map-zoom-scale, 1) * 2.4)) translateY(-34px); opacity: 0; }
+  0%   { filter: brightness(1); transform: scale(calc(var(--map-zoom-scale, 1) * var(--perspective, 1))); opacity: 1; }
+  35%  { filter: brightness(3.2) hue-rotate(150deg) drop-shadow(0 0 14px #67e8f9); transform: scale(calc(calc(var(--map-zoom-scale, 1) * var(--perspective, 1)) * 0.7), calc(calc(var(--map-zoom-scale, 1) * var(--perspective, 1)) * 1.55)); opacity: 1; }
+  100% { filter: brightness(6) drop-shadow(0 0 22px #ffffff); transform: scale(calc(calc(var(--map-zoom-scale, 1) * var(--perspective, 1)) * 0.12), calc(calc(var(--map-zoom-scale, 1) * var(--perspective, 1)) * 2.4)) translateY(-34px); opacity: 0; }
 }
 
 /* Catch Screen Breakout Pop-Out & Wild Escape Animations */
@@ -4310,7 +4306,7 @@ body:not(.dev-mode) [data-dev-only="1"] {
   height: 192px;
   object-fit: contain;
   image-rendering: pixelated;
-  filter: drop-shadow(0 6px 10px rgba(15, 23, 42, 0.35));
+
   animation: oakPopIn 0.38s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .oak-showcase-img {
@@ -4318,7 +4314,7 @@ body:not(.dev-mode) [data-dev-only="1"] {
   height: 112px;
   object-fit: contain;
   image-rendering: pixelated;
-  filter: drop-shadow(0 6px 10px rgba(15, 23, 42, 0.34));
+
   animation: oakShowcaseBounce 0.48s cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes oakPopIn {
@@ -4649,6 +4645,7 @@ body.has-universal-back .header-top {
   height: 108px;
 }
 .wild-carried-ball {
+  z-index: 0;
   position: absolute;
   left: 50%;
   bottom: 0;
@@ -4658,11 +4655,11 @@ body.has-universal-back .header-top {
   cursor: pointer;
   image-rendering: pixelated;
   transform-origin: left bottom;
-  transform: scale(var(--map-zoom-scale,1)) translate(calc(-12px + var(--trail-x, 0px)), calc(-8px + var(--trail-y, 14px)));
-  filter: drop-shadow(0 2px 2px #13223466);
+  transform: scale(calc(var(--map-zoom-scale, 1) * var(--perspective, 1))) translate(calc(-12px + var(--trail-x, 0px)), calc(-8px + var(--trail-y, -9px)));
+
 }
 .wild-carried-ball.airborne {
-  transform: scale(var(--map-zoom-scale,1)) translate(-12px,-52px);
+  transform: scale(calc(var(--map-zoom-scale, 1) * var(--perspective, 1))) translate(-12px,-52px);
 }
 .enc-guarded-ball {
   position: absolute;
@@ -4673,7 +4670,7 @@ body.has-universal-back .header-top {
   image-rendering: pixelated;
   pointer-events: none;
   z-index: 6;
-  filter: drop-shadow(0 4px 6px rgba(15, 23, 42, 0.45));
+
 }
 .enc-guarded-ball[hidden] {
   display: none !important;
@@ -4809,7 +4806,7 @@ body.dev-mode .pokenav-nearby-pill {
   cursor: pointer;
   pointer-events: auto;
   transform-origin: 50% 92%;
-  transform: scale(var(--map-zoom-scale, 1));
+  transform: scale(calc(var(--map-zoom-scale, 1) * var(--perspective, 1)));
 }
 .trainer-npc-sprite {
   width: 32px;
@@ -4817,7 +4814,7 @@ body.dev-mode .pokenav-nearby-pill {
   image-rendering: pixelated;
   background-repeat: no-repeat;
   background-size: 320px 64px;
-  filter: drop-shadow(0 3px 3px rgba(15, 23, 42, 0.45));
+
 }
 .trainer-npc-alert {
   position: absolute;

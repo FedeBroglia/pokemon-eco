@@ -153,7 +153,6 @@ window.PokeEco.musicMap = {
   industrial: { "label":"Industrial","category":"environment", tracks: [
     {"file":"FRLG Disc 1 - 49 - Silph Co..mp3","title":"Silph Co.","game":"FRLG"},
     {"file":"HGSS Disc 1 - 71 - Olivine Lighthouse.mp3","title":"Olivine Lighthouse","game":"HGSS"},
-    {"file":"FRLG Disc 1 - 55 - Pokémon Network Center.mp3","title":"Pokémon Network Center","game":"FRLG"},
     {"file":"HGSS Disc 1 - 54 - Global Terminal.mp3","title":"Global Terminal","game":"HGSS"},
     {"file":"HGSS Disc 1 - 55 - GTS.mp3","title":"GTS","game":"HGSS"},
     {"file":"HGSS Disc 2 - 64 - Nintendo Wi-Fi Connection.mp3","title":"Nintendo Wi-Fi Connection","game":"HGSS"},
@@ -258,6 +257,7 @@ window.PokeEco.musicMap = {
   ] }
 };
 window.PokeEco.reservedMusic = [
+  {"file":"FRLG Disc 1 - 55 - Pokémon Network Center.mp3","title":"Pokémon Network Center","game":"FRLG"},
   {"file":"FRLG Disc 1 - 05 - Professor Oak.mp3","title":"Professor Oak","game":"FRLG"},
   {
     "file": "RSE Disc 1 - 07 - May.mp3",

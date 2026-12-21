@@ -77,7 +77,7 @@ test('wild evolution ancestry separates early insects, stone users and late drag
 test('special introductions combine traits and skip average individuals',()=>{
   assert.deepEqual(battleMotion.traits({size:{code:'M'}}),[]);
   for(const code of ['XS','XXS','XL','XXL','TINY ★','HUGE ★'])
-    assert.equal(battleMotion.traits({shiny:true,size:{code}},true).length,3);
+    assert.equal(battleMotion.traits({shiny:true,size:{code}},true).length,2);
 });
 
 test('only meaningful rare sightings alert the partner',()=>{
@@ -100,4 +100,15 @@ test('good casts reduce empty hooks without bypassing them',()=>{
     Math.random=()=>.01;
     assert.equal(Ecology.rollFishingOutcome('old_rod',{},1).type,'nothing');
   } finally {Math.random=random;}
+});
+
+test('leaders alone get no label, while individual size affects both battle sprites',()=>{
+  assert.deepEqual(battleMotion.traits({size:{code:'M'}},true),[]);
+  const sp=Data.SPECIES_BY_ID[133];
+  const mon=PokeEco.Combat.createWildBattleMon({speciesId:133,level:7,size:{code:'XL'}});
+  assert.equal(mon.sizeCode,'XL');
+  for(const back of [true,false]){
+    const sizes=['TINY ★','XXS','XS','M','XL','XXL','HUGE ★'].map(code=>battleMotion.spriteScale(sp,code,back));
+    assert.ok(sizes.slice(1).every((x,i)=>x>sizes[i]));
+  }
 });

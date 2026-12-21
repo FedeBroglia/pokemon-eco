@@ -123,6 +123,7 @@ test('mixed soundtrack, ocean Surf arrangements and trainer selection', () => {
   assert.equal(Object.values(map).filter(v => v.category === 'environment').length,15);
   assert.deepEqual(map.saltwater.tracks.filter(t=>t.title==='Surf').map(t=>t.game).sort(), ['FRLG','HGSS','RSE']);
   assert.equal(map.trainer_battle.tracks.length,4);
+  assert.ok(!map.industrial.tracks.some(t=>t.title==='Pokémon Network Center'));
   assert.ok(map.trainer_battle.perEncounter && map.encounter.perEncounter);
   assert.equal(map.oak_intro.tracks[0].title,'Introductions');
   const songs = Object.values(map).flatMap(v=>v.tracks);

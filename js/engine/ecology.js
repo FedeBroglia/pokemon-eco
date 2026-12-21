@@ -330,6 +330,9 @@
     const {polar,seasonStrength} = climateBands(env.lat || 0);
     const seasonalScale = Number.isFinite(env.lat) && env.sourceMode !== 'Manual Override' ? seasonStrength : 1;
     const astroEvent = env.astroEvent || null;
+    const summer = astroEvent === (env.lat<0 ? 'Solstice (December)' : 'Solstice (June)');
+    const winter = astroEvent === (env.lat<0 ? 'Solstice (June)' : 'Solstice (December)');
+    const noon = time==='day' && localDate.getUTCHours()>=11 && localDate.getUTCHours()<14;
     const deviceCharging = !!env.deviceCharging;
     const birthdayActive = !!env.birthdayActive;
     const anniversaryActive = !!env.anniversaryActive;
@@ -795,8 +798,15 @@
         if ((id===313 || id===314) && humidAir && !gustSurge && tempC>=18) boost('Warm still night',3);
         if (id===234 && weatherId==='fog') boost('Fog',3);
         if (id===371 && highAltitude && osmTags.includes('viewpoint')) boost('Mountain lookout',3);
-        if (id===337 && moon==='full') boost('Full moon',3);
-        if (id===338 && time==='day' && weatherId==='clear') boost('Full sun',2);
+        if (id===337) {
+          if (winter) boost('Winter solstice',8);
+          if (moon==='full') boost('Full moon',4);
+        }
+        if (id===338) {
+          if (summer) boost('Summer solstice',8);
+          if (noon) boost('Midday',2.5);
+          if (time==='day' && weatherId==='clear') boost('Full sun',2);
+        }
         if (id===369 && coolDay && (time==='night' || heavyOvercast)) boost('Cool coastal current',2.5);
         if (id===185 && (weatherId==='rain' || afterRain)) boost('Wet bark',2.5);
         if (id===225 && coldSnap && gustSurge) boost('Snow squall',3);
@@ -2365,6 +2375,8 @@
       214: 'Try Headbutt on a tree in warm woodland. You might even find Pinsir nearby.',
       226: 'Look for Remoraid beside it out at sea.',
       290: 'Try digging in humid ground. When Nincada evolves in your party, leave a space and carry a spare Poké Ball.',
+      337: 'Try a moonlit walk on a rocky trail. I see more on full moons, especially around the winter solstice.',
+      338: 'Look among sunlit rocks around noon. The summer solstice is a particularly good day to look!',
       349: 'Try your Good Rod or Super Rod along quiet rivers. Its favorite stretches change from week to week.',
       351: 'Watch the sky when the weather changes. Sunshine, rain and snow each give Castform a different shape!',
       352: 'Look for a faint red stripe among the trees. Tap it once to reveal Kecleon.',

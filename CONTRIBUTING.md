@@ -140,6 +140,11 @@ Start with a short record in the change description. Include the stable ID, name
 - [ ] Check branching evolution hints, both item icons and the completed card for one of two identical individuals. Verify level floors and habitat inclusion for the whole line.
 - [ ] Test party field move eligibility at zero and high friendship, an exhausted learner, PC exclusion, casting accuracy and buying a lure before casting.
 
+- [ ] Check the same sprite above, beside and below the player, with the camera rotated and level. Check marker hitboxes, fading, carried-item depth and grounded Pidgeotto.
+- [ ] Try each individual size on both teams. Check that each shake moves the shadow, both result paths restore framing, reduced motion works and leader status adds no label.
+- [ ] Open several unread messages from one contact, exit during typing, then return. Check the chat count, unlock photos, idle sender, gift timing and one sound per pickup.
+- [ ] Verify local noon, full moon and both hemispheres on the solstices. Keep Oak’s clues consistent. Check the sound mix, reserved playlists and starter transitions.
+
 ## Before release
 
 Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `git diff --check`. Exercise a phone-sized layout with simulated GPS, an old save and a new save. Test back navigation, reduced motion and missing network data. Update changed script and stylesheet versions in `index.html`. For an approved release verify that Pages serves the tested files.

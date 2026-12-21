@@ -111,7 +111,9 @@ body.has-universal-back .maplibregl-ctrl-top-right,
   min-height: 44px; border-radius: 12px; border: 1px solid var(--rim); color: var(--ink); background: #e3f1ee;
 }
 #area-info-popup .pokenav-tab-btn.active, #egg-grid .primary-btn { background: var(--teal); color: white; }
-#audio-mixer-popover input { min-height: 34px; accent-color: var(--teal); }
+#audio-mixer-popover input { min-height: 32px; accent-color: var(--teal); }
+#audio-mixer-popover .audio-slider-row { margin:0; padding:0; }
+#audio-mixer-popover .audio-slider-row strong { font-variant-numeric:tabular-nums; }
 #play-tools-drawer #hud-field-charges { grid-column: 1 / -1; order: 1; }
 #view-tabs button:focus:not(:focus-visible) { outline: 0; }
 #tab-bag .bag-item-icon:empty { display: none; }
@@ -364,12 +366,12 @@ body.has-universal-back .maplibregl-ctrl-top-right,
 
 /* The whole stage shares the ball's focal point, including its biome backdrop. */
 #enc-stage {
-  transform-origin: 50% 57%;
-  transition: transform 360ms cubic-bezier(.2,.68,.28,1);
+  transform-origin: var(--catch-anchor, 50% 57%);
+  transition: transform 145ms cubic-bezier(.2,.68,.28,1);
 }
 #enc-stage.catch-focus {
-  transform: translateY(-5%) scale(1.65);
-  transition-duration: 490ms;
+  transform: translateY(var(--catch-lift,-5%)) scale(var(--catch-zoom,1.4));
+  transition-duration: 125ms;
   pointer-events: none;
 }
 #enc-stage.catch-focus > :not(#enc-catch-ball-stage,#hit-feedback),
@@ -410,7 +412,10 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
 .review-mission .mission-cta { text-align:center; color:white; background:var(--teal); border-radius:9px; padding:10px; }
 .thread-caption { color:var(--teal); }
 .my-reply.sending { animation:message-arrive .23s ease-out both; }
-.thread-bubble.typing { display:flex; gap:5px; padding:15px; }
+@keyframes new-mail { from { opacity:.2; translate:0 6px; } }
+.thread-bubble.just-arrived { animation:new-mail .18s ease-out; }
+.thread-bubble.typing { display:flex; align-items:center; gap:5px; padding:10px 15px; }
+.thread-bubble .reveal-mail { margin:0 0 0 8px; min-height:30px; padding:3px 7px; font-size:14px; }
 .typing i {
   display:block; width:7px; height:7px; border-radius:0; background:#1b716c;
   animation:typing-pulse .95s linear infinite both;
@@ -529,8 +534,8 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
   pointer-events:none !important;
 }
 .field-encounter #map-window { pointer-events:none; }
-.field-encounter #tab-play { transform-origin:50% 57%; transition:transform 360ms cubic-bezier(.2,.68,.28,1); }
-.field-encounter.enc-throw-focus #tab-play { transform:translateY(-5%) scale(1.65); transition-duration:490ms; }
+.field-encounter #tab-play { transform-origin:var(--catch-anchor,50% 57%); transition:transform 145ms cubic-bezier(.2,.68,.28,1); }
+.field-encounter.enc-throw-focus #tab-play { transform:translateY(var(--catch-lift,-5%)) scale(var(--catch-zoom,1.4)); transition-duration:125ms; }
 .enc-foreground {
   position:absolute; inset:0; overflow:hidden; z-index:100;
   pointer-events:none;
@@ -1039,12 +1044,20 @@ button.primary-btn.evolution-ready:not(:disabled) {
 #throw-shadow { left:0; top:0; z-index:4; }
 #throw-shadow[hidden] { display:none; }
 #enc-catch-ball-stage::before { top:82%; left:50%; transform:translate(-50%,-50%); }
+#enc-catch-ball-stage:has(.ball-shake-1)::before { animation:shadow-rock .62s ease-in-out; }
+#enc-catch-ball-stage:has(.ball-shake-2)::before { animation:shadow-rock .62s ease-in-out; --swing:-1; }
+@keyframes shadow-rock {
+  0%,100% { translate:0; }
+  25% { translate:calc(-7px * var(--swing,1)); }
+  55% { translate:calc(4px * var(--swing,1)); }
+  80% { translate:calc(-2px * var(--swing,1)); }
+}
 #enc-throw-ball:not(.is-flying)::after { left:50%; bottom:-5px; transform:translateX(-50%); z-index:-1; }
 #enc-catch-ball-img {position:relative; filter:none;}
 .maplibregl-canvas-container, .maplibregl-canvas { touch-action:none; }
 #setup-panel #oak-25d-stage .oak-actor-row .oak-send { position:absolute; left:28%; top:32%; }
 #oak-25d-stage.step-5 .oak-actor-row { justify-content:center; gap:12px; }
-#oak-25d-stage.step-5 .oak-actor-row:not(:has(#oak-showcase-img[hidden])) { transform:translateX(-8px); }
+#oak-25d-stage.step-6 #oak-showcase-img { scale:1.1; transform-origin:50% 100%; }
 #return-title { color:white!important; text-align:center!important; }
 #return-copy .reward-row>span:last-child { min-width:0; overflow-wrap:anywhere; }
 #return-close.primary-btn { color:white; background:#12675f; border:2px solid #144040; border-radius:8px; }

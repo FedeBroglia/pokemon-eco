@@ -76,9 +76,16 @@
     }
     run().catch(()=>{ if (live() && !task.canvas.isConnected) stop(img); });
   }
-  function traits(enc,leader) {
+  function spriteScale(sp,code,back=false) {
+    const height = (sp?.heightDm || 8) / 10;
+    const base = height<=.4 ? 1.75 : height<=.75 ? 1.98 : height<=1.25 ? 2.2 : height<=2 ? 2.42 : 2.62;
+    const factor = {'TINY ★':.72,XXS:.8,XS:.9,XL:1.12,XXL:1.22,'HUGE ★':1.32}[code] || 1;
+    // Keep the largest sprites clear of the HUD on small screens.
+    return +Math.min(back ? 2.4 : 3.18, Math.max(1.04,base*factor*(back ? .79 : 1))).toFixed(2);
+  }
+  function traits(enc) {
     const label={XS:'small',XXS:'very small','TINY ★':'tiny',XL:'big',XXL:'very big','HUGE ★':'huge'}[enc.size?.code];
-    return [enc.shiny && 'It’s shiny!',label && 'It’s '+label+'!',leader && 'It’s the leader!'].filter(Boolean);
+    return [enc.shiny && 'It’s shiny!',label && 'It’s '+label+'!'].filter(Boolean);
   }
   function attack(player,fx) {
     const source=document.getElementById(player?'enc-partner-observer':'enc-wild-center');
@@ -98,5 +105,5 @@
       {translate:(kick*dx)+'px '+(-kick*dx/2)+'px',filter:fx.miss?'none':'brightness(2)'},
       {translate:'0 0',filter:'none'}],{delay:100,duration:195});
   }
-  P.battleMotion={attack,traits,update, clear(){for(const img of sessions.keys())stop(img);}};
+  P.battleMotion={attack,traits,spriteScale,update, clear(){for(const img of sessions.keys())stop(img);}};
 })(window.PokeEco);

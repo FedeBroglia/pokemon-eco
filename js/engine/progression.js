@@ -151,7 +151,7 @@
     addStock(save, 'potion', 5);
     addStock(save, 'revive', 4);
     addMessage(save, 'oak_battle_kit', 'Professor Oak', 'Your first battle',
-      'How did it go? I’ve sent five Potions and four Revives. A Revive brings a fainted Pokémon back to half health. A Potion restores 20 HP. You can buy both at the Mart now.');
+      'How did it go? I’ve sent five Potions and four Revives. A Revive brings a fainted Pokémon back to half health. A Potion restores 20 HP. You can buy both at the Mart now.', {itemPhotos:['potion','revive']});
     return true;
   }
   const CONTACT_DELAY_MS=30000;
@@ -216,7 +216,7 @@
     save.bag[id] = 1;
     addStock(save, 'fishing_lure', 5);
     if (first) addMessage(save, 'oak_rod_stock', 'Professor Oak', 'Fishing Lures unlocked',
-      'Your first rod! The Mart now sells Fishing Lures individually and in packs of five. Use one lure per cast at ripples.');
+      'Your first rod! The Mart now sells Fishing Lures individually and in packs of five. Use one lure per cast at ripples.',{attachment:{item:'fishing_lure'}});
     return true;
   }
   function claimSurvey(save, id='bug_survey') {
@@ -243,7 +243,7 @@
       const explanation = { great_ball: 'It catches Pokémon more reliably than a Poké Ball.',
         ultra_ball: 'It’s even stronger than a Great Ball. Save one for a difficult catch!' }[id] || item.desc;
       addMessage(save, 'gift_' + id, 'Professor Oak', item.name + ' unlocked',
-        'You’ve registered ' + n + ' species! The Mart now stocks ' + item.name + '. I’ve put one in your Bag. ' + explanation);
+        'You’ve registered ' + n + ' species! The Mart now stocks ' + item.name + '. I’ve put one in your Bag. ' + explanation,{attachment:{item:id}});
       changed = true;
     }
     for(const role of PokeEco.FieldJobs.roles) {

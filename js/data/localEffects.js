@@ -1,6 +1,17 @@
 // Set a key to an audio file supplied for this project, e.g. assets/audio/poke_flute.ogg.
 // Other mixer event keys from soundFx.js can be overridden here too.
 window.PokeEco.localEffects = {
+  ball_throw: 'assets/audio/effects/ball_throw.wav',
+  ball_hit: 'assets/audio/effects/ball_hit.wav',
+  ball_bounce: 'assets/audio/effects/ball_bounce.wav',
+  ball_shake: 'assets/audio/effects/ball_shake.wav',
+  ball_lock: 'assets/audio/effects/ball_lock.wav',
+  ball_catch: 'assets/audio/effects/ball_catch.wav',
+  ball_breakout: 'assets/audio/effects/ball_breakout.wav',
+  wild_escape: 'assets/audio/effects/wild_escape.wav',
+  item_pickup: 'assets/audio/effects/item_pickup.wav',
+  medicine: 'assets/audio/effects/medicine.wav',
+  revive: 'assets/audio/effects/revive.mp3',
   poke_flute: '',
   menu: 'assets/audio/effects/menu.wav',
   cut: 'assets/audio/effects/cut.mp3',

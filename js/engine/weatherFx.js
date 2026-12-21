@@ -448,7 +448,7 @@
       const sctx = this.shadowCtx;
       const gStep = 3;
       const startGy = Math.max(0, horizonY + 2);
-      const maxShadowA = this.weather === 'rain' ? 0.10 : 0.16;
+      const maxShadowA = this.weather === 'rain' ? 0.18 : 0.28;
       // Unproject two endpoints once per scan line. Under a pitched, flat map,
       // Mercator coordinates vary linearly across that row. Camera changes
       // invalidate it. Cloud drift alone doesn't require a new projection.

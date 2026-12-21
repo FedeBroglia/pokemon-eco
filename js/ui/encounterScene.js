@@ -112,6 +112,7 @@
       if (s !== current || s.leaving || ball.hidden) return;
       const {x,y} = s.map.project(s.point);
       ball.style.setProperty('--ball-ground', x + 'px, ' + y + 'px');
+      if (s.focus) document.body.style.setProperty('--catch-anchor',x+'px '+y+'px');
     }
     // Keep both native markers in view. The camera faces along the cast and
     // the line follows their projected positions throughout the ease.
@@ -219,6 +220,7 @@
       s.map.off('resize',s.resize);
       s.map.off('move',s.pinBall);
       ball.style.removeProperty('--ball-ground');
+      document.body.style.removeProperty('--catch-anchor');
       finishIntro(s);
       for (const undo of s.undo) {
         try { undo(); } catch (_) { /* The map style was replaced. */ }
@@ -264,6 +266,7 @@
         } else {
           s.map.off('move',s.pinBall);
           ball.style.removeProperty('--ball-ground');
+          // Keep the focal point through the zoom out. It is cleared on scene exit.
         }
       }
       if (focus !== s.focus) {
@@ -271,6 +274,7 @@
         if (focus) {
           clearTimeout(s.arc);
           s.map.stop();
+          pinBall(s);
         } else scheduleArc(s,700);
       }
       const battle = stage.classList.contains('in-battle-mode');

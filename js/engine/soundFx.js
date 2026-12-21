@@ -14,7 +14,7 @@
   const OFFICIAL_SFX_BASE = 'https://raw.githubusercontent.com/pagefaultgames/pokerogue-assets/main/audio/';
   const OFFICIAL_SFX_URLS = {
     berry_pick: 'assets/field/berry-pick.mp3',
-    menu:null, hit:null, strong:null, weak:null, status:null, miss:null, release:null,
+    medicine:null, revive:null, menu:null, hit:null, strong:null, weak:null, status:null, miss:null, release:null,
     poke_flute: null,
     heal: OFFICIAL_SFX_BASE + 'bgm/heal.mp3',
     cut: OFFICIAL_SFX_BASE + 'battle_anims/PRSFX-%20Cut.wav',
@@ -436,7 +436,7 @@
   function preloadCommonOfficialSfx() {
     if (sfxPreloaded) return;
     sfxPreloaded = true;
-    ['menu','hit','strong','weak','heal', 'cut', 'rock_smash', 'headbutt', 'dig', 'flash', 'ball_throw', 'ball_hit', 'ball_bounce', 'ball_shake', 'ball_catch', 'ball_breakout', 'wild_escape', 'item_pickup', 'spawn_rustle', 'sparkle'].forEach(function (k) {
+    ['menu','hit','strong','weak','heal', 'cut', 'rock_smash', 'headbutt', 'dig', 'flash', 'ball_throw', 'ball_hit', 'ball_bounce', 'ball_shake', 'ball_lock', 'medicine', 'revive', 'ball_catch', 'ball_breakout', 'wild_escape', 'item_pickup', 'spawn_rustle', 'sparkle'].forEach(function (k) {
       loadSfxBuffer(k);
     });
   }
@@ -571,7 +571,8 @@
   }
 
   function playBallHit() {
-    playOfficialSfx('ball_hit', { volume: 0.60 }, function () {
+    playOfficialSfx('ball_catch', { volume: .54 });
+    playOfficialSfx('ball_hit', { volume: 0.60, delayMs: 310 }, function () {
       playTone({ type: 'square', freq: 520, freqEnd: 210, exp: true, dur: 0.09, vol: 0.12 });
     });
   }
@@ -589,17 +590,8 @@
   }
 
   function playCatchSuccess() {
-    playOfficialSfx('ball_lock', { volume: 0.55 });
-    playOfficialSfx('ball_catch', { delayMs: 140, volume: 0.65 }, function () {
-      const fanfare = [
-        { f: 523.25, d: 0.14, len: 0.11 },
-        { f: 659.25, d: 0.26, len: 0.11 },
-        { f: 783.99, d: 0.38, len: 0.11 },
-        { f: 1046.50, d: 0.52, len: 0.42 }
-      ];
-      fanfare.forEach(function (n) {
-        playTone({ type: 'square', freq: n.f, delay: n.d, dur: n.len, vol: 0.11 });
-      });
+    playOfficialSfx('ball_lock', { volume: .58 }, function () {
+      playTone({type:'square',freq:830,dur:.08,vol:.1});
     });
   }
 

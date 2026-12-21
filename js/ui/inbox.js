@@ -4,7 +4,7 @@
   'use strict';
   const { Data, GbaAssets, Progression, Oak, Storage, Missions } = P;
   function contactOf(m) {
-    if (m.levelReport) return 'reports';
+    if (m.levelReport || m.idleMode) return 'reports';
     if (m.contact) return m.contact;
     if (/^(birthday_partner_|everstone_gift_)/.test(m.id)) return 'partner';
     if (m.caretakerReturn || m.sender === 'Traveling Caretaker') return 'caretaker';
@@ -77,7 +77,8 @@
     const item=entries[i];
     return {item:item.id,lines:[item.desc]};
   }
-  P.Mail = { specimen, recentMessages, trimHistory, contactOf, markRead, readThread, fossilLesson, recordExchange };
+  const unreadChats = messages => new Set(messages.filter(m=>m && !m.read).map(contactOf)).size;
+  P.Mail = { unreadChats, specimen, recentMessages, trimHistory, contactOf, markRead, readThread, fossilLesson, recordExchange };
 
   P.createInbox = function ({ evolutionOptions, itemIconImg, getState, getRows, getPartner, trainerFrame, updateBadge, refreshProfile,
       showToast, showIdle, showContacts, openEvolution, finishResearch, openInbox }) {
@@ -206,8 +207,8 @@
         portrait(tile, kind);
         tile.appendChild(element('strong', '', nameOf(kind)));
         if (unread.has(kind)) {
-          const badge = element('span', 'contact-count', String(unread.get(kind)));
-          badge.setAttribute('aria-label', unread.get(kind) + ' unread');
+          const badge = element('span', 'contact-count', '•');
+          badge.setAttribute('aria-label', 'Unread chat');
           tile.appendChild(badge);
         }
         const t = tasks(kind);
@@ -338,10 +339,20 @@
         const dots = element('div', 'thread-bubble typing');
         dots.setAttribute('aria-label', nameOf(current) + ' is typing');
         for (let i = 0; i < 3; i++) dots.appendChild(element('i'));
+        if (incoming.length) {
+          const skip = button('Show now', () => {
+            readThread(getState(),current);
+            endTyping();
+            save();
+            renderThread();
+          }, 'reveal-mail');
+          dots.appendChild(skip);
+        }
         log.appendChild(dots);
         return dots;
       }
       const card = element('article', 'thread-bubble' + (m.read ? '' : ' unread'));
+      if (m===justArrived) card.classList.add("just-arrived");
       const heading = element('div', 'thread-stamp');
       const title = fossil ? fossil.name : ['archive', 'partner'].includes(current) ? [m.sender, m.title].filter(Boolean).join(' · ') : m.title;
 
@@ -359,6 +370,7 @@
       heading.append(element('strong','',staleRod ? 'Fishing survey' : title), element('small','',m.date));
       card.append(heading, P.TypeIcons.inText(element('div', '', body)));
         photo(card,m.attachment);
+      for (const item of m.itemPhotos || []) photo(card,{item});
         if(m.completedEvolution) {
           const {fromId,toId,shiny}=m.completedEvolution;
           card.classList.add('evo-done');
@@ -467,8 +479,24 @@
     }
     // Save the exchange immediately so navigating away during typing cannot lose a reward.
     let pending = null, timer = null, answered = false, delivered = 0;
+    // Leave unopened mail unread if the player exits before delivery.
+    let incoming = [], justArrived = null;
+    function deliverIncoming() {
+      clearTimeout(timer);
+      if (!incoming.length || pending !== incoming[0]) return;
+      const next = incoming.shift();
+      read(next);
+      pending = incoming[0] || null;
+      delivered = 0;
+      justArrived = next;
+      renderThread(next);
+      justArrived = null;
+      if (pending) timer = setTimeout(deliverIncoming,1150);
+      else trimHistory(getState(),current);
+    }
     function endTyping() {
       clearTimeout(timer);
+      incoming = [];
       pending = null;
     }
     function exchange(question, body, extra = {}) {
@@ -717,7 +745,8 @@
         log.scrollTop = 0;
         return;
       }
-      const all = recentMessages(getState().pokenavInbox,current,target);
+      const all = recentMessages(getState().pokenavInbox,current,target)
+        .filter(m=>!incoming.length || m===pending || !incoming.includes(m));
       if (target) limit = Math.max(limit, all.indexOf(target) + 1);
       if (all.length > limit) {
         log.appendChild(button('Earlier messages', () => {
@@ -782,7 +811,7 @@
         log.scrollTop = Math.min(log.scrollHeight - log.clientHeight, focus.offsetTop - 8);
       } else log.scrollTop = log.scrollHeight;
     }
-    function open(kind, target, missions = false) {
+    function open(kind, target, missions = false, animate = true) {
       endTyping();
       answered = false;
       current = kind;
@@ -795,6 +824,16 @@
         $('area-info-popup').scrollTop = 0;
       }
       const focus = target || messages(kind).find(m => !m.read);
+      if (animate && !missions && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        incoming = messages(kind).filter(m=>!m.read).reverse();
+        if (incoming.length) {
+          pending = incoming[0];
+          delivered = 0;
+          renderThread(pending);
+          timer = setTimeout(deliverIncoming,1150);
+          return;
+        }
+      }
       if (readThread(getState(), kind)) {
         trimHistory(getState(),kind);
         save();
@@ -867,14 +906,14 @@
         }
       },
       preview(m) {
-        read(m);
+
         open(contactOf(m), m);
       },
       fromDex(sp) {
         const card = $('dex-detail-modal').querySelector('.dex-detail-card');
         card.classList.add('consulting-oak');
         card.appendChild(thread);
-        open('oak');
+        open('oak',null,false,false);
         ask(sp);
         card.scrollTop = 0;
       }

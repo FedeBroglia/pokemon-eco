@@ -1429,3 +1429,37 @@ test('berry growth sheets have indexed transparency and intact 16-pixel frames',
     assert.equal(bytes.readUInt32BE(16),frames*16);
   }
 });
+
+test('seasonal meteorites follow local noon, moon and the hemisphere',()=>{
+  const sightings=(lat,astroEvent,time,hour,moon='new')=>Ecology.computeSpawnTable({
+    biome:'mountain',osmTags:[],lat,lon:0,utcOffsetSec:0,time,moon,weather:'clear',astroEvent
+  },new Date(Date.UTC(2026,5,21,hour))).rows;
+  for(const sign of [-1,1]) {
+    const lat=sign*40;
+    const summer=sign===1?'Solstice (June)':'Solstice (December)';
+    const winter=sign===1?'Solstice (December)':'Solstice (June)';
+    const reasons=(id,...opts)=>row(sightings(lat,...opts),id).reasons.join(' ');
+    assert.match(reasons(338,summer,'day',12),/Summer solstice ×8.*Midday ×2.5/);
+    assert.doesNotMatch(reasons(338,winter,'day',15),/Summer solstice|Midday/);
+    assert.match(reasons(337,winter,'night',23,'full'),/Winter solstice ×8.*Full moon ×4/);
+    assert.doesNotMatch(reasons(337,summer,'night',23),/Winter solstice|Full moon/);
+    assert.equal(row(sightings(lat,winter,'day',12),337),undefined);
+  }
+});
+test('unread badge groups messages by sender and idle hints belong to reports',()=>{
+  const m=PokeEco.Mail,save={pokenavInbox:[{sender:'Professor Oak'},{sender:'Professor Oak'},{idleMode:'study_focus',sender:'Professor Oak'},{contact:'reports'},{contact:'chef',read:true}]};
+  assert.equal(m.unreadChats(save.pokenavInbox),2);
+  m.readThread(save,'oak');
+  assert.equal(m.unreadChats(save.pokenavInbox),1);
+  assert.equal(save.pokenavInbox[2].read,undefined);
+});
+test('Oak attaches the correct item pictures to new unlocks and the first battle kit',()=>{
+  const save=PokeEco.Storage.createDefaultSave();
+  save.started=true;
+  for(let i=1;i<=10;i++)save.pokedex[i]={caught:1};
+  PokeEco.Progression.sync(save);
+  for(const item of ['awakening','antidote','paralyze_heal'])
+    assert.equal(save.pokenavInbox.find(m=>m.id==='gift_'+item).attachment.item,item);
+  PokeEco.Progression.finishBattle(save,'wild','caught');
+  assert.deepEqual(save.pokenavInbox.find(m=>m.id==='oak_battle_kit').itemPhotos,['potion','revive']);
+});

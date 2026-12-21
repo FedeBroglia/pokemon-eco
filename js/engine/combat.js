@@ -233,6 +233,7 @@
     }
     const wMon = {
       uid: 'wild_' + (enc.speciesId || 1) + '_' + Date.now(),
+      sizeCode: enc.size?.code || 'M',
       speciesId: enc.speciesId,
       nickname: '',
       level: enc.level || 5,
