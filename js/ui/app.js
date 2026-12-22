@@ -173,7 +173,7 @@
   let unwinding = false;
 
   function canStepBack() {
-    if (fieldMoves.active || fishingSession || getTopOpenBackModalId()) return true;
+    if (nestScene.active || fieldMoves.active || fishingSession || getTopOpenBackModalId()) return true;
     if (!$('encounter-box').hidden) {
       if (continueSummary) return true;
       return activeBattle ? !activeBattle.forcedSwitch && battleSheets.some(id => !$(id).hidden)
@@ -208,7 +208,7 @@
       syncPhoneBack();
     });
     const sync = new MutationObserver(syncPhoneBack);
-    for (const id of [...encounterSheets, ...battleSheets, 'field-move', 'fishing-minigame']) {
+    for (const id of [...encounterSheets, ...battleSheets, 'nest-scene','nest-bag','field-move', 'fishing-minigame']) {
       sync.observe($(id), { attributes: true, attributeFilter: ['hidden'] });
     }
     syncPhoneBack();
@@ -251,6 +251,7 @@
 
   function handleUniversalBack() {
     if ($('return-note').open) return $('return-note').close();
+    if (nestScene.active) return nestScene.cancel();
     if (fieldMoves.active) return fieldMoves.cancel();
     if (fishingSession) return cancelFishingMinigame();
     if (!$('forage-popup-banner').hidden) return $('btn-forage-popup-collect').click();
@@ -520,6 +521,7 @@
     }
   });
   const fieldMoves = PokeEco.FieldMoves.create(encounterScene);
+  const nestScene=PokeEco.NestScene.create(encounterScene);
   let landscape;
   let mapTileLayer = null;
   let mapMarker = null;
@@ -4509,7 +4511,7 @@
   }
 
   function isCatchScreenActive() {
-    return !!(fieldMoves.active || activeEncounter || encounterLocked || activeBattle || ($('encounter-box') && !$('encounter-box').hidden));
+    return !!(nestScene.active || fieldMoves.active || activeEncounter || encounterLocked || activeBattle || ($('encounter-box') && !$('encounter-box').hidden));
   }
 
   function maySimulateField() {
@@ -4518,7 +4520,6 @@
   }
 
   function isAnyUiOverlayOpen() {
-    if($('nest-dialog').open)return true;
     if (!$('return-note').hidden) return true;
     if (!$('wake-scene').hidden) return true;
     if (state && state.activeIdleSession) return true;
@@ -4946,39 +4947,27 @@
     return features.some(f=>['fr-park','fr-landuse-park'].includes(f.layer.id)||
       (f.layer.id==='fr-landcover-sand'&&(env.biome==='beach'||f.properties?.subclass==='beach')));
   }
+  function berryChoices(ids,used=null){
+    return ids.filter(id=>state.bag[id]>0 || used===id).map(id=>{
+      const it=Data.ITEMS[id],qty=state.bag[id]||0;
+      const text=used===id?'Active: '+it.name:'Use '+it.name+' ('+qty+')';
+      return '<button type="button" data-berry="'+id+'" '+(used||!qty?'disabled':'')+'>'+
+        itemIconImg(id)+escapeHtml(text)+'</button>';
+    }).join('');
+  }
   function chooseNest(n,marker){
-    if(isAnyUiOverlayOpen()||activeBattle||n.expires<=Date.now())return;
+    if(isAnyUiOverlayOpen()||!maySimulateField()||n.expires<=Date.now()||state.nestHistory?.[n.id]!==n)return;
     if(n.active)return showToast('The grass is rustling. Watch for movement!');
-    const dialog=$('nest-dialog'), tray=$('nest-tray');
-    tray.replaceChildren();
-    for(const berry of ['razz_berry','pinap_berry','bluk_berry','sitrus_berry']){
-      if(!state.bag[berry])continue;
-      const button=document.createElement('button');
-      button.innerHTML=itemIconImg(berry,28)+Data.ITEMS[berry].name+' ×'+state.bag[berry];
-      button.onclick=()=>{
-        const toss=document.createElement('button');
-        toss.className='nest-throw';
-        toss.innerHTML=itemIconImg(berry,60)+'<br>Tap to throw';
-        tray.replaceChildren(toss);
-        toss.onclick=()=>{
-          if(state.nestHistory[n.id]!==n||!isPointVisibleInMapViewport(n.lat,n.lon)||!PokeEco.Nests.feed(state,n,berry,Date.now()))return dialog.close();
-          Storage.save(state);
-          const r=toss.getBoundingClientRect(),dest=marker.getElement().getBoundingClientRect();
-          const dx=dest.left+dest.width/2-r.left-r.width/2,dy=dest.top-r.top;
-          toss.disabled=true;
-          toss.animate([{transform:'none'},{transform:'translate('+dx/2+'px,'+(dy/2-90)+'px) scale(.8)'},{transform:'translate('+dx+'px,'+dy+'px) scale(.22)',opacity:0}],{duration:matchMedia('(prefers-reduced-motion: reduce)').matches?0:550,fill:'forwards'}).finished.then(()=>{
-            dialog.close();showToast('Nest active! Pokémon are coming out of the grass.');
-            marker.getElement().classList.add('nest-active');renderProfileUI();
-          });
-        };
-      };
-      tray.append(button);
-    }
-    if(!tray.children.length)tray.textContent='Bring a berry to coax them out.';
-    dialog.showModal();
+    const options=berryChoices(PokeEco.Nests.berries);
+    nestScene.open(n,marker,env.biome,options,id=>{
+      if(state.nestHistory?.[n.id]!==n||!PokeEco.Nests.feed(state,n,id,Date.now()))return false;
+      Storage.save(state);
+      renderProfileUI();
+      return true;
+    });
   }
   function updateNests(now){
-    if(!map||!walker||!fieldReady||now<firstWildAt||!map.getLayer('fr-park')||!maySimulateField()||$('nest-dialog').open)return;
+    if(!map||!walker||!fieldReady||now<firstWildAt||!map.getLayer('fr-park')||!maySimulateField())return;
     const day=Storage.getTodayKey(),N=PokeEco.Nests;
     const distance=n=>WorldApi.haversineMeters(walker.lat,walker.lon,n.lat,n.lon);
     const visible=n=>distance(n)<200&&isPointVisibleInMapViewport(n.lat,n.lon);
@@ -4997,9 +4986,12 @@
     for(const n of Object.values(history)){
       if(!live(n))continue;
       if(!nestMarkers.has(n.id)){
-        const marker=createGlMarker(n.lat,n.lon,'<button class="nest-patch" aria-label="Grass nest"></button>',{flat:true,zIndex:16,onClick:()=>chooseNest(n,marker)});
+        const marker=createGlMarker(n.lat,n.lon,'<button type="button" class="nest-patch" aria-label="Grass nest"></button>',
+          {onClick:()=>chooseNest(n,marker)});
+        PokeEco.NestScene.plant(marker.getElement().firstElementChild);
         nestMarkers.set(n.id,marker);
         if(n.active)marker.getElement().classList.add('nest-active');
+        updateSpriteDepthSorting();
           if(n.id!=='dev'){
         const area=env.parkName||env.areaName||n.id;
         state.nestAreas=state.nestAreas?.day===day?state.nestAreas:{day,seen:[]};
@@ -9316,6 +9308,10 @@
       if (el.style.zIndex !== z) el.style.zIndex = z;
     }
     if (mapMarker && walker) sortMarker(mapMarker, walker.lon, walker.lat, false, true, false);
+    for(const [id,marker] of nestMarkers){
+      const site=state.nestHistory?.[id];
+      if(site)sortMarker(marker,site.lon,site.lat,true,false,true);
+    }
     for (const npc of trainerNpcs) {
       if (npc && npc.marker) sortMarker(npc.marker, npc.lon, npc.lat, true, false, true);
     }
@@ -9810,7 +9806,7 @@
         mapGestureDragged = false;
         return;
       }
-      if (fieldMoves.active || fishingSession) return;
+      if (nestScene.active || fieldMoves.active || fishingSession) return;
       if (!state.devMode || !state.allowMapTeleport) return;
       const clickLat = ev.lngLat.lat;
       const clickLon = ev.lngLat.lng;
@@ -12538,20 +12534,8 @@
     }
 
     const berryIds = ['aim_berry','razz_berry', 'pinap_berry', 'poffin', 'silver_berry', 'golden_berry'];
-    const availableBerries = berryIds.filter(function (id) {
-      return (state.bag[id] || 0) > 0 || activeBerry === id;
-    });
-    if (availableBerries.length === 0) {
-      $('enc-berries').innerHTML = '<span class="help-text">No Berries or Chef Treats in your bag — collect from wild Berry Trees or visit the Traveling Chef!</span>';
-    } else {
-      $('enc-berries').innerHTML = availableBerries.map(function (id) {
-        const it = Data.ITEMS[id];
-        const qty = state.bag[id] || 0;
-        const isUsed = activeBerry === id;
-        return '<button type="button" data-berry="' + id + '" ' + (qty <= 0 || activeBerry ? 'disabled' : '') + '>' +
-          itemIconImg(id) + (isUsed ? 'Active: ' + it.name : 'Use ' + it.name + ' (' + qty + ')') + '</button>';
-      }).join('');
-    }
+    $('enc-berries').innerHTML = berryChoices(berryIds,activeBerry) ||
+      '<span class="help-text">No Berries or Chef Treats in your bag — collect from wild Berry Trees or visit the Traveling Chef!</span>';
 
     $('enc-berries').querySelectorAll('button').forEach(function (btn) {
       btn.addEventListener('click', function () {

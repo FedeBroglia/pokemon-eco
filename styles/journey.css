@@ -9,19 +9,80 @@ body button:is(.primary-btn,.evolution-ready):enabled, #btn-fishing-reel:enabled
 #btn-enc-switch-battle:disabled {filter:grayscale(1);opacity:.45}
 #cast-ring-inner {border-color:#67ec86}
 
-.nest-patch { width:62px;height:52px;background: url('../assets/field/cut_grass.png') repeat center/16px 16px; image-rendering:pixelated;clip-path:polygon(0 35%,20% 35%,20% 5%,73% 5%,73% 20%,100% 20%,100% 80%,76% 80%,76% 100%,12% 100%,12% 82%,0 82%);border:0;pointer-events:auto }
-@media(prefers-reduced-motion:no-preference){.nest-active .nest-patch{animation:rustle .45s steps(3) infinite alternate}}
-@keyframes rustle{to{transform:skew(-9deg) scaleY(1.12)}}
-#nest-dialog {margin:auto auto max(24px,env(safe-area-inset-bottom));border:3px solid var(--ink);border-radius:12px;text-align:center;background:#fafcf8;color:#15344d;overflow:visible}
-#nest-dialog::backdrop{background:transparent}
-#nest-tray{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;margin:10px auto;max-width:300px}
-#nest-tray img{display:block;margin:auto;image-rendering:pixelated}
-#nest-dialog:has(.nest-throw){background:transparent;border:0}
-#nest-dialog:has(.nest-throw) strong{display:none}
+/* A clump is a bottom-anchored billboard, with staggered rows of GBA tufts. */
+.nest-patch,#nest-grass {
+  display:block; padding:0; border:0; background:none; box-shadow:none;
+  position:relative; isolation:isolate; aspect-ratio:2; height:auto; transform-origin:50% 100%;
+}
+.nest-patch {
+  width:92px; min-height:0; pointer-events:auto; cursor:pointer;
+  transform:scale(calc(var(--map-zoom-scale,1) * var(--perspective,1)));
+}
+.grass-row {
+  position:absolute; inset:auto 0 0; display:flex; justify-content:center;
+  align-items:flex-end; pointer-events:none;
+}
+.grass-row:first-child { bottom:37% }
+.grass-row:nth-child(2) { bottom:18% }
+.grass-row i {
+  display:block; width:29%; aspect-ratio:1; margin:0 -2.3%;
+  background:var(--grass-tuft) center/contain no-repeat;
+  image-rendering:pixelated; transform-origin:50% 100%;
+}
+.grass-row i:nth-child(even) { translate:0 -5%;scale:-1 1 }
+.grass-row:last-child i { width:26% }
+@media(prefers-reduced-motion:no-preference){
+  .nest-active .grass-row i { animation:grass-sway 3s steps(3) infinite }
+  .nest-active .grass-row:nth-child(2) i { animation-delay:-1.4s }
+  .nest-active .grass-row i:nth-child(2) { animation-delay:-.25s }
+  .nest-active .grass-row i:nth-child(3) { animation-delay:-.55s }
+  .nest-active .grass-row:last-child i { animation-duration:3.9s }
+}
+@keyframes grass-sway {
+  0%,33%,100%{transform:none}
+  9%{transform:skewX(-6deg) scaleY(.95)}
+  21%{transform:skewX(5deg) scaleY(1.04)}
+}
+#nest-scene { position:fixed; inset:0; z-index:5000; overflow:hidden; user-select:none }
+#nest-scene .move-stage { font-weight:700 }
+#nest-grass {
+  position:absolute; width:min(58vw,36dvh,300px);
+  top:var(--target-y); left:var(--target-x); transform:translate(-50%,-100%);
+}
+#nest-scene .enc-bottom-bar { grid-template-columns:1fr auto 1fr }
+#nest-scene .pogo-throw-zone { grid-column:2 }
+#nest-reopen { justify-self:end; min-width:68px }
+#nest-throw { padding:0; box-shadow:none; background:none; touch-action:manipulation }
+#nest-throw span { color:#152331 }
+#nest-throw.is-flying { position:relative!important; pointer-events:none; transition:none }
+#nest-scene .pogo-throw-hint { margin-top:8px; min-height:18px }
+#nest-scene .pogo-throw-zone:has(#nest-throw[hidden]) { max-width:45vw }
+#nest-bag { max-height:42dvh }
+#nest-scene:has(#nest-bag:not([hidden])) .enc-bottom-bar { visibility:hidden }
+#nest-scene [hidden] { display:none!important }
+#field-move { background:none }
+#field-move .move-status,#nest-name { text-align:left; align-self:flex-start; flex:0 1 210px; font-size:18px; line-height:1.3 }
+#field-move #move-tip {
+  background:#102434da; border:2px solid #fffd; color:white; box-shadow:none;
+  font-size:16px; padding:8px 14px; border-radius:16px; bottom:max(38px,env(safe-area-inset-bottom));
+}
+#move-ring {
+  position:absolute; width:calc(var(--target-size) + 16px); height:calc(var(--target-size) + 16px);
+  opacity:.82;
+}
+#field-move[data-kind=dig_patch] #move-ring { top:66%; width:58%; height:58% }
+#move-target:disabled #move-ring { display:none }
+#move-ring .pogo-target-ring { border-color:#67ec86; border-width:3px }
+@media(prefers-reduced-motion:no-preference) {
+  #move-ring .pogo-target-ring { transition:transform 130ms ease-out }
+}
+@media(max-height:480px){
+  #nest-bag { max-height:38dvh }
+  #nest-grass { width:min(46vw,41dvh) }
+}
 .angry-mon canvas{filter:drop-shadow(3px 0 #ef3939) drop-shadow(-3px 0 #ef3939)}
 .angry-mon::before{content:"";position:absolute;bottom:68px;left:50%;width:18px;height:26px;background:center/contain no-repeat url('../assets/field/alert.png');image-rendering:pixelated}
 
 .stone-choice {display:flex;gap:6px;flex-wrap:wrap}
 .stone-choice button{display:flex;align-items:center;gap:3px;flex:1;justify-content:center;padding:7px 4px}
 #box-filters .clear-search{grid-column:1/-1}
-#nest-tray button:disabled{opacity:1}

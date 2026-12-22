@@ -13,8 +13,8 @@
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="styles/main.css?v=perspective1" />
-  <link rel="stylesheet" href="styles/mobile.css?v=recovery1" />
-  <link rel="stylesheet" href="styles/journey.css?v=recovery1" />
+  <link rel="stylesheet" href="styles/mobile.css?v=grass2" />
+  <link rel="stylesheet" href="styles/journey.css?v=grass2" />
   <link rel="stylesheet" href="styles/recovery.css?v=recovery1" />
 </head>
 <body class="play-mode awaiting-location">
@@ -1067,17 +1067,43 @@
   </dialog>
 
   <section id="field-move" role="dialog" aria-modal="true" aria-labelledby="move-name" hidden>
-    <div class="move-stage">
-      <div class="move-status"><strong id="move-name"></strong><div id="move-meter"></div></div>
-      <button type="button" id="move-back">Back</button>
+    <div class="move-stage enc-stage-full">
+      <div class="enc-top-bar">
+        <div class="move-status enc-wild-hud pogo-hud"><strong id="move-name"></strong><div id="move-meter"></div></div>
+        <button type="button" id="move-back" class="enc-top-pill enc-flee-corner">Back</button>
+      </div>
       <div id="move-partner"><img alt=""></div>
-      <button type="button" id="move-target"><span id="move-object"><img alt=""></span></button>
+      <button type="button" id="move-target"><span id="move-object"><img alt=""></span>
+        <span id="move-ring" class="pogo-target-outer" aria-hidden="true"><span class="pogo-target-ring"></span></span>
+      </button>
       <div id="move-drop" hidden></div>
       <div id="move-tip" role="status"></div>
     </div>
   </section>
 
-    <dialog id="nest-dialog" aria-label="Feed a nest"><strong>Offer a berry</strong><div id="nest-tray"></div><form method="dialog"><button>Cancel</button></form></dialog>
+  <section id="nest-scene" role="dialog" aria-modal="true" aria-labelledby="nest-name" hidden>
+    <div class="move-stage enc-stage-full">
+      <div class="enc-top-bar">
+        <div id="nest-name" class="enc-wild-hud pogo-hud">Tall grass</div>
+        <button type="button" class="enc-top-pill enc-flee-corner" id="nest-back">Back</button>
+      </div>
+      <div id="nest-grass" aria-hidden="true"></div>
+      <div class="enc-bottom-bar">
+        <div class="pogo-throw-zone">
+          <button class="pogo-ball-circle" type="button" id="nest-throw" hidden>
+            <img class="pogo-ball-img" alt=""><span></span>
+          </button>
+          <div class="pogo-throw-hint" id="nest-hint" role="status"></div>
+        </div>
+        <button type="button" class="enc-drawer-fab enc-bag-corner-btn" id="nest-reopen" aria-controls="nest-bag">BAG</button>
+      </div>
+      <div id="nest-bag" class="enc-slide-drawer" hidden>
+        <div class="enc-drawer-head"><strong>BAG</strong><button type="button" aria-label="Close Bag" id="nest-dismiss">✕</button></div>
+        <div class="enc-bag-section-lbl">Berries</div>
+        <div class="enc-row" id="nest-options"></div>
+      </div>
+    </div>
+  </section>
   <section id="fishing-minigame" aria-label="Fishing" hidden>
     <div class="fishing-top">
       <button type="button" id="btn-fishing-cancel" aria-label="Stop fishing">‹ Back</button>
@@ -1422,11 +1448,12 @@
   <script defer src="js/ui/moveEditor.js?v=recovery1"></script>
   <script defer src="js/ui/inbox.js?v=recovery1"></script>
   <script defer src="js/data/encounterTerrain.js?v=recovery1"></script>
-  <script defer src="js/ui/encounterScene.js?v=recovery1"></script>
-  <script defer src="js/ui/fieldMoves.js?v=recovery1"></script>
+  <script defer src="js/ui/encounterScene.js?v=grass2"></script>
+  <script defer src="js/ui/fieldMoves.js?v=grass2"></script>
   <script defer src="js/engine/fieldReturn.js?v=recovery1"></script>
-  <script defer src="js/engine/nests.js?v=recovery1"></script>
-  <script defer src="js/ui/app.js?v=recovery1"></script>
+  <script defer src="js/engine/nests.js?v=grass2"></script>
+  <script defer src="js/ui/nestScene.js?v=grass2"></script>
+  <script defer src="js/ui/app.js?v=grass2"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

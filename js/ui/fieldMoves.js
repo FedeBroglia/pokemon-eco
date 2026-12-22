@@ -64,6 +64,7 @@
     const $ = id => document.getElementById(id);
     const overlay = $('field-move'), target = $('move-target'), object = $('move-object');
     const partner = $('move-partner'), meter = $('move-meter'), drop = $('move-drop');
+    const ring=$('move-ring');
     const back = $('move-back'), tip = $('move-tip');
     const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
     let current = null, hold, timer;
@@ -99,6 +100,7 @@
       sprite.src = P.Data.getGen5AnimatedUrl(mon.speciesId,!!mon.shiny,true,mon.form);
       $('move-name').textContent = move.label;
       meter.replaceChildren(...Array.from({length:move.hits},()=>document.createElement('span')));
+      ring.firstElementChild.style.transform='scale(1)';
       target.setAttribute('aria-label',move.label + ' with ' + sprite.alt);
       tip.textContent = 'Tap or hold the ' + ({cut:'tree',rock_smash:'rock',dig:'patch',headbutt:'tree'})[move.key];
       overlay.hidden = false;
@@ -110,6 +112,8 @@
       const s = current;
       if (!s || s.done || overlay.classList.contains('enc-arriving') || document.hidden) return;
       meter.children[s.hits++].classList.add('filled');
+      // Field moves use the capture ring to show remaining hits, with no timing penalty.
+      ring.firstElementChild.style.transform='scale('+(1-s.hits/s.move.hits)+')';
       if (!reduced()) {
         const heavy = s.move.key==='rock_smash' || s.move.key==='dig';
         const shake = heavy ? 'translate(6px,-3px)' : 'rotate(10deg)';

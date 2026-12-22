@@ -195,8 +195,8 @@
         s.pinHeight = pin.offsetHeight || s.pinHeight || parseFloat(getComputedStyle(pin).height);
         base = s.pinHeight/2 - parseFloat(getComputedStyle(pin).getPropertyValue('--foot-offset'));
       }
-      const x = s.action ? Math.min(field.clientWidth*.19,140) : battle ? 56 : 0;
-      const y = s.action ? -h*.035 : s.fishing ? -h*.06 : h*0.04 + (battle ? base*0.84 - 68 : base);
+      const x = s.action && battle ? Math.min(field.clientWidth*.19,140) : battle ? 56 : 0;
+      const y = s.action ? h*(battle ? -.035 : .025) : s.fishing ? -h*.06 : h*0.04 + (battle ? base*0.84 - 68 : base);
       const padding = {top:Math.max(0,2*y),bottom:Math.max(0,-2*y),left:2*x,right:0};
       const arc = drift ? s.side * (.65 + Math.random()*1.45) : 0;
       const zoom = Math.max(20.05,s.home.zoom+1.9) + (drift ? (Math.random()-.5)*.09 : 0);
@@ -388,7 +388,7 @@
         requestAnimationFrame(()=>{if(current===s&&!s.leaving)frame(s,260);});
         return true;
       },
-      action: (target,biome,overlay) => enter(target,biome,true,false,overlay),
+      action: (target,biome,overlay,battle=true) => enter(target,biome,battle,false,overlay),
       endAction: () => { if (current?.action) leave(); },
       fish: target => enter(target,'freshwater',false,true), get active(){return !!current;}};
   }

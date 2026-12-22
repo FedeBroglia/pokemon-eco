@@ -15,6 +15,8 @@
       return ((t^t>>>14)>>>0)/4294967296;
     };
   }
+  const spacing=150, tileRoll=.30;
+  const berries=['razz_berry','pinap_berry','silver_berry','golden_berry','aim_berry'];
   const distance=(a,b)=>P.WorldApi.haversineMeters(a.lat,a.lon,b.lat,b.lon);
   function sites(center,day,eligible){
     const y=Math.floor(center.lat*1113.2),sites=[];
@@ -24,7 +26,7 @@
       const x=Math.floor(center.lon*scale);
       for(let col=x-5;col<=x+5;col++){
         const id=day+'_'+row+'_'+col,r=random(id);
-        if(r()>=.70)continue;
+        if(r()>=tileRoll)continue;
         const site={id,day,lat:(row+r())/1113.2,lon:(col+r())/scale,rank:r()};
         if(distance(center,site)>450||!eligible(site))continue;
         const roll=r(),tier=roll<.70?'familiar':roll<.98?'distinctive':'rare';
@@ -35,7 +37,7 @@
         sites.push(site);
       }
     }
-    return sites.filter(p=>distance(center,p)<=200&&!sites.some(q=>q.rank>p.rank&&distance(p,q)<200));
+    return sites.filter(p=>distance(center,p)<=200&&!sites.some(q=>q.rank>p.rank&&distance(p,q)<spacing));
   }
   function discover(save,candidates,day,now){
     const history=save.nestHistory||={};
@@ -44,13 +46,13 @@
       if(n.day!==day&&(!n.left||n.expires<=now)){delete history[id];changed=true;}
     }
     for(const p of candidates){
-      if(history[p.id]||Object.values(history).some(n=>n.id!=='dev'&&(n.day===day||n.left&&n.expires>now)&&distance(p,n)<200))continue;
+      if(history[p.id]||Object.values(history).some(n=>n.id!=='dev'&&(n.day===day||n.left&&n.expires>now)&&distance(p,n)<spacing))continue;
       history[p.id]={...p,active:false,expires:now+7200000};changed=true;
     }
     return changed;
   }
   function feed(save,n,berry,now){
-    if(!n||!n.left||now>=n.expires||n.active||!['razz_berry','pinap_berry','sitrus_berry','bluk_berry'].includes(berry)||!(save.bag[berry]>0))return false;
+    if(!n||!n.left||now>=n.expires||n.active||!berries.includes(berry)||!(save.bag[berry]>0))return false;
     save.bag[berry]--;n.active=true;n.delay=2500;
     return true;
   }
@@ -61,5 +63,5 @@
     n.left--;n.delay=25000+Math.floor(Math.random()*15000);
     return true;
   }
-  P.Nests={pools,sites,discover,feed,tick};
+  P.Nests={spacing,tileRoll,berries,pools,sites,discover,feed,tick};
 })(window.PokeEco);

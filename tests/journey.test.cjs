@@ -77,10 +77,35 @@ test('Castform study cannot double pay, repeats only on a new successful day',()
   assert(M.claimMissionReward(s,M.forecastStudy,'sun_stone'));
   assert.equal(s.bag.moon_stone,1);assert.equal(s.bag.sun_stone,1);
 });
+test('nest tile odds and 150 m buffer apply to discoveries and saved sites',()=>{
+  assert.equal(N.tileRoll,.30);
+  assert.equal(N.spacing,150);
+  const center={lat:-31,lon:-64};
+  const day='2026-12-22', s=trainer();
+  const at=m=>({...center,id:'site-'+m,day,left:5,lat:center.lat+m/111195});
+  N.discover(s,[at(0)],day,1);
+  N.discover(s,[at(149),at(151)],day,2);
+  assert.deepEqual(Object.keys(s.nestHistory),['site-0','site-151']);
+  let eligible=0;
+  for(let i=0;i<200;i++)N.sites(center,'day-'+i,()=>{eligible++;return false});
+  const ratio=eligible/(200*Math.PI*4.5**2);
+  assert.ok(ratio>.28&&ratio<.32,ratio);
+});
+test('every nest food has a real Bag entry and can only activate once',()=>{
+  for(const id of N.berries){
+    const s=trainer(),n={left:6,expires:1000};
+    assert.equal(Data.ITEMS[id].category,'berry');
+    s.bag[id]=2;
+    assert.equal(N.feed(s,n,id,1000),false);
+    assert.equal(N.feed(s,n,id,0),true);
+    assert.equal(N.feed(s,n,id,1),false);
+    assert.equal(s.bag[id],1);
+  }
+});
 test('nest sample is repeatable, spaced and only interrupted by visibility or expiry',()=>{
   const center={lat:-31,lon:-64},get=()=>N.sites(center,'2026-12-22',()=>true);
   const spots=get();assert.deepEqual(get(),spots);assert(spots.length);
-  for(const a of spots)for(const b of spots)if(a!==b)assert(PokeEco.WorldApi.haversineMeters(a.lat,a.lon,b.lat,b.lon)>=200);
+  for(const a of spots)for(const b of spots)if(a!==b)assert(PokeEco.WorldApi.haversineMeters(a.lat,a.lon,b.lat,b.lon)>=150);
   for(const id of Object.values(N.pools).flat()){
     assert.equal(E.evolutionFloor(id),1);assert(!PokeEco.FieldRules.eggOnly(id));
     assert(E.createSpecialEncounter(id,{badges:0}));
