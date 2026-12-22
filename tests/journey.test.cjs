@@ -193,6 +193,54 @@ test('Nest habitat accepts secondary park layers and mapped boundaries, excludin
   assert(!N.habitat(p,[{layer:{id:'fr-building'}}],areas));
 });
 
+test('New habitats use actual boundaries, lawns and walkable corridors',()=>{
+  const nodes=[[-.001,-.001],[-.001,.001],[.001,.001],[.001,-.001],[0,-.001],[0,.001],[.0003,-.001],[.0003,.001]]
+    .map(([lat,lon],id)=>({type:'node',id:id+1,lat,lon}));
+  const habitat=(tags,p={lat:0,lon:0},features=[])=>{
+    const ways=tags.map((tags,i)=>({type:'way',id:20+i,tags,
+      nodes:tags.highway?[5,6]:tags.waterway?[7,8]:[1,2,3,4,1]}));
+    const areas=PokeEco.WorldApi.classifyOsmElements([...nodes,...ways],0,0,'test').nestAreas;
+    return N.habitat(p,features,areas);
+  };
+  for(const tags of [{leisure:'garden','garden:type':'botanical'},{leisure:'arboretum'},
+    {tourism:'camp_site'},{landuse:'orchard'},{tourism:'zoo'},{leisure:'wildlife_sanctuary'},{leisure:'golf_course'}]){
+    assert(habitat([tags]));
+    assert(!habitat([tags],{lat:0,lon:.002}));
+    assert(!habitat([{...tags,access:'private'}]));
+    assert(!habitat([tags],undefined,[{layer:{id:'fr-water'}}]));
+  }
+  const campus={amenity:'university'},grass={landuse:'grass'},path={highway:'path'},meadow={landuse:'meadow'};
+  assert(habitat([campus,grass]));
+  assert(!habitat([campus]));
+  assert(!habitat([grass]));
+  assert(habitat([meadow,path]));
+  assert(!habitat([meadow,{...path,foot:'no'}]));
+  assert(!habitat([meadow,path],{lat:.0006,lon:0}));
+  assert(habitat([path,{waterway:'river'}]));
+  assert(!habitat([path]));
+  assert(!habitat([{waterway:'river'}]));
+});
+
+test('Seven independent grass anchors share one interaction and despawn together',()=>{
+  const ns={};
+  require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../js/ui/nestScene.js'),'utf8'),{
+    window:{PokeEco:ns},Image:class {decode(){return new Promise(()=>{})}}
+  });
+  const site={lat:-34,lon:-58}, taps=[],live=new Set(),active=new Set();
+  const group=ns.NestScene.place(site,(lat,lon,html,{onClick})=>{
+    taps.push(onClick);
+    const key=[lat,lon].join(',');
+    live.add(key);
+    const el={querySelector:()=>({style:{setProperty(){}}}),firstElementChild:{setAttribute(){}},
+      classList:{add:()=>active.add(key)}};
+    return {remove:()=>live.delete(key),getElement:()=>el};
+  },(target,patch)=>{assert.equal(target,site);assert.equal(patch,group)});
+  assert.equal(live.size,7);assert.equal(active.size,0);
+  assert.equal(new Set(taps).size,1);
+  taps[6]();group.activate();assert.equal(active.size,7);
+  group.remove();assert.equal(live.size,0);
+});
+
 test('Dev pause preserves remaining delays without replaying missed ticks',()=>{
   let time=0,id=0;
   const events=new Map(),host={performance:{now:()=>time},

@@ -20,10 +20,23 @@
   const distance=(a,b)=>P.WorldApi.haversineMeters(a.lat,a.lon,b.lat,b.lon);
   function habitat(point,features,areas=[],beach=false){
     if(features.some(f=>['fr-water','fr-waterway','fr-building'].includes(f.layer.id)))return false;
-    if(features.some(f=>['fr-park','fr-landuse-park'].includes(f.layer.id) ||
-      (f.layer.id==='fr-landcover-sand'&&(beach||f.properties?.subclass==='beach'))))return true;
+    let habitat=features.some(f=>['fr-park','fr-landuse-park'].includes(f.layer.id) ||
+      (f.layer.id==='fr-landcover-sand'&&(beach||f.properties?.subclass==='beach')));
+    let lawn=features.some(f=>f.layer.id==='fr-landcover-grass'), campus=false, paths;
     const inside=ring=>P.WorldApi.pointInRing(point.lat,point.lon,ring);
-    return areas.some(area=>area.outer.some(inside)&&!area.holes.some(inside));
+    for(const area of areas){
+      if(area.kind==='trails'){paths=area;continue;}
+      if(!area.outer.some(inside)||area.holes.some(inside))continue;
+      if(area.kind==='restricted')return false;
+      if(area.kind==='campus')campus=true;
+      else if(area.kind==='lawn')lawn=true;
+      else habitat=true;
+    }
+    if(habitat || (campus&&lawn))return true;
+    // A walkable riverside corridor, or a trail through a meadow.
+    if(!paths||(!lawn&&!paths.rivers.length))return false;
+    const near=(edges,meters)=>edges.some(edge=>P.WorldApi.pointToSegmentMeters(point.lat,point.lon,...edge)<=meters);
+    return near(paths.trails,22) && (lawn||near(paths.rivers,45));
   }
   function sites(center,day,eligible){
     const y=Math.floor(center.lat*1113.2),sites=[];

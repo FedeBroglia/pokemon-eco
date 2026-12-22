@@ -5039,7 +5039,7 @@
     showToast('Test nest nearby. Offer a berry to activate it.');
   }
   function nestEligibility(){
-    const layers=['fr-park','fr-landuse-park','fr-landcover-sand','fr-water','fr-waterway','fr-building'].filter(id=>map.getLayer(id));
+    const layers=['fr-park','fr-landuse-park','fr-landcover-grass','fr-landcover-sand','fr-water','fr-waterway','fr-building'].filter(id=>map.getLayer(id));
     return p=>{
       const pt=map.project([p.lon,p.lat]),canvas=map.getCanvas();
       const onScreen=pt.x>=0&&pt.x<=canvas.clientWidth&&pt.y>=0&&pt.y<=canvas.clientHeight;
@@ -5086,11 +5086,7 @@
     for(const n of Object.values(history)){
       if(!live(n))continue;
       if(!nestMarkers.has(n.id)){
-        const marker=createGlMarker(n.lat,n.lon,'<button type="button" class="nest-patch" aria-label="Grass nest"></button>',
-          {onClick:()=>chooseNest(n,marker)});
-        PokeEco.NestScene.plant(marker.getElement().firstElementChild);
-        nestMarkers.set(n.id,marker);
-        if(n.active)marker.getElement().classList.add('nest-active');
+        nestMarkers.set(n.id,PokeEco.NestScene.place(n,createGlMarker,chooseNest));
         updateSpriteDepthSorting();
           if(n.id!=='dev'){
         const area=env.parkName||env.areaName||n.id;
@@ -9462,9 +9458,8 @@
       if (el.style.zIndex !== z) el.style.zIndex = z;
     }
     if (mapMarker && walker) sortMarker(mapMarker, walker.lon, walker.lat, false, true, false);
-    for(const [id,marker] of nestMarkers){
-      const site=state.nestHistory?.[id];
-      if(site)sortMarker(marker,site.lon,site.lat,true,false,true);
+    for(const group of nestMarkers.values()){
+      for(const {marker,lon,lat} of group.parts)sortMarker(marker,lon,lat,true,false,true);
     }
     for (const npc of trainerNpcs) {
       if (npc && npc.marker) sortMarker(npc.marker, npc.lon, npc.lat, true, false, true);

@@ -632,7 +632,8 @@
     let parkName = null;
     let parkDensity = false;
     const nestAreas=[];
-    function rememberNestArea(el){
+    const trails=[],rivers=[];
+    function rememberNestArea(el,kind='habitat'){
       let outer=[],holes=[];
       if(el.type==='way' && el.nodes?.length>=4 && el.nodes[0]===el.nodes.at(-1)){
         const points=el.nodes.map(id=>nodeMap[id]);
@@ -642,7 +643,7 @@
           (m.role==='inner')===inner && wayMap[m.ref]).map(m=>wayMap[m.ref].nodes),nodeMap);
         outer=rings(false);holes=rings(true);
       }
-      if(outer.length)nestAreas.push({outer,holes});
+      if(outer.length)nestAreas.push({outer,holes,kind});
     }
     function insidePark(el) {
       if (!hasPoint) return true;
@@ -715,6 +716,14 @@
 
       // --- Exact Point-in-Polygon Check for Water Bodies (Lakes, Reservoirs, Riverbanks, Bays) ---
       const waterKind = getWaterKindFromTags(t);
+      const publicAccess=![t.access,t.foot].some(v=>['private','no'].includes(v));
+      if(publicAccess && hasPoint && el.type==='way' && el.nodes &&
+        ['path','footway','cycleway','bridleway'].includes(t.highway) && t.footway!=='sidewalk'){
+        for(let i=1;i<el.nodes.length && trails.length<512;i++){
+          const a=nodeMap[el.nodes[i-1]],b=nodeMap[el.nodes[i]];
+          if(a&&b&&pointToSegmentMeters(lat,lon,...a,...b)<240)trails.push([...a,...b]);
+        }
+      }
       // Preserve actual bank segments, not a distance from the original cache center.
       if (hasPoint && (waterKind || t.natural === 'coastline' || ['river','canal','stream'].includes(t.waterway))) {
         const ways = el.type === 'relation' ? (el.members || []).filter(m=>m.type==='way').map(m=>wayMap[m.ref]) : [el];
@@ -722,7 +731,10 @@
           const ids = way?.nodes || [];
           for (let i=1; i<ids.length && banks.length<512; i++) {
             const a = nodeMap[ids[i-1]], b = nodeMap[ids[i]];
-            if (a && b && pointToSegmentMeters(lat,lon,...a,...b) <= 210) banks.push([...a,...b]);
+            if (a && b && pointToSegmentMeters(lat,lon,...a,...b) <= 210){
+              banks.push([...a,...b]);
+              if(['river','riverbank','stream','canal'].includes(t.waterway)||['river','canal'].includes(t.water))rivers.push([...a,...b]);
+            }
           }
         }
       }
@@ -840,8 +852,13 @@
       const parkTag = ['park', 'nature_reserve', 'regional_park', 'national_park'].includes(t.leisure) ||
         ['national_park', 'regional_park', 'nature_reserve'].includes(t.boundary) ||
         (t.boundary === 'protected_area' && (!t.protect_class || Number(t.protect_class) <= 6));
-      if(parkTag || ['garden','golf_course','recreation_ground'].includes(t.leisure) ||
-        t.landuse==='recreation_ground' || t.natural==='beach')rememberNestArea(el);
+      const openHabitat=parkTag || ['garden','golf_course','recreation_ground','arboretum','botanical_garden','wildlife_sanctuary'].includes(t.leisure) ||
+        ['botanical','arboretum'].includes(t['garden:type']) || ['camp_site','zoo','wildlife_sanctuary'].includes(t.tourism) ||
+        ['recreation_ground','orchard'].includes(t.landuse) || t.natural==='beach' || t.boundary==='wildlife_sanctuary';
+      const lawn=['grass','meadow'].includes(t.landuse)||t.natural==='grassland'||t.landcover==='grass';
+      if(openHabitat || lawn || t.amenity==='university'){
+        rememberNestArea(el,!publicAccess?'restricted':openHabitat?'habitat':lawn?'lawn':'campus');
+      }
       if (parkTag && insidePark(el)) {
         parkDensity = true;
         if (t.name) parkName = t.name;
@@ -1024,7 +1041,7 @@
       nearWater: nearWater,
       osmTags: Object.keys(osmTags),
       rawOsmTags: rawOsmTags,
-      nestAreas,
+      nestAreas:trails.length ? nestAreas.concat({kind:'trails',trails,rivers}) : nestAreas,
       parkDensity: parkDensity,
       parkName: parkName,
       areaName: areaName || (parkName ? parkName : 'Unnamed Area'),
@@ -1063,7 +1080,7 @@
   }
 
   function cachedHabitat(lat,lon){
-    const entry=Object.values(loadOsmCache()).find(c=>c.habitatVersion===3&&Date.now()-c.ts<7*86400000&&haversineMeters(lat,lon,c.lat,c.lon)<=65);
+    const entry=Object.values(loadOsmCache()).find(c=>c.habitatVersion===4&&Date.now()-c.ts<7*86400000&&haversineMeters(lat,lon,c.lat,c.lon)<=65);
     if(!entry)return null;
     const {biome,osmTags,nearWater,areaName}=entry.data;
     return {biome,osmTags:osmTags||[],nearWater,areaName};
@@ -1082,7 +1099,7 @@
     const keys = Object.keys(cache);
     for (let i = 0; i < keys.length; i++) {
       const entry = cache[keys[i]];
-      if (entry && entry.habitatVersion === 3 && entry.lat !== undefined && entry.lon !== undefined && now - entry.ts < maxAge) {
+      if (entry && entry.habitatVersion === 4 && entry.lat !== undefined && entry.lon !== undefined && now - entry.ts < maxAge) {
         if (haversineMeters(lat, lon, entry.lat, entry.lon) <= 65) {
           telemetry.osmCacheHits += 1;
           const copy = Object.assign({}, entry.data);
@@ -1167,7 +1184,7 @@
       .catch(function () { return tryOverpassFallback(); })
       .then(function (pack) {
         const result = classifyOsmElements(pack.elements, lat, lon, pack.source);
-        cache[cellKey] = { ts: Date.now(), lat: lat, lon: lon, data: result, habitatVersion: 3 };
+        cache[cellKey] = { ts: Date.now(), lat: lat, lon: lon, data: result, habitatVersion: 4 };
         saveOsmCache(cache);
         return result;
       })
@@ -1651,7 +1668,7 @@
   }
 
   PokeEco.WorldApi = {
-    pointInRing,
+    pointInRing,pointToSegmentMeters,
     getGridCell: getGridCell,
     getGridCellBounds: getGridCellBounds,
     haversineMeters: haversineMeters,

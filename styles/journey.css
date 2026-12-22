@@ -5,35 +5,29 @@ body button:is(.primary-btn,.evolution-ready):enabled, #btn-fishing-reel:enabled
 }
 .clear-search {padding:5px 8px;font-size:12px;white-space:nowrap}
 .wild-alert:has(img) {background:transparent!important;border:none!important;box-shadow:none!important}
-.wild-alert img {width:18px;image-rendering:pixelated}
+.wild-alert:has(img) {width:32px;height:32px}
+.wild-alert img {width:32px;height:32px;object-fit:contain;flex:none;image-rendering:pixelated}
 #btn-enc-switch-battle:disabled {filter:grayscale(1);opacity:.45}
 #cast-ring-inner {border-color:#67ec86}
 
-/* A clump is a bottom-anchored billboard, with staggered rows of GBA tufts. */
+/* Each map marker holds one tuft. The berry scene frames all seven. */
 .nest-patch,#nest-grass {
   display:block; padding:0; border:0; background:transparent!important; box-shadow:none!important;
   position:relative; isolation:isolate; aspect-ratio:2; height:auto; transform-origin:50% 100%;
 }
 .nest-patch {
-  width:92px; min-height:0; pointer-events:auto; cursor:pointer;
+  width:32px; min-width:0; height:32px; min-height:0; pointer-events:auto; cursor:pointer;
   transform:scale(calc(var(--map-zoom-scale,1) * var(--perspective,1)));
 }
-.grass-row {
-  position:absolute; inset:auto 0 0; display:flex; justify-content:center;
-  align-items:flex-end; pointer-events:none;
-}
-.grass-row:first-child { bottom:38% }
 button.nest-patch:is(:hover,:focus,:active) {background:transparent!important;filter:none;box-shadow:none!important}
-
-.grass-row i {
-  display:block;width:24%;aspect-ratio:1;margin:0 .5%;
+.nest-patch i, #nest-grass i {
+  pointer-events:none;display:block;width:100%;aspect-ratio:1;
   background:var(--grass-tuft) center/contain no-repeat;
-  image-rendering:pixelated; transform-origin:50% 100%;
+  image-rendering:pixelated;transform-origin:50% 100%;
 }
-.grass-row i:nth-child(even) { translate:0 -5%;scale:-1 1 }
-
+#nest-grass i { position:absolute; width:32%;translate:-50% 0 }
 @media(prefers-reduced-motion:no-preference){
-  .nest-active .grass-row i { animation:grass-sway var(--sway-time) steps(3) var(--sway-phase) infinite }
+  .nest-active .nest-patch i, #nest-grass.nest-active i { animation:grass-sway var(--sway-time) steps(3) var(--sway-phase) infinite }
 }
 @keyframes grass-sway {
   0%,33%,100%{transform:none}
@@ -78,7 +72,7 @@ button.nest-patch:is(:hover,:focus,:active) {background:transparent!important;fi
   #nest-grass { width:min(46vw,41dvh) }
 }
 .angry-mon canvas{filter:drop-shadow(3px 0 #ef3939) drop-shadow(-3px 0 #ef3939)}
-.angry-mon::before{content:"";position:absolute;bottom:68px;left:50%;width:18px;height:26px;background:center/contain no-repeat url('../assets/field/alert.png');image-rendering:pixelated}
+.angry-mon::before{content:"";position:absolute;bottom:68px;left:50%;width:32px;height:32px;translate:-50% 0;background:center/contain no-repeat url('../assets/field/alert.png');image-rendering:pixelated}
 
 .stone-choice {display:flex;gap:6px;flex-wrap:wrap}
 .stone-choice button{display:flex;align-items:center;gap:3px;flex:1;justify-content:center;padding:7px 4px}

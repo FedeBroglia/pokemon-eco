@@ -20,19 +20,47 @@
     document.documentElement.style.setProperty('--grass-tuft','url("'+sprite.toDataURL()+'")');
   }).catch(()=>console.warn('Tall grass sprite unavailable'));
 
+  // Offsets in metres. Each tuft has its own ground anchor, perspective and
+  // depth order. Only the centre is a tab stop. Every tuft opens the same nest.
+  const offsets=[[0,0],[-3.6,.5],[3.5,-.4],[-2,3.6],[1.7,3.1],[-1.5,-3.3],[2.3,-3.7]];
+  function sway(tuft){
+    tuft.style.setProperty('--sway-time',(2+Math.random()*2.5)+'s');
+    tuft.style.setProperty('--sway-phase',(-Math.random()*4)+'s');
+  }
   function plant(patch){
     if(patch.childElementCount)return;
-    for(const count of [3,4]){
-      const row=document.createElement('span');
-      row.className='grass-row';
-      for(let i=0;i<count;i++){
-        const tuft=document.createElement('i');
-        tuft.style.setProperty('--sway-time',(2+Math.random()*2.5)+'s');
-        tuft.style.setProperty('--sway-phase',(-Math.random()*4)+'s');
-        row.append(tuft);
-      }
-      patch.append(row);
-    }
+    offsets.forEach(([x,y],index)=>{
+      const tuft=document.createElement('i');
+      tuft.style.left=(50+x*9)+'%';
+      tuft.style.bottom=(35+y*8)+'%';
+      if(index%2)tuft.style.scale='-1 1';
+      tuft.style.zIndex=String(Math.round(50-y*10));
+      sway(tuft);
+      patch.append(tuft);
+    });
+  }
+  function place(n,makeMarker,interact){
+    const group={
+      getElement:()=>parts[0].marker.getElement(),
+      remove:()=>parts.forEach(p=>p.marker.remove()),
+      activate:()=>parts.forEach(({marker})=>{
+        const el=marker.getElement();
+        el.classList.add('nest-active');
+        el.firstElementChild.setAttribute('aria-label','Rustling grass nest');
+      })
+    };
+    const onClick=()=>interact(n,group);
+    const parts=group.parts=offsets.map(([x,y],i)=>{
+      const lat=n.lat+y/111320,lon=n.lon+x/(111320*Math.max(.01,Math.cos(n.lat*Math.PI/180)));
+      const html='<button type="button" class="nest-patch" aria-label="Grass nest"'+(i?' tabindex="-1"':'')+'><i></i></button>';
+      const marker=makeMarker(lat,lon,html,{onClick});
+      const tuft=marker.getElement().querySelector('i');
+      if(i%2)tuft.style.scale='-1 1';
+      sway(tuft);
+      return {lat,lon,marker};
+    });
+    if(n.active)group.activate();
+    return group;
   }
 
   function create(camera){
@@ -56,10 +84,7 @@
       s.flight?.cancel();
       overlay.hidden=bag.hidden=true;
       camera.endAction();
-      if(s.spent){
-        s.marker.getElement().classList.add('nest-active');
-        s.marker.getElement().firstElementChild.setAttribute('aria-label','Rustling grass nest');
-      }
+      if(s.spent)s.marker.activate();
       s.focus?.focus({preventScroll:true});
     }
     function cancel(){
@@ -136,5 +161,5 @@
     document.addEventListener('visibilitychange',()=>{if(document.hidden&&session)close();});
     return {open,cancel,get active(){return !!session;}};
   }
-  P.NestScene={plant,create};
+  P.NestScene={place,create};
 })(window.PokeEco);
