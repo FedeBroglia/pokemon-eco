@@ -11,7 +11,7 @@ body button:is(.primary-btn,.evolution-ready):enabled, #btn-fishing-reel:enabled
 
 /* A clump is a bottom-anchored billboard, with staggered rows of GBA tufts. */
 .nest-patch,#nest-grass {
-  display:block; padding:0; border:0; background:none; box-shadow:none;
+  display:block; padding:0; border:0; background:transparent!important; box-shadow:none!important;
   position:relative; isolation:isolate; aspect-ratio:2; height:auto; transform-origin:50% 100%;
 }
 .nest-patch {
@@ -22,21 +22,18 @@ body button:is(.primary-btn,.evolution-ready):enabled, #btn-fishing-reel:enabled
   position:absolute; inset:auto 0 0; display:flex; justify-content:center;
   align-items:flex-end; pointer-events:none;
 }
-.grass-row:first-child { bottom:37% }
-.grass-row:nth-child(2) { bottom:18% }
+.grass-row:first-child { bottom:38% }
+button.nest-patch:is(:hover,:focus,:active) {background:transparent!important;filter:none;box-shadow:none!important}
+
 .grass-row i {
-  display:block; width:29%; aspect-ratio:1; margin:0 -2.3%;
+  display:block;width:24%;aspect-ratio:1;margin:0 .5%;
   background:var(--grass-tuft) center/contain no-repeat;
   image-rendering:pixelated; transform-origin:50% 100%;
 }
 .grass-row i:nth-child(even) { translate:0 -5%;scale:-1 1 }
-.grass-row:last-child i { width:26% }
+
 @media(prefers-reduced-motion:no-preference){
-  .nest-active .grass-row i { animation:grass-sway 3s steps(3) infinite }
-  .nest-active .grass-row:nth-child(2) i { animation-delay:-1.4s }
-  .nest-active .grass-row i:nth-child(2) { animation-delay:-.25s }
-  .nest-active .grass-row i:nth-child(3) { animation-delay:-.55s }
-  .nest-active .grass-row:last-child i { animation-duration:3.9s }
+  .nest-active .grass-row i { animation:grass-sway var(--sway-time) steps(3) var(--sway-phase) infinite }
 }
 @keyframes grass-sway {
   0%,33%,100%{transform:none}

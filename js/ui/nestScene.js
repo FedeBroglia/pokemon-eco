@@ -21,10 +21,15 @@
 
   function plant(patch){
     if(patch.childElementCount)return;
-    for(const count of [3,4,3]){
+    for(const count of [3,4]){
       const row=document.createElement('span');
       row.className='grass-row';
-      for(let i=0;i<count;i++)row.append(document.createElement('i'));
+      for(let i=0;i<count;i++){
+        const tuft=document.createElement('i');
+        tuft.style.setProperty('--sway-time',(2+Math.random()*2.5)+'s');
+        tuft.style.setProperty('--sway-phase',(-Math.random()*4)+'s');
+        row.append(tuft);
+      }
       patch.append(row);
     }
   }

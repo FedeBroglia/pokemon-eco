@@ -1010,11 +1010,13 @@ button.primary-btn.evolution-ready:not(:disabled) {
 #return-copy .reward-row { display:flex; gap:9px; align-items:center; margin:3px 0; }
 .reward-row img { width:46px; image-rendering:pixelated; }
 #return-copy .reward-row button { margin-left:auto; }
-#return-copy .return-sender { width:38px; height:38px; object-fit:contain; }
+#return-copy .return-sender { flex:none; width:52px; height:60px; }
 #thread-log .evo-done { filter:grayscale(1); opacity:.65; }
 #btn-fab-pokenav { overflow:visible; }
-#return-copy .contact-picture { width:38px; height:38px; display:grid; place-items:center; overflow:hidden; }
-#return-copy .contact-picture>* { max-height:38px; max-width:38px; object-fit:contain; }
+#return-copy .contact-picture { width:52px; height:60px; margin:0; overflow:hidden; }
+#return-copy .contact-picture>* { max-height:60px; max-width:52px; object-fit:contain; }
+#return-copy .contact-oak { width:34px; height:68px; max-height:none; margin-top:-9px }
+#return-copy .contact-picture>canvas { width:46px; height:60px; }
 .trainer-npc-pin:has([data-kind="swimmer"])::before { display:none; }
 #cast-ring {
   position:absolute;inset:0 auto auto 0;width:104px;height:104px;transform:translate(-50%,-50%);

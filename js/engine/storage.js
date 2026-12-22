@@ -92,6 +92,8 @@
       version: 1,
       xpCurve: 2,
       started: false,
+      friendshipIntroduced: false,
+      idleUnlocks: [],
       trainerName: '',
       gender: 'boy',
       birthday: '',
@@ -424,6 +426,22 @@
         const d = merged.pokedex?.[m.speciesId];
         if (d && !d.wildCaught && d.count === 1 && !allMons.some(other => other !== m && other.speciesId === m.speciesId)) d.starterOnly = true;
       }
+      // Keep earned bonds, Caretaker contacts and previously used activities on upgrades.
+      if (parsed.friendshipIntroduced == null) {
+        merged.friendshipIntroduced=!!(merged.contacts?.caretaker || merged.caretakerStay ||
+          merged.fieldJobs?.caretaker || merged.fieldJobHistory?.caretaker?.length);
+      }
+      merged.pokenavInbox=merged.pokenavInbox.filter(m=>m && !m.idleMode &&
+        (merged.friendshipIntroduced || !String(m.id).startsWith('bond_')));
+      if(!Array.isArray(parsed.idleUnlocks)){
+        const used=(merged.familiarModes||[]).map(p=>p.id);
+        used.push(merged.activeIdleSession?.modeId);
+        for(const key of Object.keys(parsed.daily||{}))if(key.endsWith('Done')&&parsed.daily[key])used.push(key.slice(0,-4));
+        if(parsed.daily?.braceletUsedMs)used.push('auto_catch');
+        if(parsed.daily?.cafeModesUsed)used.push('cafe_meal');
+        merged.idleUnlocks=[...new Set(used.filter(Boolean))];
+      }
+      PokeEco.FieldJobs?.balance(merged);
       return merged;
     } catch (e) {
       console.warn('Save load failed, resetting to default:', e);

@@ -60,7 +60,7 @@ Start with a short record in the change description. Include the stable ID, name
 - [ ] Check both sprite changes under the full-screen transition. Keep only one opponent visible, pause camera movement during throw focus, and test interrupted exits. Check gentle breathing for sleeping opponents without dodges or attacks.
 - [ ] Test new moves in manual and auto battles. Check counter switching, forced replacement, spent PP and avoiding repeated switches. Verify battle Exp. Share on and off, level reports, fainted reserves and save reload.
 - [ ] Check each field NPC’s standing and walking frames in all directions, including after a tap with the map rotated. Match the contact and dialogue portrait to the map. For the supplied 238 × 2967 FRLG sheet, run `./tools/import-overworld.ps1 -Sheet "<path to Overworld NPCs.png>"` and verify transparency and foot alignment.
-- [ ] For NPC-linked spawns check one roll per visit, legal placement and the population limit. Check the two-hour idle suggestion pause across locations, reload, dismissal and midnight. Confirm Caretaker selection never charges until Send and cannot charge twice.
+- [ ] For NPC-linked spawns check one roll per visit, legal placement and the population limit. Keep location-based idle prompts disabled.
 - [ ] Keep reaction art separate from inventory icons. Check small indicators on both the map and party cards, and record missing assets in the asset checklist.
 
 - [ ] For new type or status badges, check the battle HUD, move editor, Pokédex, storage, starter selection, ecology table, mission cards and message text. Keep searches, native options and screen reader labels readable. For the supplied Ruby/Sapphire set use `./tools/import-ruby-ui.ps1 -Graphics "<path to graphics>"`. Check transparency and contrast on both daylight and night backgrounds.
@@ -176,3 +176,10 @@ Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `g
 - [ ] Give every partner threshold a Caretaker explanation. Test explicit opt-outs, switching partners, capped friendship and single-use daily help.
 - [ ] Exercise weather overrides, restoration and local-date boundaries. Keep developer nests separate from natural spacing, history and tutorials.
 - [ ] Check camera entry, motion, return and reduced motion. Switch starters before images finish decoding. Reopen a save with pending eggs and unclaimed progress.
+
+## Field introductions and mission availability
+
+- [ ] Route friendship through `Ecology.gainFriendship`. Test the Caretaker meeting, a declined conversation and the first saved gain. Show the correct visitor sign and check paid, free and cancelled visits.
+- [ ] Give new idle activities a lesson and a frequency. Test both unlock surfaces, sessions in progress and legacy saves.
+- [ ] Check the three-sidequest limit across contacts and research. Confirm old progress resumes and main missions stay available.
+- [ ] Check fishing and HM camera handoffs, Run, grounded sprites, the battle health plate and Pokédex scroll containment on phone layouts.

@@ -123,6 +123,29 @@
     if (session.claimedMs != null) daily.braceletClaimsMs = (daily.braceletClaimsMs || 0) + todayMs;
   }
 
+  // A single main mission is available at a time. Review the activity before unlocking it.
+  const lessons=[
+    ['trail_hike',3,'As often as you like'],['cafe_meal',5,'Twice a day'],
+    ['study_focus',8,'As often as you like'],['gym_workout',12,'Once a day'],
+    ['social',16,'Once a day'],['garden',20,'Once a day'],['auto_catch',25,'120 minutes a day']
+  ];
+  const unlocked=(s,id)=>!!s.idleUnlocks?.includes(id);
+  const frequency=id=>lessons.find(row=>row[0]===id)?.[2];
+  function nextLesson(s){
+    const row=lessons.find(([id])=>!unlocked(s,id));
+    if(!row || !s.started)return null;
+    const [id,goal,limit]=row,mode=MODE_META[id],count=PokeEco.Progression.caught(s);
+    return {id:'idle_'+id,modeId:id,title:'Field lesson · '+mode.name,
+      detail:'Register '+goal+' different species. '+mode.desc+' '+limit+'.',
+      ready:count>=goal,progress:Math.min(count,goal)+'/'+goal+' species'};
+  }
+  function learn(s,id){
+    const lesson=nextLesson(s);
+    if(!lesson?.ready||lesson.modeId!==id)return false;
+    (s.idleUnlocks??=[]).push(id);
+    return true;
+  }
+
   function getModeList() {
     return [
       MODE_META.auto_catch,
@@ -484,7 +507,7 @@
         if (partner && trainee.uid === partner.uid) {
           const fMult = trainee.heldItem === 'soothe_bell' ? 1.3 : 1.0;
           const fGain = Math.round((2 + Math.floor(minsCapped / 30)) * fMult);
-          trainee.friendship = Math.min(255, (trainee.friendship || 70) + fGain);
+          if(Ecology.gainFriendship(state,trainee,fGain))
           result.friendshipNote = tName + ' gained +' + fGain + ' Partner Friendship from training together!';
         }
       }
@@ -509,7 +532,7 @@
         const pName = partner.nickname || (spP ? spP.name : 'Your Partner');
         const fMult = partner.heldItem === 'soothe_bell' ? 1.3 : 1.0;
         const fGain = Math.round((1 + Math.floor(minsCapped / 35)) * fMult);
-        partner.friendship = Math.min(255, (partner.friendship || 70) + fGain);
+        if(Ecology.gainFriendship(state,partner,fGain))
         result.friendshipNote = pName + ' sat quietly by your side (+' + fGain + ' Partner Friendship).';
       }
       const researchBalls = minsCapped >= 50 ? 3 : 2;
@@ -540,10 +563,10 @@
         }
         if(before!==mon.level){PokeEco.Combat.ensureCombatState(mon);PokeEco.Progression.reportLevel(state,mon,before);}
         const fMult = mon.heldItem === 'soothe_bell' ? 1.3 : 1.0;
-        mon.friendship = Math.min(255, (mon.friendship || 70) + Math.round(baseFriend * fMult));
+          Ecology.gainFriendship(state,mon,Math.round(baseFriend*fMult));
       });
       result.xpSummary.push('Your party shared the meal! +'+elapsedMin+' XP each.');
-      result.friendshipNote = 'All ' + party.length + ' Party Pokémon shared a warm meal (+' + baseFriend + ' Friendship to EVERY Party member!)';
+      if(state.friendshipIntroduced!==false) result.friendshipNote = 'All ' + party.length + ' Party Pokémon shared a warm meal (+' + baseFriend + ' Friendship to EVERY Party member!)';
       result.spawnChefNpc = true;
       result.highlights.push('A Traveling Chef noticed your meal and set up nearby on the map!');
       const foodVisId = CAFE_VISITORS[Math.floor(Math.random() * CAFE_VISITORS.length)];
@@ -562,6 +585,7 @@
     AUTO_CATCH_ALLOWED_BALLS: AUTO_CATCH_ALLOWED_BALLS,
     MODE_META: MODE_META,
     braceletRemaining, braceletElapsed, braceletAttempts, settleBracelet,
+    nextLesson, unlocked, frequency, learn,
     getModeList: getModeList,
     SUGGESTION_PAUSE, detectSuggestedMode: detectSuggestedMode,
     simulateOfflineWalkingRoute: simulateOfflineWalkingRoute,

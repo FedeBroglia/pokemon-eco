@@ -75,6 +75,7 @@
     if (ms.completed.indexOf(missionId) !== -1) return null;
     const existing = ms.active.find(function (m) { return m.id === missionId; });
     if (existing) return existing;
+    if(missionId===forecastStudy && PokeEco.FieldJobs?.sideCount(state)>=PokeEco.FieldJobs?.limit)return null;
 
     const avIdx = ms.available.indexOf(missionId);
     if (avIdx !== -1) ms.available.splice(avIdx, 1);
@@ -209,6 +210,7 @@
     }
 
     ms.active.splice(idx, 1);
+    PokeEco.FieldJobs?.balance(state);
     if (ms.completed.indexOf(missionId) === -1) ms.completed.push(missionId);
 
     const reward = missionId===forecastStudy?{items:{[stone]:1}}:def.reward || {};
@@ -273,6 +275,8 @@
 
   function observeCastform(state, sp) {
     if (!state?.started || sp?.id!==351) return false;
+    if(!state.missions?.active?.some(m=>m.id===forecastStudy) &&
+       PokeEco.FieldJobs?.sideCount(state)>=PokeEco.FieldJobs?.limit)return false;
     if(state.missions?.completed?.includes(forecastStudy)){
       const day=PokeEco.Storage.getTodayKey();
       if(state.forecastRollDay===day)return false;

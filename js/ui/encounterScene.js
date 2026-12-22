@@ -180,6 +180,10 @@
         s.detach=null;
       };
     }
+  function mapBattleRise(height){
+    // Reserve the command deck and the health panel below the opponent's feet.
+    return innerWidth>innerHeight ? 68 : Math.max(68,Math.min(126,Math.round(390-height*.46)));
+  }
     function frame(s, duration, drift = false) {
       if(s.fishing && s.projectLine) return fishingFrame(s,duration,drift);
       const {map, battle} = s;
@@ -196,7 +200,9 @@
         base = s.pinHeight/2 - parseFloat(getComputedStyle(pin).getPropertyValue('--foot-offset'));
       }
       const x = s.action && battle ? Math.min(field.clientWidth*.19,140) : battle ? 56 : 0;
-      const y = s.action ? h*(battle ? -.035 : .025) : s.fishing ? -h*.06 : h*0.04 + (battle ? base*0.84 - 68 : base);
+    const rise=mapBattleRise(stage.clientHeight || h);
+    stage.style.setProperty('--opponent-y',-rise+'px');
+      const y = s.action ? h*(battle ? -.035 : .025) : s.fishing ? -h*.06 : h*0.04 + (battle ? base*0.84 - rise : base);
       const padding = {top:Math.max(0,2*y),bottom:Math.max(0,-2*y),left:2*x,right:0};
       const arc = drift ? s.side * (.65 + Math.random()*1.45) : 0;
       const zoom = Math.max(20.05,s.home.zoom+1.9) + (drift ? (Math.random()-.5)*.09 : 0);
@@ -315,9 +321,12 @@
           current.point[0] === target.lon && current.point[1] === target.lat) {
         current.detach?.();
         current.fishing = false;
+      current.overlay = box;
+      current.marker = null;
+      current.projectLine = null;
         current.battle = battle;
         frame(current,520);
-        return;
+      return true;
       }
       if (current) {
         const previous = current.home;
@@ -390,7 +399,7 @@
       },
       action: (target,biome,overlay,battle=true) => enter(target,biome,battle,false,overlay),
       endAction: () => { if (current?.action) leave(); },
-      fish: target => enter(target,'freshwater',false,true), get active(){return !!current;}};
+      fish: target => enter(target,'freshwater',false,true), get fishing(){return !!current?.fishing;}, get active(){return !!current;}};
   }
   P.EncounterScene = {create,terrainAt};
 })(window.PokeEco);

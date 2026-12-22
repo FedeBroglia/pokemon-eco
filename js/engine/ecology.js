@@ -1858,6 +1858,25 @@
     return 2 * (3 * level * level + 3 * level + 1);
   }
 
+  function gainFriendship(save,mon,points){
+    if(!mon || points<=0 || mon.friendship>=255)return false;
+    if(save?.friendshipIntroduced===false){
+      if(mon.uid===(save.partnerUid || save.party?.[0]?.uid))
+        save.bondIntro ??= {uid:mon.uid,points};
+      return false;
+    }
+    mon.friendship=Math.min(255,(mon.friendship??70)+points);
+    return true;
+  }
+  function introduceFriendship(save,name){
+    if(save.friendshipIntroduced)return false;
+    save.friendshipIntroduced=true;
+    (save.contacts??={}).caretaker=name;
+    const first=save.bondIntro;
+    delete save.bondIntro;
+    if(first)gainFriendship(save,[...save.party,...(save.box||[])].find(m=>m.uid===first.uid),first.points);
+    return true;
+  }
   function awardSharedCatchXp(party, encounter, berryId, opts) {
     const o = opts || {};
     const partnerUid = o.partnerUid || (party[0] && party[0].uid) || null;
@@ -1888,7 +1907,7 @@
       if (isPartner) {
         let friendGain = mon.caughtBall === 'luxury_ball' ? 2 : 1;
         if (mon.heldItem === 'soothe_bell') friendGain = Math.round(friendGain * 1.5);
-        mon.friendship = Math.min(255, (mon.friendship || 70) + friendGain);
+        gainFriendship(o.save,mon,friendGain);
       }
       if (mon.level >= 100) return;
 
@@ -2555,6 +2574,7 @@
     computeCatchBallInfo: computeCatchBallInfo,
     computeCatchChance: computeCatchChance,
     xpForNextLevel: xpForNextLevel,
+    gainFriendship, introduceFriendship,
     awardSharedCatchXp: awardSharedCatchXp,
     getMaxDailyDigs: getMaxDailyDigs,
     getFieldMoveStatus: getFieldMoveStatus,

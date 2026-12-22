@@ -1506,6 +1506,10 @@ test('first visits, partner messages and trainer scaling respect save choices',(
   assert.equal(save.fieldBattles,true);
   save.started=true;
   const mon={speciesId:1,uid:'bond',level:6,friendship:139};
+  assert.equal(Progression.friendshipNews(save,mon),false);
+  assert.equal(mon.caretakerBond,undefined);
+  save.party=[mon];
+  Ecology.introduceFriendship(save,'Care');
   Progression.friendshipNews(save,mon);
   assert.ok(!save.pokenavInbox.some(m=>m.body.includes('field battle')));
   mon.friendship=140;
@@ -1570,4 +1574,72 @@ test('one contact can wait for a follow-up without blocking another one',()=>{
   restored.jobWait.bug_catcher.due=1;
   assert.ok(PokeEco.FieldJobs.start(restored,'bug_catcher'));
   assert.equal(PokeEco.FieldJobs.start(restored,'bug_catcher'),false);
+});
+
+test('first friendship gain waits for a conversation and cannot be banked repeatedly',()=>{
+  const s=dexSave(2),mon={uid:'starter',speciesId:1,friendship:70};
+  s.party=[mon];s.partnerUid=mon.uid;
+  assert.equal(Ecology.gainFriendship(s,mon,2),false);
+  Ecology.gainFriendship(s,mon,50);
+  assert.equal(mon.friendship,70);
+  assert.equal(s.bondIntro.points,2);
+  assert.ok(Ecology.introduceFriendship(s,'Care'));
+  assert.equal(mon.friendship,72);
+  assert.equal(s.contacts.caretaker,'Care');
+  assert.equal(Ecology.introduceFriendship(s,'Care'),false);
+  assert.ok(Ecology.gainFriendship(s,mon,1));
+  assert.equal(mon.friendship,73);
+});
+
+test('sidequest cap counts Castform, excludes story missions and resumes saved progress',()=>{
+  const s=dexSave(10),jobs=PokeEco.FieldJobs;
+  s.battleKit=true;
+  s.contacts={chef:'Sam',caretaker:'Care',bug_catcher:'Ben',fossil_maniac:'Lee'};
+  assert.ok(PokeEco.Missions.observeCastform(s,{id:351,form:'rain'}));
+  assert.ok(jobs.start(s,'chef'));
+  assert.ok(jobs.start(s,'bug_catcher'));
+  assert.equal(jobs.start(s,'caretaker'),false);
+  assert.ok(jobs.start(s,'fossil_maniac'));
+  assert.equal(jobs.sideCount(s),3);
+  const extra={id:'extra',role:'caretaker',key:'fairy',count:1,need:2};
+  s.fieldJobs.caretaker=extra;
+  jobs.balance(s);
+  assert.equal(jobs.current(s,'caretaker'),null);
+  assert.equal(jobs.sideCount(s),3);
+  const j=s.fieldJobs.chef;
+  j.count=j.need;
+  assert.ok(jobs.claim(s,'chef',j.id));
+  assert.equal(jobs.current(s,'caretaker').count,1);
+  assert.equal(jobs.sideCount(s),3);
+  assert.ok(PokeEco.Missions.observeCastform(s,{id:351,form:'snow'}));
+});
+
+test('idle lessons require a claim in sequence and honor old session history',()=>{
+  const idle=PokeEco.IdleModes,s=dexSave(2);
+  assert.equal(idle.learn(s,'trail_hike'),false);
+  s.pokedex[3].caught=true;
+  assert.ok(idle.learn(s,'trail_hike'));
+  assert.equal(idle.learn(s,'trail_hike'),false);
+  assert.equal(idle.nextLesson(s).modeId,'cafe_meal');
+  const all=dexSave(25);
+  for(let i=0;i<7;i++){
+    const next=idle.nextLesson(all);
+    assert.ok(idle.frequency(next.modeId));
+    assert.ok(idle.learn(all,next.modeId));
+  }
+  assert.equal(idle.nextLesson(all),null);
+  const old=global.localStorage;
+  try{
+    delete s.idleUnlocks;delete s.friendshipIntroduced;
+    s.contacts.caretaker='Ann';
+    s.familiarModes=[{id:'study_focus'}];
+    s.activeIdleSession={modeId:'trail_hike'};
+    global.localStorage={getItem:()=>JSON.stringify(s)};
+    const migrated=PokeEco.Storage.load();
+    assert.ok(migrated.friendshipIntroduced);
+    assert.ok(idle.unlocked(migrated,'study_focus'));
+    assert.ok(idle.unlocked(migrated,'trail_hike'));
+  }finally{
+    if(old===undefined)delete global.localStorage;else global.localStorage=old;
+  }
 });

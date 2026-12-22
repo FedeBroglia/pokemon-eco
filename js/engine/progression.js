@@ -164,7 +164,7 @@
   }
   const BOND_BATTLE=140;
   function friendshipNews(save,mon){
-    if(!save.started || !mon?.uid) return false;
+    if(save.friendshipIntroduced===false || !save.started || !mon?.uid) return false;
     const level=mon.friendship??70, last=mon.caretakerBond || 0;
     if(level<=last) return false;
     const name=mon.nickname||Data.SPECIES_BY_ID[mon.speciesId]?.name;

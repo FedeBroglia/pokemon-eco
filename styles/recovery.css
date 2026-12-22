@@ -10,8 +10,8 @@
 #add-bait{font-size:12px;min-height:34px;pointer-events:auto}
 #setup-panel .oak-spotlight-platform{
   transform:translateX(-50%);height:42px;border:0;border-radius:0;
-  clip-path:polygon(24% 0,76% 0,76% 12%,88% 12%,88% 24%,96% 24%,96% 36%,100% 36%,100% 64%,96% 64%,96% 76%,88% 76%,88% 88%,76% 88%,76% 100%,24% 100%,24% 88%,12% 88%,12% 76%,4% 76%,4% 64%,0 64%,0 36%,4% 36%,4% 24%,12% 24%,12% 12%,24% 12%);
-  background:#99b7ae;box-shadow:inset 0 10px #c3dfca,inset 0 -10px #658c89
+  clip-path:polygon(72% 0%,72% 10%,86% 10%,86% 20%,93% 20%,93% 30%,98% 30%,98% 40%,100% 40%,100% 50%,100% 50%,100% 60%,98% 60%,98% 70%,93% 70%,93% 80%,86% 80%,86% 90%,72% 90%,72% 100%,28% 100%,28% 90%,14% 90%,14% 80%,7% 80%,7% 70%,2% 70%,2% 60%,0% 60%,0% 50%,0% 50%,0% 40%,2% 40%,2% 30%,7% 30%,7% 20%,14% 20%,14% 10%,28% 10%,28% 0%);
+  background:#99b7ae;box-shadow:inset 0 6px #c3dfca,inset 0 -6px #658c89
 }
 .oak-throw{position:absolute;z-index:8;bottom:23px;left:50%;width:32px;image-rendering:pixelated}
 #enc-wild-sprite.is-loading{visibility:hidden}
@@ -38,12 +38,46 @@
 .review-mission.reward-ready{border-color:#1565c0;box-shadow:inset 4px 0 #1565c0}
 .profile-health{accent-color:#22845f;height:12px;width:100%}
 .field-remnant{position:absolute;pointer-events:none;width:58px;bottom:41%;right:12%;image-rendering:pixelated}
-.field-remnant.cut_bush{clip-path:inset(75% 0 0)}
+
 .field-remnant.smash_rock{clip-path:inset(60% 0 0)}
-#enc-stage:has(#enc-catch-banner:not([hidden]),#battle-summary-panel:not([hidden])) #btn-enc-flee{display:none}
+#enc-stage:not(.in-battle-mode) #btn-enc-flee{flex:none;margin-left:auto;min-width:62px}
+#enc-stage:not(.in-battle-mode) .enc-wild-hud{min-width:0;flex:0 1 auto;overflow-wrap:anywhere}
+#enc-stage:not(.in-battle-mode):has(#enc-catch-banner:not([hidden])) #btn-enc-flee{display:none}
+#oak-curtain{position:fixed;inset:0;z-index:100000;background:black}
+#setup-panel.compact-intro #oak-identity-card{max-height:95%;margin:0;padding:7px 10px!important}
+#setup-panel.compact-intro #oak-25d-stage.step-1{padding:5px}
+#setup-panel.compact-intro .step-1 .oak-stage-actors{min-height:0}
+#setup-panel.compact-intro .step-1 #oak-identity-card{flex-shrink:0}
+#setup-panel.compact-intro .step-1 #oak-portrait-img{height:clamp(42px,calc(100% - 210px),110px);max-height:110px}
+#return-copy .contact-caretaker{width:32px;height:64px;background:url("../assets/field/caretaker.png") left bottom/400% 100% no-repeat;image-rendering:pixelated}
+#return-copy .contact-picture>.contact-caretaker{max-height:none;margin-top:-6px}
+#setup-username{font-size:16px}
+html:has(#dex-detail-modal:not([hidden])),body:has(#dex-detail-modal:not([hidden])){overflow:hidden;overscroll-behavior:none}
+#dex-detail-modal,#dex-detail-modal *{overscroll-behavior:contain}
+@media (orientation:portrait){
+  #enc-stage.in-battle-mode #bat-ply-hud{bottom:calc(220px + env(safe-area-inset-bottom));padding:5px 8px!important;width:min(52vw,218px)}
+  #bat-ply-hud .battle-hud-head{font-size:14px;gap:3px}
+  #bat-ply-name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  #enc-stage.in-battle-mode #bat-ply-hud:not([hidden]){
+    display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 6px;align-items:center;
+  }
+  #bat-ply-hud :is(.battle-hud-head,.battle-hp-track){grid-column:1/-1}
+  #bat-ply-hud .battle-hp-track{grid-row:2}
+  #bat-ply-hud #bat-ply-types{margin:0;grid-row:3}
+  #bat-ply-hp-text{grid-row:3;text-align:right;font-size:12px;white-space:nowrap}
+  #enc-stage.in-battle-mode #enc-wild-center{transform:translate(56px,var(--opponent-y,-68px)) scale(.84)!important}
+}
 #enc-throw-ball,#enc-throw-ball-img,#enc-balls .selected-ball{box-shadow:none;filter:none;background-image:none}
 #enc-catch-stars span{display:inline-block;color:#ffda4e;text-shadow:2px 2px #a75015}
 #enc-catch-stars span:nth-child(2){translate:0 -14px}
+.visitor-sign{position:absolute;left:50%;translate:-50% 0;top:-13px;width:28px;height:28px;pointer-events:none;image-rendering:pixelated}
+.visitor-sign.vendor{display:grid;place-items:center;font:bold 24px monospace;color:#f9c83b;-webkit-text-stroke:1px #482b16;text-shadow:0 2px #482b16}
+.trainer-npc-pin:has(.trainer-npc-alert:not([hidden])) .visitor-sign{display:none}
+.visit-choices{display:flex;gap:8px;margin-top:8px}
+.visit-choices button{flex:1;min-height:40px}
+#pokenav-idle-list .idle-lesson{grid-column:1/-1;font-size:16px;line-height:1.2}
+#pokenav-idle-list .idle-lesson button{min-height:42px;width:100%;margin-top:6px;background:#12675f;color:white}
+#pokenav-idle-list.mode-grid small{font-size:14px}
 .ditto-reveal{display:block;image-rendering:pixelated;width:84px;margin:auto}
 #bag-summary .item-details{grid-column:1/-1}
 #weather-palette-shader.pal-fog:not(.pal-flash-clear){opacity:.48}

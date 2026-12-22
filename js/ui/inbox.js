@@ -7,7 +7,7 @@
     if (m.levelReport || m.idleMode) return 'reports';
     if (m.contact) return m.contact;
     if (/^(birthday_partner_|everstone_gift_)/.test(m.id)) return 'partner';
-    if (m.caretakerReturn || m.sender === 'Traveling Caretaker') return 'caretaker';
+    if (m.caretakerReturn || /^Caretaker /.test(m.sender) || m.sender === 'Traveling Caretaker') return 'caretaker';
     if (m.sender === 'Professor Oak' || /^oak_/.test(m.id)) return 'oak';
     return 'archive';
   }
@@ -157,6 +157,10 @@
         frame.appendChild(oak);
         return;
       }
+      if(kind==='caretaker' && tile.classList.contains('return-sender')){
+        frame.appendChild(element('span','contact-caretaker'));
+        return;
+      }
       const url = kind === 'partner' && partner ? Data.getFallbackSpriteUrl(partner.speciesId, partner.shiny)
         : kind === 'reports' ? 'assets/field/pokenav.png'
         : kind === 'archive' ? GbaAssets.getItemIconUrl('poke_ball') : null;
@@ -187,6 +191,8 @@
       const state = getState();
       if (kind === 'oak') {
         const active = Missions.getOverview(state).active.filter(e => (e.def.giver || names.oak) === names.oak);
+        const lesson=P.IdleModes.nextLesson(state);
+        if(lesson)active.push({readyToClaim:lesson.ready});
         const task=Progression.mission(state,'oak');
         if(task)active.push({readyToClaim:task.ready});
         return { active, ready: active.some(e => e.readyToClaim) };
@@ -449,16 +455,7 @@
           }
         },'primary-btn'));
       }
-      if (m.idleMode && !m.dismissed) {
-        card.appendChild(button('View mode', () => { read(m); showIdle(m.idleMode); }));
-        card.appendChild(button('Not now', () => {
-          m.dismissed = true;
-          getState().idleSuggestionAfter = Date.now() + P.IdleModes.SUGGESTION_PAUSE;
-          read(m);
-          save();
-          card.querySelectorAll('button').forEach(el=>el.remove());
-        }));
-      }
+
       if (m.completed) card.prepend(element('strong', 'thread-caption', 'Mission complete'));
       if (!hasCard && m.contact && !m.exchange && Progression.roles[m.contact]) {
         if (!Progression.mission(getState(),current) && !Progression.trainers[current]) card.appendChild(button('See missions', () => {
@@ -466,6 +463,21 @@
           read(m);
           showMissions();
         }));
+      }
+      if(m.visitFee!=null && !pending && P.meetContact){
+        const answer=yes=>{
+          if(pending || m.visitFee==null || current!==m.contact)return;
+          const fee=m.visitFee;
+          if(yes && !P.meetContact(current,fee))return;
+          delete m.visitFee;
+          if(yes){
+            recordExchange(getState(),current,nameOf(current),'Yes, please!','See you on the map!');
+            save();refreshProfile();
+          }else exchange('No, thanks.','Another time, then!');
+        };
+        const choices=element('div','visit-choices');
+        choices.append(button('Yes',()=>answer(true),'primary-btn'),button('No',()=>answer(false)));
+        card.append(choices);
       }
       if (m.nurseryEgg) {
         card.appendChild(button('Collect Mystery Egg',()=>{
@@ -606,7 +618,11 @@
       if (lookup) return;
       choices.replaceChildren();
       if(P.meetContact && (trainer||['bug_catcher','fisherman','nurse_joy','fossil_maniac','caretaker','chef'].includes(current))){
-        const visit=button('Meet nearby',()=>P.meetContact(current));
+        const visit=button('Meet nearby',()=>{
+          for(const m of messages(current))delete m.visitFee;
+          const fee=P.visitFee(current);
+          exchange('Could we meet nearby?',fee?'Do you want to meet nearby for ₽'+fee+'?':'I’m close by! Shall I come over for free?',{visitFee:fee});
+        });
         visit.disabled=!!pending;choices.append(visit);
       }
       if(['fossil_maniac','fisherman'].includes(current)){
@@ -723,6 +739,16 @@
       list.replaceChildren();
       const refresh = () => inline ? renderThread() : kind ? showMissions() : missionList(list);
       const roles = Progression.questRoles;
+      if(!kind||kind==='oak'){
+        const next=P.IdleModes.nextLesson(state);
+        if(next)missionCard(list,{...next,giver:'Professor Oak · Main mission',
+          label:next.ready?'Unlock '+P.IdleModes.MODE_META[next.modeId].name:null,
+          action:next.ready?()=>{
+            if(P.IdleModes.learn(state,next.modeId)){
+              save();refresh();showToast(P.IdleModes.MODE_META[next.modeId].name+' unlocked in Idle Modes.');
+            }
+          }:null});
+      }
       if(!kind||kind==='leader_'+state.journey?.count){
         const gym=P.Journey.view(state);
         missionCard(list,{...gym,action:gym.match?()=>P.meetGym(gym.match):null});
@@ -754,7 +780,7 @@
         const progress = steps.map(step =>
           step.label + ' · ' + (inst.progress?.[step.id] || 0) + '/' + step.target).join('\n');
         const card = {
-          id:def.id, giver:def.giver || names.oak, title:def.title + (stage ? ' · Stage ' + (stage.index+1) : ''),
+          id:def.id, giver:(def.giver || names.oak)+(def.id===Missions.forecastStudy?' · Sidequest':' · Main mission'), title:def.title + (stage ? ' · Stage ' + (stage.index+1) : ''),
           detail:stage?.step.story || def.summary, progress
         };
         if (stage?.done && !stage.last) {
@@ -784,6 +810,11 @@
       if (!kind && roles.some(role => !state.contacts?.[role]))
         list.appendChild(element('span','thread-caption','Meet trainers on the map to discover more missions.'));
       const completed = [];
+      if(!kind||kind==='oak')for(const id of state.idleUnlocks||[]){
+        const mode=P.IdleModes.MODE_META[id];
+        if(mode)completed.push({id:'idle_'+id,title:'Field lesson · '+mode.name,giver:names.oak,
+          detail:mode.desc+' '+P.IdleModes.frequency(id)+'.'});
+      }
       if((!kind||kind==='oak')&&!inline&&state.battleKit){
         for(const [name,first,last] of [['Kanto',1,151],['Johto',152,251],['Hoenn',252,386]]){
           const id='regional_'+name;

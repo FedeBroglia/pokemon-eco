@@ -88,11 +88,38 @@
     job.items.poke_ball=Math.max(job.items.poke_ball,job.need*2+3);
     job.reward=job.reward.replace(/^\d+/,String(job.items.poke_ball));
   }
+  const sideRoles=roles.filter(role=>role!=='fossil_maniac');
+  const limit=3;
+  function sideCount(s){
+    const research=s.missions?.active?.some(m=>m.id==='castform_weather')?1:0;
+    return research+sideRoles.filter(role=>s.fieldJobs?.[role]).length;
+  }
+  function balance(s){
+    // Pause overflow from older saves intact. Completed tasks keep priority.
+    if(sideCount(s)>limit){
+      const active=Object.keys(s.fieldJobs).filter(r=>sideRoles.includes(r)&&s.fieldJobs[r]);
+      active.sort((a,b)=>Number(current(s,b).ready)-Number(current(s,a).ready));
+      while(sideCount(s)>limit){
+        const r=active.pop();
+        (s.heldJobs??={})[r]=s.fieldJobs[r];
+        delete s.fieldJobs[r];
+      }
+    }
+    for(const [r,task] of Object.entries(s.heldJobs||{})){
+      if(sideCount(s)>=limit)break;
+      s.fieldJobs[r]=task;
+      delete s.heldJobs[r];
+    }
+  }
   function start(s,role,notify=true) {
     if(!roles.includes(role)||!s.started||(role!=='oak'&&!s.contacts?.[role])) return false;
     if(role==='oak'&&(!s.battleKit||P.Progression.caught(s)<5))return false;
     if(role==='oak')(s.contacts||={}).oak='Professor Oak';
     const jobs=s.fieldJobs ||= {};
+    if(sideRoles.includes(role)){
+      balance(s);
+      if(sideCount(s)>=limit || s.heldJobs?.[role])return false;
+    }
     if(Object.hasOwn(jobs,role)){
       const wait=s.jobWait?.[role];
       if(!wait||wait.due>Date.now()||jobs[role])return false;
@@ -194,7 +221,8 @@
       j.stage===3?'You found the '+j.reward+'! Bring it to me in the field to revive it.':'Excellent fieldwork! I have a new lead.';
     P.Progression.addMessage(s,'finished_'+id,s.contacts[role],j.title,note,
       {contact:role,completed:id,attachments:Object.keys(j.items).map(item=>({item})),assignment:next?.id});
+    balance(s);
     return true;
   }
-  P.FieldJobs={roles,start,current,record,friendship,giveEgg,claim};
+  P.FieldJobs={roles,limit,sideCount,balance,start,current,record,friendship,giveEgg,claim};
 })(window.PokeEco);
