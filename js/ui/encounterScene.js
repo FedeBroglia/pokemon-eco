@@ -2,6 +2,7 @@
 // the camera, temporary layer visibility and the foreground during the cut.
 (function (P) {
   'use strict';
+  const {setTimeout,clearTimeout,requestAnimationFrame,cancelAnimationFrame,performance}=window.PokeEco?.clock || window;
   const overlayIds = ['eco-explored-fill','eco-radius-line','eco-trail-line','eco-surf-trail','eco-footsteps','eco-flash-grad'];
   const buildings = ['fr-building','fr-building-shadow'];
   const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -162,7 +163,16 @@
         if(line.height!==Math.ceil(h/3)) line.height=Math.ceil(h/3);
         ctx.clearRect(0,0,line.width,line.height);
         const x=a.x/3, y=(a.y-width*(fishingBox.classList.contains('from-surf') ? .86 : .75))/3;
-        const dx=b.x/3-x,dy=b.y/3-y,steps=Math.min(1000,Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))));
+      if(s.castStart==null)return;
+      const t=reduced()?1:Math.min(1,Math.max(0,(performance.now()-s.castStart-95)/510));
+      // Project both endpoints on every frame, including during camera drift.
+      const lift=Math.min(118,h*.16)*4*t*(1-t);
+      const tipX=x*3,tipY=y*3;
+      const offsetX=(tipX-b.x)*(1-t),offsetY=(tipY-b.y)*(1-t)-lift-8*t;
+      style.setProperty('--flight-x',Math.round(offsetX)+'px');
+      style.setProperty('--flight-y',Math.round(offsetY)+'px');
+      const dx=(b.x+offsetX)/3-x,dy=(b.y+offsetY)/3-y;
+      const steps=Math.min(1000,Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))));
         for(let i=0;i<=steps && steps>0;i++){
           const t=i/steps, px=Math.round(x+t*dx),py=Math.round(y+t*dy+3*t*(1-t));
           ctx.fillStyle='#18395999';ctx.fillRect(px+1,py,1,1);
@@ -171,6 +181,9 @@
       };
       s.map.on('move',s.projectLine);
       s.detach=()=>{
+      cancelAnimationFrame(s.castFrame);
+      fishingBox.style.removeProperty('--flight-x');
+      fishingBox.style.removeProperty('--flight-y');
         s.map.off('move',s.projectLine);
         line.remove();
         el.classList.remove('fishing-angler');
@@ -390,6 +403,17 @@
       setTimeout(()=>{if(current===s && !s.leaving) frame(s,300);},duration-300);
     }
     return {enter,closeUp,
+      cast(){
+        const s=current;
+        if(!s?.fishing||!s.projectLine)return;
+        s.castStart=performance.now();
+        function animate(){
+          if(current!==s||!s.fishing||s.leaving)return;
+          s.projectLine();
+          if(!reduced()&&performance.now()-s.castStart<605)s.castFrame=requestAnimationFrame(animate);
+        }
+        animate();
+      },
       handoff(){
         const s=current;
         if(!s?.action||s.leaving)return false;

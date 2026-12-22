@@ -1,6 +1,7 @@
 // Nests share the field camera and capture Bag. Only the final throw spends a berry.
 (function(P) {
   'use strict';
+  const {setTimeout,clearTimeout}=window.PokeEco?.clock || window;
   const sheet=new Image();
   sheet.src='assets/field/tall_grass.png';
 

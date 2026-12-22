@@ -2,6 +2,7 @@
 // in their original save records. Bound read chat exchanges and level reports.
 (function (P) {
   'use strict';
+  const {setTimeout,clearTimeout,requestAnimationFrame}=window.PokeEco?.clock || window;
   const { Data, GbaAssets, Progression, Oak, Storage, Missions } = P;
   function contactOf(m) {
     if (m.levelReport || m.idleMode) return 'reports';
@@ -337,17 +338,7 @@
       refresh();
     }
 
-    function bubble(m, latestSurvey, hasCard) {
-      // Resolve earlier specimen cards from the same item record as new messages.
-      const fossil = current==='fossil_maniac' && Data.ITEMS[m.attachment?.item]?.category==='fossil'
-        ? Data.ITEMS[m.attachment.item] : null;
-      const replies = fossil ? [] : m.leadReplies || [];
-      const sent = m === pending ? delivered : replies.length;
-      if (m.question) log.appendChild(element('div', m === pending && !sent ? 'my-reply sending' : 'my-reply', m.question));
-      for (let i = 0; i < sent; i++) {
-        log.appendChild(element('article', 'thread-bubble reply-part', replies[i]));
-      }
-      if (m === pending) {
+    function typingBubble(){
         const dots = element('div', 'thread-bubble typing');
         dots.setAttribute('aria-label', nameOf(current) + ' is typing');
         for (let i = 0; i < 3; i++) dots.appendChild(element('i'));
@@ -363,7 +354,24 @@
         }
         log.appendChild(dots);
         return dots;
+    }
+    function askVisit(){
+      if(pending)return;
+          for(const m of messages(current))delete m.visitFee;
+          const fee=P.visitFee(current);
+          exchange('Could we meet nearby?',fee?'Do you want to meet nearby for ₽'+fee+'?':'I’m close by! Shall I come over for free?',{visitFee:fee});
+    }
+    function bubble(m, latestSurvey, hasCard) {
+      // Resolve earlier specimen cards from the same item record as new messages.
+      const fossil = current==='fossil_maniac' && Data.ITEMS[m.attachment?.item]?.category==='fossil'
+        ? Data.ITEMS[m.attachment.item] : null;
+      const replies = fossil ? [] : m.leadReplies || [];
+      const sent=m===pending?Math.min(delivered,replies.length):replies.length;
+      if (m.question) log.appendChild(element('div', m === pending && !sent ? 'my-reply sending' : 'my-reply', m.question));
+      for (let i = 0; i < sent; i++) {
+        log.appendChild(element('article', 'thread-bubble reply-part', replies[i]));
       }
+      if(m===pending && delivered<=replies.length)return null;
       const card = element('article', 'thread-bubble' + (m.read ? '' : ' unread'));
       if (m===justArrived) card.classList.add("just-arrived");
       const heading = element('div', 'thread-stamp');
@@ -382,13 +390,13 @@
         .replace('Call me if you’d like to help', 'Message me if you’d like to help') : m.body;
       heading.append(element('strong','',staleRod ? 'Fishing survey' : title), element('small','',m.date));
       card.append(heading, P.TypeIcons.inText(element('div', '', body)));
-      if(m.specimenItem)photo(card,{item:m.specimenItem});
-        const photos=m.attachments||m.itemPhotos?.map(item=>({item}));
-        if(photos?.length){
-          const tray=element('div','reward-tray');
-          for(const item of photos) photo(tray,item);
-          card.append(tray);
-        } else photo(card,m.attachment);
+      if(m.offerHealing){
+        const text=card.lastElementChild;
+        const intro='Your whole team has fainted.';
+        text.replaceChildren(element('strong','',intro),body.slice(intro.length));
+        if(!pending && getState().party.every(mon=>mon.hp<=0))
+          card.appendChild(button('Meet nearby',askVisit,'primary-btn'));
+      }
 
         if(m.completedEvolution) {
           const {fromId,toId,shiny}=m.completedEvolution;
@@ -439,19 +447,19 @@
           if (pending) return;
           if (stage.last) {
             if (finishResearch(inst.id)) {
-              readThread(getState(),current);
+            const result=getState().pokenavInbox.find(x=>x.completed===inst.id);
               save();
-              renderThread(getState().pokenavInbox.find(x=>x.completed===inst.id));
+            open(current,result);
             }
             return;
           }
           if (Missions.advanceStage(getState(), inst.id, stage.index)) {
             const next = Missions.stageOf(inst);
-            const note = {id:inst.id+'_brief_'+next.index, assignment:inst.id, sender:m.sender, contact:current, read:true,
+            const note = {id:inst.id+'_brief_'+next.index, assignment:inst.id, sender:m.sender, contact:current, read:false,
               title:'Stage '+(next.index+1),body:next.step.story+'\n'+next.step.label,date:Storage.getTodayKey()};
             getState().pokenavInbox.unshift(note);
             save();
-            renderThread(note);
+          open(current,note);
           }
         },'primary-btn'));
       }
@@ -491,7 +499,7 @@
       }
       if ((m.reward || m.caretakerReturn) && !m.claimed)
         card.appendChild(button(m.caretakerReturn ? 'Welcome home' : 'Claim gift', () => claim(m), 'primary-btn'));
-      if (!m.read) {
+      if (!m.read && m!==pending) {
         const btn = button('Mark read', () => {
           read(m);
           card.classList.remove('unread');
@@ -504,19 +512,31 @@
     }
     // Save the exchange immediately so navigating away during typing cannot lose a reward.
     let pending = null, timer = null, answered = false, delivered = 0;
+    let partCount=1;
+    function advancePart(){
+      messageTick();
+      delivered++;
+      if(delivered>=partCount)return false;
+      renderThread(pending);
+      return true;
+    }
     // Leave unopened mail unread if the player exits before delivery.
     let incoming = [], justArrived = null;
     function messageTick() { P.SoundFx?.playEffect('message',.22); }
     function deliverIncoming() {
       clearTimeout(timer);
       if (!incoming.length || pending !== incoming[0]) return;
+      if(advancePart()){
+        timer=setTimeout(deliverIncoming,1150);
+        return;
+      }
       const next = incoming.shift();
-        messageTick();
+
       read(next);
       pending = incoming[0] || null;
       delivered = 0;
       justArrived = next;
-      renderThread(next);
+      renderThread();
       justArrived = null;
       if (pending) timer = setTimeout(deliverIncoming,1150);
       else trimHistory(getState(),current);
@@ -543,15 +563,12 @@
       renderThread(m);
       function deliver() {
         if (pending !== m) return;
-        messageTick();
-        if (delivered < (m.leadReplies?.length || 0)) {
-          delivered++;
-          renderThread(m);
+        if (advancePart()) {
           timer = setTimeout(deliver, 2050);
         } else {
           endTyping();
           answered = true;
-          renderThread(m);
+          renderThread();
           if (messages(current).some(item=>!item.read)) open(current);
         }
       }
@@ -618,11 +635,7 @@
       if (lookup) return;
       choices.replaceChildren();
       if(P.meetContact && (trainer||['bug_catcher','fisherman','nurse_joy','fossil_maniac','caretaker','chef'].includes(current))){
-        const visit=button('Meet nearby',()=>{
-          for(const m of messages(current))delete m.visitFee;
-          const fee=P.visitFee(current);
-          exchange('Could we meet nearby?',fee?'Do you want to meet nearby for ₽'+fee+'?':'I’m close by! Shall I come over for free?',{visitFee:fee});
-        });
+        const visit=button('Meet nearby',askVisit);
         visit.disabled=!!pending;choices.append(visit);
       }
       if(['fossil_maniac','fisherman'].includes(current)){
@@ -706,7 +719,7 @@
         if(!P.FieldJobs.claim(state,role,m.id)) return;
       }
       Progression.sync(state);
-      if(current===role) readThread(state,role);
+      if(current===role && view==='missions')readThread(state,role);
       save(); refreshProfile(); refresh();
       showToast(m.reward==='Next stage'?'Next stage unlocked!':'Received '+m.reward+(role==='fisherman'?' and five lures':'')+'!');
     }
@@ -721,6 +734,7 @@
       const card = action ? button('', action, 'review-mission')
         : element(completed ? 'button' : 'article', 'review-mission');
       card.dataset.mission = id;
+      if(giver?.endsWith(' · Main mission'))card.classList.add('main-mission');
       if(action&&/claim|finish|collect|receive/i.test(label||''))card.classList.add('reward-ready');
       if (completed) {
         card.type = 'button';
@@ -886,7 +900,7 @@
       const offers = new Map(), anchors = new Map();
       for (const msg of all.slice(0,limit)) {
         const id = assignedMission(msg);
-        if (id && msg !== pending && !anchors.has(id)) anchors.set(id,msg);
+        if (id && !anchors.has(id)) anchors.set(id,msg);
       }
 
 
@@ -902,9 +916,21 @@
       }
       for (const msg of all.slice(0, limit).reverse()) {
         const offer = offers.get(msg);
-        const card = bubble(msg, latestSurvey, !!offer);
-        if (offer) log.appendChild(offer);
-        if (msg === target) focus = card;
+        const photos=[...(msg.specimenItem?[{item:msg.specimenItem}]:[]),
+          ...(msg.attachments || msg.itemPhotos?.map(item=>({item})) || (msg.attachment?[msg.attachment]:[]))];
+        const fossil=current==='fossil_maniac' && Data.ITEMS[msg.attachment?.item]?.category==='fossil';
+        const textParts=(fossil?0:msg.leadReplies?.length||0)+1;
+        const visible=msg===pending?delivered:Infinity;
+        if(msg===pending)partCount=textParts+photos.length+Number(!!offer);
+        const card=bubble(msg,latestSurvey,!!offer);
+        for(let i=0;i<photos.length && visible>textParts+i;i++){
+          const tray=element('article','thread-bubble reward-tray');
+          photo(tray,photos[i]);
+          if(tray.childElementCount)log.append(tray);
+        }
+        if(offer && visible>textParts+photos.length)log.appendChild(offer);
+        if(msg===pending)typingBubble();
+        if(msg===target)focus=card;
       }
 
 
@@ -1026,6 +1052,12 @@
             contactOf(message)!==current) return false;
         if (pending) {
           incoming.push(message);
+          return true;
+        }
+        if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+          incoming=[message];pending=message;delivered=0;
+          renderThread(message);
+          timer=setTimeout(deliverIncoming,1150);
           return true;
         }
         read(message);

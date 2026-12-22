@@ -2,12 +2,19 @@
 .fishing-angler .red-player-canvas{width:var(--angler-width,76px)!important;height:auto!important}
 .red-player-canvas,.fishing-angler .red-player-pin,.fishing-spot .world-asset-pin{transition:none!important}
 .fishing-angler .red-player-pin{transform:none!important}
-#fishing-minigame #fishing-float{animation:none;top:-8px;transition:none}
+#fishing-minigame #fishing-float{animation:none;top:var(--flight-y,-8px);transition:none}
 #fishing-minigame[data-phase=nibble] #fishing-float{animation:small-tug .38s steps(3)}
 #fishing-minigame[data-phase=bite] #fishing-float{top:-3px}
 @keyframes small-tug{50%{translate:0 3px}}
 .fishing-top{flex-wrap:wrap}
 #add-bait{font-size:12px;min-height:34px;pointer-events:auto}
+#dev-pause,#dev-freeze{position:fixed;inset:0;margin:0;z-index:2000000}
+#dev-pause{inset:max(8px,env(safe-area-inset-top)) auto auto 8px;width:42px;height:42px;min-height:0;border:2px solid white;border-radius:9px;color:white;background:#135265;padding:0;font:bold 20px monospace}
+body:not(.dev-mode) #dev-pause{display:none!important}
+#dev-freeze:not([hidden]){display:grid;place-items:center;pointer-events:auto;background:#08233344;touch-action:none}
+#dev-freeze strong{padding:12px 22px;color:white;background:#123447;border-radius:8px}
+body.game-paused *,body.game-paused *::before,body.game-paused *::after{animation-play-state:paused!important}
+body.dev-mode .enc-top-bar{left:58px}
 #setup-panel .oak-spotlight-platform{
   transform:translateX(-50%);height:42px;border:0;border-radius:0;
   clip-path:polygon(72% 0%,72% 10%,86% 10%,86% 20%,93% 20%,93% 30%,98% 30%,98% 40%,100% 40%,100% 50%,100% 50%,100% 60%,98% 60%,98% 70%,93% 70%,93% 80%,86% 80%,86% 90%,72% 90%,72% 100%,28% 100%,28% 90%,14% 90%,14% 80%,7% 80%,7% 70%,2% 70%,2% 60%,0% 60%,0% 50%,0% 50%,0% 40%,2% 40%,2% 30%,7% 30%,7% 20%,14% 20%,14% 10%,28% 10%,28% 0%);

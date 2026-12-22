@@ -167,6 +167,10 @@ Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `g
 - [ ] Check partner battle safety before departure and at contact, cancellation, XP and removal. Verify automatic stat stages, explicit branch and item costs, and the trainer-wide Everstone receipt.
 - [ ] Confirm park and beach eligibility, 150 m spacing, 30% roll, 5–10 remaining, no refills, visible-only emission, two-hour expiry, berry cost and one-time tutorial. Check viewport-facing tufts, activation-only motion, Bag quantities, camera return, reduced motion and double taps. Review the nest pool separately from climate weights.
 - [ ] Update annual shower dates from the International Meteor Organization. Check local calendar dates, radiant visibility, both hemispheres, cloud cover, reduced motion, event caps and Oak’s explanation. Test a year without a table.
+- [ ] Verify Brock’s wild exercise, Cam, fresh level and timed practice before Leah. Check old saves, blue main mission headers and one typing indicator per message, picture and mission.
+- [ ] Test the Nurse’s party wipe offer, ₽500 visit confirmation and NPC fade at normal and high zoom. Check the shared pixel shadow on every trainer.
+- [ ] Test natural nests on park, beach and golf-course layers and polygon boundaries. Check developer test nests without GPS and over water. Confirm fishing line and float follow the same arc and the close button exits.
+- [ ] Pause during a battle, fishing and chat in developer mode. Confirm pending actions resume once with their remaining delays.
 - [ ] Add a new checklist entry for every feature that introduces another content dependency.
 
 ### Recovery checks for new content

@@ -3,7 +3,7 @@
   // Authored chapters and the wild level bands are indexed by earned badges.
   const bands=[[2,6,8],[5,10,12],[8,14,16],[11,18,21],[15,23,26],[19,28,31],[23,33,36],[27,38,42],[32,45,50]];
   const leaders=[
-    ['Brock','Boulder','Rock looks solid. Water and Grass can get through it. Try matching a move to a weakness. Even a little Pokémon can surprise you!',
+    ['Brock','Boulder','I’m Brock, the Pewter Gym Leader. Professor Oak asked me to help you and your partner find your feet.',
       [['wild',1,'Win a wild battle'],['level',1,'Raise a Pokémon one level'],['effective',1,'Land a super effective hit']],
       [['Cam',[[19,3],[10,3]]],['Leah',[[27,4],[74,4]]]],[[74,5],[95,6]]],
     ['Misty','Cascade','You can’t win every race with the same stroke. Switch partners during a battle. I’ll be watching your timing!',
@@ -51,6 +51,10 @@
   }
   function tick(s,seconds){
     const j=init(s);
+    if(j.active && j.count===0 && j.met && j.practiceLeft>0 && !s.activeIdleSession && s.started){
+      j.practiceLeft=Math.max(0,j.practiceLeft-Math.min(2,Math.max(0,seconds)));
+      return j.practiceLeft===0;
+    }
     if(j.active||j.count>=8||s.activeIdleSession||!s.started)return false;
     j.seconds+=Math.min(2,Math.max(0,seconds));
     if(j.count ? j.seconds<3600||met(progress(j,travel))<2 :
@@ -62,6 +66,28 @@
     P.Progression.addMessage(s,'gym_intro_'+j.count,'PokéNav Reports',badge+' Badge',name+' wants to meet you! Look nearby or open Missions for a meeting.',{contact:'reports'});
     return true;
   }
+  function boulderLesson(j,card,students,team){
+    const round=j.trainee;
+    const tips=[
+      'Tap a wild Pokémon, choose Battle and win with a move that deals damage. Catching it is a different skill.',
+      'Help a Pokémon gain a level. Battle wild Pokémon or catch them to earn experience. Leah will meet you after practice.',
+      'Land a super effective hit. Match the move to your opponent’s weakness. Try Water against Rock or Fire against Grass.'
+    ];
+    const ready=round===0?j.stats.wild>0:round===1?(j.stats.level||0)>(j.levelAtCam??0):j.stats.effective>0;
+    const wait=Math.ceil((j.practiceLeft||0)/60);
+    if(!ready||wait)return {...card,detail:tips[round],
+      progress:[['Wild victory','Level gained','Super effective hit'][round]+(ready?' · Done':' · 0/1'),
+        wait?'Practice time left · '+wait+' min of play':''].filter(Boolean).join('\n')};
+    const [name,roster]=students[round]||['Brock',team];
+    const story=[
+      'Brock sent me to see how you handle two opponents. My Rattata goes first. Keep an eye on your HP!',
+      'Cam told me about you! I’m bringing Sandshrew and Geodude. Water and Grass moves hit both of them hard.',
+      'Oak was right about you. You’ve learned how to train and how to spot a weakness. Ready to earn your Boulder Badge?'
+    ][round];
+    return {...card,detail:['You won in the wild! Try a trainer battle with Cam.','Show Leah what your team learned in practice.','Challenge Brock for the Boulder Badge.'][round],
+      progress:'Gym trainers '+round+'/2',label:'Meet '+name,
+      match:{id:'0-'+round,name,leader:'Brock',roster,final:round===2,story}};
+  }
   function view(s){
     const j=init(s);
     if(j.count>=8)return {id:'kanto',title:'Kanto · 8/8 badges',giver:'Gym League',detail:'You earned every Kanto badge!',completed:true};
@@ -72,6 +98,7 @@
     if(!j.active)return {...card,detail:j.count?'Explore for an hour and complete any two goals.':'Complete a battle and register five species to meet Brock.',
       progress:Math.min(j.count?60:10,Math.floor(j.seconds/60))+'/'+(j.count?60:10)+' min of play · '+(j.count?details:P.Progression.caught(s)+'/5 species · '+(s.battleKit?'Battle complete':'Battle needed'))};
     if(!j.met)return {...card,detail:'Meet '+name+' to start training for the '+badge+' Badge.',label:'Meet '+name,match:{intro:true,id:j.count+'-intro',name,leader:name,story,roster:team}};
+    if(!j.count)return boulderLesson(j,card,students,team);
     const ready=met(list)===list.length;
     const student=students[j.trainee];
     const opponent=student?.[0]||name;
@@ -87,7 +114,7 @@
     j.met=true;
     const role='leader_'+j.count;
     (s.contacts||={})[role]=match.name;
-    P.Progression.addMessage(s,role+'_plan',match.name,'Gym training',match.story,{contact:role,assignment:'gym_'+j.count});
+    P.Progression.addMessage(s,role+'_plan',match.name,'Gym training',j.count?match.story:view(s).detail,{contact:role,assignment:'gym_'+j.count});
     return true;
   }
   function win(s,match){
@@ -96,6 +123,15 @@
     const [name,badge]=leaders[j.count];
     if(!challenge.final){
       j.trainee++;
+      if(!j.count){
+        if(j.trainee===1)j.levelAtCam=j.stats.level||0;
+        j.practiceLeft=j.trainee===1?180:60;
+        const lesson=view(s);
+        P.Progression.addMessage(s,'brock_practice_'+j.trainee,name,'Boulder Badge',lesson.detail,
+          {contact:'leader_0',assignment:lesson.id});
+        return j.trainee===1?'That was fun! I’ll tell Brock. Take a few minutes to train before you meet Leah.':
+          'You’ve earned a shot at Brock. Check your moves and give your team a breather first!';
+      }
       return 'I’ll tell '+name+' how you battled. Check Missions for your next step!';
     }
     (j.history||=[]).push({name,badge,date:P.Storage.getTodayKey(),team:s.party.map(m=>({id:m.speciesId,level:m.level}))});

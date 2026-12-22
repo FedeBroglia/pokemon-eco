@@ -29,11 +29,21 @@ test('Eight gyms require active minutes, fresh travel goals, training and unique
     assert.equal(J.view(s).match.intro,true);
     assert(J.greet(s,J.view(s).match));
     for(const student of J.leaders[n][4]){
+      if(!n){
+        assert.equal(J.view(s).match,undefined);
+        if(!j.trainee)J.record(s,'wild');
+        else {
+          J.record(s,'level');
+          assert.equal(J.view(s).match,undefined);
+          for(let i=0;i<90;i++)J.tick(s,2);
+        }
+      }
       const match=J.view(s).match;
       assert.equal(match.name,student[0]);
       assert(J.win(s,match));assert(!J.win(s,match));
     }
     for(const [key,num] of J.leaders[n][3])for(let k=0;k<num;k++)J.record(s,key,k+1);
+    if(!n)for(let i=0;i<30;i++)J.tick(s,2);
     const lead=J.view(s).match;assert(lead.final);
     for(const [speciesId,level] of lead.roster)assert(Combat.createWildBattleMon({speciesId,level}).hp>0);
     assert(J.win(s,lead));assert(!J.win(s,lead));assert.equal(j.count,n+1);
@@ -86,8 +96,10 @@ test('nest tile odds and 150 m buffer apply to discoveries and saved sites',()=>
   N.discover(s,[at(0)],day,1);
   N.discover(s,[at(149),at(151)],day,2);
   assert.deepEqual(Object.keys(s.nestHistory),['site-0','site-151']);
-  let eligible=0;
-  for(let i=0;i<200;i++)N.sites(center,'day-'+i,()=>{eligible++;return false});
+  const rolls=new Set();
+  for(let i=0;i<200;i++)N.sites(center,'day-'+i,p=>{rolls.add(p.id);return false});
+  // Several points can be checked within a successful tile, but only one roll.
+  const eligible=rolls.size;
   const ratio=eligible/(200*Math.PI*4.5**2);
   assert.ok(ratio>.28&&ratio<.32,ratio);
 });
@@ -150,4 +162,50 @@ test('meteor visibility uses local sky and verified calendar years only',()=>{
   assert.match(sky.report(env,t),/Perseids/);
   assert.match(sky.report(env,Date.parse('2026-06-21')),/summer solstice/);
   assert.match(sky.report(env,Date.parse('2026-08-12')),/solar eclipse/);
+});
+
+test('Brock requires a fresh wild victory, then a fresh level and practice after Cam',()=>{
+  const s=trainer(),j=J.init(s);
+  j.seconds=599;J.record(s,'wild');J.tick(s,1);
+  const intro=J.view(s).match;
+  assert.match(intro.story,/Oak/);
+  J.greet(s,intro);
+  assert.equal(J.view(s).match,undefined);
+  J.record(s,'wild');J.record(s,'level');
+  const cam=J.view(s).match;
+  assert.equal(cam.name,'Cam');J.win(s,cam);
+  assert(!J.win(s,cam));
+  s.activeIdleSession={};J.tick(s,2);delete s.activeIdleSession;
+  assert.equal(j.practiceLeft,180);
+  for(let i=0;i<90;i++)J.tick(s,2);
+  assert.equal(J.view(s).match,undefined);
+  J.record(s,'level');
+  assert.equal(J.view(JSON.parse(JSON.stringify(s))).match.name,'Leah');
+});
+
+test('Nest habitat accepts secondary park layers and mapped boundaries, excluding water and holes',()=>{
+  const square=r=>[[-r,-r],[r,-r],[r,r],[-r,r],[-r,-r]];
+  const areas=[{outer:[square(2)],holes:[square(.5)]}],p={lat:1,lon:0};
+  assert(N.habitat(p,[{layer:{id:'fr-landuse-park'}}]));
+  assert(N.habitat(p,[],areas));
+  assert(!N.habitat({lat:0,lon:0},[],areas));
+  assert(!N.habitat(p,[{layer:{id:'fr-water'}}],areas));
+  assert(!N.habitat(p,[{layer:{id:'fr-building'}}],areas));
+});
+
+test('Dev pause preserves remaining delays without replaying missed ticks',()=>{
+  let time=0,id=0;
+  const events=new Map(),host={performance:{now:()=>time},
+    setTimeout(fn,ms){events.set(++id,{fn,ms});return id;},
+    clearTimeout(key){events.delete(key);}};
+  require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../js/engine/gameClock.js'),'utf8'),{window:host});
+  const clock=host.PokeEco.clock;
+  let count=0;
+  clock.setTimeout(()=>count++,500);
+  time=300;clock.pause();time+=90000;
+  assert.equal(clock.performance.now(),300);assert.equal(events.size,0);
+  const skip=clock.setInterval(()=>count++,10);clock.clearInterval(skip);
+  assert.equal(clock.resume(),90000);assert.equal(events.size,1);
+  const [job]=events.values();
+  assert.equal(job.ms,200);time+=200;job.fn();assert.equal(count,1);
 });

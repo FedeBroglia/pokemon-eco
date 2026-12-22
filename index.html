@@ -13,11 +13,13 @@
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="styles/main.css?v=perspective1" />
-  <link rel="stylesheet" href="styles/mobile.css?v=travels1" />
+  <link rel="stylesheet" href="styles/mobile.css?v=training1" />
   <link rel="stylesheet" href="styles/journey.css?v=travels1" />
-  <link rel="stylesheet" href="styles/recovery.css?v=travels1" />
+  <link rel="stylesheet" href="styles/recovery.css?v=training1" />
 </head>
 <body class="play-mode awaiting-location">
+  <div hidden id="dev-freeze"><strong>Paused</strong></div>
+  <button id="dev-pause" type="button" popover="manual" aria-pressed="false" aria-label="Pause game">Ⅱ</button>
   <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
   <dialog id="return-note" aria-labelledby="return-title" hidden>
     <h2 id="return-title">While you were away</h2>
@@ -490,12 +492,13 @@
             <option value="water_ripple">Water Ripple</option>
             <option value="berry_tree">Wild Berry Tree</option>
             <option value="dig_patch">Dig Dirt Patch</option>
+                    <option value="nest">Grass nest (test)</option>
           </select>
           <button type="button" id="btn-clear-assets">Clear Objects</button>
         <select id="dev-climate" aria-label="Simulated weather"></select>
         <button id="dev-weather-apply" type="button">Simulate weather</button>
         <button id="dev-weather-reset" type="button">Restore local weather</button>
-        <button id="dev-nest" type="button">Spawn test nest</button>
+
           <button type="button" id="btn-field-flash">Flash (Dev)</button>
           <button type="button" id="btn-field-dig">Dig (Dev)</button>
           <button type="button" id="btn-trigger-pickup">Partner Pickup</button>
@@ -1106,9 +1109,9 @@
   </section>
   <section id="fishing-minigame" aria-label="Fishing" hidden>
     <div class="fishing-top">
-      <button type="button" id="btn-fishing-cancel" aria-label="Stop fishing">‹ Back</button>
+
       <span><img id="fishing-rod" alt=""><strong id="fishing-rod-name"></strong></span>
-      <span><img id="fishing-bait" alt="">×<b id="fishing-stock"></b></span>
+      <span><img id="fishing-bait" alt="">Lures ×<b id="fishing-stock"></b></span>
       <button id="add-bait" type="button"></button>
     </div>
     <div class="fishing-target" aria-hidden="true">
@@ -1419,41 +1422,42 @@
   <script defer src="js/data/regions.js?v=recovery1"></script>
   <script defer src="js/data/gen1.js?v=recovery1"></script>
   <script defer src="js/data/combatData.js?v=recovery1"></script>
+  <script defer src="js/engine/gameClock.js?v=training1"></script>
   <script defer src="js/engine/storage.js?v=travels1"></script>
   <script defer src="js/engine/combat.js?v=recovery1"></script>
   <script defer src="js/engine/missions.js?v=travels1"></script>
   <script defer src="js/engine/distanceService.js?v=recovery1"></script>
   <script defer src="js/data/skyCalendar.js?v=recovery1"></script>
-  <script defer src="js/engine/worldApi.js?v=recovery1"></script>
-  <script defer src="js/engine/walker.js?v=recovery1"></script>
-  <script defer src="js/engine/gbaAssets.js?v=recovery1"></script>
-  <script defer src="js/engine/weatherFx.js?v=recovery1"></script>
+  <script defer src="js/engine/worldApi.js?v=training1"></script>
+  <script defer src="js/engine/walker.js?v=training1"></script>
+  <script defer src="js/engine/gbaAssets.js?v=training1"></script>
+  <script defer src="js/engine/weatherFx.js?v=training1"></script>
   <script defer src="js/engine/partnerMotion.js?v=recovery1"></script>
   <script defer src="js/engine/pmdSprites.js?v=recovery1"></script>
   <script defer src="js/data/localEffects.js?v=recovery1"></script>
   <script defer src="js/data/musicMap.js?v=recovery1"></script>
   <script defer src="js/engine/bgm.js?v=recovery1"></script>
-  <script defer src="js/engine/bgmManager.js?v=recovery1"></script>
-  <script defer src="js/engine/soundFx.js?v=recovery1"></script>
+  <script defer src="js/engine/bgmManager.js?v=training1"></script>
+  <script defer src="js/engine/soundFx.js?v=training1"></script>
   <script defer src="js/engine/fieldRules.js?v=recovery1"></script>
-  <script defer src="js/engine/journey.js?v=recovery1"></script>
+  <script defer src="js/engine/journey.js?v=training1"></script>
   <script defer src="js/engine/ecology.js?v=travels1"></script>
   <script defer src="js/engine/idleModes.js?v=travels1"></script>
   <script defer src="js/engine/oak.js?v=recovery1"></script>
   <script defer src="js/engine/fieldJobs.js?v=travels1"></script>
   <script defer src="js/engine/progression.js?v=travels1"></script>
-  <script defer src="js/engine/landscape.js?v=recovery1"></script>
-  <script defer src="js/ui/battleMotion.js?v=recovery1"></script>
+  <script defer src="js/engine/landscape.js?v=training1"></script>
+  <script defer src="js/ui/battleMotion.js?v=training1"></script>
   <script defer src="js/ui/typeIcons.js?v=recovery1"></script>
   <script defer src="js/ui/moveEditor.js?v=recovery1"></script>
-  <script defer src="js/ui/inbox.js?v=travels1"></script>
+  <script defer src="js/ui/inbox.js?v=training1"></script>
   <script defer src="js/data/encounterTerrain.js?v=recovery1"></script>
-  <script defer src="js/ui/encounterScene.js?v=travels1"></script>
-  <script defer src="js/ui/fieldMoves.js?v=grass2"></script>
+  <script defer src="js/ui/encounterScene.js?v=training1"></script>
+  <script defer src="js/ui/fieldMoves.js?v=training1"></script>
   <script defer src="js/engine/fieldReturn.js?v=recovery1"></script>
-  <script defer src="js/engine/nests.js?v=grass2"></script>
-  <script defer src="js/ui/nestScene.js?v=travels1"></script>
-  <script defer src="js/ui/app.js?v=travels1"></script>
+  <script defer src="js/engine/nests.js?v=training1"></script>
+  <script defer src="js/ui/nestScene.js?v=training1"></script>
+  <script defer src="js/ui/app.js?v=training1"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

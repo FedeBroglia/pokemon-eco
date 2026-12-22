@@ -18,6 +18,13 @@
   const spacing=150, tileRoll=.30;
   const berries=['razz_berry','pinap_berry','silver_berry','golden_berry','aim_berry'];
   const distance=(a,b)=>P.WorldApi.haversineMeters(a.lat,a.lon,b.lat,b.lon);
+  function habitat(point,features,areas=[],beach=false){
+    if(features.some(f=>['fr-water','fr-waterway','fr-building'].includes(f.layer.id)))return false;
+    if(features.some(f=>['fr-park','fr-landuse-park'].includes(f.layer.id) ||
+      (f.layer.id==='fr-landcover-sand'&&(beach||f.properties?.subclass==='beach'))))return true;
+    const inside=ring=>P.WorldApi.pointInRing(point.lat,point.lon,ring);
+    return areas.some(area=>area.outer.some(inside)&&!area.holes.some(inside));
+  }
   function sites(center,day,eligible){
     const y=Math.floor(center.lat*1113.2),sites=[];
     for(let row=y-5;row<=y+5;row++){
@@ -28,7 +35,18 @@
         const id=day+'_'+row+'_'+col,r=random(id);
         if(r()>=tileRoll)continue;
         const site={id,day,lat:(row+r())/1113.2,lon:(col+r())/scale,rank:r()};
-        if(distance(center,site)>450||!eligible(site))continue;
+        if(distance(center,site)>450)continue;
+        // Preserve the tile's single roll. A site near a boundary has a few
+        // deterministic alternate positions inside that same 100 m square.
+        if(!eligible(site)){
+          const alt=random(id+'_position');
+          let found=false;
+          for(let i=0;i<3;i++){
+            site.lat=(row+alt())/1113.2;site.lon=(col+alt())/scale;
+            if(eligible(site)){found=true;break;}
+          }
+          if(!found)continue;
+        }
         const roll=r(),tier=roll<.70?'familiar':roll<.98?'distinctive':'rare';
         const pool=pools[tier];
         site.species=pool[Math.floor(r()*pool.length)];
@@ -63,5 +81,5 @@
     n.left--;n.delay=25000+Math.floor(Math.random()*15000);
     return true;
   }
-  P.Nests={spacing,tileRoll,berries,pools,sites,discover,feed,tick};
+  P.Nests={habitat,spacing,tileRoll,berries,pools,sites,discover,feed,tick};
 })(window.PokeEco);

@@ -1,5 +1,6 @@
 (function (global) {
   'use strict';
+  const {requestAnimationFrame,cancelAnimationFrame}=window.PokeEco?.clock || window;
   // Atmospheric perspective only. This layer never requests elevation tiles.
   function attach(map, options) {
     const haze = document.createElement('div');

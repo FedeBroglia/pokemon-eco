@@ -5,6 +5,7 @@
  * ========================================================================== */
 (function (global) {
   'use strict';
+  const {setTimeout,clearTimeout}=window.PokeEco?.clock || window;
 
   const PokeEco = (global.PokeEco = global.PokeEco || {});
   const MIXER_KEY = 'pokeeco_audio_mixer_v2';
@@ -163,7 +164,7 @@
   }
 
   function getContext() {
-    if (settings.muted || idleMuted) return null;
+    if (PokeEco.clock?.paused || settings.muted || idleMuted) return null;
     if (!ctx) {
       const AC = global.AudioContext || global.webkitAudioContext;
       if (!AC) return null;
@@ -214,6 +215,7 @@
   }
 
   function syncMusicGain() {
+    if(PokeEco.clock?.paused)return;
     if(masterGain) masterGain.gain.setTargetAtTime((settings.muted || idleMuted)?0:settings.masterVol,ctx.currentTime,.015);
     for(const [audio,v] of fallbackSounds) audio.volume=(settings.muted||idleMuted)?0:v*settings.masterVol;
     if (!player) return;
@@ -698,7 +700,23 @@
     });
   }
 
+  let resumeContext=false;
+  const pausedSounds=new Set();
+  function pauseGameAudio(paused){
+    if(paused){
+      resumeContext=ctx?.state==='running';
+      if(resumeContext)ctx.suspend().catch(()=>{});
+      for(const audio of fallbackSounds.keys())if(!audio.paused){
+        pausedSounds.add(audio);audio.pause();
+      }
+    }else{
+      if(resumeContext && !document.hidden)ctx.resume().catch(()=>{});
+      for(const audio of pausedSounds)audio.play().catch(()=>{});
+      pausedSounds.clear();
+    }
+  }
   PokeEco.SoundFx = {
+    pauseGameAudio,
     MUSIC_TRACK_OPTIONS: MUSIC_TRACK_OPTIONS,
     MUSIC_SLOTS: MUSIC_SLOTS,
     parseTrackPlaylist: parseTrackPlaylist,

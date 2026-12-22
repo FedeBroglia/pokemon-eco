@@ -631,6 +631,19 @@
     const pokeCenterCandidates = [];
     let parkName = null;
     let parkDensity = false;
+    const nestAreas=[];
+    function rememberNestArea(el){
+      let outer=[],holes=[];
+      if(el.type==='way' && el.nodes?.length>=4 && el.nodes[0]===el.nodes.at(-1)){
+        const points=el.nodes.map(id=>nodeMap[id]);
+        if(points.every(Boolean))outer=[points];
+      }else if(el.type==='relation' && el.members){
+        const rings=inner=>stitchWaysToRings(el.members.filter(m=>m.type==='way' &&
+          (m.role==='inner')===inner && wayMap[m.ref]).map(m=>wayMap[m.ref].nodes),nodeMap);
+        outer=rings(false);holes=rings(true);
+      }
+      if(outer.length)nestAreas.push({outer,holes});
+    }
     function insidePark(el) {
       if (!hasPoint) return true;
       if (el.type === 'way' && el.nodes && el.nodes.length >= 4 && el.nodes[0] === el.nodes[el.nodes.length - 1]) {
@@ -827,6 +840,8 @@
       const parkTag = ['park', 'nature_reserve', 'regional_park', 'national_park'].includes(t.leisure) ||
         ['national_park', 'regional_park', 'nature_reserve'].includes(t.boundary) ||
         (t.boundary === 'protected_area' && (!t.protect_class || Number(t.protect_class) <= 6));
+      if(parkTag || ['garden','golf_course','recreation_ground'].includes(t.leisure) ||
+        t.landuse==='recreation_ground' || t.natural==='beach')rememberNestArea(el);
       if (parkTag && insidePark(el)) {
         parkDensity = true;
         if (t.name) parkName = t.name;
@@ -1009,6 +1024,7 @@
       nearWater: nearWater,
       osmTags: Object.keys(osmTags),
       rawOsmTags: rawOsmTags,
+      nestAreas,
       parkDensity: parkDensity,
       parkName: parkName,
       areaName: areaName || (parkName ? parkName : 'Unnamed Area'),
@@ -1635,6 +1651,7 @@
   }
 
   PokeEco.WorldApi = {
+    pointInRing,
     getGridCell: getGridCell,
     getGridCellBounds: getGridCellBounds,
     haversineMeters: haversineMeters,

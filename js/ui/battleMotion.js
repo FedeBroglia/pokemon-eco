@@ -2,6 +2,7 @@
 // immediately when the status clears, the sprite changes or the battle ends.
 (function(P) {
   'use strict';
+  const {setTimeout,clearTimeout}=window.PokeEco?.clock || window;
   const sessions = new Map();
   function stop(img) {
     const task=sessions.get(img);

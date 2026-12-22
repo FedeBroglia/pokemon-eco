@@ -28,8 +28,8 @@
   };
   P.createMusicPlayer = function (context, output, onChange, options = {}) {
     const audio = options.audio || P.Bgm;
-    const clock = options.clock || window;
-    const now = options.now || Date.now;
+    const clock = options.clock || P.clock || window;
+    const now = options.now || P.clock?.performance.now || Date.now;
     const random = options.random || Math.random;
     const cache = new Map(), cursors = new Map(), remainingSongs = new WeakMap();
     let stack = [], cues = [], voice, playing, pending, timer, deadline, enabled = false;

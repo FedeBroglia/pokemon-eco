@@ -8,6 +8,7 @@
  * ========================================================================== */
 (function (global) {
   'use strict';
+  const {setInterval}=window.PokeEco?.clock || window;
 
   const PokeEco = (global.PokeEco = global.PokeEco || {});
 

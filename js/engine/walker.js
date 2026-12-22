@@ -8,6 +8,7 @@
  * ========================================================================== */
 (function (global) {
   'use strict';
+  const {requestAnimationFrame,performance}=window.PokeEco?.clock || window;
 
   const PokeEco = (global.PokeEco = global.PokeEco || {});
 
@@ -305,9 +306,9 @@
         }
       }
 
-      global.requestAnimationFrame(tickFrame);
+      requestAnimationFrame(tickFrame);
     }
-    global.requestAnimationFrame(tickFrame);
+    requestAnimationFrame(tickFrame);
   };
 
   WalkerEngine.prototype.setJoystickVector = function (x, y) {
@@ -484,6 +485,7 @@
   };
 
   WalkerEngine.prototype._handleRawGpsFix = function (rawLat, rawLon, accuracyM, nativeSpeedMs) {
+    if(PokeEco.clock?.paused)return;
     const now = Date.now();
     const acc = typeof accuracyM === 'number' ? accuracyM : 25;
     this.lastAccuracyM = Math.round(acc);

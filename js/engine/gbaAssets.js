@@ -124,7 +124,7 @@
           type: 'fill',
           source: 'openmaptiles',
           'source-layer': 'landuse',
-          filter: ['in', 'class', 'park', 'garden', 'nature_reserve', 'recreation_ground'],
+          filter: ['in', 'class', 'park', 'garden', 'nature_reserve', 'recreation_ground', 'golf_course', 'golf'],
           paint: { 'fill-color': '#58b048', 'fill-outline-color': '#307828' }
         },
         {

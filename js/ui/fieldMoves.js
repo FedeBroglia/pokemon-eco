@@ -1,6 +1,7 @@
 // Manual field actions share the battle camera but never create a battle.
 (function (P) {
   'use strict';
+  const {setTimeout,clearTimeout}=window.PokeEco?.clock || window;
   const moves = {
     cut_bush:      {key:'cut', label:'Cut', dailyField:'cutsUsed', hits:4},
     smash_rock:    {key:'rock_smash', label:'Rock Smash', dailyField:'rockSmashesUsed', hits:6},
