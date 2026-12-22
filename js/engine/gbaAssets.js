@@ -1298,7 +1298,7 @@
     const base=['min',26,['*',.55,['coalesce',['get','render_height'],['get','height'],8]]];
     if (!Number.isFinite(lon) || !Number.isFinite(lat)) return base;
     const metres=['distance',{type:'Point',coordinates:[lon,lat]}];
-    return ['*',base,['interpolate',['linear'],metres,65,1,180,1.04,380,1.12]];
+    return ['*',base,['interpolate',['linear'],metres,65,1,180,1.07,380,1.20]];
   }
 
   PokeEco.GbaAssets = {

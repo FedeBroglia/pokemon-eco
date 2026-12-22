@@ -663,12 +663,12 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
 #song-signboard button { flex:none; min-width:38px; min-height:40px; pointer-events:auto; padding:3px; }
 .idle-lock-card { position:relative; }
 #idle-mute { position:absolute; top:8px; right:8px; z-index:3; }
-#enc-stage > .hit-feedback:not([hidden]) {
+:is(#enc-stage,#fishing-minigame) > .hit-feedback:not([hidden]) {
   visibility:visible !important; opacity:1 !important; position:absolute; z-index:120; top:28%; left:50%; width:91%;
   transform:translateX(-50%); font-size:clamp(19px,5vw,27px); text-align:center; font-weight:bold; color:#ffe886;
   paint-order:stroke fill; -webkit-text-stroke:4px #291e32; text-shadow:0 3px #291e32; pointer-events:none;
 }
-#enc-stage .hit-feedback span { display:inline-block; }
+:is(#enc-stage,#fishing-minigame) .hit-feedback span { display:inline-block; }
 #enc-stage.catch-result #enc-battle-deck { transform:none; pointer-events:auto; opacity:1; z-index:100; }
 #enc-stage.catch-result :is(.enc-top-bar,.enc-capture-only,#enc-wild-center,#enc-partner-observer,#enc-guarded-ball,#battle-log,#enc-catch-banner,#hit-feedback) { display:none !important; }
 #battle-summary-body { max-height:30dvh; overflow-y:auto; }
@@ -777,7 +777,7 @@ body:not(.field-encounter) #fishing-minigame { background-color:#358cc2; }
 @media(prefers-reduced-motion:reduce){.cast-line{animation:none;}}
 #fishing-player { position:absolute; width:var(--angler); height:auto; bottom:26%; left:50%; transform:translateX(-50%); }
 .fishing-controls { bottom:max(4%,env(safe-area-inset-bottom)); flex-direction:column; width:95%; }
-#btn-fishing-reel { border-radius:50%; width:clamp(72px,11dvh,98px); aspect-ratio:1; padding:0; font-size:22px; background:var(--accent); box-shadow:inset 0 -6px #e6a44e,0 4px var(--ink); }
+#btn-fishing-reel { border-radius:50%; width:clamp(72px,11dvh,98px); aspect-ratio:1; padding:0; font-size:22px; background:var(--action-primary);color:white;box-shadow:0 4px var(--ink); }
 #btn-fishing-reel:disabled { background:#d7eaf3; box-shadow:inset 0 -5px #90b5ca; opacity:1; pointer-events:none; }
 [data-phase=ready] #fishing-float { display:none; }
 [data-phase=nibble] #fishing-float { animation:little-tug .42s; }
@@ -1018,8 +1018,8 @@ button.primary-btn.evolution-ready:not(:disabled) {
 #return-copy .contact-picture>* { max-height:38px; max-width:38px; object-fit:contain; }
 .trainer-npc-pin:has([data-kind="swimmer"])::before { display:none; }
 #cast-ring {
-  position:absolute; width:94px; height:94px; border:4px solid #ffef9f;
-  box-shadow:inset 0 0 0 2px #203546,0 0 0 2px #203546; border-radius:50%;
+  position:absolute;inset:0 auto auto 0;width:104px;height:104px;transform:translate(-50%,-50%);
+
   pointer-events:none; z-index:3;
 }
 #fishing-minigame:not([data-phase="ready"]) #cast-ring {display:none;}

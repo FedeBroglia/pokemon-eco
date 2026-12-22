@@ -288,6 +288,16 @@
 
     // 1. Twinkling Pixel Stars at Night (when not heavily overcast)
     if (this.time === 'night' && this.weather !== 'rain' && this.weather !== 'cloudy') {
+      if(PokeEco.Meteors?.active(this)){
+        ctx.fillStyle='rgba(67,52,154,.24)';ctx.fillRect(0,0,sw,horizonY);
+        if(!global.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
+          const clock=Date.now(),n=Math.floor(clock/17000),p=clock%17000/900;
+          if(p<1)for(let i=0;i<14;i++){
+            ctx.fillStyle='rgba(222,240,255,'+((1-i/14)*Math.sin(p*Math.PI))+')';
+            ctx.fillRect(Math.floor(sw*(.15+(n*17%49)/100+p*.26)-2*i),Math.floor(horizonY*(.08+p*.7)-i),2,1);
+          }
+        }
+      }
       for (let i = 0; i < this.stars.length; i++) {
         const st = this.stars[i];
         const dAz = wrapAngle180(st.az - this.bearingDeg);

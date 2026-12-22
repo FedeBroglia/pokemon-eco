@@ -56,7 +56,7 @@
   // Measures the exact lowest non-transparent pixel inside each row of a PMD sprite sheet
   // so grounded walking Pokémon sit flush on their shadow with zero empty-padding gap!
   function measureFrameBounds(img, frameW, frameH, rows, cols) {
-    const offsets = [], tops = [];
+    const offsets = [], tops = [], widths=[];
     try {
       const c = document.createElement('canvas');
       c.width = img.naturalWidth;
@@ -97,6 +97,11 @@
             }
           }
           tops.push(top);
+          let half=0;
+          for(let y=rowTop+top;y<rowBot;y++)for(let x=0;x<frameW;x++){
+            if(data[(y*w+left+x)*4+3]>20)half=Math.max(half,Math.abs(x+.5-frameW/2)+.5);
+          }
+          widths.push(half*2);
         }
         // Pixels of transparent padding below the sprite's feet in this row
         const padBottom = lowestYInFrame >= 0 ? (frameH - 1 - lowestYInFrame) : 0;
@@ -105,7 +110,7 @@
     } catch (e) {
       for (let r = 0; r < rows; r++) offsets.push(0);
     }
-    return {footPadByRow:offsets, topByFrame:tops};
+    return {footPadByRow:offsets, topByFrame:tops,widthByFrame:widths};
   }
 
   function pad4(id) {
@@ -429,7 +434,7 @@
     }
 
     const top = dy + (sheet.topByFrame[rowIdx * sheet.cols + frameIdx] || 0) * scale;
-    const result={ top, animUsed: spec.animName, fileAnimUsed: spec.fileAnimName, rows: sheet.rows, cols: sheet.cols };
+    const result={ top, width:Math.min(cw,(sheet.widthByFrame?.[rowIdx*sheet.cols+frameIdx]||spec.w)*scale),foot:targetFootY, animUsed: spec.animName, fileAnimUsed: spec.fileAnimName, rows: sheet.rows, cols: sheet.cols };
     if (steady) lastPaint.set(canvas,{sheet,frame:frameIdx,row:rowIdx,cw,ch,result});
     return result;
   }

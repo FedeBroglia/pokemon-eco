@@ -13,7 +13,8 @@
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="styles/main.css?v=perspective1" />
-  <link rel="stylesheet" href="styles/mobile.css?v=fieldxp2" />
+  <link rel="stylesheet" href="styles/mobile.css?v=journey1" />
+  <link rel="stylesheet" href="styles/journey.css?v=journey1" />
 </head>
 <body class="play-mode awaiting-location">
   <!-- FLOATING TOP GAMEPLAY TOAST POPUPS -->
@@ -250,7 +251,7 @@
         <div id="pc-modal-body" class="pc-modal-body"></div>
         <div class="toolbar" style="margin-top:10px; margin-bottom:0; justify-content:center;">
           <button type="button" id="btn-pc-heal" class="primary-btn">Heal Party &amp; Boost Friendship</button>
-          <button type="button" id="btn-pc-supplies">Accept Field Care Supplies</button>
+
         </div>
       </div>
     </div>
@@ -784,6 +785,7 @@
       <form id="box-filters" class="box-tools">
         <input name="query" type="search" placeholder="Search Pokémon" aria-label="Search name, number, place or stamp">
         <button type="button" id="box-filter-open">Sort &amp; filter</button>
+          <button type="reset" class="clear-search">Clear filters</button>
         <dialog id="box-panel" aria-label="Sort and filter Pokémon">
           <div class="box-toolbar">
             <button type="button" id="btn-box-view-grouped" class="primary-btn">By species</button>
@@ -1069,6 +1071,7 @@
     </div>
   </section>
 
+    <dialog id="nest-dialog" aria-label="Feed a nest"><strong>Offer a berry</strong><div id="nest-tray"></div><form method="dialog"><button>Cancel</button></form></dialog>
   <section id="fishing-minigame" aria-label="Fishing" hidden>
     <div class="fishing-top">
       <button type="button" id="btn-fishing-cancel" aria-label="Stop fishing">‹ Back</button>
@@ -1076,7 +1079,7 @@
       <span><img id="fishing-bait" alt="">×<b id="fishing-stock"></b></span>
     </div>
     <div class="fishing-target" aria-hidden="true">
-      <div id="cast-ring"></div>
+          <div id="cast-ring" class="pogo-target-outer"><div id="cast-ring-inner" class="pogo-target-ring"></div></div>
       <img id="fishing-waves" alt="">
       <img id="fishing-float" alt="">
       <img id="fishing-alert" src="assets/field/alert.png" alt="">
@@ -1377,44 +1380,46 @@
   </dialog>
   <script defer src="js/data/pokeapi_bundle.js"></script>
   <script defer src="js/data/pmd_anims_bundle.js"></script>
-  <script defer src="js/data/red_sprites_bundle.js?v=regions1"></script>
+  <script defer src="js/data/red_sprites_bundle.js?v=journey1"></script>
   <script defer src="js/data/firered_assets_bundle.js"></script>
-  <script defer src="js/data/localItems.js?v=quests1"></script>
-  <script defer src="js/data/regions.js?v=regions1"></script>
-  <script defer src="js/data/gen1.js?v=return1"></script>
-  <script defer src="js/data/combatData.js?v=regions1"></script>
-  <script defer src="js/engine/storage.js?v=fieldxp2"></script>
-  <script defer src="js/engine/combat.js?v=fieldxp2"></script>
-  <script defer src="js/engine/missions.js?v=regions1"></script>
-  <script defer src="js/engine/distanceService.js?v=regions1"></script>
-  <script defer src="js/data/skyCalendar.js?v=regions1"></script>
-  <script defer src="js/engine/worldApi.js?v=regions1"></script>
-  <script defer src="js/engine/walker.js?v=regions1"></script>
-  <script defer src="js/engine/gbaAssets.js?v=fieldxp2"></script>
-  <script defer src="js/engine/weatherFx.js?v=fieldxp2"></script>
-  <script defer src="js/engine/partnerMotion.js?v=regions1"></script>
-  <script defer src="js/engine/pmdSprites.js?v=return1"></script>
-  <script defer src="js/data/localEffects.js?v=fieldxp2"></script>
-  <script defer src="js/data/musicMap.js?v=perspective1"></script>
-  <script defer src="js/engine/bgm.js?v=regions1"></script>
-  <script defer src="js/engine/bgmManager.js?v=regions1"></script>
-  <script defer src="js/engine/soundFx.js?v=fieldxp2"></script>
-  <script defer src="js/engine/fieldRules.js?v=fieldxp2"></script>
-  <script defer src="js/engine/ecology.js?v=fieldxp2"></script>
-  <script defer src="js/engine/idleModes.js?v=shore1"></script>
-  <script defer src="js/engine/oak.js?v=fieldxp2"></script>
-  <script defer src="js/engine/fieldJobs.js?v=shore1"></script>
-  <script defer src="js/engine/progression.js?v=fieldxp2"></script>
-  <script defer src="js/engine/landscape.js?v=regions1"></script>
-  <script defer src="js/ui/battleMotion.js?v=perspective1"></script>
-  <script defer src="js/ui/typeIcons.js?v=regions1"></script>
-  <script defer src="js/ui/moveEditor.js?v=regions1"></script>
-  <script defer src="js/ui/inbox.js?v=fieldxp2"></script>
-  <script defer src="js/data/encounterTerrain.js?v=regions1"></script>
-  <script defer src="js/ui/encounterScene.js?v=perspective1"></script>
-  <script defer src="js/ui/fieldMoves.js?v=adventure2"></script>
-  <script defer src="js/engine/fieldReturn.js?v=adventure2"></script>
-  <script defer src="js/ui/app.js?v=fieldxp2"></script>
+  <script defer src="js/data/localItems.js?v=journey1"></script>
+  <script defer src="js/data/regions.js?v=journey1"></script>
+  <script defer src="js/data/gen1.js?v=journey1"></script>
+  <script defer src="js/data/combatData.js?v=journey1"></script>
+  <script defer src="js/engine/storage.js?v=journey1"></script>
+  <script defer src="js/engine/combat.js?v=journey1"></script>
+  <script defer src="js/engine/missions.js?v=journey1"></script>
+  <script defer src="js/engine/distanceService.js?v=journey1"></script>
+  <script defer src="js/data/skyCalendar.js?v=journey1"></script>
+  <script defer src="js/engine/worldApi.js?v=journey1"></script>
+  <script defer src="js/engine/walker.js?v=journey1"></script>
+  <script defer src="js/engine/gbaAssets.js?v=journey1"></script>
+  <script defer src="js/engine/weatherFx.js?v=journey1"></script>
+  <script defer src="js/engine/partnerMotion.js?v=journey1"></script>
+  <script defer src="js/engine/pmdSprites.js?v=journey1"></script>
+  <script defer src="js/data/localEffects.js?v=journey1"></script>
+  <script defer src="js/data/musicMap.js?v=journey1"></script>
+  <script defer src="js/engine/bgm.js?v=journey1"></script>
+  <script defer src="js/engine/bgmManager.js?v=journey1"></script>
+  <script defer src="js/engine/soundFx.js?v=journey1"></script>
+  <script defer src="js/engine/fieldRules.js?v=journey1"></script>
+  <script defer src="js/engine/journey.js?v=journey1"></script>
+  <script defer src="js/engine/ecology.js?v=journey1"></script>
+  <script defer src="js/engine/idleModes.js?v=journey1"></script>
+  <script defer src="js/engine/oak.js?v=journey1"></script>
+  <script defer src="js/engine/fieldJobs.js?v=journey1"></script>
+  <script defer src="js/engine/progression.js?v=journey1"></script>
+  <script defer src="js/engine/landscape.js?v=journey1"></script>
+  <script defer src="js/ui/battleMotion.js?v=journey1"></script>
+  <script defer src="js/ui/typeIcons.js?v=journey1"></script>
+  <script defer src="js/ui/moveEditor.js?v=journey1"></script>
+  <script defer src="js/ui/inbox.js?v=journey1"></script>
+  <script defer src="js/data/encounterTerrain.js?v=journey1"></script>
+  <script defer src="js/ui/encounterScene.js?v=journey1"></script>
+  <script defer src="js/ui/fieldMoves.js?v=journey1"></script>
+  <script defer src="js/engine/fieldReturn.js?v=journey1"></script>
+  <script defer src="js/engine/nests.js?v=journey1"></script>
+  <script defer src="js/ui/app.js?v=journey1"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

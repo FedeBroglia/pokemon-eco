@@ -49,10 +49,11 @@ test('better rods always retain the basic fish and open deeper species',()=>{
     for(const [id,weight] of superRod)assert(Data.SPECIES_BY_ID[id] && weight>0);
   }
 });
-test('easy catches tighten after the first catch while route species and hard catches keep their odds',()=>{
+test('early routes tighten slightly and harder targets stay difficult',()=>{
   const odds=(id,firstCatch)=>E.computeCatchBallInfo({species:Data.SPECIES_BY_ID[id],level:5},'poke_ball',null,{firstCatch}).chance;
-  for(const id of [10,16,19,163,265,276,54])assert.equal(odds(id,false),odds(id,true));
-  assert(Math.abs(odds(280,false)/odds(280,true)-.85)<1e-6);
+  for(const id of [10,16,19,163,265,276])assert(Math.abs(odds(id,false)/odds(id,true)-.90)<1e-6);
+  assert.equal(odds(133,false),odds(133,true));
+  assert(odds(280,false)<odds(280,true));
 });
 
 test('Eevee keeps all stone choices and swaps only the friendship branch as daylight changes',()=>{

@@ -425,7 +425,7 @@
     const randRoll = 0.85 + Math.random() * 0.15;
 
     const baseDmg = (((2 * attacker.level / 5 + 2) * (mv.power || 40) * (atkStat / Math.max(1, defStat))) / 50) + 2;
-    const dmg = Math.max(1, Math.floor(baseDmg * stab * eff * critMult * randRoll));
+    const dmg = Math.max(1, Math.floor(baseDmg * (fx.enraged?1.15:1) * stab * eff * critMult * randRoll));
 
     defender.mon.hp = Math.max(0, defender.mon.hp - dmg);
     fx.effect=eff;
@@ -626,6 +626,7 @@
     applyEndOfTurnStatus: applyEndOfTurnStatus,
     chooseAiSwitch, victoryAwards,
     chooseAiMove: chooseAiMove,
+    attackEffect,
     chooseAiHealingItem: chooseAiHealingItem,
     calculateVictoryXp: calculateVictoryXp,
     getFirstHealthyPartyIndex: getFirstHealthyPartyIndex

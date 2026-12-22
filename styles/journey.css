@@ -1,0 +1,27 @@
+
+:root {--action-primary:#1559A6}
+body button:is(.primary-btn,.evolution-ready):enabled, #btn-fishing-reel:enabled,.review-mission:enabled .mission-cta {
+  background:var(--action-primary)!important;color:#fff!important;
+}
+.clear-search {padding:5px 8px;font-size:12px;white-space:nowrap}
+.wild-alert:has(img) {background:transparent!important;border:none!important;box-shadow:none!important}
+.wild-alert img {width:18px;image-rendering:pixelated}
+#btn-enc-switch-battle:disabled {filter:grayscale(1);opacity:.45}
+#cast-ring-inner {border-color:#67ec86}
+
+.nest-patch { width:62px;height:52px;background: url('../assets/field/cut_grass.png') repeat center/16px 16px; image-rendering:pixelated;clip-path:polygon(0 35%,20% 35%,20% 5%,73% 5%,73% 20%,100% 20%,100% 80%,76% 80%,76% 100%,12% 100%,12% 82%,0 82%);border:0;pointer-events:auto }
+@media(prefers-reduced-motion:no-preference){.nest-active .nest-patch{animation:rustle .45s steps(3) infinite alternate}}
+@keyframes rustle{to{transform:skew(-9deg) scaleY(1.12)}}
+#nest-dialog {margin:auto auto max(24px,env(safe-area-inset-bottom));border:3px solid var(--ink);border-radius:12px;text-align:center;background:#fafcf8;color:#15344d;overflow:visible}
+#nest-dialog::backdrop{background:transparent}
+#nest-tray{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;margin:10px auto;max-width:300px}
+#nest-tray img{display:block;margin:auto;image-rendering:pixelated}
+#nest-dialog:has(.nest-throw){background:transparent;border:0}
+#nest-dialog:has(.nest-throw) strong{display:none}
+.angry-mon canvas{filter:drop-shadow(3px 0 #ef3939) drop-shadow(-3px 0 #ef3939)}
+.angry-mon::before{content:"";position:absolute;bottom:68px;left:50%;width:18px;height:26px;background:center/contain no-repeat url('../assets/field/alert.png');image-rendering:pixelated}
+
+.stone-choice {display:flex;gap:6px;flex-wrap:wrap}
+.stone-choice button{display:flex;align-items:center;gap:3px;flex:1;justify-content:center;padding:7px 4px}
+#box-filters .clear-search{grid-column:1/-1}
+#nest-tray button:disabled{opacity:1}

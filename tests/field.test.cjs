@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 global.window = global;
 for (const moduleName of [
   'data/pokeapi_bundle', 'data/regions','data/gen1', 'data/combatData', 'data/skyCalendar',
-  'engine/storage', 'engine/partnerMotion', 'engine/missions', 'engine/combat', 'engine/worldApi', 'engine/fieldRules', 'engine/ecology', 'engine/distanceService', 'engine/idleModes', 'engine/oak', 'engine/fieldJobs','engine/progression', 'engine/landscape', 'ui/inbox'
+  'engine/storage', 'engine/partnerMotion', 'engine/missions', 'engine/combat', 'engine/worldApi', 'engine/fieldRules', 'engine/ecology', 'engine/distanceService', 'engine/journey', 'engine/idleModes', 'engine/oak', 'engine/fieldJobs','engine/progression', 'engine/landscape', 'ui/inbox'
 ]) require('../js/' + moduleName + '.js');
 
 const { Ecology, Combat, WorldApi, Data, DistanceService } = PokeEco;
@@ -271,7 +271,7 @@ test('Oak keeps one briefing on repeated visits and leaves rewards untouched', (
   assert.match(save.pokenavInbox[0].body, /Water/);
   assert.ok(save.pokenavInbox[1].reward);
   for (const sp of Data.SPECIES_LIST) assert.ok(oak.where(sp, []).join(' ').includes(sp.name));
-  assert.match(oak.where(Data.SPECIES_BY_ID[129], [{species:{id:129},percent:1}])[0], /rare visitor/);
+  assert.match(oak.where(Data.SPECIES_BY_ID[129], [{species:{id:129},percent:1}])[0], /good spot/);
 });
 
 test('Revive targets a fainted teammate once and potions heal conscious teammates', () => {
@@ -1280,15 +1280,18 @@ test('existing Oak receipts keep purchases available without duplicate gifts',()
   assert.ok(Progression.purchase(s,'great_ball',1));
   assert.ok(!Progression.canBuy(s,'ultra_ball'));
 });
-test('daily care is medicine only, independent of first battle and once per day',()=>{
-  const s=dexSave(1), before={...s.bag};
-  assert.equal(Progression.carePack(s),true);
-  assert.equal(Progression.carePack(s),false);
-  assert.deepEqual(s.bag,{...before,potion:(before.potion||0)+2,revive:(before.revive||0)+1});
-  assert.equal(Progression.canBuy(s,'revive'),false);
-  s.lastPokeCenterGiftDate='yesterday';
-  assert.ok(Progression.carePack(s));
+test('Nurse visits no longer distribute daily supplies',()=>{
+  assert.equal(Progression.carePack,undefined);
+  assert.equal(Progression.canBuy(dexSave(1),'revive'),false);
 });
+
+
+
+
+
+
+
+
 test('Old notebook progress carries over, including evolved species and completed high-count pages', () => {
   const s=dexSave(11);
   s.contacts={bug_catcher:'Ali'};

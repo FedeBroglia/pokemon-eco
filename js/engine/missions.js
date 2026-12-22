@@ -194,7 +194,7 @@
     return newlyCompleted;
   }
 
-  function claimMissionReward(state, missionId) {
+  function claimMissionReward(state, missionId, stone) {
     if (!state) return null;
     const ms = ensureMissionState(state);
     const idx = ms.active.findIndex(function (m) { return m.id === missionId; });
@@ -202,11 +202,16 @@
     const inst = ms.active[idx];
     const def = REGISTRY[missionId];
     if (!def || !isMissionComplete(inst)) return null;
+    if(missionId===forecastStudy){
+      if(!['moon_stone','sun_stone'].includes(stone))return null;
+      state.forecastRounds=(state.forecastRounds||0)+1;
+      state.forecastRollDay=PokeEco.Storage.getTodayKey();
+    }
 
     ms.active.splice(idx, 1);
     if (ms.completed.indexOf(missionId) === -1) ms.completed.push(missionId);
 
-    const reward = def.reward || {};
+    const reward = missionId===forecastStudy?{items:{[stone]:1}}:def.reward || {};
     if (reward.pokedollars) {
       state.pokedollars = (state.pokedollars || 0) + reward.pokedollars;
     }
@@ -263,11 +268,18 @@
     id:forecastStudy, title:'A Change in the Air',
     summary:'Observe Castform in two different forms. Clear daylight, rain and snow change its shape. Cloud cover brings back its usual form.',
     steps:[{id:'forms',eventType:'forecast',target:2,label:'Different forms observed'}],
-    reward:{items:{sun_stone:1}}
+    reward:null
   });
 
   function observeCastform(state, sp) {
     if (!state?.started || sp?.id!==351) return false;
+    if(state.missions?.completed?.includes(forecastStudy)){
+      const day=PokeEco.Storage.getTodayKey();
+      if(state.forecastRollDay===day)return false;
+      state.forecastRollDay=day;
+      if(Math.random()>=.1)return false;
+      state.missions.completed=state.missions.completed.filter(id=>id!==forecastStudy);
+    }
     const inst=startMission(state,forecastStudy);
     if (!inst || isMissionComplete(inst)) return false;
     const forms=inst.forms ||= [];
@@ -277,8 +289,8 @@
     const def=REGISTRY[forecastStudy];
     recordEvent(state,'forecast',{});
     const done=isMissionComplete(inst);
-    PokeEco.Progression.addMessage(state,forecastStudy+'_'+forms.length,def.giver,def.title,
-      done ? 'The weather changed, and so did Castform! I have a Sun Stone for your fieldwork.'
+    PokeEco.Progression.addMessage(state,forecastStudy+'_'+(state.forecastRounds||0)+'_'+forms.length,def.giver,def.title,
+      done ? 'The weather changed, and so did Castform! Choose a Sun Stone or Moon Stone in Missions.'
         : 'You’ve seen Castform! I wonder what it looks like under a different sky. Could you compare two forms for me?',
       {assignment:forecastStudy});
     return true;

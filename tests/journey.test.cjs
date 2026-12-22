@@ -1,0 +1,128 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+global.window=global;for(const name of ['data/pokeapi_bundle','data/regions','data/gen1','data/combatData','data/skyCalendar','engine/storage','engine/missions','engine/combat','engine/worldApi','engine/fieldRules','engine/ecology','engine/oak','engine/fieldJobs','engine/progression']) require('../js/'+name);
+const {Data,Ecology:E,Combat}=PokeEco;
+require('../js/engine/journey.js');
+require('../js/engine/nests.js');
+const {Journey:J,Nests:N,Missions:M,FieldJobs:F,Progression:P}=PokeEco;
+function trainer(){
+  const s=PokeEco.Storage.createDefaultSave();
+  s.started=true;s.battleKit=true;
+  for(const id of [1,4,7,16,19])s.pokedex[id]={caught:true};
+  s.party=[E.createStarterPokemon(1,{})];s.partnerUid=s.party[0].uid;
+  return s;
+}
+test('Eight gyms require active minutes, fresh travel goals, training and unique wins',()=>{
+  const s=trainer(),j=J.init(s);
+  s.activeIdleSession={};J.tick(s,4000);assert.equal(j.seconds,0);
+  delete s.activeIdleSession;
+  for(let n=0;n<8;n++){
+    j.seconds=n?3598:598;
+    assert.equal(J.tick(s,1),false);
+    if(n){
+      for(let i=0;i<3;i++)J.record(s,'wild');
+      J.record(s,'field','same');J.record(s,'field','same');
+      assert(!J.tick(s,1));
+      J.record(s,'field','other');
+    }
+    assert(J.tick(s,1));
+    assert.equal(J.view(s).match.intro,true);
+    assert(J.greet(s,J.view(s).match));
+    for(const student of J.leaders[n][4]){
+      const match=J.view(s).match;
+      assert.equal(match.name,student[0]);
+      assert(J.win(s,match));assert(!J.win(s,match));
+    }
+    for(const [key,num] of J.leaders[n][3])for(let k=0;k<num;k++)J.record(s,key,k+1);
+    const lead=J.view(s).match;assert(lead.final);
+    for(const [speciesId,level] of lead.roster)assert(Combat.createWildBattleMon({speciesId,level}).hp>0);
+    assert(J.win(s,lead));assert(!J.win(s,lead));assert.equal(j.count,n+1);
+    assert.deepEqual(j.stats,{});assert.equal(j.seconds,0);
+  }
+  assert.equal(j.history.length,8);assert(J.view(s).completed);
+});
+test('wild ceiling and evolved floors hold across levels, habitats and rods',()=>{
+  for(const [badges,[,,max]] of J.bands.entries()){
+    for(const biome of ['park','beach','saltwater','freshwater','city','mountain']){
+      const env={badges,partyLevel:99,lat:0,lon:10,weather:'clear',time:'day',biome};
+      for(const {species:sp} of E.computeSpawnTable(env).rows){
+        const level=E.fieldLevel(sp,env,true,true,()=>.999);
+        assert(level<=max&&level>=E.evolutionFloor(sp.id));
+      }
+      for(const [id] of E.fishingPool('super_rod',env))assert(E.evolutionFloor(id)<=max);
+    }
+  }
+  assert(E.eligibleWild(Data.SPECIES_BY_ID[11],{badges:0}));
+  assert(!E.eligibleWild(Data.SPECIES_BY_ID[12],{badges:0}));
+  assert(E.eligibleWild(Data.SPECIES_BY_ID[12],{badges:1}));
+  assert(!E.eligibleWild(Data.SPECIES_BY_ID[363],{biome:'freshwater'}));
+  assert.equal(E.fieldLevel(Data.SPECIES_BY_ID[19],{badges:8},false,false,()=>.6),19);
+});
+test('ocean latitude is symmetric and warm and cold affinities are opposite',()=>{
+  const at=lat=>Object.fromEntries(E.fishingPool('good_rod',{biome:'saltwater',lat}));
+  assert.deepEqual(at(-60),at(60));assert(at(60)[363]>at(0)[363]);assert(at(0)[222]>at(60)[222]);
+  assert.equal(E.climatePreference(Data.SPECIES_BY_ID[86]),'polar');
+  assert.equal(E.climatePreference(Data.SPECIES_BY_ID[370]),'tropical');
+});
+test('Castform study cannot double pay, repeats only on a new successful day',()=>{
+  const s=trainer(),observe=form=>M.observeCastform(s,{id:351,form});
+  observe('normal');observe('rain');
+  assert(!M.claimMissionReward(s,M.forecastStudy,'fire_stone'));
+  assert(M.claimMissionReward(s,M.forecastStudy,'moon_stone'));
+  assert(!M.claimMissionReward(s,M.forecastStudy,'sun_stone'));
+  assert(!observe('sun'));
+  s.forecastRollDay='yesterday';const random=Math.random;
+  try{Math.random=()=>.05;assert(observe('sun'));assert(observe('snow'));}
+  finally{Math.random=random;}
+  assert(M.claimMissionReward(s,M.forecastStudy,'sun_stone'));
+  assert.equal(s.bag.moon_stone,1);assert.equal(s.bag.sun_stone,1);
+});
+test('nest sample is repeatable, spaced and only interrupted by visibility or expiry',()=>{
+  const center={lat:-31,lon:-64},get=()=>N.sites(center,'2026-12-22',()=>true);
+  const spots=get();assert.deepEqual(get(),spots);assert(spots.length);
+  for(const a of spots)for(const b of spots)if(a!==b)assert(PokeEco.WorldApi.haversineMeters(a.lat,a.lon,b.lat,b.lon)>=200);
+  for(const id of Object.values(N.pools).flat()){
+    assert.equal(E.evolutionFloor(id),1);assert(!PokeEco.FieldRules.eggOnly(id));
+    assert(E.createSpecialEncounter(id,{badges:0}));
+  }
+  for(const id of [1,4,7,152,155,158,252,255,258,147])assert(N.pools.rare.includes(id));
+  const s=trainer();s.bag.razz_berry=1;
+  N.discover(s,spots,'2026-12-22',0);
+  const n=s.nestHistory[spots[0].id],qty=n.left;
+  assert(qty>=5&&qty<=10);
+  assert(!N.tick(n,1,5000,true,()=>true));assert(N.feed(s,n,'razz_berry',1));assert(!N.feed(s,n,'razz_berry',1));
+  assert(!N.tick(n,2,3000,false,()=>true));assert.equal(n.delay,2500);
+  assert(!N.tick(n,4000,3000,true,()=>false));assert.equal(n.left,qty);
+  while(n.left)assert(N.tick(n,40000,50000,true,()=>true));
+  N.discover(s,spots,'2026-12-22',40000);assert.equal(s.nestHistory[n.id].left,0);
+  assert(!N.tick({...n,left:1},7200001,50000,true,()=>true));
+});
+test('rare choices rotate peers only and remain stable within a view',()=>{
+  const rows=[1,2,3,4,5].map(id=>({species:{id},weight:id===5?.01:1}));
+  const picks=E.rareSample(rows,[],()=>1,()=>.99);
+  assert.deepEqual(picks.map(r=>r.species.id),[4,3,2]);
+  assert.deepEqual(picks,E.rareSample(rows,[4,3,2],()=>1,()=>0));
+});
+test('Everstone gifts are per trainer, bound evolution follows two levels without a registration',()=>{
+  const s=trainer(),m=s.party[0];m.level=16;P.reportEvolutions(s,{});
+  assert.equal(s.bag.everstone,1);s.bag.everstone=0;
+  m.everstoneEvolved=true;m.statOverrideSpeciesId=1;m.level=34;P.reportEvolutions(s,{});
+  assert.equal(m.statOverrideSpeciesId,3);assert.equal(m.speciesId,1);assert(!s.pokedex[3]);
+  const other=E.createStarterPokemon(4,{});other.level=18;s.party.push(other);s.partnerUid=other.uid;
+  P.reportEvolutions(s,{});assert.equal(s.bag.everstone,0);
+});
+test('a rage task persists and requires the exact target',()=>{
+  const s=trainer();F.start(s,'oak');
+  Object.assign(s.fieldJobs.oak,{key:'pacify',species:19,need:1,count:0});
+  const id=F.current(s,'oak').id;
+  F.record(s,'pacify',{job:id,id:21});F.record(s,'catch',{id:19});assert(!F.claim(s,'oak',id));
+  F.record(s,'pacify',{job:id,id:19});assert(F.claim(s,'oak',id));assert(!F.claim(s,'oak',id));
+});
+test('meteor visibility uses local sky and verified calendar years only',()=>{
+  const sky=PokeEco.Meteors,t=Date.parse('2027-08-13T09:00Z'),env={time:'night',lat:60,lon:0};
+  assert.equal(sky.active(env,t).name,'Perseids');assert(!sky.active({...env,lat:-60},t));
+  assert(!sky.active({...env,time:'day'},t));assert(!sky.active(env,Date.parse('2030-08-13T09:00Z')));
+  assert.match(sky.report(env,t),/Perseids/);
+  assert.match(sky.report(env,Date.parse('2026-06-21')),/summer solstice/);
+  assert.match(sky.report(env,Date.parse('2026-08-12')),/solar eclipse/);
+});

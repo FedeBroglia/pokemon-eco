@@ -330,6 +330,7 @@
     const {polar,seasonStrength} = climateBands(env.lat || 0);
     const seasonalScale = Number.isFinite(env.lat) && env.sourceMode !== 'Manual Override' ? seasonStrength : 1;
     const astroEvent = env.astroEvent || null;
+    const meteor=PokeEco.Meteors?.active(env,date.getTime());
     const summer = astroEvent === (env.lat<0 ? 'Solstice (December)' : 'Solstice (June)');
     const winter = astroEvent === (env.lat<0 ? 'Solstice (June)' : 'Solstice (December)');
     const noon = time==='day' && localDate.getUTCHours()>=11 && localDate.getUTCHours()<14;
@@ -385,6 +386,7 @@
       if (hasTrait(sp, 'fossil_revival_only')) return;
 
       if (PokeEco.FieldRules.blockedInWild(sp.id)) return;
+      if(!eligibleWild(sp,env))return;
 
       // Trait- & Rule-driven Hard Ecological Gates
       if (!isAllowedInBiome(sp, biome, osmTags, nearWater, coldSnap, snowOnGround, onOpenWater)) return;
@@ -854,6 +856,18 @@
       }
       if (adjusted) for(const row of ordinary) row.weight*=mass/adjusted;
     }
+    if(meteor){
+      const force=Math.cos(Math.PI*.5*(date.getTime()-meteor.peak)/(meteor.hours*3600000))**2;
+      const visitors=rows.filter(r=>[35,337,338].includes(r.species.id));
+      const otherMass=rows.reduce((sum,r)=>sum+r.weight,0)-visitors.reduce((sum,r)=>sum+r.weight,0);
+      const original=visitors.reduce((sum,r)=>sum+r.weight,0);
+      const increase=visitors.reduce((sum,r)=>sum+r.weight*(r.species.id===338?1:3),0);
+      const factor=increase>0?Math.max(0,Math.min(force,(otherMass/9-original)/increase)):0;
+      for(const r of visitors){
+        const mult=1+factor*(r.species.id===338?1:3);
+        r.weight*=mult;r.reasons.push(meteor.name+' ×'+mult.toFixed(2));
+      }
+    }
     // Set the holiday share only after the other species have been balanced.
     const deliveries=christmas && !onOpenWater && !['freshwater','saltwater','cave'].includes(biome);
     const homeClimate=tempC<=8 || weatherId==='snow' || polar===1;
@@ -1219,7 +1233,11 @@
   }
 
   // A preference changes weight only after all habitat gates have passed.
+  const coldSea=new Set([86,87,90,91,131,170,171,211,223,224,320,321,363,364,365]);
+  const warmSea=new Set([72,73,98,99,116,117,120,121,222,226,230,318,319,366,367,368,369,370]);
   function climatePreference(sp) {
+    if(coldSea.has(sp.id))return 'polar';
+    if(warmSea.has(sp.id))return 'tropical';
     if (sp.temp === 'cold' || sp.types.includes('Ice')) return 'polar';
     if (sp.temp === 'hot' || sp.types.includes('Fire')) return 'tropical';
     return null;
@@ -1593,11 +1611,46 @@
     return Math.max(1, Math.min(100, (center || 5) + delta + (boosted ? 1 : 0)));
   }
 
+  function eligibleWild(sp,env){
+    if(sp.id===363&&!['beach','saltwater'].includes(env?.biome))return false;
+    return env?.badges==null||evolutionFloor(sp.id)<=PokeEco.Journey.bands[env.badges][2];
+  }
+  function fieldLevel(sp,env,boosted,leader,rng=Math.random){
+    const floor=evolutionFloor(sp.id);
+    if(env?.badges==null)return Math.max(floor,wildLevel(env?.partyLevel,boosted,leader,rng));
+    const [lo,hi,max]=PokeEco.Journey.bands[env.badges];
+    const outlier=rng()<(leader ? .12 : .02);
+    const level=outlier?hi+1+Math.floor(rng()*(max-hi)):
+      lo+Math.floor((rng()+rng())*.5*(hi-lo+1))+(boosted?1:0)+(leader?2:0);
+    const at=Math.min(...normalizeEvoRules(sp).filter(r=>r.level&&!isSpecialRoute(r)).map(r=>r.level));
+    return Math.max(floor,Math.min(max,level,at+(rng()<.01?2:-1)));
+  }
+  function rareSample(rows,prior,score,rng=Math.random){
+    const choices=prior.map(id=>rows.find(r=>r.species.id===id)).filter(Boolean);
+    if(choices.length===3)return choices;
+    const rest=rows.filter(r=>!choices.includes(r)&&r.weight>0);
+    // Choose a probability neighborhood inside the rare tiers first.
+    const anchors=rest.filter(r=>score(r)>=3&&rest.filter(q=>score(q)>=3&&Math.min(q.weight,r.weight)>=.7*Math.max(q.weight,r.weight)).length>=3);
+    if(!choices.length&&anchors.length){
+      const anchor=anchors[Math.floor(rng()*anchors.length)];
+      const peers=rest.filter(r=>score(r)>=3&&Math.min(anchor.weight,r.weight)>=.7*Math.max(anchor.weight,r.weight));
+      while(choices.length<3)choices.push(peers.splice(Math.floor(rng()*peers.length),1)[0]);
+      return choices;
+    }
+    while(choices.length<3&&rest.length){
+      const first=rest[0];
+      const peers=rest.filter(r=>score(r)===score(first)&&r.weight>=first.weight*.7);
+      const pick=peers[Math.floor(rng()*peers.length)];
+      choices.push(pick);rest.splice(rest.indexOf(pick),1);
+    }
+    return choices;
+  }
   function createEncounterFromTable(tableResult, env, catchCombo, leader) {
     const hit = rollSampleSpawn(tableResult);
     if (!hit || hit.species.evolutionOnly || hasTrait(hit.species,'fossil_revival_only') || PokeEco.FieldRules.blockedInWild(hit.species.id)) return null;
     const sp = hit.species.id===351 ? PokeEco.Data.weatherSpecies(351,env) : hit.species;
-    const level = Math.max(evolutionFloor(sp.id), wildLevel(env && env.partyLevel, hit.weatherBoost, leader));
+    if(!eligibleWild(sp,env))return null;
+    const level=fieldLevel(sp,env,hit.weatherBoost,leader);
 
     // Apply Exact Let's Go Catch Combo shiny rolls!
     const combo = getCatchComboBonus(catchCombo, sp.id);
@@ -1753,9 +1806,11 @@
     }
 
     // Slightly tighter base catch curve so Great, Ultra, specialized Poké Balls, Berries & Combat weakening genuinely matter!
-    const novice = c.firstCatch || routeRegulars.has(sp.id);
-    const baseRatio = Math.max(0.045, Math.min(0.74, (sp.catchRate / 260) * 0.78))
-      * (!novice && sp.catchRate >= 200 ? .85 : 1);
+    const base=Math.max(0.045,Math.min(.74,sp.catchRate/260*.78));
+    const baseRatio=c.firstCatch?base:routeRegulars.has(sp.id)?base*.9:
+      Math.min(base,(sp.stage>1||['rare','ultra_rare','uncommon'].includes(sp.rarityTier))?.135+base*.08:.19+base*.2);
+
+
     const levelPenalty = Math.max(0.60, 1 - encounter.level * 0.0075);
     const berryMult = berry && berry.mult ? berry.mult : 1.0;
     const combo = getCatchComboBonus(c.catchCombo, sp.id);
@@ -1964,6 +2019,7 @@
 
   // --- Special Field Moves Engine (Headbutt, Cut, Rock Smash, Fishing Rods, Ground Item Balls, Itemfinder, Sweet Scent) ---
   function createSpecialEncounter(speciesId, env, reasonText) {
+    while(incoming.has(speciesId)&&!eligibleWild(PokeEco.Data.SPECIES_BY_ID[speciesId],env))speciesId=incoming.get(speciesId).parent.id;
     const sp = PokeEco.Data.SPECIES_BY_ID[speciesId];
     if (!sp) return null;
     const fakeTable = {
@@ -2055,7 +2111,7 @@
     }
     const nearW = env && (env.nearWater || env.biome === 'beach' || env.biome === 'saltwater');
     const pool = nearW
-      ? [[98, 28], [74, 20], [90, 12], [27, 10], [95, 7], [66, 8], [99, 4]]
+      ? [[98, 28], [74, 20], [27, 10], [95, 7], [66, 8], [99, 4]]
       : [[74, 30], [27, 16], [50, 14], [66, 12], [104, 10], [95, 8], [111, 7], [75, 4]];
     pool.push([206,6],[213,7],[218,5],[246,1],[299,5],[302,3],[304,6],[324,3],[374,1]);
     const sid = pickWeightedId(pool);
@@ -2174,6 +2230,12 @@
   // Weights are relative to other Pokémon on a successful hook. The best
   // rod is equipped automatically, so upgrades retain every earlier catch.
   function fishingPool(rod, env={}, now=Date.now()) {
+    const polar=climateBands(env.lat||0).polar;
+    return rawPool(rod,env,now).filter(([id])=>eligibleWild(PokeEco.Data.SPECIES_BY_ID[id],env))
+      .map(([id,w])=>[id,w*(!Number.isFinite(env.lat)||!['saltwater','beach'].includes(env.biome)?1:
+        1+(coldSea.has(id)?1:warmSea.has(id)?-1:0)*(polar-.5)*.5)]);
+  }
+  function rawPool(rod,env,now){
     const sea = ['saltwater','beach'].includes(env.biome);
     if (rod!=='good_rod' && rod!=='super_rod') {
       return sea ? [[129,72],[72,15],[98,9],[116,4]]
@@ -2400,6 +2462,7 @@
     }
     const home = checkRegionalHome(sp.id, 0, 0);
     if (home) clues.unshift('It’s native to ' + home.region + '. Sightings elsewhere are very rare.');
+    if([35,337,338].includes(sp.id))clues.push('Try watching for it on a meteor shower night.');
     const climate = climatePreference(sp);
     if (climate === 'tropical') clues.push('It’s more common near the equator and rarer toward the poles.');
     if (climate === 'polar') clues.push('It’s more common toward either pole and rarer near the equator.');
@@ -2481,6 +2544,7 @@
     rollForagingPackage: rollForagingPackage,
     createRandomEgg: createRandomEgg,
     partyLevel, wildLevel,
+    fieldLevel, eligibleWild, rareSample, climatePreference,
     createEncounterFromTable: createEncounterFromTable,
     createSpecialEncounter: createSpecialEncounter,
     createStarterPokemon: createStarterPokemon,

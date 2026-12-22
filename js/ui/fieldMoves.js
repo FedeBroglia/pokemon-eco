@@ -149,6 +149,10 @@
         drop.append(img);
       }
       timer = setTimeout(() => {
+        if(result.capture&&camera.handoff?.()){
+          current=null;overlay.hidden=true;
+          result.capture();return;
+        }
         drop.hidden = false;
         tip.textContent = enc ? 'A wild ' + enc.species.name + ' appeared!' : (result.text || 'Nothing here this time.');
         timer = setTimeout(close,1250);

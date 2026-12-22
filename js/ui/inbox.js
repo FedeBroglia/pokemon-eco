@@ -164,7 +164,7 @@
         image.alt = '';
         image.src = url;
         frame.appendChild(image);
-      } else if (Progression.roles[kind]) {
+      } else if (Progression.roles[kind]||kind.startsWith('leader_')) {
         const sprite = element('span', 'trainer-challenge-sprite');
         sprite.dataset.kind = kind;
         frame.appendChild(sprite);
@@ -186,8 +186,11 @@
       const state = getState();
       if (kind === 'oak') {
         const active = Missions.getOverview(state).active.filter(e => (e.def.giver || names.oak) === names.oak);
+        const task=Progression.mission(state,'oak');
+        if(task)active.push({readyToClaim:task.ready});
         return { active, ready: active.some(e => e.readyToClaim) };
       }
+      if(kind==='leader_'+state.journey?.count)return {active:[P.Journey.view(state)],ready:false};
       const m = Progression.mission(state, kind);
       return { active: m ? [m] : [], ready: m?.ready };
     }
@@ -372,6 +375,7 @@
         .replace('Call me if you’d like to help', 'Message me if you’d like to help') : m.body;
       heading.append(element('strong','',staleRod ? 'Fishing survey' : title), element('small','',m.date));
       card.append(heading, P.TypeIcons.inText(element('div', '', body)));
+      if(m.specimenItem)photo(card,{item:m.specimenItem});
         photo(card,m.attachment);
       for (const item of m.itemPhotos || []) photo(card,{item});
         if(m.completedEvolution) {
@@ -401,7 +405,7 @@
           for (const id of evolving.evolutionNotice) {
             const opt=options.find(o=>o.toId===id);
             const slot=element('span','evo-slot');
-            slot.append(picture(id,true));
+            slot.append(picture(id,!getState().pokedex?.[id]?.caught));
             const item=opt?.consumeItemId || opt?.rule.held;
             if (item) {
               const icon=element('span','evo-token');
@@ -561,7 +565,23 @@
       const choices = $('thread-actions');
       const options = [...(topics[current] || [])];
       const trainer=Progression.trainers[current];
-      if(trainer) options.push(['Field advice',trainer.note]);
+      if(current.startsWith('leader_')){
+        const index=Number(current.slice(7));
+        const entry=P.Journey.leaders[index];
+        options.push(['Training tip',[entry[2]]],['Your team',['I train with '+entry[5].map(([id])=>Data.SPECIES_BY_ID[id].name).join(', ')+'.']]);
+        if(index===0)options.push(['Trail cooking',['Berries travel well. I always pack a few extra for the walk home!']]);
+      }
+      if(trainer){
+        const extra={
+          swimmer:['Swimming partners','I count laps by the Wingull on the pier. They never sit still, so I always swim an extra one!'],
+          ace_trainer:['Training habits','I lead with a different partner each morning. It keeps me from relying on the same opening.'],
+          breeder:['Raising a team','I keep notes on the little things. Which berry did they like? Who came running first?'],
+          bird_keeper:['Dawn walks','At dawn I close my eyes and count the different calls before I start walking.'],
+          hiker:['Packing light','One spare pair of socks. Best advice I ever got on the trail.']
+        }[current];
+        options.push(['Field advice',trainer.note]);
+        if(extra)options.push(extra);
+      }
       const study = current==='oak' && getState().missions?.active?.find(m=>m.id===Missions.sleepStudy);
       if (study) options.splice(1,0,['Research tip',()=>Missions.stageOf(study)]);
       $('thread-back').setAttribute('aria-label', view !== 'messages' ? 'Back to chat' : inDex() ? 'Back to entry' : 'Back to contacts');
@@ -594,15 +614,16 @@
           const lines = typeof reply === 'function' ? reply() : reply;
           if (label === 'Ancient Pokémon') {
             const species = getState().fossilLessons.at(-1);
-            const caption = 'Here’s my picture of ' + Data.SPECIES_BY_ID[species].name + '!';
-            return exchange(title===label ? prompts[label] : prompts['Ask more'], [...lines,caption], {attachment:{species}});
+        const item=({138:'helix_fossil',140:'dome_fossil',142:'old_amber',345:'root_fossil',347:'claw_fossil'})[species];
+        const caption='We believe it looked something like this.';
+            return exchange(title===label ? prompts[label] : prompts['Ask more'], [...lines,caption], {attachment:{species,silhouette:true},specimenItem:item});
           }
           if (label === 'Fossils') {
             const {item}=lines;
             return exchange(title===label ? 'What does a fossil look like?' : 'Could I see another fossil?',
               lines.lines,{attachment:{item}});
           }
-          exchange(prompts[title], lines);
+          exchange(prompts[title]||'What can you tell me about '+title.toLowerCase()+'?', lines);
         } : chooseSpecies);
         if (id) btn.id = id;
         btn.disabled = !!pending;
@@ -676,15 +697,20 @@
       list.replaceChildren();
       const refresh = () => inline ? renderThread() : kind ? showMissions() : missionList(list);
       const roles = Progression.questRoles;
+      if(!kind||kind==='leader_'+state.journey?.count){
+        const gym=P.Journey.view(state);
+        missionCard(list,{...gym,action:gym.match?()=>P.meetGym(gym.match):null});
+      }
       const rodTitle = id => Data.ITEMS[id].name + ' + 5 lures';
       for (const role of roles) {
         if (kind && role !== kind) continue;
         const m = Progression.mission(state,role);
         if (!m) continue;
         missionCard(list, {
-          id:m.id, giver:nameOf(role), title:m.title || rodTitle(m.id),
-          detail:m.detail || requests[m.id], progress:m.progress, label:m.blocked?'Egg slots full · Hatch one first':m.ready ? (m.reward==='Next stage'?'Start next stage':'Claim '+m.reward) : 'Ask about progress',
+          id:m.id, giver:nameOf(role)+(['fisherman','fossil_maniac'].includes(role)?' · Main mission':' · Sidequest'), title:m.title || rodTitle(m.id),
+          detail:m.detail || requests[m.id], progress:m.progress, label:m.key==='pacify'&&!m.ready?'Meet nearby':m.blocked?'Egg slots full · Hatch one first':m.ready ? (m.reward==='Next stage'?'Start next stage':'Claim '+m.reward) : 'Ask about progress',
           action() {
+            if(m.key==='pacify'&&!m.ready)return P.meetAngry(m);
             if(m.ready) return takeMission(role,m,refresh);
             if (!kind) {
               openInbox();
@@ -713,6 +739,17 @@
             refresh();
           };
         } else if (readyToClaim) {
+          if(def.id===Missions.forecastStudy){
+            missionCard(list,{...card,progress:progress+' · Choose one stone'});
+            const actions=element('span','stone-choice');
+            for(const stone of ['sun_stone','moon_stone']){
+              const choice=button(Data.ITEMS[stone].name,()=>{if(pending||!choice.isConnected)return;if(finishResearch(def.id,stone))refresh();},'primary-btn');
+              choice.insertAdjacentHTML('afterbegin',itemIconImg(stone,22));
+              actions.append(choice);
+            }
+            list.lastElementChild.append(actions);
+            continue;
+          }
           card.label = stage ? 'Finish research' : 'Claim reward';
           card.action = () => { if (finishResearch(def.id)) refresh(); };
         }
@@ -721,6 +758,9 @@
       if (!kind && roles.some(role => !state.contacts?.[role]))
         list.appendChild(element('span','thread-caption','Meet trainers on the map to discover more missions.'));
       const completed = [];
+      for(const [idx,badge] of (state.journey?.history||[]).entries()){
+        if(!kind||kind==='leader_'+idx)completed.push({id:'gym_'+idx,title:badge.badge+' Badge',giver:badge.name,detail:'Earned '+badge.date});
+      }
       for (const id of state.missions?.completed || []) {
         const def = Missions.getDefinition(id);
         if (def && matchesContact(def)) completed.push({id,giver:def.giver || names.oak,title:def.title,detail:def.summary});
@@ -772,8 +812,8 @@
         const id = assignedMission(msg);
         if (id && msg !== pending && !anchors.has(id)) anchors.set(id,msg);
       }
-      const job=Progression.mission(getState(),current);
-      if(job) anchors.delete(job.id);
+
+
       if (anchors.size) {
         const cards = document.createElement('div');
         missionList(cards,current,true);
@@ -790,12 +830,12 @@
         if (offer) log.appendChild(offer);
         if (msg === target) focus = card;
       }
-      if(job && !pending) {
-        const wrapper=element('div');
-        missionList(wrapper,current,true);
-        const pin=wrapper.querySelector('[data-mission="'+job.id+'"]');
-        if(pin) { pin.classList.add('current-task'); log.appendChild(pin); }
-      }
+
+
+
+
+
+
       if (all.length <= limit && log.children.length >= 26) {
         [...log.children].slice(0,3).forEach((el,i) => {
           if (!el.querySelector('button') && el !== focus) el.style.opacity = [.5,.67,.82][i];

@@ -1,0 +1,65 @@
+(function(P){
+  'use strict';
+  // No climate, current spawn weights or player's party in the daily nest roll.
+  const pools={
+    familiar:[10,13,16,19,21,23,27,29,32,41,43,46,48,50,52,54,56,60,69,74,84,98,129,161,163,165,167,177,187,191,194,261,263,265,270,273,276,278,283,285,290,293,316],
+    distinctive:[37,58,63,66,77,79,81,90,92,96,100,102,104,111,116,118,120,170,179,190,193,198,200,203,204,207,209,216,220,222,228,231,234,280,287,296,300,304,307,309,311,312,313,314,315,322,325,328,331,333,339,341,353,355,361],
+    rare:[1,4,7,133,147,152,155,158,214,215,227,246,252,255,258,302,303,359,371,374]
+  };
+  function random(key){
+    let a=2166136261;
+    for(const c of key)a=Math.imul(a^c.charCodeAt(0),16777619);
+    return function(){
+      let t=a+=0x6D2B79F5;
+      t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);
+      return ((t^t>>>14)>>>0)/4294967296;
+    };
+  }
+  const distance=(a,b)=>P.WorldApi.haversineMeters(a.lat,a.lon,b.lat,b.lon);
+  function sites(center,day,eligible){
+    const y=Math.floor(center.lat*1113.2),sites=[];
+    for(let row=y-5;row<=y+5;row++){
+      const scale=Math.cos((row+.5)/1113.2*Math.PI/180)*1113.2;
+      if(scale<1)continue;
+      const x=Math.floor(center.lon*scale);
+      for(let col=x-5;col<=x+5;col++){
+        const id=day+'_'+row+'_'+col,r=random(id);
+        if(r()>=.70)continue;
+        const site={id,day,lat:(row+r())/1113.2,lon:(col+r())/scale,rank:r()};
+        if(distance(center,site)>450||!eligible(site))continue;
+        const roll=r(),tier=roll<.70?'familiar':roll<.98?'distinctive':'rare';
+        const pool=pools[tier];
+        site.species=pool[Math.floor(r()*pool.length)];
+        site.tier=tier;
+        site.left=5+Math.floor(r()*6);
+        sites.push(site);
+      }
+    }
+    return sites.filter(p=>distance(center,p)<=200&&!sites.some(q=>q.rank>p.rank&&distance(p,q)<200));
+  }
+  function discover(save,candidates,day,now){
+    const history=save.nestHistory||={};
+    let changed=false;
+    for(const [id,n] of Object.entries(history)){
+      if(n.day!==day&&(!n.left||n.expires<=now)){delete history[id];changed=true;}
+    }
+    for(const p of candidates){
+      if(history[p.id]||Object.values(history).some(n=>(n.day===day||n.left&&n.expires>now)&&distance(p,n)<200))continue;
+      history[p.id]={...p,active:false,expires:now+7200000};changed=true;
+    }
+    return changed;
+  }
+  function feed(save,n,berry,now){
+    if(!n||!n.left||now>=n.expires||n.active||!['razz_berry','pinap_berry','sitrus_berry','bluk_berry'].includes(berry)||!(save.bag[berry]>0))return false;
+    save.bag[berry]--;n.active=true;n.delay=2500;
+    return true;
+  }
+  function tick(n,now,elapsed,visible,emit){
+    if(!visible||!n.active||!n.left||now>=n.expires)return false;
+    n.delay=Math.max(0,n.delay-elapsed);
+    if(n.delay||!emit(n))return false;
+    n.left--;n.delay=25000+Math.floor(Math.random()*15000);
+    return true;
+  }
+  P.Nests={pools,sites,discover,feed,tick};
+})(window.PokeEco);

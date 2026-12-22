@@ -182,7 +182,7 @@ test('Forecast changes one species, with four battle and ground forms and one re
     assert.equal(Missions.observeCastform(state,s),false);
   }
   assert.equal(state.missions.active.length,1);
-  assert.equal(Missions.claimMissionReward(state,Missions.forecastStudy).reward.items.sun_stone,1);
+  assert.equal(Missions.claimMissionReward(state,Missions.forecastStudy,'sun_stone').reward.items.sun_stone,1);
   assert.equal(Missions.claimMissionReward(state,Missions.forecastStudy),null);
   assert.equal(Missions.observeCastform(state,byId[351]),false);
   assert.deepEqual(byId[351].types,['Normal']);

@@ -95,4 +95,42 @@
   ].map(([utc, label, penumbra, total, lat, lon]) => ({
     peak: Date.parse(utc), label, penumbra, total, lat, lon
   }));
+
+  // Annual tables and radiant positions https://www.imo.net/files/meteor-shower/cal2027.pdf
+  // and cal2026.pdf. Date-only maxima use the whole UT day as a game window.
+  const showers=[
+    ['Quadrantids',230,49,'2027-01-04T03:25Z'],
+    ['Eta Aquariids',338,-1,'2027-05-06T09:00Z'],
+    ['Southern Delta Aquariids',340,-16,'2026-07-31','2027-07-31'],
+    ['Perseids',48,58,'2026-08-13T03:00Z','2027-08-13T09:00Z'],
+    ['Leonids',152,22,'2026-11-17T23:45Z','2027-11-18T06:00Z'],
+    ['Geminids',112,33,'2026-12-14T14:00Z','2027-12-14T20:00Z']
+  ].flatMap(([name,ra,dec,...dates])=>dates.map(utc=>({name,ra,dec,
+    peak:Date.parse(utc)+(utc.length===10?43200000:0),hours:utc.length===10?24:18})));
+  function visible(s,env,t){
+    const r=Math.PI/180;
+    const angle=280.46061837+360.98564736629*(t/86400000-10957.5)+env.lon-s.ra;
+    return Math.sin(env.lat*r)*Math.sin(s.dec*r)+Math.cos(env.lat*r)*Math.cos(s.dec*r)*Math.cos(angle*r)>0;
+  }
+  function active(env,t=Date.now()){
+    return env.time==='night'&&showers.find(s=>Math.abs(t-s.peak)<s.hours*3600000&&visible(s,env,t));
+  }
+  function report(env,t=Date.now()){
+    const day=ms=>Math.floor((ms+(env.utcOffsetSec||0)*1000)/86400000);
+    const today=s=>day(s.peak)===day(t);
+    const notes=[];
+    for(const {label} of PokeEco.skyCalendar.filter(today)){
+      if(label.includes('Equinox'))notes.push('It’s the equinox! The Sun crosses the equator today. Day and night are nearly equal.');
+      if(label.includes('Solstice')){
+        const summer=label.includes('June')===(env.lat>=0);
+        notes.push('It’s the '+(summer?'summer':'winter')+' solstice! Our hemisphere has its '+(summer?'longest':'shortest')+' day. Watch for '+(summer?'Solrock':'Lunatone')+'.');
+      }
+      if(label.includes('Solar'))notes.push('There’s a solar eclipse today! The Moon passes between Earth and the Sun. Only some places are in its shadow.');
+      if(label.includes('Lunar'))notes.push('A lunar eclipse today! Earth’s shadow falls on the Moon. Where the Moon is above the horizon, it may look darker.');
+    }
+    for(const s of showers.filter(today))notes.push('The '+s.name+' peak today! Earth passes through a trail of dust. Those tiny grains light up as shooting stars.'+
+      (Math.abs(env.lat-s.dec)<90?' Look for Clefairy near a clear night sky.':' This shower stays below our horizon.'));
+    return notes.join(' ');
+  }
+  PokeEco.Meteors={showers,active,report};
 })(window);

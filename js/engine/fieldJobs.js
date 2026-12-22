@@ -3,7 +3,7 @@
 (function(P) {
   'use strict';
   const {Data,Ecology}=P;
-  const roles=['bug_catcher','caretaker','fossil_maniac'];
+  const roles=['bug_catcher','caretaker','fossil_maniac','chef','oak'];
   const babies=Data.hooks['Baby egg'];
   const fossils=['helix_fossil','dome_fossil','root_fossil','claw_fossil','old_amber'];
   const titles=['A spiral in stone','Tracks on the seabed','A forest underwater','Claws in the shallows','A drop of ancient sunlight'];
@@ -43,6 +43,16 @@
       const roll=Math.random();
       egg=n===1 || roll<.36;
       if(!egg) items=roll<.40 ? {lucky_egg:1} : roll<.75 ? {poffin:2} : {razz_berry:3,pinap_berry:3};
+    } else if(role==='chef'){
+      const tasks=[['harvest',2,'My pantry’s looking bare. Pick berries from two trees for me.'],
+        ['grass',2,'What greens are in season? Catch two Grass Pokémon for my recipe notes.'],
+        ['cafe',1,'I’m trying a new lunch menu. Finish a Café & Meal session or pick three berry trees.']];
+      task=choose(tasks,previous?.key);title='Sidequest';items={poffin:1};
+    } else if(role==='oak'){
+      const tasks=[['sample',3,'I’m comparing local footprints. Catch three Pokémon for my notes.'],
+        ['victory',2,'How do wild Pokémon defend their territory? Win two wild battles.']];
+      if(n>1)tasks.push(['pacify',1,'A Pokémon is in a rage. Meet it nearby and catch or defeat it to calm it down.',pick([19,21,161,261,263])]);
+      task=choose(tasks,previous?.key);title='Sidequest';items=task[0]==='pacify'?{great_ball:3}:{poke_ball:7};
     } else {
       stage=previous ? (previous.stage+1)%4 : 0;
       const dig=Math.floor((n-1)/4);
@@ -60,7 +70,7 @@
     const [key,need,detail,species]=task;
     const reward=egg?'Mystery Egg':Object.entries(items).map(([id,qty])=>qty===1 ? Data.ITEMS[id].name :
       qty+' '+(id.endsWith('berry')?Data.ITEMS[id].name.replace(/y$/,'ies'):Data.ITEMS[id].name+'s')).join(' + ') || 'Next stage';
-    return {role,id,number:n,title,stage,key,need,detail,species,items,egg,reward,count:0,seen:[]};
+    return {acceptedBadge:s.journey?.count||0,role,id,number:n,title,stage,key,need,detail,species,items,egg,reward,count:0,seen:[]};
   }
   // Preserve a partially filled or ready notebook on the first load of an old save.
   function restorePage(s,job) {
@@ -78,7 +88,9 @@
     job.reward=job.reward.replace(/^\d+/,String(job.items.poke_ball));
   }
   function start(s,role,notify=true) {
-    if(!roles.includes(role)||!s.started||!s.contacts?.[role]) return false;
+    if(!roles.includes(role)||!s.started||(role!=='oak'&&!s.contacts?.[role])) return false;
+    if(role==='oak'&&(!s.battleKit||P.Progression.caught(s)<5))return false;
+    if(role==='oak')(s.contacts||={}).oak='Professor Oak';
     const jobs=s.fieldJobs ||= {};
     if(Object.hasOwn(jobs,role)) return false;
     const job=jobs[role]=issue(s,role);
@@ -100,7 +112,14 @@
     for(const j of Object.values(s.fieldJobs||{})) {
       if(!j || j.count>=j.need) continue;
       const key=j.key;
-      if(key==='friend') {
+      if(key==='cafe'){
+        if(event==='harvest') {j.harvests=(j.harvests||0)+1;if(j.harvests<3)continue;}
+        else if(event!=='cafe')continue;
+      }else if(key==='pacify'){
+        if(event!=='pacify'||o.job!==j.id||j.species!==o.id)continue;
+      }else if(['harvest','victory'].includes(key)){if(key!==event)continue;}
+      else if(key==='sample'){if(!caught)continue;}
+      else if(key==='friend') {
         if(event!=='friend') continue;
       } else if(key==='hatch') {
         if(event!=='hatch') continue;
@@ -123,6 +142,7 @@
       else if(!sp.types.some(type=>type.toLowerCase()===key)) continue;
       j.count++;
       if(j.count>=j.need) P.Progression.addMessage(s,'ready_'+j.id,s.contacts[j.role],j.title,
+        ['chef','oak'].includes(j.role)?'That’s exactly what I needed. Your reward is ready!':
         j.role==='bug_catcher'?'YES! Come see my drawings and grab your balls!':
         j.role==='caretaker'?'Beautiful work! I have a little something for you.':
         j.stage===3?'The specimen came out in one piece! Come collect your fossil.':'That settles it! Let’s look at the next clue.',
@@ -145,6 +165,7 @@
   function claim(s,role,id) {
     const j=current(s,role);
     if(!s.started || !j?.ready || j.id!==id || (j.egg && !giveEgg(s))) return false;
+    if(role!=='fossil_maniac'&&j.acceptedBadge===s.journey?.count)P.Journey?.record(s,'quest');
     for(const [key,n] of Object.entries(j.items)) s.bag[key]=(s.bag[key]||0)+n;
     const log=(s.fieldJobHistory ||= {})[role] ||= [];
     log.unshift({id,title:j.title,detail:j.detail,reward:j.reward});
@@ -154,10 +175,11 @@
     const next=s.fieldJobs[role]=issue(s,role,j);
     friendship(s,s.party?.find(m=>m.uid===s.partnerUid)||s.party?.[0]);
     const note=j.items.claw_fossil?'A living fossil! I’ve marked a lead on Relicanth. Your next coastal Super Rod bite is worth investigating.':
+      role==='chef'?'Fresh out of the kitchen! Enjoy your Poffin.':role==='oak'?'Thank you! I’ve added your observations to my notes.':
       role==='bug_catcher'?'WHOA! A whole page! Here, take '+j.reward+'!':
       role==='caretaker'?'Thank you for looking after them! Your reward is here — '+j.reward+'!':
       j.stage===3?'You found the '+j.reward+'! Bring it to me in the field to revive it.':'Excellent fieldwork! I have a new lead.';
-    P.Progression.addMessage(s,'finished_'+id,s.contacts[role],j.title,note+(next?' '+next.detail:''),
+    P.Progression.addMessage(s,'finished_'+id,s.contacts[role],j.title,note,
       {contact:role,completed:id,assignment:next?.id});
     return true;
   }

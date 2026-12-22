@@ -158,3 +158,13 @@ Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `g
 - Confirm departure locks out other services, first messages wait for farewell, party previews fit six members, and muted or repeated renders play no notification. Keep exact radar odds in developer mode only.
 - Use supplied chat specimens independently of inventory art. Keep asset provenance and incomplete sets documented.
 - For future missions, identify the exclusive reward or unlock before classifying any main mission. Validate sidequest eligibility, retry, expiry and one-time claim across both mission views. Strip encounter-only modifiers on catch, defeat and retreat.
+
+## Badge chapters, field encounters and seasonal events
+
+- [ ] Test all nine starters and an existing save. Verify the meeting, tasks, trainees, team preview, retries, duplicate victory and the one-hour foreground gate plus two fresh travel goals. Check portrait, marker, contact, badge and team history.
+- [ ] Check all nine level bands, previous and next evolutionary requirements, nests, rods, weather, migrations, HMs, idle sessions and stored returns. Verify polar and equatorial ocean affinities in both hemispheres. Keep special species out of unrestricted routes.
+- [ ] Verify one active assignment per sidequest giver, its original chat anchor, badge eligibility, save and reload, both claim surfaces, rare repeats, single-choice rewards and angry target identity. Ensure combat boosts end before storage.
+- [ ] Check partner battle safety before departure and at contact, cancellation, XP and removal. Verify automatic stat stages, explicit branch and item costs, and the trainer-wide Everstone receipt.
+- [ ] Confirm park and beach eligibility, 200 m spacing, 70% roll, 5–10 remaining, no refills, visible-only emission, two-hour expiry, berry cost and one-time tutorial. Review the nest pool separately from climate weights.
+- [ ] Update annual shower dates from the International Meteor Organization. Check local calendar dates, radiant visibility, both hemispheres, cloud cover, reduced motion, event caps and Oak’s explanation. Test a year without a table.
+- [ ] Add a new checklist entry for every feature that introduces another content dependency.

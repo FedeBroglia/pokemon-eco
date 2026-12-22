@@ -373,6 +373,13 @@
       setTimeout(()=>{if(current===s && !s.leaving) frame(s,300);},duration-300);
     }
     return {enter,closeUp,
+      handoff(){
+        const s=current;
+        if(!s?.action||s.leaving)return false;
+        s.detach?.();s.detach=null;s.action=null;s.overlay=box;s.battle=false;
+        requestAnimationFrame(()=>{if(current===s&&!s.leaving)frame(s,260);});
+        return true;
+      },
       action: (target,biome,overlay) => enter(target,biome,true,false,overlay),
       endAction: () => { if (current?.action) leave(); },
       fish: target => enter(target,'freshwater',false,true), get active(){return !!current;}};

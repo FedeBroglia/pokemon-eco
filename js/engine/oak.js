@@ -11,10 +11,11 @@
       lines.push(weather.label + ' skies and ' + Math.round(env.tempC) + '°C today. Look for ' +
         weather.types.join(', ') + ' types.');
     }
+    if(live){const sky=PokeEco.Meteors?.report(env,now.getTime());if(sky)lines.push(sky);}
     if (live && env.astroEvent === 'Blood Moon') lines.push('A Blood Moon favors Ghost types tonight.');
     else if (moon === 'full') lines.push('Watch for Fairy types under the full moon tonight.');
     else if (moon === 'new') lines.push('The new moon is a good time to look for Ghost types.');
-    else if (live && env.astroEvent && /equinox|solstice/i.test(env.astroEvent)) lines.push('The ' + env.astroEvent + ' may bring unusual visitors.');
+
     if (live && env.parkDensity) lines.push('There’s extra activity in this green space.');
     if (!lines.length) lines.push('Visit a familiar spot at dusk. Different types come out as the light changes.');
     return lines.join(' ');
@@ -90,16 +91,16 @@
       opening = 'Ah, ' + name + '!';
     } else {
       const odds = rows.find(r => r.species.id === sp.id)?.percent || 0;
-      opening = !odds ? 'I wouldn’t expect to see ' + name + ' here right now.'
-        : odds < 0.5 ? 'You’d be very lucky to see ' + name + ' here!'
-        : odds < 2 ? name + ' is a rare visitor here.'
-        : odds < 5 ? 'I’ve spotted ' + name + ' nearby now and then.'
-        : odds <= 12 ? 'This is a good spot for ' + name + '.'
+      opening = !odds ? 'I wouldn’t expect to see ' + name + ' here right now. Try another habitat or time of day.'
+        : odds < 0.02 ? 'You’d be very lucky to see ' + name + ' here!'
+        : odds < .1 ? name + ' is a rare visitor here.'
+        : odds < .5 ? 'I’ve spotted ' + name + ' nearby now and then.'
+        : odds <= 2 ? 'This is a good spot for ' + name + '.'
         : 'I see ' + name + ' around here quite often!';
     }
     // Keep the initial sighting and habitat together. Follow up with field clues.
     const [first, ...details] = hints;
-    if (registered) opening = recognition(sp) + (sp.stage === 0 ? " " + opening : " Here’s where I’d look for another.");
+    if(registered)opening=recognition(sp)+' '+opening;
     const intro = [opening, first].filter(Boolean).join(' ');
     const replies = [intro];
     for (const clue of details) {

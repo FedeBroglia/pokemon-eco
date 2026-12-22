@@ -238,6 +238,7 @@
     const generated = [];
     for (let k = 0; k < encCount; k++) {
       const sEnv = sampleEnvs[k % sampleEnvs.length];
+      if(PokeEco.Journey)sEnv.badges=state.journey?.count||0;
       const table = Ecology.computeSpawnTable(sEnv);
       if (!table || !table.rows || !table.rows.length) continue;
       sEnv.partyLevel = Ecology.partyLevel(state.party);

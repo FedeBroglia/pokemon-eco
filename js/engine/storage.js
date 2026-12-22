@@ -462,6 +462,7 @@
     entry.seen = true;
     if (o.shiny) entry.shinySeen = true;
     if (o.caught) {
+      if(!entry.caught&&!o.silentStarter)PokeEco.Journey?.record(state,'dex');
       if (!entry.caught && !o.silentStarter) (state.pendingDiscoveries ||= []).push(speciesId);
       if (o.starter) entry.starterOnly = true;
       if (o.wild) {

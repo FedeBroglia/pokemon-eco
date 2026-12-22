@@ -49,6 +49,7 @@
   }
   function reportLevel(save, mon, before) {
     if (!mon || !(mon.level > before) || mon.lastLevelNotice===mon.uid+'_'+mon.level) return false;
+    global.PokeEco.Journey?.record(save,'level');
     if (!mon.moves?.length) mon.moves=global.PokeEco.CombatData.getLevelUpMoves(Data.SPECIES_BY_ID[mon.speciesId],before);
     global.PokeEco.Combat.ensureCombatState(mon);
     const ids=movesUnlocked(mon,before);
@@ -63,12 +64,13 @@
   // The regular evolution picker remains the authority. A save may be triggered
   // by a GPS update, so only rebuild options when relevant inputs change.
   const checkedEvolution = new WeakMap();
-  function completeEvolution(save,mon,fromId,toId) {
+  function completeEvolution(save,mon,fromId,toId,statsOnly=false) {
+    if(!statsOnly)global.PokeEco.Journey?.record(save,'evolve');
     const message=save.pokenavInbox?.find(m=>m.evolutionReport && m.monUid===mon.uid);
     if(message) {
       Object.assign(message,{id:'evolved_'+mon.uid+'_'+fromId,title:'Evolution complete',
         evolutionReport:false,completedEvolution:{fromId,toId,shiny:!!mon.shiny},read:true,
-        body:(mon.nickname||Data.SPECIES_BY_ID[fromId].name)+' evolved into '+Data.SPECIES_BY_ID[toId].name+'!'});
+        body:(mon.nickname||Data.SPECIES_BY_ID[fromId].name)+(statsOnly?' gained the stats of ':' evolved into ')+Data.SPECIES_BY_ID[toId].name+'!'});
     }
     mon.evolutionNotice=[];
     checkedEvolution.delete(mon);
@@ -77,21 +79,38 @@
     if (!save?.started || !save.bag) return false;
     const inventory = Object.keys(save.bag).filter(id => (id.endsWith('_stone') || id === 'linking_cord' || id === 'prism_scale') && save.bag[id]>0).sort().join(',');
     const conditions = inventory + '/' + env?.time;
+    const partner=save.party?.find(m=>m.uid===save.partnerUid)||save.party?.[0];
+    if(!save.everstoneGifted)save.everstoneGifted=!!(save.bag.everstone||[...(save.party||[]),...(save.box||[])].some(m=>m?.everstoneGifted||m?.everstoneEvolved||m?.heldItem==='everstone')||save.pokenavInbox?.some(m=>m.id?.startsWith('everstone_gift_')));
     const removed = new Set((save.pokenavInbox || []).filter(m=>m.evolutionReport).map(m=>m.monUid));
     let changed = false;
     for (const group of [save.party,save.box]) for (const mon of group || []) {
       if (!mon?.uid) continue;
       removed.delete(mon.uid);
+      if(mon.everstoneEvolved){
+        // A bound stone follows unambiguous, ordinary level routes only.
+        for(let i=0;i<3;i++){
+          const choices=PokeEco.Ecology.getEvolutionOptions(mon,save.bag,env);
+          const option=choices[0];
+          if(choices.length!==1||!option.ready||!option.rule.level||
+            option.consumeItemId||option.rule.time||option.rule.friendship||option.rule.held||
+            option.rule.branch||option.rule.balance!=null)break;
+          PokeEco.Ecology.everstoneEvolvePokemonInstance(mon,option.toId);
+          PokeEco.Combat.ensureCombatState(mon);
+          changed=true;
+        }
+      }
       const stage = mon.everstoneEvolved && mon.statOverrideSpeciesId || mon.speciesId;
       if (!Data.SPECIES_BY_ID[stage]?.evo && !mon.evolutionNotice) continue;
-      const inputs = [stage,mon.level,mon.friendship,mon.heldItem,mon.nature,conditions].join(':');
+      const inputs = [mon===partner,stage,mon.level,mon.friendship,mon.heldItem,mon.nature,conditions].join(':');
       if (checkedEvolution.get(mon) === inputs) continue;
       checkedEvolution.set(mon,inputs);
       const ready = global.PokeEco.Ecology.getEvolutionOptions(mon,save.bag,env).filter(o=>o.ready);
+      const gift=ready.length&&partner===mon&&!save.everstoneGifted;
+      if(gift){save.everstoneGifted=true;save.bag.everstone=1;}
       const previous = mon.evolutionNotice || [];
       const available = ready.map(o=>o.toId);
       const newlyReady = ready.some(o=>!previous.includes(o.toId));
-      if (!newlyReady && previous.length === available.length) continue;
+      if (!gift && !newlyReady && previous.length === available.length) continue;
       changed = true;
       mon.evolutionNotice = available;
       // Keep a single actionable report per individual, including split evolutions.
@@ -100,8 +119,8 @@
       if (!available.length) continue;
       const name = mon.nickname || Data.SPECIES_BY_ID[mon.speciesId].name;
       addMessage(save,id,'PokéNav Reports','Ready to evolve!',
-        name + ' (Lv. ' + mon.level + ') can evolve into ' + ready.map(o=>o.toName).join(' or ') + '!',
-        {contact:'reports',evolutionReport:true,monUid:mon.uid,read:!newlyReady});
+        name + ' (Lv. ' + mon.level + ') can evolve into ' + ready.map(o=>o.toName).join(' or ') + '!' + (gift?' Your partner brought you an Everstone. You can keep its appearance and gain evolved stats.':''),
+        {contact:'reports',evolutionReport:true,monUid:mon.uid,read:!gift&&!newlyReady});
     }
     removed.delete(save.caretakerStay?.mon?.uid);
     if (removed.size) {
@@ -185,16 +204,16 @@
         : 'That was SO close! I almost dropped my net! Wanna go bug hunting with me?', { contact: npc.kind, assignment: npc.kind === 'fisherman' ? 'old_rod' : mission(save,npc.kind)?.id });
     return true;
   }
-  function carePack(save) {
-    const today = global.PokeEco.Storage.getTodayKey();
-    if (!save.started || save.lastPokeCenterGiftDate === today) return false;
-    save.lastPokeCenterGiftDate = today;
-    addStock(save,'potion',2);
-    addStock(save,'revive',1);
-    return true;
-  }
+
+
+
+
+
+
+
+
   function mission(save, kind) {
-    if (!save.contacts?.[kind]) return null;
+    if (kind!=='oak'&&!save.contacts?.[kind]) return null;
     if (kind !== 'fisherman') return PokeEco.FieldJobs.current(save,kind);
     const id = nextRod(save);
     if (!id) return null;
@@ -267,5 +286,5 @@
     return (next[1] - n) + ' more ' + (next[1]-n === 1 ? 'entry' : 'entries') + ' for ' + names.join(', ') + ' · ' + n + '/' + next[1];
   }
   global.PokeEco.Progression = { completeEvolution, pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
-    trainers, questRoles, carePack, waterGoals, roles, finishBattle, meet, queueContact, deliverContacts, CONTACT_DELAY_MS, mission, claimSurvey, nextUnlock, sync, addMessage, levelNews, reviewTarget, reportLevel, reportEvolutions, moneyAdvice, moneyTip };
+    trainers, questRoles, waterGoals, roles, finishBattle, meet, queueContact, deliverContacts, CONTACT_DELAY_MS, mission, claimSurvey, nextUnlock, sync, addMessage, levelNews, reviewTarget, reportLevel, reportEvolutions, moneyAdvice, moneyTip };
 })(window);
