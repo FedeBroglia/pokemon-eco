@@ -876,6 +876,7 @@
     '..ksyybHHHsssk..','...kbbssssssk...','....kkkkkkkk....','................'
   ];
   function getItemIconUrl(itemId) {
+    itemId=({aim_berry:'pinap_berry',chef_bait:'poffin',fishing_lure:'poke_ball',fishing_lure_pack:'poke_ball'})[itemId]||itemId;
     if (PokeEco.LocalItemIcons?.[itemId]) return PokeEco.LocalItemIcons[itemId];
     if (itemId === 'fishing_lure_pack') itemId = 'fishing_lure';
     const leaf = { k: '#342440', H: '#fffce2', g: '#7cc54b', d: '#327741', l: '#d6f889' };

@@ -2,7 +2,7 @@
   'use strict';
   // No climate, current spawn weights or player's party in the daily nest roll.
   const pools={
-    familiar:[10,13,16,19,21,23,27,29,32,41,43,46,48,50,52,54,56,60,69,74,84,98,129,161,163,165,167,177,187,191,194,261,263,265,270,273,276,278,283,285,290,293,316],
+    familiar:[10,13,16,19,21,23,27,29,32,41,43,46,48,50,52,54,56,60,69,74,84,98,129,161,163,165,167,177,187,191,194,261,263,265,270,273,276,278,283,285,293,316],
     distinctive:[37,58,63,66,77,79,81,90,92,96,100,102,104,111,116,118,120,170,179,190,193,198,200,203,204,207,209,216,220,222,228,231,234,280,287,296,300,304,307,309,311,312,313,314,315,322,325,328,331,333,339,341,353,355,361],
     rare:[1,4,7,133,147,152,155,158,214,215,227,246,252,255,258,302,303,359,371,374]
   };
@@ -44,7 +44,7 @@
       if(n.day!==day&&(!n.left||n.expires<=now)){delete history[id];changed=true;}
     }
     for(const p of candidates){
-      if(history[p.id]||Object.values(history).some(n=>(n.day===day||n.left&&n.expires>now)&&distance(p,n)<200))continue;
+      if(history[p.id]||Object.values(history).some(n=>n.id!=='dev'&&(n.day===day||n.left&&n.expires>now)&&distance(p,n)<200))continue;
       history[p.id]={...p,active:false,expires:now+7200000};changed=true;
     }
     return changed;

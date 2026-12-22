@@ -85,10 +85,14 @@
       dailyLimit: 2,
       costNote: '2×/day · Optional 1× Berry',
       desc: 'Share XP and friendship with your party. A chef and a visitor will stop by.'
-    }
+    },
+    social:{id:'social',name:'Friends',kind:'stationary',icon:'poffin',minDurationMinutes:30,defaultTargetMinutes:30,maxDurationMinutes:60,dailyLimit:1,
+      costNote:'Once daily · 30 min',desc:'Enjoy time with friends while your partner gathers a picnic treat.'},
+    garden:{id:'garden',name:'Base garden',kind:'stationary',icon:'razz_berry',minDurationMinutes:120,defaultTargetMinutes:120,maxDurationMinutes:120,dailyLimit:1,
+      costNote:'Once daily · 2 hours',desc:'Close the game. Grow a flower in your Secret Base garden and harvest berries.'}
   };
 
-  const STUDY_VISITORS = [63,96,137,122,235,280,287,307,358]; // Abra, Drowzee, Porygon, Mr. Mime
+  const STUDY_VISITORS = [63,96,137,122,280,287,307,358]; // Abra, Drowzee, Porygon, Mr. Mime
   const CAFE_VISITORS = [52,143,39,133,179,183,190,209,241,287,300,315];  // Meowth, Snorlax, Jigglypuff, Eevee
 
   // Sessions carry their starting allowance, so reopening the game cannot extend a run.
@@ -125,7 +129,7 @@
       MODE_META.trail_hike,
       MODE_META.gym_workout,
       MODE_META.study_focus,
-      MODE_META.cafe_meal
+      MODE_META.cafe_meal,MODE_META.social,MODE_META.garden
     ];
   }
 
@@ -219,6 +223,8 @@
       const sLon = startLon + (endLon - startLon) * frac;
       const sampleEnv = Object.assign({}, envNow, { lat: sLat, lon: sLon });
       // Reuse cached OSM biome/tags from session start or current env cleanly (zero extra Overpass hammering!)
+      const cached=WorldApi.cachedHabitat?.(sLat,sLon);
+      if(cached)Object.assign(sampleEnv,cached);
       if (i === 0 && session.startEnvSnapshot) {
         sampleEnv.biome = session.startEnvSnapshot.biome || envNow.biome;
         sampleEnv.osmTags = Array.isArray(session.startEnvSnapshot.osmTags) ? session.startEnvSnapshot.osmTags.slice() : (envNow.osmTags || []);
@@ -312,6 +318,15 @@
     const partner = (state.party || []).find(function (m) { return m.uid === state.partnerUid; }) || (state.party && state.party[0]) || null;
 
     // 1. AUTO-CATCH (FIELD BRACELET)
+    if(modeId==='garden'||modeId==='social'){
+      const garden=modeId==='garden';
+      const id=garden?'pinap_berry':'poffin', qty=garden?5:1;
+      state.bag[id]=(state.bag[id]||0)+qty;
+      result.itemsEarned.push({id,qty,name:Data.ITEMS[id].name});
+      if(garden)result.highlights.push('A new flower! Your garden has '+(state.gardenBlooms=(state.gardenBlooms||0)+1)+' blooms.');
+      else result.highlights.push('Your partner saved you a treat from the picnic!');
+      return result;
+    }
     if (modeId === 'auto_catch') {
       const sim = simulateOfflineWalkingRoute(session, endCoords, envNow, state);
       result.simulatedMeters = sim.simulatedMeters;
@@ -323,6 +338,7 @@
 
       const spent = {};
       let totalXp = 0;
+    const escaped=[];
       for (let i = 0; i < sim.encounters.length; i++) {
         const enc = sim.encounters[i];
         if (enc.speciesId === 143 || enc.speciesId === 352) continue; // Require a flute or a manual reveal.
@@ -393,6 +409,7 @@
           result.caughtMons.push({ speciesId: sp.id, name: sp.name, level: mon.level, shiny: mon.shiny, ballId: bid });
         } else {
           result.escapedCount += 1;
+        escaped.push(enc.species.name);
           if (!state.speciesPity) state.speciesPity = {};
           state.speciesPity[enc.speciesId] = Math.min(50, (state.speciesPity[enc.speciesId] || 0) + 1);
           state.stats.escapesTotal = (state.stats.escapesTotal || 0) + 1;
@@ -400,7 +417,7 @@
       }
       result.ballsSpent = spent;
       if (totalXp > 0) result.xpSummary.push('Partner & Party gained +' + totalXp + ' XP across ' + result.caughtMons.length + ' catches.');
-      if (result.escapedCount > 0) result.highlights.push(result.escapedCount + ' Pokémon escaped — each added +1% persistent Species Familiarity!');
+      result.highlights.push('Encountered '+(result.caughtMons.length+escaped.length)+' · Escaped '+(escaped.join(', ')||'none'));
       return result;
     }
 
@@ -414,6 +431,7 @@
         result.highlights.push('Mystery Eggs accelerated by -' + sim.eggMinutesReduced + ' min!');
       }
 
+      result.highlights.push('Spotted '+sim.encounters.length+' Pokémon along the trail.');
       // Rank route spawns by rarity (Shiny / Ultra-Rare / lowest spawnPercent) -> pick Top 3 Rarest as manual "Trail Discoveries"!
       const tierRank = { ultra_rare: 4, rare: 3, uncommon: 2, common: 1, abundant: 0 };
       const ranked = sim.encounters.slice().sort(function (a, b) {
@@ -445,9 +463,10 @@
       const targetUid = session.config && session.config.trainUid;
       const trainee = (state.party || []).find(function (m) { return m.uid === targetUid; }) || partner;
       const minsCapped = Math.min(90, Math.max(15, elapsedMin));
-      // Training Mode is the ONLY Idle Mode that awards XP (scaled steadily!)
+
       const xpGain = Math.round(minsCapped * 8);
       if (trainee) {
+        trainee.workouts=(trainee.workouts||0)+1;
         const spT = Data.SPECIES_BY_ID[trainee.speciesId];
         const tName = trainee.nickname || (spT ? spT.name : 'Your Pokémon');
         const mult = trainee.heldItem === 'lucky_egg' ? 1.5 : 1.0;
@@ -496,7 +515,8 @@
       const researchBalls = minsCapped >= 50 ? 3 : 2;
       state.bag.poke_ball = (state.bag.poke_ball || 0) + researchBalls;
       result.itemsEarned.push({ id: 'poke_ball', name: 'Poké Ball', qty: researchBalls });
-      result.highlights.push('Field Research focus block complete (' + minsCapped + ' min)!');
+      state.studyNotes=(state.studyNotes||0)+(minsCapped>=50?2:1);
+      result.highlights.push('Field notes · '+state.studyNotes+' toward your Pokédex research.');
       // Quiet Visitor (Abra, Drowzee, Porygon, Mr. Mime)!
       const visId = STUDY_VISITORS[Math.floor(Math.random() * STUDY_VISITORS.length)];
       const visEnc = Ecology.createSpecialEncounter(visId, envNow, 'Attracted by your calm Study & Focus session');
@@ -513,9 +533,16 @@
       const baseFriend = usedBerry ? 5 : 3;
       const party = state.party || [];
       party.forEach(function (mon) {
+        const before=mon.level;
+        mon.xp=(mon.xp||0)+elapsedMin;
+        while(mon.level<100&&mon.xp>=Ecology.xpForNextLevel(mon.level)){
+          mon.xp-=Ecology.xpForNextLevel(mon.level++);
+        }
+        if(before!==mon.level){PokeEco.Combat.ensureCombatState(mon);PokeEco.Progression.reportLevel(state,mon,before);}
         const fMult = mon.heldItem === 'soothe_bell' ? 1.3 : 1.0;
         mon.friendship = Math.min(255, (mon.friendship || 70) + Math.round(baseFriend * fMult));
       });
+      result.xpSummary.push('Your party shared the meal! +'+elapsedMin+' XP each.');
       result.friendshipNote = 'All ' + party.length + ' Party Pokémon shared a warm meal (+' + baseFriend + ' Friendship to EVERY Party member!)';
       result.spawnChefNpc = true;
       result.highlights.push('A Traveling Chef noticed your meal and set up nearby on the map!');

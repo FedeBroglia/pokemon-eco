@@ -506,7 +506,7 @@
 
       if (osmHit) {
         const onlyUrbanMicroWater = matchedOsm.every(function (t) { return !!URBAN_WATER_MICRO_TAGS[t]; });
-        const osmMult = onlyUrbanMicroWater ? 1.45 : 2.4;
+        const osmMult = onlyUrbanMicroWater ? (inBiome?1.15:.35) : 2.4;
         weight *= osmMult;
         const labels = matchedOsm.slice(0, 3).map(function (t) { return OSM_BY_ID[t] ? OSM_BY_ID[t].osm : t; });
         reasons.push('OSM [' + labels.join(', ') + '] ×' + osmMult);
@@ -791,6 +791,7 @@
       if (sp.id>151) {
         const boost = (label,n) => {weight *= n;reasons.push(label+' ×'+n);};
         const id=sp.id;
+        if(id===270 && !inBiome) boost('Outside lily ponds',.45);
         if (id===351 && Date.now()-env.weatherChangedAt < 15*60000) boost('Changing weather',5);
         if ((id===163 || id===164) && time==='night') {
           const local=new Date(Date.now()+(env.utcOffsetSec || 0)*1000);
@@ -1236,6 +1237,7 @@
   const coldSea=new Set([86,87,90,91,131,170,171,211,223,224,320,321,363,364,365]);
   const warmSea=new Set([72,73,98,99,116,117,120,121,222,226,230,318,319,366,367,368,369,370]);
   function climatePreference(sp) {
+    if([129,130,118,119,54,55].includes(sp.id))return null;
     if(coldSea.has(sp.id))return 'polar';
     if(warmSea.has(sp.id))return 'tropical';
     if (sp.temp === 'cold' || sp.types.includes('Ice')) return 'polar';
@@ -1450,7 +1452,7 @@
   }
 
   // --- Mystery Egg Generator (65% Small 4h / 30% Medium 10h / 5% Rare 24h — No Oversized Species!) ---
-  function createRandomEgg(env) {
+  function createRandomEgg(env, chooseAtHatch=false) {
     const roll = Math.random();
     let tier = 'common';
     let hours = 4;
@@ -1469,10 +1471,12 @@
     // Preserve the three timers. Babies account for 10% + 50% of all new eggs.
     if (roll >= .05 && roll < .15) pool = [236,238,239,240];
     if (roll >= .35 && roll < .85) pool = [172,173,174,175,298,360];
-    const speciesId = pool[Math.floor(Math.random() * pool.length)];
+    const speciesId = chooseAtHatch?null:pool[Math.floor(Math.random() * pool.length)];
     return {
       eggId: 'egg_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
       speciesId: speciesId,
+      ...(chooseAtHatch?{candidates:pool}:{}),
+      group:pool[0]===172?'Fairy':pool[0]===236?'Mountain':tier==='rare'?'Discovery':tier==='common'?'Field':'Forest',
       eggSize: hours === 4 ? 'Small' : hours === 10 ? 'Medium' : 'Large',
       rarityTier: tier,
       totalHours: hours,
@@ -1818,7 +1822,7 @@
       ? PokeEco.Combat.computeWildCatchBonus(encounter)
       : { mult: 1.0, notes: [] };
     const pityBonus = Math.max(0, Math.min(0.50, ((c.pityPct || 0) / 100)));
-    const rawChance = (baseRatio * mult * berryMult * combo.catchMult * combatBonus.mult * levelPenalty) + pityBonus;
+    const rawChance = (baseRatio * mult * berryMult * combo.catchMult * combatBonus.mult * levelPenalty * (1+Math.min(8,c.badges||0)*.018)) + pityBonus;
     const chance = Math.max(0.04, Math.min(0.96, rawChance));
     const finalNote = combatBonus.notes.length ? (note + ' · ' + combatBonus.notes.join(', ')) : note;
 
@@ -1933,7 +1937,7 @@
   // MOs don't occupy battle slots: your active Partner unlocks its natural field abilities by walking & bonding with you!
   const PARTNER_MO_FRIENDSHIP = {
     cut: 80,
-    sweet_scent: 80,
+
     flash: 85,
     headbutt: 95,
     dig: 100,
@@ -2271,7 +2275,7 @@
       return { type: 'nothing', text: 'Not even a nibble... Reeled in an empty hook.' };
     }
     // Fishing can occasionally reel up a lost item/treasure (~16%) or a tiny handful of coins (~10%) instead of a Pokémon!
-    const fRoll = Math.random();
+    const fRoll = env.chefBait ? .26+.74*Math.random() : Math.random();
     if (fRoll < 0.06) {
       const coins = 10 + Math.floor(Math.random() * 5) * 5; // ₽10–₽30 rare coin catch
       return { type: 'coins', coins: coins, text: 'Reeled up ₽' + coins + ' from the bottom!' };
@@ -2299,19 +2303,19 @@
     // with supplies that help on the water, even before the first rod.
     if(offshore && tierRoll<.94) {
       if(tierRoll<.20) return {kind:'item',item:PokeEco.Data.ITEMS.poke_ball,qty:1};
-      if(tierRoll<.40) return {kind:'item',item:PokeEco.Data.ITEMS.potion,qty:1};
+      if(tierRoll<.40) return {kind:'item',item:PokeEco.Data.ITEMS[save?.battleKit?'potion':'poke_ball'],qty:1};
       if(tierRoll<.55) return {kind:'coins',coins:20+10*Math.floor(Math.random()*7)};
       const lure=PokeEco.Progression.canBuy(save,'fishing_lure');
       const id=tierRoll<.75 ? (lure?'fishing_lure':'poke_ball') :
         tierRoll<.85 ? (Math.random()<.5?'razz_berry':'pinap_berry') :
-        tierRoll<.89 ? 'great_ball' : tierRoll<.92 ? 'net_ball' : 'dive_ball';
+        tierRoll<.89 ? (PokeEco.Progression.canBuy(save,'great_ball')?'great_ball':'poke_ball') : tierRoll<.93 ? 'net_ball' : 'dive_ball';
       return {kind:'item',item:PokeEco.Data.ITEMS[id],qty:1};
     }
     if (tierRoll < 0.40) {
       return { kind: 'item', item: PokeEco.Data.ITEMS.poke_ball, qty: Math.random() < 0.5 ? 1 : 2 };
     }
     if (tierRoll < 0.60) {
-      return { kind: 'item', item: PokeEco.Data.ITEMS.potion, qty: 1 };
+      return { kind: 'item', item: PokeEco.Data.ITEMS[save?.battleKit?'potion':'poke_ball'], qty: 1 };
     }
     if (tierRoll < 0.80) {
       return { kind: 'coins', coins: 20 + Math.floor(Math.random() * 7) * 10 };
@@ -2323,9 +2327,9 @@
         return { kind: 'item', item: PokeEco.Data.ITEMS[berryId], qty: 1 + Math.floor(Math.random() * 2) };
       }
       if (sub < 0.62) {
-        return { kind: 'item', item: PokeEco.Data.ITEMS.great_ball, qty: 1 };
+        return { kind: 'item', item: PokeEco.Data.ITEMS[PokeEco.Progression.canBuy(save,'great_ball')?'great_ball':'poke_ball'], qty: 1 };
       }
-      if (sub < 0.80) return { kind: 'item', item: PokeEco.Data.ITEMS.fishing_lure, qty: 1 };
+      if (sub < 0.80 && PokeEco.Progression.canBuy(save,'fishing_lure')) return { kind: 'item', item: PokeEco.Data.ITEMS.fishing_lure, qty: 1 };
       if (sub < 0.92 || !PokeEco.Progression.canBuy(save,'honey_lure')) return { kind: 'item', item: PokeEco.Data.ITEMS.repel, qty: 1 };
       return { kind: 'item', item: PokeEco.Data.ITEMS.honey_lure, qty: 1 };
     }
@@ -2337,7 +2341,7 @@
       const id = stones[Math.floor(Math.random() * stones.length)];
       return { kind: 'item', item: PokeEco.Data.ITEMS[id], qty: 1 };
     }
-    if (tierRoll < 0.955) return { kind: 'item', item: PokeEco.Data.ITEMS.potion, qty: 1 };
+    if (tierRoll < 0.955) return { kind: 'item', item: PokeEco.Data.ITEMS[save?.battleKit?'potion':'poke_ball'], qty: 1 };
     const specialBallPool = [
       'ultra_ball', 'ultra_ball', 'quick_ball', 'dusk_ball', 'dive_ball',
       'net_ball', 'nest_ball', 'timer_ball', 'repeat_ball', 'luxury_ball'

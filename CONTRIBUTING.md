@@ -168,3 +168,11 @@ Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `g
 - [ ] Confirm park and beach eligibility, 200 m spacing, 70% roll, 5–10 remaining, no refills, visible-only emission, two-hour expiry, berry cost and one-time tutorial. Review the nest pool separately from climate weights.
 - [ ] Update annual shower dates from the International Meteor Organization. Check local calendar dates, radiant visibility, both hemispheres, cloud cover, reduced motion, event caps and Oak’s explanation. Test a year without a table.
 - [ ] Add a new checklist entry for every feature that introduces another content dependency.
+
+### Recovery checks for new content
+
+- [ ] Classify water species as warm, cold or generalist. Check wild, fishing, egg, companion, trainer and regional survey eligibility separately. Reserve paused species across new encounter routes.
+- [ ] Set trainer difficulty against a new and an experienced party. Test first contact, rematches, farewell fade and contact timing. Verify repeat request cooldowns survive reloads.
+- [ ] Give every partner threshold a Caretaker explanation. Test explicit opt-outs, switching partners, capped friendship and single-use daily help.
+- [ ] Exercise weather overrides, restoration and local-date boundaries. Keep developer nests separate from natural spacing, history and tutorials.
+- [ ] Check camera entry, motion, return and reduced motion. Switch starters before images finish decoding. Reopen a save with pending eggs and unclaimed progress.

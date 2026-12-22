@@ -51,6 +51,7 @@
     } else if(role==='oak'){
       const tasks=[['sample',3,'I’m comparing local footprints. Catch three Pokémon for my notes.'],
         ['victory',2,'How do wild Pokémon defend their territory? Win two wild battles.']];
+      tasks.push(['study',1,'Could you compare your notes in Study mode or register three catches for me?']);
       if(n>1)tasks.push(['pacify',1,'A Pokémon is in a rage. Meet it nearby and catch or defeat it to calm it down.',pick([19,21,161,261,263])]);
       task=choose(tasks,previous?.key);title='Sidequest';items=task[0]==='pacify'?{great_ball:3}:{poke_ball:7};
     } else {
@@ -92,7 +93,14 @@
     if(role==='oak'&&(!s.battleKit||P.Progression.caught(s)<5))return false;
     if(role==='oak')(s.contacts||={}).oak='Professor Oak';
     const jobs=s.fieldJobs ||= {};
-    if(Object.hasOwn(jobs,role)) return false;
+    if(Object.hasOwn(jobs,role)){
+      const wait=s.jobWait?.[role];
+      if(!wait||wait.due>Date.now()||jobs[role])return false;
+      const next=jobs[role]=issue(s,role,wait.previous);
+      delete s.jobWait[role];
+      if(next)P.Progression.addMessage(s,'task_'+next.id,s.contacts[role],next.title,next.detail,{contact:role,assignment:next.id});
+      return true;
+    }
     const job=jobs[role]=issue(s,role);
     if(role==='bug_catcher' && notify) restorePage(s,job);
     friendship(s,s.party?.find(m=>m.uid===s.partnerUid)||s.party?.[0]);
@@ -112,7 +120,10 @@
     for(const j of Object.values(s.fieldJobs||{})) {
       if(!j || j.count>=j.need) continue;
       const key=j.key;
-      if(key==='cafe'){
+      if(key==='study'){
+        if(event==='catch'){j.samples=(j.samples||0)+1;if(j.samples<3)continue;}
+        else if(event!=='idle'||o.mode!=='study_focus')continue;
+      }else if(key==='cafe'){
         if(event==='harvest') {j.harvests=(j.harvests||0)+1;if(j.harvests<3)continue;}
         else if(event!=='cafe')continue;
       }else if(key==='pacify'){
@@ -159,7 +170,7 @@
   function giveEgg(s) {
     s.eggs ||= [];
     if(s.eggs.length>=6) return false;
-    s.eggs.push(Ecology.createRandomEgg({areaName:'Daycare nursery'}));
+    s.eggs.push(Ecology.createRandomEgg({areaName:'Daycare nursery'},true));
     return true;
   }
   function claim(s,role,id) {
@@ -172,7 +183,9 @@
     if(log.length>30) log.length=30;
     if(role==='bug_catcher'){ s.bugSurveyComplete=true; s.bugSurveyPage=j.number; }
     if(role==='fossil_maniac' && j.items.claw_fossil) s.relicanthSurvey=true;
-    const next=s.fieldJobs[role]=issue(s,role,j);
+    const ongoing=role==='fossil_maniac';
+    const next=s.fieldJobs[role]=ongoing?issue(s,role,j):null;
+    if(!ongoing)(s.jobWait??={})[role]={due:Date.now()+30*60000,previous:{number:j.number,key:j.key}};
     friendship(s,s.party?.find(m=>m.uid===s.partnerUid)||s.party?.[0]);
     const note=j.items.claw_fossil?'A living fossil! I’ve marked a lead on Relicanth. Your next coastal Super Rod bite is worth investigating.':
       role==='chef'?'Fresh out of the kitchen! Enjoy your Poffin.':role==='oak'?'Thank you! I’ve added your observations to my notes.':
@@ -180,7 +193,7 @@
       role==='caretaker'?'Thank you for looking after them! Your reward is here — '+j.reward+'!':
       j.stage===3?'You found the '+j.reward+'! Bring it to me in the field to revive it.':'Excellent fieldwork! I have a new lead.';
     P.Progression.addMessage(s,'finished_'+id,s.contacts[role],j.title,note,
-      {contact:role,completed:id,assignment:next?.id});
+      {contact:role,completed:id,attachments:Object.keys(j.items).map(item=>({item})),assignment:next?.id});
     return true;
   }
   P.FieldJobs={roles,start,current,record,friendship,giveEgg,claim};

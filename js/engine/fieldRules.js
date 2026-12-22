@@ -67,7 +67,7 @@
   const byId = new Map(sites.map(site => [site.id,site]));
   const siteFor = id => byId.get(Number(id));
   const eggOnly=id=>P.Data.hooks['Baby egg'].includes(Number(id));
-  const paused=id=>Number(id)===352;
+  const paused=id=>[352,235,290,291,292].includes(Number(id));
   const blockedInWild=id=>paused(id) || eggOnly(id) || reserved(id);
   function reserved(id) {
     const sp = P.Data.SPECIES_BY_ID[id];

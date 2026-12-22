@@ -1,0 +1,53 @@
+/* The same projection drives the angler, the fishing line and its float. */
+.fishing-angler .red-player-canvas{width:var(--angler-width,76px)!important;height:auto!important}
+.red-player-canvas,.fishing-angler .red-player-pin,.fishing-spot .world-asset-pin{transition:none!important}
+.fishing-angler .red-player-pin{transform:none!important}
+#fishing-minigame #fishing-float{animation:none;top:-8px;transition:none}
+#fishing-minigame[data-phase=nibble] #fishing-float{animation:small-tug .38s steps(3)}
+#fishing-minigame[data-phase=bite] #fishing-float{top:-3px}
+@keyframes small-tug{50%{translate:0 3px}}
+.fishing-top{flex-wrap:wrap}
+#add-bait{font-size:12px;min-height:34px;pointer-events:auto}
+#setup-panel .oak-spotlight-platform{
+  transform:translateX(-50%);height:42px;border:0;border-radius:0;
+  clip-path:polygon(24% 0,76% 0,76% 12%,88% 12%,88% 24%,96% 24%,96% 36%,100% 36%,100% 64%,96% 64%,96% 76%,88% 76%,88% 88%,76% 88%,76% 100%,24% 100%,24% 88%,12% 88%,12% 76%,4% 76%,4% 64%,0 64%,0 36%,4% 36%,4% 24%,12% 24%,12% 12%,24% 12%);
+  background:#99b7ae;box-shadow:inset 0 10px #c3dfca,inset 0 -10px #658c89
+}
+.oak-throw{position:absolute;z-index:8;bottom:23px;left:50%;width:32px;image-rendering:pixelated}
+#enc-wild-sprite.is-loading{visibility:hidden}
+#chef-cook{position:sticky;bottom:0;width:100%;z-index:2;margin-top:10px}
+#chef-recipe-grid [aria-pressed=true]{outline:3px solid #1565c0;outline-offset:-3px}
+.reward-tray{display:flex;align-items:center;flex-wrap:wrap;gap:3px}
+.reward-tray img{width:40px;height:40px;object-fit:contain;image-rendering:pixelated}
+.eco-dialog{background:#fffdf0;color:#183353;border:4px double #264762;border-radius:10px;width:min(90vw,360px);padding:18px}
+.eco-dialog::backdrop{background:#08182799}
+.eco-dialog form{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.eco-dialog :is(strong,input,small){grid-column:1/-1;overflow-wrap:anywhere}
+.eco-dialog :is(button,input){font:inherit;min-height:44px;min-width:0}
+.eco-options summary{padding:10px;cursor:pointer;font-weight:bold}
+.eco-options[open] label{display:block;padding:8px}
+.item-details{padding:8px;margin:4px;background:#eaf4fa;color:#1a3752}
+#idle-lock-icon[data-scene]{display:flex;flex-wrap:wrap;justify-content:center;width:100%;height:auto}
+.activity-mon{width:min(26vw,96px);image-rendering:pixelated}
+@media(prefers-reduced-motion:no-preference){
+  [data-scene=gym_workout] .activity-mon{animation:workout-hop .75s infinite steps(6)}
+  @keyframes workout-hop{50%{translate:0 -12px}}
+}
+.egg-icon img{width:42px;height:42px;image-rendering:pixelated}
+
+.review-mission.reward-ready{border-color:#1565c0;box-shadow:inset 4px 0 #1565c0}
+.profile-health{accent-color:#22845f;height:12px;width:100%}
+.field-remnant{position:absolute;pointer-events:none;width:58px;bottom:41%;right:12%;image-rendering:pixelated}
+.field-remnant.cut_bush{clip-path:inset(75% 0 0)}
+.field-remnant.smash_rock{clip-path:inset(60% 0 0)}
+#enc-stage:has(#enc-catch-banner:not([hidden]),#battle-summary-panel:not([hidden])) #btn-enc-flee{display:none}
+#enc-throw-ball,#enc-throw-ball-img,#enc-balls .selected-ball{box-shadow:none;filter:none;background-image:none}
+#enc-catch-stars span{display:inline-block;color:#ffda4e;text-shadow:2px 2px #a75015}
+#enc-catch-stars span:nth-child(2){translate:0 -14px}
+.ditto-reveal{display:block;image-rendering:pixelated;width:84px;margin:auto}
+#bag-summary .item-details{grid-column:1/-1}
+#weather-palette-shader.pal-fog:not(.pal-flash-clear){opacity:.48}
+@media(prefers-reduced-motion:no-preference){
+  .ditto-reveal{animation:ditto-in .55s steps(6)}
+  @keyframes ditto-in{0%{scale:.3;filter:brightness(6)}65%{scale:1.15}100%{scale:1;filter:none}}
+}

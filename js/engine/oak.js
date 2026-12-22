@@ -122,5 +122,5 @@
     return [who + ' seems a little distant. That’s all right. Give it time.', 'Start with a quiet walk together. When you stop for a rest, try giving your partner a gentle pat.'];
   }
 
-  global.PokeEco.Oak = { ensureBriefing, phenomena, phenomenon, search, recognition, where, friendship };
+  global.PokeEco.Oak = { briefing, ensureBriefing, phenomena, phenomenon, search, recognition, where, friendship };
 })(window);

@@ -126,6 +126,7 @@
       const h=field.clientHeight;
       const pitch=55;
       const zoom=Math.log2(40075017*cos*h*.94/(512*distance))+(drift?s.side*(.025+Math.random()*.045):0);
+      if(!drift)s.castZoom=Math.min(22,zoom);
       s.map.easeTo({center:player,zoom:Math.min(22,zoom),bearing,pitch,
         padding:{top:h*.43,bottom:0,left:0,right:0}, duration:reduced()?0:duration,
         ...(drift?{easing:t=>(1-Math.cos(Math.PI*t))/2}:{})});
@@ -136,6 +137,8 @@
       s.angler=getPlayerMarker?.();
       if(!s.angler || !s.marker) return;
       const el=s.angler.getElement();
+      const actor=el.querySelector('.red-player-canvas');
+      const initial=actor?.getBoundingClientRect().width||76;
       el.classList.add('fishing-angler');
       s.marker.classList.add('fishing-spot');
       fishingBox.classList.add('on-map');
@@ -146,6 +149,10 @@
       const ctx=line.getContext('2d');
       s.projectLine=()=>{
         const a=s.map.project(s.angler.getLngLat()), b=s.map.project(s.point);
+        const span=(s.castZoom??s.home.zoom)-s.home.zoom;
+        const mix=Math.abs(span)>.02?Math.max(0,Math.min(1,(s.map.getZoom()-s.home.zoom)/span)):0;
+        const width=initial+(Math.min(.4*field.clientWidth,.21*field.clientHeight,178)-initial)*mix;
+        el.style.setProperty('--angler-width',width.toFixed(2)+'px');
         const style=fishingBox.style;
         style.setProperty('--spot-x',b.x+'px');
         style.setProperty('--spot-y',b.y+'px');
@@ -154,7 +161,7 @@
         if(line.width!==Math.ceil(w/3)) line.width=Math.ceil(w/3);
         if(line.height!==Math.ceil(h/3)) line.height=Math.ceil(h/3);
         ctx.clearRect(0,0,line.width,line.height);
-        const x=a.x/3, y=(a.y-Math.min(.4*w,.21*h,178)*(fishingBox.classList.contains('from-surf') ? .86 : .75))/3;
+        const x=a.x/3, y=(a.y-width*(fishingBox.classList.contains('from-surf') ? .86 : .75))/3;
         const dx=b.x/3-x,dy=b.y/3-y,steps=Math.min(1000,Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))));
         for(let i=0;i<=steps && steps>0;i++){
           const t=i/steps, px=Math.round(x+t*dx),py=Math.round(y+t*dy+3*t*(1-t));
@@ -167,6 +174,7 @@
         s.map.off('move',s.projectLine);
         line.remove();
         el.classList.remove('fishing-angler');
+        el.style.removeProperty('--angler-width');
         s.marker.classList.remove('fishing-spot');
         fishingBox.classList.remove('on-map');
         s.detach=null;

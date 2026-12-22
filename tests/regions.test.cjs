@@ -34,7 +34,7 @@ test('386 unique species with all battle views, playable moves, field sheets and
   assert.deepEqual([1,2,3].map(g=>Oak.search('',g).length),[151,100,135]);
 });
 
-test('360 habitat scenarios cover exactly the 202 wild additions and their migrations',()=>{
+test('360 habitat scenarios cover exactly the 199 wild additions and their migrations',()=>{
   const wild=new Set(), migration=new Set();
   for(const biome of Object.keys(Ecology.BIOME_META))
     for(const time of ['day','night','dawn','dusk'])
@@ -51,7 +51,8 @@ test('360 habitat scenarios cover exactly the 202 wild additions and their migra
           if(m.evoId) migration.add(m.evoId);
         }
       }
-  assert.equal(wild.size,202);
+  assert.equal(wild.size,199);
+  for(const id of [235,290,291,292])assert.ok(!wild.has(id)&&FieldRules.paused(id));
   assert.ok(!wild.has(352));
   assert.equal(Ecology.createSpecialEncounter(352,env),null);
   assert.equal(FieldRules.paused(352),true);

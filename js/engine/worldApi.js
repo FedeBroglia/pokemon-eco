@@ -151,7 +151,7 @@
         return event.total && Math.abs(seconds) <= event.total ? 'Blood Moon' : event.label;
       }
       // Solar dates are global calendar notes only, without a local visibility claim.
-      if (localDay(now) === localDay(event.peak)) calendarEvent = event.label;
+      if (Math.abs(localDay(now)-localDay(event.peak)) <= (/solstice/i.test(event.label)?1:0)) calendarEvent = event.label;
     }
     if (calendarEvent || (d.getUTCFullYear() >= 2026 && d.getUTCFullYear() <= 2035)) return calendarEvent;
     // Retain the original seasonal fallback outside the table.
@@ -329,7 +329,18 @@
   }
 
   // --- Open-Meteo Forecast + Air Quality (Free, No Key, ~2km / 30-Min Cache to Minimize API Calls!) ---
-  function fetchLiveWeather(lat, lon) {
+  const inFlight = new Map();
+  function reuseRequest(key,request) {
+    if(!inFlight.has(key)){
+      const task=Promise.resolve().then(request).finally(()=>inFlight.delete(key));
+      inFlight.set(key,task);
+    }
+    return inFlight.get(key);
+  }
+  function fetchLiveWeather(lat,lon){
+    return reuseRequest('weather:'+getWeatherCellId(lat,lon),()=>requestWeather(lat,lon));
+  }
+  function requestWeather(lat, lon) {
     const wCellId = getWeatherCellId(lat, lon);
     try {
       const cached = JSON.parse(global.localStorage.getItem(WEATHER_CACHE_KEY) || 'null');
@@ -1035,7 +1046,17 @@
     });
   }
 
-  function fetchOsmBiome(lat, lon) {
+  function cachedHabitat(lat,lon){
+    const entry=Object.values(loadOsmCache()).find(c=>c.habitatVersion===3&&Date.now()-c.ts<7*86400000&&haversineMeters(lat,lon,c.lat,c.lon)<=65);
+    if(!entry)return null;
+    const {biome,osmTags,nearWater,areaName}=entry.data;
+    return {biome,osmTags:osmTags||[],nearWater,areaName};
+  }
+  function fetchOsmBiome(lat,lon){
+    const key='osm:'+Math.round(lat*3000)+':'+Math.round(lon*3000);
+    return reuseRequest(key,()=>requestBiome(lat,lon));
+  }
+  function requestBiome(lat, lon) {
     const cache = loadOsmCache();
     const now = Date.now();
     const maxAge = 7 * 24 * 60 * 60 * 1000;
@@ -1619,7 +1640,7 @@
     haversineMeters: haversineMeters,
     nearestBank,
     byShore: (lat,lon,banks) => Number.isFinite(lat) && Number.isFinite(lon) && !!banks?.some(b => pointToSegmentMeters(lat,lon,...b) <= 100),
-    getTelemetry: getTelemetry,
+    getTelemetry: getTelemetry, cachedHabitat,
     getMoonPhase: getMoonPhase,
     getSeason: getSeason,
     getAstronomicalEvent: getAstronomicalEvent,

@@ -25,8 +25,12 @@
   }
   const moneyAdvice = 'Short on money? Transfer Pokémon to me, win trainer battles or sell treasures at the Mart.';
   function moneyTip(save) {
-    if (save.pokenavInbox?.some(m => !m.read && m.id?.startsWith('oak_money_'))) return false;
-    return addMessage(save, 'oak_money_' + global.PokeEco.Storage.getTodayKey(), 'Professor Oak',
+    if(save.moneyAdviceSent || save.pokenavInbox?.some(m=>m.id?.startsWith('oak_money_'))) {
+      save.moneyAdviceSent=true;
+      return false;
+    }
+    save.moneyAdviceSent=true;
+    return addMessage(save, 'oak_money_first', 'Professor Oak',
       'Earning Pokédollars', moneyAdvice);
   }
   function movesUnlocked(mon, before) {
@@ -158,6 +162,27 @@
   function countType(save, type) {
     return Data.SPECIES_LIST.filter(sp => save.pokedex?.[sp.id]?.caught && !(type === 'Water' && save.pokedex[sp.id].starterOnly) && sp.types.includes(type)).length;
   }
+  const BOND_BATTLE=140;
+  function friendshipNews(save,mon){
+    if(!save.started || !mon?.uid) return false;
+    const level=mon.friendship??70, last=mon.caretakerBond || 0;
+    if(level<=last) return false;
+    const name=mon.nickname||Data.SPECIES_BY_ID[mon.speciesId]?.name;
+    if(!name)return false;
+    const news=[];
+    const extra=Object.entries(PokeEco.Ecology.PARTNER_MO_FRIENDSHIP).filter(([move,n])=>
+      level>=n && last<n && PokeEco.Ecology.getPartnerMoStatus(mon,move).canLearn);
+    if(extra.length)news.push(name+' can help twice a day with '+extra.map(([k])=>k.replace('_',' ')).join(', ')+'.');
+    if(last<BOND_BATTLE && level>=BOND_BATTLE)news.push(name+' trusts you enough for a field battle! '+
+      (save.fieldBattles===false?'Switch on Partner field battles in your partner’s summary. ':'')+
+      'Tap your partner outside and choose Battle to challenge a weaker Pokémon you’ve caught before.');
+    if(last<200 && level>=200)news.push('Look how closely '+name+' watches you! You might get a deflected ball back, and field moves have a third use.');
+    if(last<255 && level>=255)news.push(name+' is your best friend! Watch for help collecting supplies, healing and clearing obstacles.');
+    mon.caretakerBond=level;
+    if(!news.length)return false;
+    return addMessage(save,'bond_'+mon.uid+'_'+level,save.contacts?.caretaker||'Traveling Caretaker',
+      'Growing closer',news.join(' '),{contact:'caretaker',attachment:{species:mon.speciesId}});
+  }
   function addMessage(save, id, sender, title, body, extra) {
     save.pokenavInbox ||= [];
     if (save.pokenavInbox.some(m => m.id === id)) return false;
@@ -170,7 +195,7 @@
     addStock(save, 'potion', 5);
     addStock(save, 'revive', 4);
     addMessage(save, 'oak_battle_kit', 'Professor Oak', 'Your first battle',
-      'How did it go? I’ve sent five Potions and four Revives. A Revive brings a fainted Pokémon back to half health. A Potion restores 20 HP. You can buy both at the Mart now.', {itemPhotos:['potion','revive']});
+      'How did it go? I’ve sent five Potions and four Revives. A Revive brings a fainted Pokémon back to half health. A Potion restores 20 HP. You can buy both at the Mart now.',{itemPhotos:['potion','revive']});
     return true;
   }
   const CONTACT_DELAY_MS=30000;
@@ -223,9 +248,12 @@
     const count = countType(save, type);
     const registered = caught(save);
     const reward = Data.ITEMS[id].name;
-    const ready = count >= need && registered >= total;
+    const chapter = id==='good_rod'?[4,1]:id==='super_rod'?[9,3]:[0,0];
+    const log=save.rodLog?.[id]||{landed:0,casts:0};
+    const ready = count>=need && registered>=total && log.landed>=chapter[0] && log.casts>=chapter[1];
     const progress = type + ' species ' + Math.min(count, need) + '/' + need +
-      (total ? ' · Pokédex ' + Math.min(registered, total) + '/' + total : '');
+      (total ? ' · Pokédex ' + Math.min(registered, total) + '/' + total : '')+
+      (chapter[0]?' · Hook Pokémon '+Math.min(log.landed,chapter[0])+'/'+chapter[0]+' · Great or better casts '+Math.min(log.casts,chapter[1])+'/'+chapter[1]:'');
     return { id, type, need, total, count, registered, reward, ready, progress };
   }
   function claimRod(save, id) {
@@ -254,6 +282,7 @@
     const registered = caught(save);
     let changed = false;
     save.dexGifts ||= {};
+    const gifts=[];
     for (const [id, n] of milestones()) {
       if (n > registered || save.dexGifts[id]) continue;
       const item = Data.ITEMS[id];
@@ -261,9 +290,15 @@
       addStock(save, id, 1);
       const explanation = { great_ball: 'It catches Pokémon more reliably than a Poké Ball.',
         ultra_ball: 'It’s even stronger than a Great Ball. Save one for a difficult catch!' }[id] || item.desc;
-      addMessage(save, 'gift_' + id, 'Professor Oak', item.name + ' unlocked',
-        'You’ve registered ' + n + ' species! The Mart now stocks ' + item.name + '. I’ve put one in your Bag. ' + explanation,{attachment:{item:id}});
+      gifts.push({item:id,name:item.name,explanation});
       changed = true;
+    }
+    if(gifts.length) {
+      const first=gifts[0];
+      addMessage(save,'gift_'+first.item,'Professor Oak',gifts.length>1?'New supplies at the Mart':first.name+' unlocked',
+        'You’ve registered '+registered+' species! I put '+(gifts.length>1?'one of each':'one')+' in your Bag. '+
+        gifts.map(g=>g.name+' — '+g.explanation).join(' '),
+        {attachment:{item:first.item},attachments:gifts.map(g=>({item:g.item}))});
     }
     for(const role of PokeEco.FieldJobs.roles) {
       if(PokeEco.FieldJobs.start(save,role)) changed=true;
@@ -285,6 +320,12 @@
     const names = milestones().filter(([id,goal])=>goal===next[1] && !save.dexGifts?.[id]).map(([id])=>Data.ITEMS[id].name);
     return (next[1] - n) + ' more ' + (next[1]-n === 1 ? 'entry' : 'entries') + ' for ' + names.join(', ') + ' · ' + n + '/' + next[1];
   }
-  global.PokeEco.Progression = { completeEvolution, pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
+  function rodPractice(s,landed,quality){
+    const id=nextRod(s);if(!id||id==="old_rod")return;
+    const log=((s.rodLog??={})[id]??={landed:0,casts:0});
+    if(landed)log.landed++;
+    if(quality>=.4/.84)log.casts++;
+  }
+  global.PokeEco.Progression = { BOND_BATTLE, friendshipNews, rodPractice, completeEvolution, pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
     trainers, questRoles, waterGoals, roles, finishBattle, meet, queueContact, deliverContacts, CONTACT_DELAY_MS, mission, claimSurvey, nextUnlock, sync, addMessage, levelNews, reviewTarget, reportLevel, reportEvolutions, moneyAdvice, moneyTip };
 })(window);

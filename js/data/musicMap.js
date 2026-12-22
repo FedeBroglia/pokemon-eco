@@ -76,11 +76,11 @@ window.PokeEco.musicMap = {
     {"file":"RSE Disc 2 - 31 - Ever Grande City.mp3","title":"Ever Grande City","game":"RSE"},
     {"file":"FRLG Disc 1 - 63 - Union Room.mp3","title":"Union Room","game":"FRLG"},
     {"file":"FRLG Disc 1 - 35 - Vermilion City.mp3","title":"Vermilion City","game":"FRLG"},
-    {"file":"HGSS Disc 2 - 65 - Wi-Fi Plaza.mp3","title":"Wi-Fi Plaza","game":"HGSS"},
+
     {"file":"RSE Disc 1 - 32 - Slateport City.mp3","title":"Slateport City","game":"RSE"},
-    {"file":"HGSS Disc 1 - 55 - GTS.mp3","title":"GTS","game":"HGSS"},
+
     {"file":"RSE Disc 1 - 34 - Route 110.mp3","title":"Route 110","game":"RSE"},
-    {"file":"HGSS Disc 1 - 54 - Global Terminal.mp3","title":"Global Terminal","game":"HGSS"},
+
     {"file":"FRLG Disc 1 - 31 - Cerulean City.mp3","title":"Cerulean City","game":"FRLG"},
     {"file":"RSE Disc 1 - 41 - Verdanturf Town.mp3","title":"Verdanturf Town","game":"RSE"},
     {"file":"HGSS Disc 2 - 25 - Pallet Town.mp3","title":"Pallet Town","game":"HGSS"},
@@ -151,12 +151,9 @@ window.PokeEco.musicMap = {
     {"file":"HGSS Disc 1 - 36 - Route 34.mp3","title":"Route 34","game":"HGSS"}
   ] },
   industrial: { "label":"Industrial","category":"environment", tracks: [
-    {"file":"FRLG Disc 1 - 49 - Silph Co..mp3","title":"Silph Co.","game":"FRLG"},
-    {"file":"HGSS Disc 1 - 71 - Olivine Lighthouse.mp3","title":"Olivine Lighthouse","game":"HGSS"},
-    {"file":"HGSS Disc 1 - 54 - Global Terminal.mp3","title":"Global Terminal","game":"HGSS"},
-    {"file":"HGSS Disc 1 - 55 - GTS.mp3","title":"GTS","game":"HGSS"},
-    {"file":"HGSS Disc 2 - 64 - Nintendo Wi-Fi Connection.mp3","title":"Nintendo Wi-Fi Connection","game":"HGSS"},
-    {"file":"HGSS Disc 2 - 65 - Wi-Fi Plaza.mp3","title":"Wi-Fi Plaza","game":"HGSS"}
+    {"file":"FRLG Disc 1 - 35 - Vermilion City.mp3","title":"Vermilion City","game":"FRLG"},
+    {"file":"RSE Disc 1 - 34 - Route 110.mp3","title":"Route 110","game":"RSE"},
+    {"file":"RSE Disc 1 - 20 - Petalburg City.mp3","title":"Petalburg City","game":"RSE"}
   ] },
   glacier: { "label":"Glacier and tundra","category":"environment", tracks: [
     {"file":"RSE Disc 1 - 42 - Route 113.mp3","title":"Route 113","game":"RSE"},
@@ -257,6 +254,12 @@ window.PokeEco.musicMap = {
   ] }
 };
 window.PokeEco.reservedMusic = [
+    {"file":"HGSS Disc 2 - 65 - Wi-Fi Plaza.mp3","title":"Wi-Fi Plaza","game":"HGSS"},
+    {"file":"HGSS Disc 1 - 55 - GTS.mp3","title":"GTS","game":"HGSS"},
+    {"file":"HGSS Disc 1 - 54 - Global Terminal.mp3","title":"Global Terminal","game":"HGSS"},
+    {"file":"FRLG Disc 1 - 49 - Silph Co..mp3","title":"Silph Co.","game":"FRLG"},
+    {"file":"HGSS Disc 1 - 71 - Olivine Lighthouse.mp3","title":"Olivine Lighthouse","game":"HGSS"},
+    {"file":"HGSS Disc 2 - 64 - Nintendo Wi-Fi Connection.mp3","title":"Nintendo Wi-Fi Connection","game":"HGSS"},
   {"file":"FRLG Disc 1 - 55 - Pokémon Network Center.mp3","title":"Pokémon Network Center","game":"FRLG"},
   {"file":"FRLG Disc 1 - 05 - Professor Oak.mp3","title":"Professor Oak","game":"FRLG"},
   {

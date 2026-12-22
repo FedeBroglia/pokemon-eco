@@ -79,9 +79,9 @@
   function spriteScale(sp,code,back=false) {
     const height = (sp?.heightDm || 8) / 10;
     const base = height<=.4 ? 1.75 : height<=.75 ? 1.98 : height<=1.25 ? 2.2 : height<=2 ? 2.42 : 2.62;
-    const factor = {'TINY ★':.72,XXS:.8,XS:.9,XL:1.12,XXL:1.22,'HUGE ★':1.32}[code] || 1;
+    const factor = {'TINY ★':.54,XXS:.60,XS:.8,XL:1.2,XXL:1.4,'HUGE ★':1.48}[code] || 1;
     // Keep the largest sprites clear of the HUD on small screens.
-    return +Math.min(back ? 2.4 : 3.18, Math.max(1.04,base*factor*(back ? .79 : 1))).toFixed(2);
+    return +Math.min(back ? 3.09 : 3.9, Math.max(0.70,base*factor*(back ? .79 : 1))).toFixed(2);
   }
   function traits(enc) {
     const label={XS:'small',XXS:'very small','TINY ★':'tiny',XL:'big',XXL:'very big','HUGE ★':'huge'}[enc.size?.code];
@@ -90,7 +90,7 @@
   function attack(player,fx) {
     const source=document.getElementById(player?'enc-partner-observer':'enc-wild-center');
     const target=document.getElementById(player?'enc-wild-center':'enc-partner-observer');
-    const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const still=P.shortMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;
     const dx=player?1:-1;
     const physical=fx.category==='physical';
     if(!still) source.animate([

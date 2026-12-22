@@ -215,7 +215,7 @@ test('ground loot includes potions and small cash awards', () => {
     const roll = (tier, second) => {
       const rolls = [tier, second];
       Math.random = () => rolls.shift() ?? 0.5;
-      return Ecology.rollGroundItemBall({});
+      return Ecology.rollGroundItemBall({started:true,battleKit:true});
     };
     assert.equal(roll(0.39).item.id, 'poke_ball');
     assert.equal(roll(0.40).item.id, 'potion');
@@ -351,12 +351,16 @@ test('Fisherman requires a battle contact, distinct Water species and total entr
   land.slice(0,18).forEach(register);
   assert.equal(Progression.claimRod(save,'good_rod'),false);
   waters.slice(11,12).forEach(register);
+  assert.equal(Progression.claimRod(save,'good_rod'),false);
+  for(let n=0;n<4;n++) Progression.rodPractice(save,true,n===0?1:0);
   assert.ok(Progression.claimRod(save,'good_rod'));
   assert.equal(save.bag.fishing_lure,lures+10);
   land.slice(18,50).forEach(register);
   waters.slice(12,24).forEach(register);
   assert.equal(Progression.claimRod(save,'super_rod'),false);
   waters.slice(24,25).forEach(register);
+  assert.equal(Progression.claimRod(save,'super_rod'),false);
+  for(let n=0;n<9;n++) Progression.rodPractice(save,true,n<3?1:0);
   assert.ok(Progression.claimRod(save,'super_rod'));
   assert.equal(Progression.nextRod(save), undefined);
   assert.equal(save.bag.fishing_lure, lures + 15); // five with each rod
@@ -378,6 +382,10 @@ test('Bug requests start after meeting the trainer, persist and pay once', t => 
   assert.equal(Progression.claimSurvey(s,j.id),true);
   assert.equal(Progression.claimSurvey(s,j.id),false);
   assert.equal(s.bag.poke_ball,balls+j.items.poke_ball);
+  assert.equal(s.fieldJobs.bug_catcher,null);
+  assert.equal(PokeEco.FieldJobs.start(s,'bug_catcher'),false);
+  s.jobWait.bug_catcher.due=Date.now()-1;
+  assert.ok(PokeEco.FieldJobs.start(s,'bug_catcher'));
   assert.notEqual(Progression.mission(s,'bug_catcher').key,j.key);
 });
 
@@ -393,7 +401,8 @@ test('Oak pays once per unlock across repeat catches, catch-up, inbox cleanup an
   const lures = old.bag.fishing_lure;
   assert.ok(Progression.sync(old));
   assert.equal(old.bag.fishing_lure, lures);
-  assert.equal(old.pokenavInbox.length, Object.values(Progression.stock).filter(n => n > 0).length);
+  assert.equal(old.pokenavInbox.length,1);
+  assert.equal(old.pokenavInbox[0].attachments.length, Object.values(Progression.stock).filter(n => n > 0).length);
   old.bag.max_potion = 0;
   old.pokenavInbox = [];
   assert.equal(Progression.sync(old), false);
@@ -641,13 +650,17 @@ test('friendship is qualitative, ancient lessons have prerequisites and Oak reco
   assert.match(PokeEco.Oak.where(Data.SPECIES_BY_ID[19],[],true)[0],/A Rattata!.*registered/);
 });
 
-test('Oak suggests only weaker ordinary duplicates within active filters, never a tie', () => {
+test('Oak suggests ordinary duplicates and preserves one stable winner in top ties', () => {
   const box = Array.from({length:15},(_,i)=>({uid:String(i),speciesId:19,level:i+1}));
   box[0].favorite=true; box[1].shiny=true; box[2].heldItem='everstone'; box[3].nickname='Scout';
   box[4].sizeCode='TINY ★'; box[5].isStarter=true; box[6].ivs={hp:31};box[7].level=15;
   const s = {box,party:[],partnerUid:'8'};
   const ids = f=>PokeEco.Storage.boxView(s,f).suggestions.map(m=>m.uid);
-  assert.deepEqual(ids({}),['6','9','10','11','12','13']);
+  const picks=ids({});
+  assert.equal(picks.length,7);
+  assert.equal(picks.includes('7')+picks.includes('14'),1);
+  assert.deepEqual(picks.filter(x=>!['7','14'].includes(x)),['6','9','10','11','12','13']);
+  assert.deepEqual(ids({}),picks);
   assert.deepEqual(ids({query:'#019',max:11,order:'level',type:'Normal',flags:['duplicate']}),['10','9','6']);
   assert.deepEqual(ids({type:'Water'}),[]);
   assert.deepEqual(ids({generation:'2'}),[]);
@@ -834,7 +847,7 @@ test('legacy IV fields are inert and Honey Lure unlocks at 60',()=>{
   const s=dexSave(60);
   p.sync(s);
   p.sync(s);
-  assert.equal(s.pokenavInbox.filter(m=>m.id==='gift_honey_lure').length,1);
+  assert.equal(s.pokenavInbox.filter(m=>m.attachments?.some(a=>a.item==='honey_lure')).length,1);
   const previous=dexSave(39);
   previous.bag.honey_lure=2;
   p.sync(previous);
@@ -908,6 +921,7 @@ test('offshore supplies respect rod eligibility and the rare tail',t=>{
   assert.equal(loot(),'poke_ball');
   s.bag.old_rod=1;
   assert.equal(loot(),'fishing_lure');
+  roll=.31;assert.equal(loot(),'poke_ball');s.battleKit=true;
   for(const [r,id] of [[.31,'potion'],[.90,'net_ball'],[.93,'dive_ball'],[.941,'linking_cord']]){
     roll=r;
     assert.equal(loot(),id);
@@ -1183,6 +1197,7 @@ test('Oak gives the incoming evolution requirements for every registered and unk
   for (const parent of Data.SPECIES_LIST) for(const route of [parent.evo].flat().filter(Boolean)) {
     for (const known of [true,false]) {
       const message=answer(route.to,known);
+      if(PokeEco.FieldRules.paused(route.to)){assert.match(message,/keeping out of sight/);continue;}
       assert.ok(message.includes('evolve '+parent.name+' into '),message);
       if (route.level) assert.ok(message.includes('level '+route.level),message);
       if (route.stone) assert.ok(message.includes(Data.ITEMS[route.stone+'_stone'].name),message);
@@ -1305,6 +1320,10 @@ test('Old notebook progress carries over, including evolved species and complete
   const job=Progression.mission(old,'bug_catcher');
   assert.ok(job.ready && job.items.poke_ball>=63 && job.items.lure_ball);
   assert.ok(Progression.claimSurvey(old,job.id));
+  assert.equal(old.fieldJobs.bug_catcher,null);
+  assert.equal(PokeEco.FieldJobs.start(old,'bug_catcher'),false);
+  old.jobWait.bug_catcher.due=Date.now()-1;
+  assert.ok(PokeEco.FieldJobs.start(old,'bug_catcher'));
   assert.equal(old.fieldJobs.bug_catcher.number,22);
 });
 
@@ -1320,12 +1339,20 @@ test('Bug notebook counts only qualifying sizes, HMs and species and always pays
     assert.equal(j.count,0);
     add(10,size,move);
     assert.ok(Progression.claimSurvey(s,j.id));
+  assert.equal(s.fieldJobs.bug_catcher,null);
+  assert.equal(PokeEco.FieldJobs.start(s,'bug_catcher'),false);
+  s.jobWait.bug_catcher.due=Date.now()-1;
+  assert.ok(PokeEco.FieldJobs.start(s,'bug_catcher'));
   }
   for(let i=0;i<24;i++){
     const j=s.fieldJobs.bug_catcher;
     assert.ok(j.items.poke_ball>=2*j.need+3 && j.items.lure_ball);
     for(let k=0;k<j.need;k++) add(10+k%3);
     assert.ok(Progression.claimSurvey(s,j.id));
+  assert.equal(s.fieldJobs.bug_catcher,null);
+  assert.equal(PokeEco.FieldJobs.start(s,'bug_catcher'),false);
+  s.jobWait.bug_catcher.due=Date.now()-1;
+  assert.ok(PokeEco.FieldJobs.start(s,'bug_catcher'));
   }
 });
 
@@ -1336,14 +1363,20 @@ test('Nursery tracks paired catches, gender, friendship and hatching and holds e
   const {start,record,claim,friendship}=PokeEco.FieldJobs;
   start(s,'caretaker');
   const job=()=>s.fieldJobs.caretaker;
-  const take=()=>claim(s,'caretaker',job().id);
+  const take=()=>{
+    if(!claim(s,'caretaker',job().id))return false;
+    assert.equal(job(),null);
+    s.jobWait.caretaker.due=Date.now()-1;
+    return start(s,'caretaker');
+  };
   Object.assign(job(),{key:'pair',need:2});
   for(const id of [1,2,1]) record(s,'catch',{id});
   s.eggs=Array(6).fill({});
   assert.equal(take(),false);
   s.eggs.pop();
   assert.ok(take());
-  assert.ok(s.eggs[5].speciesId);
+  assert.ok(s.eggs[5].candidates.length);
+  assert.equal(s.eggs[5].speciesId,null);
   Object.assign(job(),{key:'genders',need:2});
   for(const gender of ['♂','♂',''])record(s,'catch',{id:1,gender});
   assert.equal(take(),false);
@@ -1462,7 +1495,79 @@ test('Oak attaches the correct item pictures to new unlocks and the first battle
   for(let i=1;i<=10;i++)save.pokedex[i]={caught:1};
   PokeEco.Progression.sync(save);
   for(const item of ['awakening','antidote','paralyze_heal'])
-    assert.equal(save.pokenavInbox.find(m=>m.id==='gift_'+item).attachment.item,item);
+    assert.ok(save.pokenavInbox.some(m=>m.attachments?.some(a=>a.item===item)));
   PokeEco.Progression.finishBattle(save,'wild','caught');
   assert.deepEqual(save.pokenavInbox.find(m=>m.id==='oak_battle_kit').itemPhotos,['potion','revive']);
+});
+
+test('first visits, partner messages and trainer scaling respect save choices',()=>{
+  const save=PokeEco.Storage.createDefaultSave();
+  assert.equal(save.locationSignPrefs.landmarks,false);
+  assert.equal(save.fieldBattles,true);
+  save.started=true;
+  const mon={speciesId:1,uid:'bond',level:6,friendship:139};
+  Progression.friendshipNews(save,mon);
+  assert.ok(!save.pokenavInbox.some(m=>m.body.includes('field battle')));
+  mon.friendship=140;
+  assert.ok(Progression.friendshipNews(save,mon));
+  assert.equal(save.pokenavInbox[0].contact,'caretaker');
+  assert.match(save.pokenavInbox[0].body,/field battle/);
+  assert.equal(Progression.friendshipNews(save,mon),false);
+  save.fieldBattles=false;
+  mon.friendship=255;
+  assert.ok(Progression.friendshipNews(save,mon));
+  assert.equal(save.fieldBattles,false);
+  assert.equal(save.pokenavInbox[0].contact,'caretaker');
+  const fisher=Combat.createTrainerTeam([mon],'fisherman',true);
+  assert.equal(fisher.length,1);
+  assert.equal(fisher[0].level,3);
+  assert.ok(Combat.trainerLevel([mon],'ace_trainer')>Combat.trainerLevel([mon],'fisherman'));
+  assert.ok(Combat.trainerLevel([{level:50}],'fisherman')>Combat.trainerLevel([mon],'fisherman'));
+  assert.equal(Combat.trainerLevel([{level:100}],'ace_trainer',2),100);
+});
+
+test('the solstice window spans three local dates in both hemispheres',()=>{
+  const peak=new Date('2026-12-21T12:00:00Z').getTime();
+  for(const offset of [-1,0,1]){
+    const t=peak+offset*86400000;
+    assert.match(WorldApi.getAstronomicalEvent(new Date(t),40,0,0),/Solstice/);
+    for(const lat of [-40,40])assert.match(PokeEco.Meteors.report({lat,utcOffsetSec:0},t),lat>0?/winter solstice/:/summer solstice/);
+  }
+  for(const offset of [-2,2])assert.doesNotMatch(String(WorldApi.getAstronomicalEvent(new Date(peak+offset*86400000),40,0,0)),/Solstice/);
+});
+
+test('generalist water species have no pole or equator bonus',()=>{
+  for(const id of [54,55,118,119,129,130])assert.equal(Ecology.climatePreference(Data.SPECIES_BY_ID[id]),null);
+  assert.equal(Ecology.climatePreference(Data.SPECIES_BY_ID[87]),'polar');
+  assert.equal(Ecology.climatePreference(Data.SPECIES_BY_ID[222]),'tropical');
+});
+
+test('deferred nursery eggs preserve the baby pool and the selected timer',t=>{
+  t.mock.method(Math,'random',()=>.5);
+  const egg=Ecology.createRandomEgg({areaName:'Daycare'},true);
+  assert.equal(egg.speciesId,null);
+  assert.equal(egg.totalHours,4);
+  assert.ok(egg.candidates.every(id=>PokeEco.FieldRules.eggOnly(id)));
+  assert.ok(Ecology.createRandomEgg({}).speciesId);
+});
+
+test('a swimming pool does not make a city behave like a lake',()=>{
+  const water=(biome,tags)=>table(biome,tags,{badges:0,lat:20,lon:0,tempC:22})
+    .filter(r=>r.species.types.includes('Water')).reduce((n,r)=>n+r.percent,0);
+  assert.ok(water('city',['swimming_pool'])<water('freshwater',[])/3);
+});
+
+test('one contact can wait for a follow-up without blocking another one',()=>{
+  const s=dexSave(0);
+  s.contacts={caretaker:'Care',bug_catcher:'Ben'};
+  PokeEco.FieldJobs.start(s,'bug_catcher');
+  const j=s.fieldJobs.bug_catcher;
+  j.count=j.need;
+  assert.ok(PokeEco.FieldJobs.claim(s,'bug_catcher',j.id));
+  const restored=JSON.parse(JSON.stringify(s));
+  assert.equal(PokeEco.FieldJobs.start(restored,'bug_catcher'),false);
+  assert.ok(PokeEco.FieldJobs.start(restored,'caretaker'));
+  restored.jobWait.bug_catcher.due=1;
+  assert.ok(PokeEco.FieldJobs.start(restored,'bug_catcher'));
+  assert.equal(PokeEco.FieldJobs.start(restored,'bug_catcher'),false);
 });

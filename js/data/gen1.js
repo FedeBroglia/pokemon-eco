@@ -476,6 +476,8 @@
     heal_ball:     { id: 'heal_ball',     name: 'Heal Ball',     category: 'ball', price: 300,  mult: 1.0, desc: '1.0× catch rate; fully heals caught Pokémon (V3 combat ready).' },
     safari_ball:   { id: 'safari_ball',   name: 'Safari Ball',   category: 'ball', price: 500,  mult: 1.5, desc: '1.5× classic Park Safari Zone capsule.' },
     master_ball:   { id: 'master_ball',   name: 'Master Ball',   category: 'ball', price: 0,    mult: 255, desc: '100% guaranteed catch without fail!' },
+    aim_berry:{id:'aim_berry',name:'Focus Berry',category:'berry',price:0,mult:1,pityOnEscape:2,desc:'Rewards precision. Nice, Great and Excellent throws get progressively stronger.'},
+    chef_bait:{id:'chef_bait',name:'Chef’s Bait',category:'field',price:0,desc:'Add before casting to attract Pokémon instead of lost items.'},
     razz_berry:    { id: 'razz_berry',    name: 'Razz Berry',    category: 'berry', price: 150,  mult: 1.45, pityOnEscape: 2, desc: 'Calms wild Pokémon (×1.45 catch odds, +2% Pity on escape).' },
     pinap_berry:   { id: 'pinap_berry',   name: 'Pinap Berry',   category: 'berry', price: 250,  mult: 1.0, xpMult: 1.5, pityOnEscape: 2, desc: 'Boosts Catch XP by +50% (+2% Pity on escape)!' },
     poffin:        { id: 'poffin',        name: 'Chef Poffin',   category: 'berry', price: 0,    mult: 1.25, calmTurns: 2, pityOnEscape: 3, desc: 'Chef treat! Prevents wild fleeing for 2 turns (+3% Pity) or feeds Partner for +18 Friendship.' },
@@ -525,6 +527,8 @@
   };
 
   const CHEF_RECIPES = [
+    {id:'aim_berry',name:'Focus Berry',berriesRequired:4,requireMixed:true,costPokedollars:400},
+    {id:'chef_bait',name:'Chef’s Bait',berriesRequired:2,requireMixed:false,costPokedollars:100},
     {
       id: 'poffin',
       name: 'Chef Poffin',

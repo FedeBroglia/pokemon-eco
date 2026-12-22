@@ -119,11 +119,12 @@
     const day=ms=>Math.floor((ms+(env.utcOffsetSec||0)*1000)/86400000);
     const today=s=>day(s.peak)===day(t);
     const notes=[];
-    for(const {label} of PokeEco.skyCalendar.filter(today)){
+    for(const {label,peak} of PokeEco.skyCalendar.filter(s=>today(s)||(s.label.includes('Solstice')&&Math.abs(day(s.peak)-day(t))===1))){
       if(label.includes('Equinox'))notes.push('It’s the equinox! The Sun crosses the equator today. Day and night are nearly equal.');
       if(label.includes('Solstice')){
         const summer=label.includes('June')===(env.lat>=0);
-        notes.push('It’s the '+(summer?'summer':'winter')+' solstice! Our hemisphere has its '+(summer?'longest':'shortest')+' day. Watch for '+(summer?'Solrock':'Lunatone')+'.');
+        if(!today({peak}))notes.push('The '+(summer?'summer':'winter')+' solstice is '+(peak<t?'just past':'tomorrow')+'. Keep an eye out for '+(summer?'Solrock':'Lunatone')+' while the days are near their '+(summer?'longest':'shortest')+'.');
+        else notes.push('It’s the '+(summer?'summer':'winter')+' solstice! Our hemisphere has its '+(summer?'longest':'shortest')+' day. Watch for '+(summer?'Solrock':'Lunatone')+'.');
       }
       if(label.includes('Solar'))notes.push('There’s a solar eclipse today! The Moon passes between Earth and the Sun. Only some places are in its shadow.');
       if(label.includes('Lunar'))notes.push('A lunar eclipse today! Earth’s shadow falls on the Moon. Where the Moon is above the horizon, it may look darker.');

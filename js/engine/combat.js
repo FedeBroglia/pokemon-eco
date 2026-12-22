@@ -253,13 +253,20 @@
   }
 
   // Field trainers use a roster scaled to the party average.
-  function createTrainerTeam(party, kind) {
+  const trainerDifficulty={bug_catcher:-2,breeder:-1,swimmer:0,fisherman:0,hiker:0,bird_keeper:0,ace_trainer:2};
+  function trainerLevel(party,kind,index=0,offset=trainerDifficulty[kind]??0) {
+    const levels=(party||[]).filter(Boolean).map(m=>m.level||5).sort((a,b)=>b-a);
+    const average=levels.length?levels.reduce((a,b)=>a+b)/levels.length:5;
+    const baseline=.7*average+.3*(levels[0]||5);
+    return Math.max(2,Math.min(100,Math.round(baseline)+offset+Math.min(2,index)));
+  }
+  function createTrainerTeam(party,kind,intro=false) {
     let avgLv = 6;
     if (Array.isArray(party) && party.length) {
       const sum = party.reduce(function (acc, m) { return acc + (m.level || 5); }, 0);
       avgLv = Math.max(5, Math.round(sum / party.length));
     }
-    const count = avgLv >= 16 ? 3 : 2;
+    const count = intro ? 1 : avgLv >= 16 ? 3 : 2;
     const lowPool = [10,13,11,14,46,165,167,265,283];
     const midPool = [10,13,12,15,46,48,165,193,204,267,269,290];
     const highPool = [12,15,47,49,123,127,166,168,193,214,284,291,313,314];
@@ -272,12 +279,12 @@
       bird_keeper:advanced?[17,22,85,164,277,279,334]:[16,21,84,163,276,278,333],
       ace_trainer:advanced?[26,59,65,130,197,212,282,330,359]:[25,58,63,133,215,280,328,359]
     };
-    const pool=pools[kind] || (advanced ? highPool : avgLv>=11 ? midPool : lowPool);
+    const pool=intro?[60,118,194]:pools[kind] || (advanced ? highPool : avgLv>=11 ? midPool : lowPool);
     const team = [];
     for (let i = 0; i < count; i++) {
-      const options = pool.filter(id=>!team.some(mon=>mon.speciesId===id));
+      const options = pool.filter(id=>!PokeEco.FieldRules?.paused(id)&&!team.some(mon=>mon.speciesId===id));
       const spId = options[Math.floor(Math.random() * options.length)];
-      const lv = Math.max(4, Math.min(50, avgLv - 2 + i + Math.floor(Math.random() * 2)));
+      const lv=trainerLevel(party,kind,i,intro?-3:undefined);
       const tMon = {
         uid: 'tr_' + spId + '_' + i + '_' + Date.now(),
         speciesId: spId,
@@ -615,7 +622,7 @@
     healPokemonFull: healPokemonFull,
     healPartyFull: healPartyFull,
     applyPassiveHpRegen: applyPassiveHpRegen,
-    getTypeEffectiveness: getTypeEffectiveness,
+    getTypeEffectiveness: getTypeEffectiveness, trainerLevel, trainerDifficulty,
     ringPause, computeWildCatchBonus: computeWildCatchBonus,
     createBattleUnit: createBattleUnit,
     createWildBattleMon: createWildBattleMon,

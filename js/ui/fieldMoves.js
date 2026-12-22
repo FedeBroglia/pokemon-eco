@@ -28,17 +28,17 @@
     return members.find(m=>remaining(m,move,daily)) ||
       members.find(m=>P.Ecology.getPartnerMoStatus(m,move.key).canLearn) || null;
   }
-  function check(move, partner, daily, env) {
+  function check(move, partner, daily, env, free=false) {
     const mo = P.Ecology.getPartnerMoStatus(partner, move.key);
     if (!mo.unlocked) return mo.reason;
     if (move.key === 'dig' && (env.onWater || ['freshwater','saltwater'].includes(env.biome)))
       return 'Head back to dry land to use Dig.';
-    if (!remaining(partner,move,daily))
+    if (!free && !remaining(partner,move,daily))
       return (partner.nickname || P.Data.SPECIES_BY_ID[partner.speciesId].name) + ' is tired. Rest at a Pokémon Center or try tomorrow.';
     return '';
   }
 
-  function resolve(asset, state, daily, env, table, mimic,mon) {
+  function resolve(asset, state, daily, env, table, mimic,mon,free=false) {
     if (asset.used) return;
     const move = moves[asset.kind];
     const roll = {
@@ -51,7 +51,7 @@
     };
     const result = asset.linkedEncounter ? {type:'encounter', encounter:asset.linkedEncounter} : roll[move.key]();
     asset.used = true;
-    spend(mon,move,daily);
+    if(!free) spend(mon,move,daily);
     if (move.key === 'rock_smash') P.FieldJobs.record(state,'smash');
     if (move.key === 'dig') state.stats.digsTotal = (state.stats.digsTotal || 0) + 1;
     if (result.type === 'coins') state.pokedollars += result.coins;

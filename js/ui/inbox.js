@@ -90,6 +90,7 @@
     const topics = {
       oak: [
         ['Find a Pokémon', null, 'oak-where'],
+        ['Today’s briefing',()=>P.askBriefing()],
         ['Field fact', () => Oak.phenomenon(getState())],
         ['Earning money', Progression.moneyAdvice]
       ],
@@ -376,8 +377,13 @@
       heading.append(element('strong','',staleRod ? 'Fishing survey' : title), element('small','',m.date));
       card.append(heading, P.TypeIcons.inText(element('div', '', body)));
       if(m.specimenItem)photo(card,{item:m.specimenItem});
-        photo(card,m.attachment);
-      for (const item of m.itemPhotos || []) photo(card,{item});
+        const photos=m.attachments||m.itemPhotos?.map(item=>({item}));
+        if(photos?.length){
+          const tray=element('div','reward-tray');
+          for(const item of photos) photo(tray,item);
+          card.append(tray);
+        } else photo(card,m.attachment);
+
         if(m.completedEvolution) {
           const {fromId,toId,shiny}=m.completedEvolution;
           card.classList.add('evo-done');
@@ -580,6 +586,13 @@
           hiker:['Packing light','One spare pair of socks. Best advice I ever got on the trail.']
         }[current];
         options.push(['Field advice',trainer.note]);
+        options.push(['Next challenge',({
+          swimmer:'I’m learning to turn at the buoy without losing speed. Want to race someday?',
+          breeder:'I watch who shares the last berry. It tells me a lot about a team.',
+          hiker:'Last week I thought a Geodude was my seat. We both got a surprise!',
+          ace_trainer:'I replay my losses in my head. There’s usually a turn I’d play differently.',
+          bird_keeper:'A little Taillow wakes me up before my alarm every morning.'
+        })[current]]);
         if(extra)options.push(extra);
       }
       const study = current==='oak' && getState().missions?.active?.find(m=>m.id===Missions.sleepStudy);
@@ -592,6 +605,17 @@
       $('oak-species').hidden = !lookup;
       if (lookup) return;
       choices.replaceChildren();
+      if(P.meetContact && (trainer||['bug_catcher','fisherman','nurse_joy','fossil_maniac','caretaker','chef'].includes(current))){
+        const visit=button('Meet nearby',()=>P.meetContact(current));
+        visit.disabled=!!pending;choices.append(visit);
+      }
+      if(['fossil_maniac','fisherman'].includes(current)){
+        const task=Progression.mission(getState(),current);
+        if(task&&!task.ready)options.unshift(['Next step',()=>{
+          const lead=current==='fisherman'?'Let’s see how you handle a rod. Every cast counts.':'Each clue brings us a little closer to the ancient sea.';
+          return [lead,task.detail||requests[task.id],task.progress];
+        }]);
+      }
       for (const [label, reply, id] of options) {
         const title = label === 'Ancient Pokémon' && getState().fossilLessons?.length ? 'More ancient Pokémon'
           : label === 'Fossils' && getState().fossilIndex ? 'More fossils' : label;
@@ -612,6 +636,7 @@
             if (m) return reviewMission(m);
           }
           const lines = typeof reply === 'function' ? reply() : reply;
+          if(label==='Next step')return exchange('What should I work on next?',lines,{assignment:Progression.mission(getState(),current)?.id});
           if (label === 'Ancient Pokémon') {
             const species = getState().fossilLessons.at(-1);
         const item=({138:'helix_fossil',140:'dome_fossil',142:'old_amber',345:'root_fossil',347:'claw_fossil'})[species];
@@ -648,9 +673,9 @@
       const needs = [];
       if (remaining) needs.push(remaining + ' more ' + m.type + ' ' + (remaining === 1 ? 'type' : 'types'));
       if (total) needs.push(total + ' more Pokédex ' + (total === 1 ? 'entry' : 'entries') + ' in total');
-      const next = m.ready ? 'You’ve done it! Your reward is ready.' : 'You need ' + needs.join(' and ') + '.';
+      const next = m.ready ? 'You’ve done it! Your reward is ready.' : 'Here’s your log so far. ' + m.progress + '.';
       exchange('How am I doing on the ' + m.reward + ' survey?',
-        'One day you might land a bigger one than mine! Let’s see what you’ve caught.\n' + m.progress + '\n' + next, { survey: m.id, surveyReady: m.ready });
+        'One day you might land a bigger one than mine!' + '\n' + next, { assignment:m.id, survey: m.id, surveyReady: m.ready });
     }
     function takeMission(role,m,refresh) {
       const state=getState();
@@ -680,6 +705,7 @@
       const card = action ? button('', action, 'review-mission')
         : element(completed ? 'button' : 'article', 'review-mission');
       card.dataset.mission = id;
+      if(action&&/claim|finish|collect|receive/i.test(label||''))card.classList.add('reward-ready');
       if (completed) {
         card.type = 'button';
         card.disabled = true;
@@ -758,6 +784,25 @@
       if (!kind && roles.some(role => !state.contacts?.[role]))
         list.appendChild(element('span','thread-caption','Meet trainers on the map to discover more missions.'));
       const completed = [];
+      if((!kind||kind==='oak')&&!inline&&state.battleKit){
+        for(const [name,first,last] of [['Kanto',1,151],['Johto',152,251],['Hoenn',252,386]]){
+          const id='regional_'+name;
+          const title=name+' field survey';
+          const detail='Register every available species from '+name+' in your Pokédex. Legendary and reserved species are excluded.';
+          if(state.surveys?.[id]){completed.push({id,title,detail,giver:names.oak});continue;}
+          const roster=Data.SPECIES_LIST.filter(sp=>sp.id>=first&&sp.id<=last&&!P.FieldRules.paused(sp.id)&&!P.FieldRules.reserved(sp.id));
+          const count=roster.filter(sp=>state.pokedex[sp.id]?.caught).length;
+          if(!count)continue;
+          const card={id,title,detail,giver:names.oak,progress:count+'/'+roster.length};
+          if(count===roster.length)Object.assign(card,{label:'Claim field certificate',action(){
+            if(state.surveys?.[id])return;
+            (state.surveys??={})[id]=Storage.getTodayKey();
+            Progression.addMessage(state,id,names.oak,title,'You’ve documented every available species in '+name+'! I’ve signed your field certificate.',{contact:'oak'});
+            save();refresh();
+          }});
+          missionCard(list,card);
+        }
+      }
       for(const [idx,badge] of (state.journey?.history||[]).entries()){
         if(!kind||kind==='leader_'+idx)completed.push({id:'gym_'+idx,title:badge.badge+' Badge',giver:badge.name,detail:'Earned '+badge.date});
       }

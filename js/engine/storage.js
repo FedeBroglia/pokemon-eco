@@ -82,7 +82,7 @@
     neighborhood: true,
     parks: true,
     mountains: true,
-    landmarks: true,
+    landmarks: false,
     regions: true
   };
 
@@ -105,6 +105,7 @@
       party: [],
       box: [],
       partnerUid: null,
+      fieldBattles: true,
       pokedex: {},
       bag: {
         poke_ball: 15,
@@ -603,17 +604,25 @@
     }
   }
 
+  // A save-stable random ordering prevents ties reshuffling during review.
+  function tieOrder(mon) {
+    let n=2166136261;
+    for(const ch of String(mon.uid)) n=Math.imul(n^ch.charCodeAt(0),16777619);
+    return n>>>0;
+  }
   function boxView(state, f = {}, env) {
     const data = PokeEco.Data.SPECIES_BY_ID;
     const counts = {}, best = {};
     for (const mon of [...state.party, ...state.box]) {
       const id = mon.speciesId;
       counts[id] = (counts[id] || 0) + 1;
-      if (!best[id] || mon.level > best[id].level) best[id] = mon;
+      const keep=best[id];
+      if (!keep || mon.level>keep.level || (mon.level===keep.level && !state.party.includes(keep) &&
+          tieOrder(mon)<tieOrder(keep))) best[id]=mon;
     }
     const query = (f.query || '').toLowerCase().trim().replace(/^#?0+(?=\d)/,'').replace(/^#/,'');
     const specialSize = m => m.isUltraRareSize || /huge|tiny/i.test(m.sizeCode);
-    const safe = (m,sp) => m.level < best[sp.id].level && !m.isStarter && !m.favorite && !m.nickname && !m.shiny &&
+    const safe = (m,sp) => m!==best[sp.id] && m.uid!==best[sp.id].uid && !m.isStarter && !m.favorite && !m.nickname && !m.shiny &&
       !specialSize(m) && !m.heldItem && !m.everstoneEvolved && !m.statOverrideSpeciesId && m.uid !== state.partnerUid &&
       sp.stage !== 0 && !['rare','ultra_rare'].includes(sp.rarityTier) && !sp.traits.includes('fossil_revival_only') &&
       !m.fieldStamps?.some(t => /egg|true-to-self|event/i.test(t)) && !m.isEvent && !m.isGift &&
