@@ -347,20 +347,23 @@ test('Fisherman requires a battle contact, distinct Water species and total entr
   assert.equal(Progression.claimRod(save, 'good_rod'), false);
   const waters=Data.SPECIES_LIST.filter(sp=>sp.types.includes('Water')).map(sp=>sp.id);
   const land=Data.SPECIES_LIST.filter(sp=>!sp.types.includes('Water')).map(sp=>sp.id);
-  waters.slice(0,11).forEach(register);
-  land.slice(0,18).forEach(register);
+  const practice=(count,great)=>{for(let n=0;n<count;n++)Progression.rodPractice(save,true,n<great?1:0);};
+  waters.slice(0,19).forEach(register);
+  land.slice(0,29).forEach(register);
+  practice(24,14);
   assert.equal(Progression.claimRod(save,'good_rod'),false);
-  waters.slice(11,12).forEach(register);
+  register(waters[19]);register(land[29]);
   assert.equal(Progression.claimRod(save,'good_rod'),false);
-  for(let n=0;n<4;n++) Progression.rodPractice(save,true,n===0?1:0);
+  practice(1,1);
   assert.ok(Progression.claimRod(save,'good_rod'));
   assert.equal(save.bag.fishing_lure,lures+10);
-  land.slice(18,50).forEach(register);
-  waters.slice(12,24).forEach(register);
+  land.slice(30,65).forEach(register);
+  waters.slice(20,34).forEach(register);
+  practice(49,29);
   assert.equal(Progression.claimRod(save,'super_rod'),false);
-  waters.slice(24,25).forEach(register);
+  register(waters[34]);
   assert.equal(Progression.claimRod(save,'super_rod'),false);
-  for(let n=0;n<9;n++) Progression.rodPractice(save,true,n<3?1:0);
+  practice(1,1);
   assert.ok(Progression.claimRod(save,'super_rod'));
   assert.equal(Progression.nextRod(save), undefined);
   assert.equal(save.bag.fishing_lure, lures + 15); // five with each rod
@@ -1668,5 +1671,99 @@ test('idle lessons require a claim in sequence and honor old session history',()
     assert.ok(idle.unlocked(migrated,'trail_hike'));
   }finally{
     if(old===undefined)delete global.localStorage;else global.localStorage=old;
+  }
+});
+
+require('../js/engine/opening.js');
+const {Opening}=PokeEco;
+
+test('new and migrated openings keep their separate inventories and one read receipt',()=>{
+  const s=dexSave(1);
+  Opening.attach(s,true);
+  assert.equal(s.bag.poke_ball,0);
+  Opening.tick(s,4.9);
+  assert.equal(s.pokenavInbox.length,0);
+  Opening.tick(s,.1);
+  assert.equal(s.opening.stage,'mail');
+  Opening.tick(s,20);
+  assert.equal(s.pokenavInbox.length,1);
+  const [m]=s.pokenavInbox;
+  assert.equal(m.assignment,'dex_main');
+  Progression.openMission(s,m);
+  Progression.openMission(s,m);
+  assert.equal(s.bag.poke_ball,15);
+  assert.equal(s.bag.razz_berry,1);
+  Opening.tick(s,4);
+  assert.equal(s.opening.stage,'sent');
+  Opening.tick(s,1);
+  assert.equal(s.opening.stage,'pidgey');
+  assert.equal(Progression.finishBattle(s,'wild','caught'),false);
+  assert.equal(s.bag.revive,0);
+  const existing=dexSave(80);
+  existing.bag.poke_ball=123;existing.bag.super_rod=1;
+  Opening.attach(existing);
+  assert.equal(Opening.guided(existing),false);
+  assert.equal(existing.bag.poke_ball,123);
+  assert.equal(existing.bag.super_rod,1);
+  assert.equal(Progression.canBuy(existing,'revive'),true);
+  assert.equal(PokeEco.FieldJobs.start(existing,'oak'),false);
+});
+test('first visitor ordering, whole-party exception, once per wipe roll and one medical gift',()=>{
+  const s=dexSave(2);
+  Opening.attach(s);
+  s.party=[{hp:1},{hp:3}];s.fisherIntroPending=true;
+  Opening.tick(s,9);assert.equal(Opening.visitor(s),undefined);
+  Opening.tick(s,1);s.opening.current=Opening.visitor(s);
+  assert.equal(s.opening.current,'fisherman');
+  s.party[0].hp=0;Opening.health(s);
+  assert.equal(Opening.visitor(s),'fisherman');
+  s.party[1].hp=0;Opening.health(s);
+  assert.equal(Opening.visitor(s),'nurse_joy');
+  assert.equal(s.bag.potion,0);
+  s.party.forEach(p=>p.hp=10);
+  assert.equal(Opening.healed(s,'Joy').kit,true);
+  assert.equal(Opening.visitor(s),'fisherman');
+  s.party.forEach(p=>p.hp=0);
+  Opening.health(s,()=>.9);
+  Opening.health(s,()=>{throw Error('reroll');});
+  assert.equal(s.opening.nurse,null);
+  s.party[0].hp=5;Opening.health(s);
+  s.party[0].hp=0;Opening.health(s,()=>.1);
+  assert.equal(s.opening.nurse,'rescue');
+  assert.equal(Opening.healed(s,'Joy').kit,false);
+  assert.equal(s.bag.potion,5);assert.equal(s.bag.revive,4);
+});
+test('regional certificates include reserved Pokémon and are awarded once',()=>{
+  const s=dexSave(150);
+  Opening.attach(s);
+  assert.equal(Opening.certificates(s),false);
+  s.pokedex[151].caught=true;
+  assert.equal(Opening.certificates(s),true);
+  assert.equal(Opening.certificates(s),false);
+  assert.ok(s.surveys.regional_Kanto);
+  assert.equal(s.pokenavInbox.filter(m=>m.id==='regional_Kanto').length,1);
+});
+test('Oak sends one early Everstone even with an independent stone in the Bag',()=>{
+  for(const speciesId of [1,25,90]){
+    const s=dexSave(2);
+    Opening.attach(s,true);Opening.stage(s,'free');
+    s.bag.everstone=1;
+    const mon={uid:'a',level:14,speciesId};
+    s.party=[mon];s.partnerUid='a';
+    Progression.reportEvolutions(s,{time:'day'});
+    assert.equal(s.bag.everstone,1);
+    mon.level=15;Progression.reportEvolutions(s,{time:'day'});
+    assert.equal(s.bag.everstone,2);
+    mon.level=16;Progression.reportEvolutions(s,{time:'day'});
+    assert.equal(s.bag.everstone,2);
+    assert.equal(s.pokenavInbox.filter(m=>m.id==='oak_everstone').length,1);
+  }
+});
+
+test('every starter has a usable damaging move in the opening',()=>{
+  for(const id of [1,4,7,152,155,158,252,255,258]){
+    const mon=Ecology.createStarterPokemon(id,{time:'day'});
+    Combat.ensureCombatState(mon);
+    assert.ok(mon.moves.some(m=>m.pp>0&&PokeEco.CombatData.MOVES[m.id]?.power>0));
   }
 });

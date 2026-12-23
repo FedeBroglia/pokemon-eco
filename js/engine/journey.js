@@ -37,6 +37,7 @@
   }
   const met=rows=>rows.filter(x=>x.value===x.n).length;
   function record(s,event,id){
+    if(s?.opening)return;
     if(!s?.started) return;
     const j=init(s);
     if(j.count>=8)return;

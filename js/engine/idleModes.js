@@ -132,6 +132,7 @@
   const unlocked=(s,id)=>!!s.idleUnlocks?.includes(id);
   const frequency=id=>lessons.find(row=>row[0]===id)?.[2];
   function nextLesson(s){
+    if(s?.opening)return null;
     const row=lessons.find(([id])=>!unlocked(s,id));
     if(!row || !s.started)return null;
     const [id,goal,limit]=row,mode=MODE_META[id],count=PokeEco.Progression.caught(s);

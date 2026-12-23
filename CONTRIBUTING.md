@@ -199,3 +199,10 @@ Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `g
 - [ ] Check ready missions with a read Inbox and simultaneous messages. Use the shared notice animation for all unlocks and reward controls. Verify item labels and quantities on Oak’s old and new gift messages.
 - [ ] Verify evolution hints, alerts and stone consumption at levels 15 and 16. Test non-stone branches independently.
 - [ ] Check fast following, nest pursuit from both sides, the Headbutt handoff, catch assists and manual Master Ball throws against attacking opponents.
+
+### Opening and progression checks
+
+- [ ] Test a fresh profile, a resumed lesson and a save without opening data. Before Oak’s message is read, verify zero field objects, ambient visitors, reward mail and background return spawns.
+- [ ] Test every starter’s first attack, interrupted throws, one-time rewards, Pokédex registration and the farewell. Check persistent visitors while moving, reloading and healing after a wipeout.
+- [ ] Keep the PokéNav landing page on RADAR. Finish every new contact with the shared confirmation and sound. Guard dormant quest sources, UI and progress together.
+- [ ] Use free overworld time for pacing. Verify both rod chapters independently, regional certificates including reserved species, and friendship before and after the Caretaker.

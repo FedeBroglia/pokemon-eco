@@ -103,7 +103,7 @@
       ],
       caretaker: [
         ['Friendship', () => Oak.friendship(getPartner()), 'caretaker-friendship'],
-        ['A day in care', ['A little play, a little rest, and plenty of attention. I take one Pokémon at a time for 24 hours.', 'We’ll train at a pace that suits your Pokémon, even while you’re resting. I’ll message you when it’s ready to come home.']]
+        ['Building trust', ['Let your partner walk with you. When it looks tired, take a break and share a berry from its summary.']]
       ],
       fisherman: [
         ['Casting a line', ['Watch the water. See those little rings? That’s where I’d cast.', 'One lure per cast. The Mart sells them singly or in packs of five once you’ve earned a rod.']],
@@ -111,7 +111,7 @@
       ],
       bug_catcher: [
         ['Where to look', ['I found a Caterpie on my SOCK once!', 'Try the woods after rain. Check under the leaves, too. That’s where the really tiny ones hide!']],
-        ['Bug survey', 'Can I see your Pokédex? I’ve got a whole notebook to fill!']
+        ['Sketchbook', 'I’m drawing every Bug type I meet. Wurmple keeps crawling off the page!']
       ],
       nurse_joy: [
         ['A fainted friend', ['First things first. Let your little friend catch its breath.', 'A Revive restores half its health. Then you can use a Potion.']],
@@ -120,13 +120,13 @@
       fossil_maniac: [
         ['Ancient Pokémon', () => fossilLesson(getState())],
         ['Fossils', () => specimen(getState())],
-        ['Fossil research', () => [getState().fieldJobs?.fossil_maniac?.detail || 'A fossil is a clue to what used to live here. Even a tiny mark in stone can tell us how a Pokémon moved!', 'Save your money. You won’t find fossils at the Mart or among your party’s finds.']]
+        ['Fossil research', () => ['Even a tiny impression in stone can tell us where an ancient Pokémon lived.']]
       ]
     };
     const requests = {
       old_rod: 'My old rod has seen me through a lot. Show me one Water species in your Pokédex and I’ll know you’re serious.',
-      good_rod: 'Had your fill of Magikarp? My Good Rod can reach Carvanha and Chinchou. It’s yours once you’ve registered ' + Progression.rods.good_rod + ' species, including ' + Progression.waterGoals.good_rod + ' different Water types.',
-      super_rod: 'This one goes deep enough for Whiscash and Clamperl! Show me ' + Progression.rods.super_rod + ' species, including ' + Progression.waterGoals.super_rod + ' different Water types, and it’s yours.',
+      good_rod: 'Had your fill of Magikarp? My Good Rod can reach Carvanha and Chinchou. It’s yours once you’ve registered ' + Progression.rods.good_rod + ' species, including ' + Progression.waterGoals.good_rod + ' different Water types. Hook 25 Pokémon and make 15 Great casts or better.',
+      super_rod: 'This one goes deep enough for Whiscash and Clamperl! Show me ' + Progression.rods.super_rod + ' species, including ' + Progression.waterGoals.super_rod + ' different Water types. With your Good Rod, hook 50 Pokémon and make 30 Great casts or better.',
       bug_survey: 'Can I peek at your Pokédex? I need three different Bug Pokémon for my notebook!'
     };
     let current = null, view = 'messages', limit = 12, previousScroll = 0;
@@ -206,19 +206,14 @@
       const state = getState();
       if (kind === 'oak') {
         const active = Missions.getOverview(state).active.filter(e => (e.def.giver || names.oak) === names.oak);
+        if(state.opening&&!['waiting','mail'].includes(state.opening.stage))active.push({id:'dex_main',readyToClaim:false});
         const lesson=P.IdleModes.nextLesson(state);
         if(lesson)active.push({readyToClaim:lesson.ready});
         const task=Progression.mission(state,'oak');
         if(task)active.push({readyToClaim:task.ready});
-        const certificate=state.battleKit&&['Kanto','Johto','Hoenn'].some((name,i)=>{
-          if(state.surveys?.['regional_'+name])return false;
-          const low=[1,152,252][i],high=[151,251,386][i];
-          return Data.SPECIES_LIST.every(sp=>sp.id<low||sp.id>high||state.pokedex?.[sp.id]?.caught||P.FieldRules.paused(sp.id)||P.FieldRules.reserved(sp.id));
-        });
-        const training=state.journey?.active && !state.journey.count && !state.journey.met && !state.journey.invited;
-        return {active,ready:certificate||training||active.some(e=>e.readyToClaim || (e.inst && Missions.stageOf(e.inst)?.done))};
+        return {active,ready:active.some(e=>e.readyToClaim || (e.inst && Missions.stageOf(e.inst)?.done))};
       }
-      if(kind==='leader_'+state.journey?.count)return {active:[P.Journey.view(state)],ready:false};
+
       const m = Progression.mission(state, kind);
       return { active: m ? [m] : [], ready: m?.ready&&!m.blocked };
     }
@@ -390,6 +385,7 @@
     }
     function askVisit(){
       if(pending)return;
+      if(current==='nurse_joy'&&P.nurseAvailability?.())return exchange('Could we meet nearby?',P.nurseAvailability());
           for(const m of messages(current))delete m.visitFee;
           const fee=P.visitFee(current);
           exchange('Could we meet nearby?',fee?'Do you want to meet nearby for ₽'+fee+'?':'I’m close by! Shall I come over for free?',{visitFee:fee});
@@ -473,7 +469,7 @@
         else line.append(branches);
         card.append(line,button('View evolution',()=>openEvolution(m.monUid),'primary-btn evolution-ready'));
       }
-      if ((m.missionId || m.id==='sleep_ready') && !pending) {
+      if (!getState().opening&&(m.missionId || m.id==='sleep_ready') && !pending) {
         const inst = getState().missions?.active?.find(a=>a.id===(m.missionId || Missions.sleepStudy));
         const stage = Missions.stageOf(inst);
         if (stage?.done && (stage.index === m.stage || (m.id==='sleep_ready' && stage.last))) card.appendChild(button(stage.last ? 'Finish research' : 'Next stage →', () => {
@@ -498,14 +494,14 @@
       }
 
       if (m.completed) card.prepend(element('strong', 'thread-caption', 'Mission complete'));
-      if (!hasCard && m.contact && !m.exchange && Progression.roles[m.contact]) {
+      if (!getState().opening&&!hasCard && m.contact && !m.exchange && Progression.roles[m.contact]) {
         if (!Progression.mission(getState(),current) && !Progression.trainers[current]) card.appendChild(button('See missions', () => {
           if (pending) return;
           read(m);
           showMissions();
         }));
       }
-      if(m.visitFee!=null && !pending && P.meetContact){
+      if(current==="nurse_joy"&&m.visitFee!=null && !pending && P.meetContact){
         const answer=yes=>{
           if(pending || m.visitFee==null || current!==m.contact)return;
           const fee=m.visitFee;
@@ -634,6 +630,7 @@
       const lookup = view === 'species';
       const choices = $('thread-actions');
       const options = [...(topics[current] || [])];
+      if(P.Opening?.guided(getState()))options.length=0;
       const trainer=Progression.trainers[current];
       if(current.startsWith('leader_')){
         const index=Number(current.slice(7));
@@ -659,17 +656,17 @@
         })[current]]);
         if(extra)options.push(extra);
       }
-      const study = current==='oak' && getState().missions?.active?.find(m=>m.id===Missions.sleepStudy);
+      const study = !getState().opening&&current==='oak' && getState().missions?.active?.find(m=>m.id===Missions.sleepStudy);
       if (study) options.splice(1,0,['Research tip',()=>Missions.stageOf(study)]);
       $('thread-back').setAttribute('aria-label', view !== 'messages' ? 'Back to chat' : inDex() ? 'Back to entry' : 'Back to contacts');
-      $('thread-missions').hidden = view !== 'messages' || current === 'reports';
+      $('thread-missions').hidden = view !== 'messages' || !['oak','fisherman'].includes(current)||P.Opening?.guided(getState());
       $('thread-missions').disabled = !!pending;
       $('thread-composer').hidden = view === 'missions' || !options.length;
       $('thread-topics').hidden = lookup;
       $('oak-species').hidden = !lookup;
       if (lookup) return;
       choices.replaceChildren();
-      if(P.meetContact && (trainer||['bug_catcher','fisherman','nurse_joy','fossil_maniac','caretaker','chef'].includes(current))){
+      if(P.meetContact && current==='nurse_joy' && getState().party.every(m=>m.hp<=0)){
         const visit=button('Meet nearby',askVisit);
         visit.disabled=!!pending;choices.append(visit);
       }
@@ -798,6 +795,12 @@
       const refresh = () => inline ? renderThread() : kind ? showMissions() : missionList(list);
       const roles = Progression.questRoles;
       if(!kind||kind==='oak'){
+        if(state.opening && (inline||!['waiting','mail'].includes(state.opening.stage))){
+          const n=Progression.caught(state);
+          missionCard(list,{id:'dex_main',giver:'Professor Oak · Main mission',title:'Complete the Pokédex',
+            detail:'Register every species. Catching and evolving both count.',
+            progress:Progression.nextUnlock(state)+' · '+n+'/386',completed:n===386});
+        }
         const next=P.IdleModes.nextLesson(state);
         if(next)missionCard(list,{...next,giver:'Professor Oak · Main mission',
           label:next.ready?'Unlock '+P.IdleModes.MODE_META[next.modeId].name:null,
@@ -807,7 +810,7 @@
             }
           }:null});
       }
-      if(!kind||kind==='leader_'+state.journey?.count||(kind==='oak'&&!state.journey?.count&&!state.journey?.met)){
+      if(!state.opening&&(!kind||kind==='leader_'+state.journey?.count||(kind==='oak'&&!state.journey?.count&&!state.journey?.met))){
         const gym=P.Journey.view(state);
         missionCard(list,{...gym,action:gym.match?()=>P.meetGym(gym.match):null});
       }
@@ -865,33 +868,14 @@
         }
         missionCard(list,card);
       }
-      if (!kind && roles.some(role => !state.contacts?.[role]))
-        list.appendChild(element('span','thread-caption','Meet trainers on the map to discover more missions.'));
+
       const completed = [];
       if(!kind||kind==='oak')for(const id of state.idleUnlocks||[]){
         const mode=P.IdleModes.MODE_META[id];
         if(mode)completed.push({id:'idle_'+id,title:'Field lesson · '+mode.name,giver:names.oak,
           detail:mode.desc+' '+P.IdleModes.frequency(id)+'.'});
       }
-      if((!kind||kind==='oak')&&!inline&&state.battleKit){
-        for(const [name,first,last] of [['Kanto',1,151],['Johto',152,251],['Hoenn',252,386]]){
-          const id='regional_'+name;
-          const title=name+' field survey';
-          const detail='Register every available species from '+name+' in your Pokédex. Legendary and reserved species are excluded.';
-          if(state.surveys?.[id]){completed.push({id,title,detail,giver:names.oak});continue;}
-          const roster=Data.SPECIES_LIST.filter(sp=>sp.id>=first&&sp.id<=last&&!P.FieldRules.paused(sp.id)&&!P.FieldRules.reserved(sp.id));
-          const count=roster.filter(sp=>state.pokedex[sp.id]?.caught).length;
-          if(!count)continue;
-          const card={id,title,detail,giver:names.oak,progress:count+'/'+roster.length};
-          if(count===roster.length)Object.assign(card,{label:'Claim field certificate',action(){
-            if(state.surveys?.[id])return;
-            (state.surveys??={})[id]=Storage.getTodayKey();
-            Progression.addMessage(state,id,names.oak,title,'You’ve documented every available species in '+name+'! I’ve signed your field certificate.',{contact:'oak'});
-            save();refresh();
-          }});
-          missionCard(list,card);
-        }
-      }
+
       for(const [idx,badge] of (state.journey?.history||[]).entries()){
         if(!kind||kind==='leader_'+idx)completed.push({id:'gym_'+idx,title:badge.badge+' Badge',giver:badge.name,detail:'Earned '+badge.date});
       }

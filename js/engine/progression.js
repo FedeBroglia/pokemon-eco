@@ -13,11 +13,12 @@
     full_heal: 85, revive: 'battle', hyper_potion: 100, max_potion: 160,
     fishing_lure: 'rod', fishing_lure_pack: 'rod', repel: 0, super_repel: 60, honey_lure: 70
   };
-  const rods = { old_rod: 1, good_rod: 30, super_rod: 75 };
+  const rods = { old_rod: 1, good_rod: 50, super_rod: 100 };
   function caught(save) {
     return Data.SPECIES_LIST.reduce((n, sp) => n + (save.pokedex?.[sp.id]?.caught ? 1 : 0), 0);
   }
   function canBuy(save, id) {
+    if(global.PokeEco.Opening?.guided(save))return false;
     if (!save?.started || !Object.prototype.hasOwnProperty.call(stock, id)) return false;
     if (stock[id] === 'battle') return !!save.battleKit;
     if (stock[id] === 'rod') return Object.keys(rods).some(key => save.bag[key] > 0);
@@ -84,7 +85,7 @@
     const inventory = Object.keys(save.bag).filter(id => (id.endsWith('_stone') || id === 'linking_cord' || id === 'prism_scale') && save.bag[id]>0).sort().join(',');
     const conditions = inventory + '/' + env?.time;
     const partner=save.party?.find(m=>m.uid===save.partnerUid)||save.party?.[0];
-    if(!save.everstoneGifted)save.everstoneGifted=!!(save.bag.everstone||[...(save.party||[]),...(save.box||[])].some(m=>m?.everstoneGifted||m?.everstoneEvolved||m?.heldItem==='everstone')||save.pokenavInbox?.some(m=>m.id?.startsWith('everstone_gift_')));
+    if(save.everstoneGifted==null)save.everstoneGifted=!!(save.bag.everstone||[...(save.party||[]),...(save.box||[])].some(m=>m?.everstoneGifted||m?.everstoneEvolved||m?.heldItem==='everstone')||save.pokenavInbox?.some(m=>m.id?.startsWith('everstone_gift_')));
     const removed = new Set((save.pokenavInbox || []).filter(m=>m.evolutionReport).map(m=>m.monUid));
     let changed = false;
     for (const group of [save.party,save.box]) for (const mon of group || []) {
@@ -108,9 +109,23 @@
       const inputs = [mon===partner,stage,mon.level,mon.friendship,mon.heldItem,mon.nature,conditions].join(':');
       if (checkedEvolution.get(mon) === inputs) continue;
       checkedEvolution.set(mon,inputs);
-      const ready = global.PokeEco.Ecology.getEvolutionOptions(mon,save.bag,env).filter(o=>o.ready);
-      const gift=ready.length&&partner===mon&&!save.everstoneGifted;
-      if(gift){save.everstoneGifted=true;save.bag.everstone=1;}
+      const options = global.PokeEco.Ecology.getEvolutionOptions(mon,save.bag,env);
+      const ready=options.filter(o=>o.ready);
+      const next=options.map(({rule})=>rule.stone||rule.item?.endsWith('_stone')?16:rule.level)
+        .filter(Boolean).sort((a,b)=>a-b)[0];
+      const gift=partner===mon&&!save.everstoneGifted&&(save.opening&&next?mon.level>=next-1:ready.length>0);
+      if(gift){
+        save.everstoneGifted=true;
+        addStock(save,'everstone',1);
+        const name=mon.nickname||Data.SPECIES_BY_ID[mon.speciesId].name;
+        const stone=options.some(o=>o.rule.stone||o.rule.item?.endsWith('_stone'));
+        const when=next&&mon.level<next?'At level '+next+', ':'';
+        const how=stone?' can evolve with a matching stone at level 16 or above.':
+          next?' can evolve'+(ready.length||mon.level<next?'':' when the other conditions are right')+'.':' is ready to evolve!';
+        addMessage(save,'oak_everstone','Professor Oak','A choice for your partner',
+          (stone?'':when)+name+how+' Evolution is your choice. I’ve sent you an Everstone. Choose Keep appearance in your Pokémon’s summary to gain evolved stats while keeping its familiar look. You still need any required items.',
+          {contact:'oak',attachments:[{item:'everstone',qty:1,gift:true}]});
+      }
       const previous = mon.evolutionNotice || [];
       const available = ready.map(o=>o.toId);
       const newlyReady = ready.some(o=>!previous.includes(o.toId));
@@ -123,7 +138,7 @@
       if (!available.length) continue;
       const name = mon.nickname || Data.SPECIES_BY_ID[mon.speciesId].name;
       addMessage(save,id,'PokéNav Reports','Ready to evolve!',
-        name + ' (Lv. ' + mon.level + ') can evolve into ' + ready.map(o=>o.toName).join(' or ') + '!' + (gift?' Your partner brought you an Everstone. You can keep its appearance and gain evolved stats.':''),
+        name + ' (Lv. ' + mon.level + ') can evolve into ' + ready.map(o=>o.toName).join(' or ') + '!',
         {contact:'reports',evolutionReport:true,monUid:mon.uid,read:!gift&&!newlyReady});
     }
     removed.delete(save.caretakerStay?.mon?.uid);
@@ -148,7 +163,7 @@
   function nextRod(save) {
     return Object.keys(rods).find(id => !(save.bag[id] > 0));
   }
-  const waterGoals = { old_rod: 1, good_rod: 12, super_rod: 25 };
+  const waterGoals = { old_rod: 1, good_rod: 20, super_rod: 35 };
   const trainers = {
     swimmer: {name:'Swimmer',sheet:'swimmer_m',hello:'I was aiming for one more lap. How about a battle instead?',bye:'You left me in your wake!',note:'Look for ripples just off the beach. I’ll keep an eye out for good swimming spots!'},
     hiker: {name:'Hiker',sheet:'hiker',hello:'See that ridge? I’ve been climbing since dawn! Got time for a battle?',bye:'Whew! Twice as tough as the climb!',note:'If you hear a hollow sound when you break a rock, take a closer look.'},
@@ -190,6 +205,7 @@
     if(extra?.starts)(save.missionMail??={})[extra.starts]=messageId;
   }
   function openMission(save,m){
+    PokeEco.Opening?.read(save,m);
     const id=m.starts;
     if(!id || save.missionMail?.[id]!==m.id)return;
     delete save.missionMail[id];
@@ -214,6 +230,7 @@
     return true;
   }
   function finishBattle(save, mode, outcome) {
+    if(save.opening)return false;
     if (!save.started || save.battleKit || !['wild','trainer'].includes(mode) || !(['win','loss'].includes(outcome) || (mode === 'wild' && outcome === 'caught'))) return false;
     save.battleKit = true;
     addStock(save, 'potion', 5);
@@ -244,6 +261,7 @@
     save.contacts ||= {};
     const sender = roles[npc.kind] + ' ' + npc.name;
     save.contacts[npc.kind] = sender;
+    if(save.opening)return true;
     if (trainers[npc.kind]) {
       queueContact(save, 'met_'+npc.kind,sender,'New contact',trainers[npc.kind].note,{contact:npc.kind});
       return true;
@@ -273,7 +291,7 @@
     const count = countType(save, type);
     const registered = caught(save);
     const reward = Data.ITEMS[id].name;
-    const chapter = id==='good_rod'?[4,1]:id==='super_rod'?[9,3]:[0,0];
+    const chapter = id==='good_rod'?[25,15]:id==='super_rod'?[50,30]:[0,0];
     const log=save.rodLog?.[id]||{landed:0,casts:0};
     const ready = !waiting(save,id) && count>=need && registered>=total && log.landed>=chapter[0] && log.casts>=chapter[1];
     const progress = type + ' species ' + Math.min(count, need) + '/' + need +
@@ -287,7 +305,7 @@
     const first = !canBuy(save, 'fishing_lure');
     save.bag[id] = 1;
     addStock(save, 'fishing_lure', 5);
-    if (first) addMessage(save, 'oak_rod_stock', 'Professor Oak', 'Fishing Lures unlocked',
+    if (first&&!save.opening) addMessage(save, 'oak_rod_stock', 'Professor Oak', 'Fishing Lures unlocked',
       'Your first rod! The Mart now sells Fishing Lures individually and in packs of five. Use one lure per cast at ripples.',{attachment:{item:'fishing_lure'}});
     return true;
   }
@@ -303,9 +321,9 @@
   }
   // Permanent receipts are independent of inbox retention and current inventory.
   function sync(save) {
-    if (!save?.started) return false;
+    if (!save?.started||PokeEco.Opening?.guided(save)) return false;
     const registered = caught(save);
-    let changed = false;
+    let changed = save.opening ? PokeEco.Opening.certificates(save) : false;
     save.dexGifts ||= {};
     const gifts=[];
     for (const [id, n] of milestones()) {
@@ -322,8 +340,8 @@
       const first=gifts[0];
       addMessage(save,'gift_'+first.item,'Professor Oak',gifts.length>1?'New supplies at the Mart':first.name+' unlocked',
         'You’ve registered '+registered+' species! I put '+(gifts.length>1?'one of each':'one')+' in your Bag. '+
-        gifts.map(g=>g.name+' — '+g.explanation).join(' '),
-        {attachment:{item:first.item},attachments:gifts.map(g=>({item:g.item,qty:1}))});
+        gifts.map(g=>g.name+' — '+g.explanation).join(' ')+(save.opening?' '+nextUnlock(save):''),
+        {assignment:save.opening?'dex_main':undefined,attachment:{item:first.item},attachments:gifts.map(g=>({item:g.item,qty:1}))});
     }
     for(const role of PokeEco.FieldJobs.roles) {
       if(PokeEco.FieldJobs.start(save,role)) changed=true;
@@ -346,7 +364,7 @@
     return (next[1] - n) + ' more ' + (next[1]-n === 1 ? 'entry' : 'entries') + ' for ' + names.join(', ') + ' · ' + n + '/' + next[1];
   }
   function rodPractice(s,landed,quality){
-    const id=nextRod(s);if(!id||waiting(s,id)||id==="old_rod")return;
+    const id=nextRod(s);if(!id||(!s.opening&&waiting(s,id))||id==="old_rod")return;
     const log=((s.rodLog??={})[id]??={landed:0,casts:0});
     if(landed)log.landed++;
     if(quality>=.4/.84)log.casts++;

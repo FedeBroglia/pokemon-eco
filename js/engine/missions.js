@@ -160,6 +160,7 @@
    * and advance any matching active mission steps. Returns array of newly completed mission IDs.
    */
   function recordEvent(state, eventType, payload) {
+    if(state?.opening)return;
     if (!state || !eventType) return [];
     const ms = ensureMissionState(state);
     if (!ms.active.length) return [];
@@ -233,7 +234,7 @@
   function getOverview(state) {
     const ms = ensureMissionState(state);
     return {
-      active: ms.active.map(function (inst) {
+      active: (state.opening?[]:ms.active).map(function (inst) {
         const def = REGISTRY[inst.id] || null;
         return {
           inst: inst,
@@ -274,6 +275,7 @@
   });
 
   function observeCastform(state, sp) {
+    if(state?.opening)return false;
     if (!state?.started || sp?.id!==351) return false;
     if(!state.missions?.active?.some(m=>m.id===forecastStudy) &&
        PokeEco.FieldJobs?.sideCount(state)>=PokeEco.FieldJobs?.limit)return false;
