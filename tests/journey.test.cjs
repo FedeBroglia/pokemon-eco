@@ -337,6 +337,12 @@ test('Seven independent grass anchors share one interaction and despawn together
   require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../js/ui/nestScene.js'),'utf8'),{
     window:{PokeEco:ns},Image:class {decode(){return new Promise(()=>{})}}
   });
+  const style={getPropertyValue:k=>style[k],setProperty:(k,v)=>style[k]=v};
+  for(const ppm of [4,12]){
+    const map={getBearing:()=>90,project:([x,y])=>({x:-y*111320*ppm})};
+    ns.NestScene.sizeTuft(map,{style},0,0);
+    assert.equal(+style['--tuft-scale']*32,7*ppm);
+  }
   const site={lat:-34,lon:-58}, taps=[],live=new Set(),active=new Set();
   const group=ns.NestScene.place(site,(lat,lon,html,{onClick})=>{
     taps.push(onClick);
@@ -584,8 +590,8 @@ test('mapped gardens and rose beds keep paths, playgrounds and water clear',()=>
   assert(!layers.some(l=>/windows|horizon/.test(l.id)));
 });
 
-test('close flowers fade smoothly between six and fourteen metres',()=>{
+test('close flowers fade smoothly between 30 and 45 metres',()=>{
   const {bloomVisibility}=PokeEco.GbaAssets;
-  assert.deepEqual([0,6,10,14,20].map(bloomVisibility),[0,0,.5,1,1]);
-  for(let m=6;m<14;m+=.25)assert(bloomVisibility(m)<bloomVisibility(m+.25));
+  assert.deepEqual([0,30,37.5,45,90].map(bloomVisibility),[0,0,.5,1,1]);
+  for(let m=30;m<45;m+=.25)assert(bloomVisibility(m)<bloomVisibility(m+.25));
 });

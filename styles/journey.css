@@ -1,6 +1,6 @@
 
 :root {--action-primary:#1559A6}
-body button:is(.primary-btn,.evolution-ready):enabled:not(.new-content), #btn-fishing-reel:enabled,.review-mission:enabled .mission-cta:not(.new-content) {
+body button:is(.primary-btn,.evolution-ready):enabled:not(.new-content),.review-mission:enabled .mission-cta:not(.new-content) {
   background:var(--action-primary)!important;color:#fff!important;
 }
 .clear-search {padding:5px 8px;font-size:12px;white-space:nowrap}
@@ -15,7 +15,7 @@ body button:is(.primary-btn,.evolution-ready):enabled:not(.new-content), #btn-fi
   display:block; padding:0; border:0; background:transparent!important; box-shadow:none!important;
   position:relative; isolation:isolate; transform-origin:50% 100%;
   width:32px; min-width:0; height:32px; min-height:0; pointer-events:auto; cursor:pointer;
-  transform:scale(calc(var(--map-zoom-scale,1) * var(--perspective,1)));
+  transform:scale(var(--tuft-scale,var(--map-zoom-scale,1)));
 }
 button.nest-patch:is(:hover,:focus,:active) {background:transparent!important;filter:none;box-shadow:none!important}
 .nest-patch i {

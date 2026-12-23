@@ -29,6 +29,18 @@
   // Offsets in metres. Each tuft has its own ground anchor, perspective and
   // depth order. Only the centre is a tab stop. Every tuft opens the same nest.
   const offsets=[[0,0],[-8.4,1.2],[8.2,-.9],[-4.7,8.4],[4,7.6],[-3.5,-7.7],[5.3,-8.6]];
+  const leafBurst='<div class="wild-spawn-leaves" aria-hidden="true">'+
+    [1,2,3,4,5].map(i=>'<span class="spawn-leaf lf-'+i+'"></span>').join('')+'</div>';
+  function scatterLeaves(group){
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    // Reuse the land-spawn burst, spread across the patch.
+    for(const index of [0,3,6]){
+      const tuft=group.parts[index].marker.getElement().firstElementChild;
+      tuft.insertAdjacentHTML('beforeend',leafBurst);
+      const burst=tuft.lastElementChild;
+      setTimeout(()=>burst.remove(),930);
+    }
+  }
   function sway(tuft){
     tuft.style.setProperty('--sway-time',(2+Math.random()*2.5)+'s');
     tuft.style.setProperty('--sway-phase',(-Math.random()*4)+'s');
@@ -131,6 +143,7 @@
         toss.hidden=true;
         s.marker.activate();
         s.activated=true;
+        scatterLeaves(s.marker);
         hint.textContent='The grass is rustling!';
         s.timer=setTimeout(close,950);
       }
@@ -156,5 +169,14 @@
     document.addEventListener('visibilitychange',()=>{if(document.hidden&&session)close();});
     return {open,cancel,get active(){return !!session;}};
   }
-  P.NestScene={place,create};
+  // One tuft spans seven metres across the ground at its own anchor. Project
+  // perpendicular to the view so pitch foreshortens the patch, not each blade.
+  function sizeTuft(map,el,lon,lat,at=map.project([lon,lat])){
+    const angle=map.getBearing()*Math.PI/180;
+    const edge=map.project([lon+7*Math.cos(angle)/(111320*Math.cos(lat*Math.PI/180)),
+      lat-7*Math.sin(angle)/111320]);
+    const scale=(Math.max(14,Math.abs(edge.x-at.x))/32).toFixed(3);
+    if(el.style.getPropertyValue('--tuft-scale')!==scale)el.style.setProperty('--tuft-scale',scale);
+  }
+  P.NestScene={place,create,leafBurst,sizeTuft};
 })(window.PokeEco);

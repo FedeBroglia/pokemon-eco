@@ -130,10 +130,10 @@ img.ball-sheet { object-fit:cover; object-position:50% 0%; image-rendering:pixel
 .step-wake {
   width:36px;height:36px;background-image:url('../assets/field/step-wake.png');
   background-size:500% 100%;transform-origin:center;
-  animation:field-step .77s steps(4,end) forwards;
+  animation:field-step 1.35s steps(4,end) forwards;
 }
 @keyframes field-step {
-  0% {background-position:0 100%;opacity:.94}
+  0% {background-position:0 100%;opacity:.752}
   84%,100% {background-position:100% 100%}
   100% {opacity:0}
 }

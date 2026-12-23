@@ -104,7 +104,7 @@
       caretaker: [
         ['Friendship', () => Oak.friendship(getPartner()), 'caretaker-friendship'],
         ['Building trust', ['Let your partner walk with you. When it looks tired, take a break and share a berry from its summary.']],
-        ['A day in care','I can look after three Pokémon at once. Each gets a full day of training, a good meal and a quiet place to rest. Meeting me is free. You’ll see each fee before you send anyone.']
+        ['A day in care','I can look after three Pokémon at once. Each gets a full day of training, a good meal and a quiet place to rest. You’ll see each fee before you send anyone.']
       ],
       fisherman: [
         ['Casting a line', ['Watch the water. See those little rings? That’s where I’d cast.', 'One lure per cast. The Mart sells them singly or in packs of five once you’ve earned a rod.']],
@@ -390,7 +390,7 @@
       if(current==='nurse_joy'&&P.nurseAvailability?.())return exchange('Could we meet nearby?',P.nurseAvailability());
           for(const m of messages(current))delete m.visitFee;
           const fee=P.visitFee(current);
-          exchange('Could we meet nearby?',fee?'Do you want to meet nearby for ₽'+fee.toLocaleString('en-US')+'?':'I’m close by! Shall I come over for free?',{visitFee:fee});
+          exchange('Could we meet nearby?',fee?'Do you want to meet nearby for ₽'+fee.toLocaleString('en-US')+'?':'I’m close by! Shall I come over?',{visitFee:fee});
     }
     function bubble(m, latestSurvey, hasCard) {
       // Resolve earlier specimen cards from the same item record as new messages.
@@ -418,7 +418,7 @@
         m.contact && !m.exchange ? String(m.body || '')
         .replace('Give me a call for your reward.', 'Check Missions for your reward.')
         .replace('Call me and show me your Pokédex.', 'Show me your Pokédex under Missions.')
-        .replace('Call me if you’d like to help', 'Message me if you’d like to help') : m.body;
+        .replace('Call me if you’d like to help', 'Message me if you’d like to help') : current==='caretaker' ? String(m.body||'').replace(' Meeting me is free.', '').replace('come over for free?', 'come over?') : m.body;
       heading.append(element('strong','',staleRod ? 'Fishing survey' : title), element('small','',m.date));
       card.append(heading, P.TypeIcons.inText(element('div', '', body)));
       if(m.offerHealing){
@@ -426,7 +426,7 @@
         const intro='Your whole team has fainted.';
         text.replaceChildren(element('strong','',intro),body.slice(intro.length));
         if(!pending && getState().party.every(mon=>mon.hp<=0))
-          card.appendChild(button('Meet nearby',askVisit,'primary-btn'));
+          card.appendChild(button('Meet nearby',askVisit,'contact-action'));
       }
 
         if(m.completedEvolution) {
@@ -515,7 +515,7 @@
           }else exchange('No, thanks.','Another time, then!');
         };
         const choices=element('div','visit-choices');
-        choices.append(button('Yes',()=>answer(true),'primary-btn'),button('No',()=>answer(false)));
+        choices.append(button('Yes',()=>answer(true),'contact-action'),button('No',()=>answer(false)));
         card.append(choices);
       }
       if (m.nurseryEgg) {
@@ -669,7 +669,7 @@
       if (lookup) return;
       choices.replaceChildren();
       if(P.meetContact && (current==='caretaker' || current==='nurse_joy')){
-        const visit=button(current==='caretaker'?'Meet nearby · Free':'Call Nurse',askVisit);
+        const visit=button(current==='caretaker'?'Meet nearby':'Call Nurse',askVisit,'contact-action');
         visit.disabled=!!pending;choices.append(visit);
       }
       if(['fossil_maniac','fisherman'].includes(current)){

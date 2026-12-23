@@ -4784,24 +4784,20 @@
     if (mapSpriteAnimTimerId) clearInterval(mapSpriteAnimTimerId);
     mapSpriteAnimTimerId = setInterval(function () {
       if(document.hidden || PokeEco.clock.paused)return;
-      const blocked=isAnyUiOverlayOpen() && !fishingSession && !fieldMoves.active;
+      const now=Date.now();
       if(map && activeTab==='play' && !state.activeIdleSession){
-        GbaAssets.tickWater(map,true,waterMotion.matches,env);
-        fieldScenery?.(env,encounterScene.active||nestScene.active||!!activeEncounter||!!fishingSession||fieldMoves.active,waterMotion.matches,heightOrigin,camConfig.terrain3d);
-      }
-      if(careScene || !PmdSprites || blocked)return;
-      if(state.started && !fieldMoves.active && !fishingSession) displayLevelNotice();
-
-      const now = Date.now();
-      const mysteryOn = $('ctrl-mystery-pins') && $('ctrl-mystery-pins').checked;
-
-      // 1. Draw official pret/pokefirered Red sprite (exact 2x integer pixels + live Surf wave bob!)
-      if (mapMarker) {
-        if (redLastMoveTs && (now - redLastMoveTs > 360) && redStepToggle !== 0) {
-          redStepToggle = 0;
+        // The mounted player remains visible behind field popups. Keep the
+        // sheet and bob animation independent of wild and partner simulation.
+        if(mapMarker && (!encounterScene.active || fishingSession)){
+          if(redLastMoveTs && now-redLastMoveTs>360)redStepToggle=0;
+          updateRedSpriteDom(now);
         }
-        updateRedSpriteDom(now);
+        GbaAssets.tickWater(map,true,waterMotion.matches,env);
+        fieldScenery?.(env,encounterScene.active||nestScene.active||!!activeEncounter||!!fishingSession||fieldMoves.active,waterMotion.matches,heightOrigin,camConfig.terrain3d,walker);
       }
+      if(careScene || !PmdSprites || (isAnyUiOverlayOpen() && !fishingSession && !fieldMoves.active))return;
+      if(state.started && !fieldMoves.active && !fishingSession) displayLevelNotice();
+      const mysteryOn = $('ctrl-mystery-pins') && $('ctrl-mystery-pins').checked;
 
       // 2. Move and animate the following partner.
       stepAndRenderPartnerSprite(now);
@@ -5862,22 +5858,10 @@
         '</div>';
       } else if (isSwimmingMon) {
         // Swimming Pokémon: crisp water droplets!
-        particleHtml = '<div class="wild-spawn-leaves">' +
-          '<span class="spawn-leaf is-water lf-1"></span>' +
-          '<span class="spawn-leaf is-water lf-2"></span>' +
-          '<span class="spawn-leaf is-water lf-3"></span>' +
-          '<span class="spawn-leaf is-water lf-4"></span>' +
-          '<span class="spawn-leaf is-water lf-5"></span>' +
-        '</div>';
+        particleHtml = waterBurst;
       } else {
         // Land Pokémon: rustling green leaves!
-        particleHtml = '<div class="wild-spawn-leaves">' +
-          '<span class="spawn-leaf lf-1"></span>' +
-          '<span class="spawn-leaf lf-2"></span>' +
-          '<span class="spawn-leaf lf-3"></span>' +
-          '<span class="spawn-leaf lf-4"></span>' +
-          '<span class="spawn-leaf lf-5"></span>' +
-        '</div>';
+        particleHtml = PokeEco.NestScene.leafBurst;
       }
     }
     const owBallUrl = (spawnObj.carryingBall || enc.guardedLoot) && GbaAssets?.getWorldAssetUrl('item_ball');
@@ -6740,18 +6724,25 @@
     if(map?.getLayer?.('fr-water')){
       const pt=map.project([lon,lat]),canvas=map.getCanvas();
       if(pt.x>=0 && pt.y>=0 && pt.x<canvas.clientWidth && pt.y<canvas.clientHeight){
-        const layers=['fr-bridge-fill','fr-water','fr-waterway'].filter(id=>map.getLayer(id));
+        const layers=['fr-bridge-fill','fr-water','fr-waterway','fr-waves-lake','fr-waves-ocean',
+          'fr-waves-pond','fr-waves-river'].filter(id=>map.getLayer(id));
         const hits=map.queryRenderedFeatures([pt.x,pt.y],{layers});
         if(hits.some(f=>f.layer.id==='fr-bridge-fill'))wet=false;
         else if(hits.length)wet=true;
-        else if(map.isSourceLoaded?.('openmaptiles')!==false)wet=false;
+        else if(map.isSourceLoaded?.('openmaptiles')!==false){
+          // A newly loaded tile can briefly return no features during a
+          // style change. Do not drop a rider to the walking pose for one frame.
+          const recentlyWet=!instantSnap && surfProbe.wet && now-surfProbe.confirmed<300 &&
+            WorldApi.haversineMeters(lat,lon,surfProbe.lat,surfProbe.lon)<5;
+          if(!recentlyWet)wet=WorldApi.isPointOnWaterSync?.(lat,lon)===true && !env.onBridge;
+        }
       }
     }
     if(wet===null){
       const water=WorldApi.isPointOnWaterSync?.(lat,lon);
       const close=surfProbe.lat!=null && WorldApi.haversineMeters(lat,lon,surfProbe.lat,surfProbe.lon)<30;
       const recentSurf=close && surfProbe.wet && now-surfProbe.confirmed<1600;
-      wet=!env.onBridge && (recentSurf || (water ?? env.onWater));
+      wet=recentSurf || (!env.onBridge && (water ?? env.onWater));
     }else surfProbe.confirmed=now;
     Object.assign(surfProbe,{lat,lon,at:now,wet:!!wet});
     return surfProbe.wet;
@@ -8164,6 +8155,7 @@
     $('fishing-status-text').textContent = text;
     $('btn-fishing-reel').textContent = button;
     $('btn-fishing-reel').disabled = phase !== 'ready' && phase !== 'bite';
+    $('btn-fishing-reel').classList.toggle('wide-action',button.length>9);
     $('fishing-stock').textContent = state.bag.fishing_lure || 0;
   }
 
@@ -8188,10 +8180,11 @@
     $('fishing-minigame').hidden = false;
     syncUniversalBackButton();
     const bait=$('add-bait');bait.hidden=false;
+    bait.setAttribute('aria-pressed','false');
     bait.disabled=!(state.bag.chef_bait>0);
     bait.textContent='Bait ×'+(state.bag.chef_bait||0);
     bait.onclick=ev=>{ev.stopPropagation();if(session.phase!=='ready')return;
-      session.bait=!session.bait;bait.textContent=session.bait?'Bait ready':'Bait ×'+state.bag.chef_bait;};
+      session.bait=!session.bait;bait.setAttribute('aria-pressed',String(session.bait));bait.textContent=session.bait?'Bait ready':'Bait ×'+state.bag.chef_bait;};
     fishingPhase('ready','','Cast');
     session.aimAt=performance.now();
     encounterScene.fish(asset);
@@ -8282,6 +8275,25 @@
     after(1450 + Math.random()*1250, tug);
   }
 
+  const waterBurst='<div class="wild-spawn-leaves" aria-hidden="true">'+
+    [1,2,3,4,5].map(i=>'<span class="spawn-leaf is-water lf-'+i+'"></span>').join('')+'</div>';
+  function splashOnArrival(enc){
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    encounterScene.whenFramed(()=>{
+      if(enc!==activeEncounter || activeBattle || $('encounter-box').hidden)return;
+      const pin=$('enc-wild-center');
+      pin.insertAdjacentHTML('beforeend',waterBurst);
+      const burst=pin.lastElementChild;
+      burst.classList.add('hook-splash');
+      const ring=document.createElement('img');
+      ring.src=GbaAssets.getWorldAssetUrl('water_ripple',null,1);
+      ring.alt='';
+      burst.append(ring);
+      ring.animate([{transform:'translate(-50%,-50%) scale(.3)',opacity:1},
+        {transform:'translate(-50%,-50%) scale(1.5)',opacity:0}],620);
+      setTimeout(()=>burst.remove(),950);
+    });
+  }
   function splashAt(asset){
     if(!map||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
     const marker=createGlMarker(asset.lat,asset.lon,'<img width="68" alt="" src="'+GbaAssets.getWorldAssetUrl('water_ripple',null,1)+'">',{flat:true,zIndex:99});
@@ -8301,7 +8313,7 @@
     if(relic && res.encounter) {state.relicanthSurvey=false; Storage.save(state);}
     Progression.rodPractice(state,!!res.encounter,session.castQuality);
     Storage.save(state);
-    if(res.type!=='nothing')splashAt(asset);
+    if(!res.encounter && res.type!=='nothing')splashAt(asset);
     if(res.encounter||res.type!=='nothing')Journey.record(state,'field',asset.id);
     if (res.type === 'nothing') {
       if (SoundFx) SoundFx.playFieldMove('fish_miss');
@@ -8333,8 +8345,9 @@
         const pt=findEnvironmentPoint(asset.lat,asset.lon,true,3,12);
         if(pt)spawnWildOnMap(false,null,{...pt,speciesId:90,reason:'Following Slowpoke'});
       }
-      res.encounter.origin = {lat:asset.lat,lon:asset.lon};
+      res.encounter.origin = {lat:asset.lat,lon:asset.lon,fromFishing:true};
       startSpecialEncounter(res.encounter, 'Reeled in with ' + Data.ITEMS[rodId].name + ' (' + (state.bag.fishing_lure || 0) + ' lures left)!', null);
+      splashOnArrival(res.encounter);
     }
   }
 
@@ -9170,7 +9183,7 @@
         page(['Well, aren’t you an energetic little thing!',
           'It’s the little things that matter. Take '+name+' on your adventures and share a berry once in a while.',
           'I run a little Care Centre. I can look after three Pokémon at a time and help them grow stronger while you’re away.',
-          'Send me a message on your PokéNav and I’ll come meet you for free. I’d love to hear how you two get along!'],
+          'Send me a message on your PokéNav and I’ll come meet you. I’d love to hear how you two get along!'],
           'Thank you!',()=>{
             const firstContact=!state.contacts?.caretaker;
             Ecology.introduceFriendship(state,npc.name);
@@ -9480,7 +9493,7 @@
           type: 'line',
           source: 'eco-overlays',
           filter: ['==', 'kind', 'bike_trail'],
-          paint: { 'line-color': '#334155', 'line-width': 3.5, 'line-dasharray': [2, 2.5], 'line-opacity': 0.85 }
+          paint: { 'line-color': '#334155', 'line-width': 3.5, 'line-dasharray': [2, 2.5], 'line-opacity': 0.68 }
         });
         // Crisp white foam wake line left behind Red when Surfing on water!
         map.addLayer({
@@ -9488,7 +9501,7 @@
           type: 'line',
           source: 'eco-overlays',
           filter: ['==', 'kind', 'surf_trail'],
-          paint: { 'line-color': '#ffffff', 'line-width': 3.6, 'line-dasharray': [2.4, 2.2], 'line-opacity': 0.90 }
+          paint: { 'line-color': '#ffffff', 'line-width': 3.6, 'line-dasharray': [2.4, 2.2], 'line-opacity': 0.72 }
         });
         // Fading pixel-style footsteps left behind when walking/running (disappear naturally after ~24s!)
         map.addLayer({
@@ -9600,7 +9613,7 @@
         if (ageFrac > 0.04) {
           features.push({
             type: 'Feature',
-            properties: { kind: 'footstep', opacity: +(ageFrac * 0.72).toFixed(2) },
+            properties: { kind: 'footstep', opacity: +(ageFrac * 0.576).toFixed(3) },
             geometry: { type: 'Point', coordinates: [p.lon, p.lat] }
           });
         }
@@ -9757,6 +9770,7 @@
       if (el.style.display !== display) el.style.display = display;
       if (hidden) return;
       const pin = el.firstElementChild;
+      if(pin?.classList.contains('nest-patch'))PokeEco.NestScene.sizeTuft(map,el,lon,lat,pt);
       const fade=story ? Opening.storyOpacity(dist) : smoothFade ? computeSmoothFade(dist) : 1;
       if (smoothFade && pin) {
         const opacity = String(+fade.toFixed(2));
@@ -10007,7 +10021,7 @@
         if (!walker || encounterScene.active || !map.getLayer('fr-building')) return;
         if (heightOrigin && WorldApi.haversineMeters(walker.lat,walker.lon,heightOrigin.lat,heightOrigin.lon)<25) return;
         heightOrigin={lat:walker.lat,lon:walker.lon};
-        map.setPaintProperty('fr-building','fill-extrusion-height',GbaAssets.buildingHeight(walker.lon,walker.lat));
+        if(camConfig.terrain3d || !map.getLayer('eco-night-windows'))map.setPaintProperty('fr-building','fill-extrusion-height',GbaAssets.buildingHeight(walker.lon,walker.lat));
       }
       map.on('moveend',updateBuildingHeights);
     map.on('style.load', function () {
@@ -10308,26 +10322,39 @@
     if (state.devMode && $('ctrl-tile-grid').checked) updateMapOverlayGeoJson();
   }
 
-  // One world-anchored footprint at a time per step. Even at high speeds
-  // there are at most three short-lived markers and no animation timer loop.
+  // Dust and rain are occasional accents. A wake follows actual surf distance.
   const stepTrail=new Set();
-  let nextStepEffectAt=0;
+  let nextStepEffectAt=0, lastWake=null;
   function fieldStep(now,lat,lon){
-    if(now<nextStepEffectAt || activeEncounter || fishingSession || encounterScene.active ||
+    if(activeEncounter || fishingSession || encounterScene.active ||
         document.hidden || stepTrail.size>=3 || !walker || walker.pace==='transit')return;
     const distance=111320*Math.hypot(lat-redLastLat,(lon-redLastLon)*Math.cos(lat*Math.PI/180));
-    if(!distance || distance>18 || global.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+    if(distance>18){lastWake=null;return}
+    if(!distance || global.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
     const mode=getRedSpriteMode();
+    if(mode!=='surf')lastWake=null;
     const kind=mode==='surf'?'wake':env.thunderstorm||env.weather==='rain'?'drop':
       (mode==='run' || (mode==='normal' && env.biome==='desert')) && env.weather!=='snow' && !env.snowDepthM?'dust':null;
     if(!kind)return;
-    nextStepEffectAt=now+2500+Math.random()*2000;
-    const pin=createGlMarker(redLastLat,redLastLon,'<i class="step-fx step-'+kind+'" aria-hidden="true"></i>',
+    let anchor={lat:redLastLat,lon:redLastLon};
+    if(kind==='wake'){
+      if(!lastWake || now-lastWake.ts>4000 || WorldApi.haversineMeters(lastWake.lat,lastWake.lon,lat,lon)>18){
+        lastWake={lat,lon,ts:now};
+        return;
+      }
+      if(now-lastWake.ts<500 || WorldApi.haversineMeters(lastWake.lat,lastWake.lon,lat,lon)<2.4)return;
+      anchor=lastWake;
+      lastWake={lat,lon,ts:now};
+    }else{
+      if(now<nextStepEffectAt)return;
+      nextStepEffectAt=now+2500+Math.random()*2000;
+    }
+    const pin=createGlMarker(anchor.lat,anchor.lon,'<i class="step-fx step-'+kind+'" aria-hidden="true"></i>',
       {flat:kind==='wake',zIndex:3});
     stepTrail.add(pin);
     const clear=()=>{if(stepTrail.delete(pin))pin.remove()};
     pin.getElement().addEventListener('animationend',clear,{once:true});
-    setTimeout(clear,900);
+    setTimeout(clear,1550);
   }
 
   function updateMapVisuals(lat, lon, panToCenter, screenDx, screenDy) {
@@ -10370,6 +10397,7 @@
       }
     } else if (panToCenter) {
       isPlayerOnWaterLive(true);
+      updateRedSpriteDom(now);
     }
     redLastLat = lat;
     redLastLon = lon;
@@ -11595,35 +11623,37 @@
       startPogoRingLoop();
       done?.();
     }
-    const start=performance.now();
-    setTimeout(function showTrait(){
-      if(!valid()) return end();
-      if((!sprite.complete || !sprite.naturalWidth || sprite.classList.contains('is-loading'))&&performance.now()-start<1800)
-        return setTimeout(showTrait,50);
-      alignFeet(sprite);
-      const duration=tags.length===1?1320:tags.length*890;
-      if(!still) {
-        encounterScene.closeUp(duration);
-        // Magnify the entire foot-anchored group. Keep its size roll, shadow
-        // and any decoded status sprite in the same coordinate system.
-        const group=$('enc-wild-center');
-        const origin='50% calc(100% - var(--foot-offset,20px))';
-        zoom=group.animate([1,1.16,1.16,1].map((scale,j)=>({scale:String(scale),transformOrigin:origin,offset:[0,.24,.75,1][j]})),{duration,easing:'ease-in-out'});
-      }
-      let i=0;
-      function next() {
-        if(!valid() || i===tags.length) return end();
-        const rect=sprite.getBoundingClientRect();
-        banner.hidden=false;
-        banner.textContent=tags[i++];
-        const y=rect.top-stage.getBoundingClientRect().top;
-        banner.style.top=Math.max(60,y-Math.min(65,rect.height*.16)-10)+'px';
-        if(!still) banner.animate([{opacity:0,translate:'0 8px'},{opacity:1,translate:'0 0',offset:.18},
-          {opacity:1,offset:.83},{opacity:0}],duration/tags.length);
-        setTimeout(next,duration/tags.length);
-      }
-      next();
-    },still?0:encounterScene.active?900:120);
+    encounterScene.whenFramed(()=>{
+      const start=performance.now();
+      setTimeout(function showTrait(){
+        if(!valid()) return end();
+        if((!sprite.complete || !sprite.naturalWidth || sprite.classList.contains('is-loading'))&&performance.now()-start<1800)
+          return setTimeout(showTrait,50);
+        alignFeet(sprite);
+        const duration=tags.length===1?1320:tags.length*890;
+        if(!still) {
+          encounterScene.closeUp(duration);
+          // Magnify the entire foot-anchored group. Keep its size roll, shadow
+          // and any decoded status sprite in the same coordinate system.
+          const group=$('enc-wild-center');
+          const origin='50% calc(100% - var(--foot-offset,20px))';
+          zoom=group.animate([1,1.16,1.16,1].map((scale,j)=>({scale:String(scale),transformOrigin:origin,offset:[0,.24,.75,1][j]})),{duration,easing:'ease-in-out'});
+        }
+        let i=0;
+        function next() {
+          if(!valid() || i===tags.length) return end();
+          const rect=sprite.getBoundingClientRect();
+          banner.hidden=false;
+          banner.textContent=tags[i++];
+          const y=rect.top-stage.getBoundingClientRect().top;
+          banner.style.top=Math.max(60,y-Math.min(65,rect.height*.16)-10)+'px';
+          if(!still) banner.animate([{opacity:0,translate:'0 8px'},{opacity:1,translate:'0 0',offset:.18},
+            {opacity:1,offset:.83},{opacity:0}],duration/tags.length);
+          setTimeout(next,duration/tags.length);
+        }
+        next();
+      },still?0:100);
+    });
   }
 
   // --- Pokémon GO-Style Circle Throw & Target Ring Engine ---

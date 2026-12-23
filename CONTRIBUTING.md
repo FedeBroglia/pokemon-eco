@@ -263,11 +263,15 @@ Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `g
 
 ### Field graphics and movement
 - [ ] Verify physical widths of roads, paths, bridges and piers at field and encounter zoom. Keep clay on athletic tracks and sand on playgrounds.
-- [ ] Test the 18-flower limit on open and residential grass. Check for flowers on paving, roads and water after tile updates. Flowers fade from 14 m and disappear within 6 m of the player. Check footstep size and 2.5–4.5 second particle spacing through zooms.
+- [ ] Check flowers fade from 45 m to 30 m and buildings from 165 m to 100 m on approach. Leave footprints visible. Rotate the camera in dense cities during catching, battle, fishing, field moves and nest visits. Keep up to 18 flowers off paving, roads and water.
 - [ ] Test reduced motion, wind on upright plants, active nest rustling, berry picking, Cut and Headbutt separately. Check rain and snow resets, extreme humidity, fog and Flash.
 - [ ] Use existing tiles and supplied field sprites. Check garden lawns and flowerbeds below sports grounds, paths, sand and water. Verify ordinary parks still use the seasonal texture.
-- [ ] Check night windows starting 5 m above ground with 75% independent fades, a changing share of lit windows and 48% building opacity. Keep roofs clear. Check alternate mirroring for all four horizons, stable city heights, and brief versus sustained crossings. Leave the ocean clear.
+- [ ] Check that windows and walls rotate together without flicker at dawn, night and dusk. Keep roofs clear and buildings translucent. Check alternating mountain, forest and volcano strips. Keep cities and open ocean clear.
 - [ ] Zoom out and back through multiple tile levels. Verify that surface textures return and shoreline ripples stay in motion, including during dialogue. Test reduced motion separately.
-- [ ] Check that the berry camera keeps the seven original nest tufts visible. Cancel and throw, then check rustling, the bag count and the return view.
+- [ ] Check all seven nest tufts scale with their ground spacing through both zooms. Throw a berry for a single leaf burst and continuing rustle. Cancelling, restoring or panning back must not replay the burst.
+- [ ] Check lighter trails, animated Surf and distance-spaced wakes on open water. Check bridges, menus, teleports, dismounting and reduced motion. Keep dust and rain particles occasional.
+- [ ] Test slow camera arrivals with a size or shiny announcement and a hooked encounter. Check the full water transition, then the splash at the sprite's feet and the announcement after framing. Check Cast, Bait and Reel in on narrow screens.
+- [ ] Check the return summary preserves the aspect ratio of trainer sheets, Oak, the Caretaker, service portraits and Pokémon.
+- [ ] Check green Caretaker and Nurse visit actions, price confirmation for paid visits and unchanged balances after cancellations.
 - [ ] In a disposable profile, reset from Trainer and finish the introduction. Verify that the map opens with the previous menus closed.
 - [ ] Confirm that explored tile squares start hidden, appear only with the developer toggle enabled and clear when Developer Mode ends. Tile discovery must continue while hidden.

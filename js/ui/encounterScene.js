@@ -3,8 +3,7 @@
 (function (P) {
   'use strict';
   const {setTimeout,clearTimeout,requestAnimationFrame,cancelAnimationFrame,performance}=window.PokeEco?.clock || window;
-  const overlayIds = ['eco-explored-fill','eco-radius-line','eco-trail-line','eco-surf-trail','eco-footsteps','eco-flash-grad'];
-  const buildings = ['fr-building','fr-building-shadow'];
+  const overlayIds = ['fr-building','eco-explored-fill','eco-radius-line','eco-trail-line','eco-surf-trail','eco-footsteps','eco-flash-grad'];
   const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function terrainAt(map, point, biome) {
@@ -85,15 +84,9 @@
         s.undo.push(() => map.setLayoutProperty(id,'visibility',old ?? 'visible'));
         map.setLayoutProperty(id,'visibility','none');
       }
-      // Filter complete footprints by distance, including ones that straddle
-      // the edge of the clearing. The rest of the skyline stays in the scene.
-      const outside = ['>=',['distance',{type:'Point',coordinates:s.point}],32];
-      for (const id of buildings) {
-        if (!map.getLayer(id)) continue;
-        const old = map.getFilter(id);
-        s.undo.push(() => map.setFilter(id,old || null));
-        map.setFilter(id,old ? ['all',old,outside] : outside);
-      }
+      // Keep ground footprints. The scenery layer clears the camera corridor.
+      P.FieldScenery?.focus(map,s.point);
+      s.undo.push(()=>P.FieldScenery?.focus(map,null));
     }
 
     // Keep the opponent pinned to the shadow. Each slow arc eases to rest
@@ -103,6 +96,7 @@
       if ((s.fishing && !s.projectLine) || reduced() || document.hidden || s.focus || s.leaving) return;
       s.arc = setTimeout(() => {
         if (s !== current || s.leaving || reduced() || document.hidden || s.focus) return;
+        if(s.map.isMoving())return scheduleArc(s,160);
         s.side = -(s.side || (Math.random() < .5 ? 1 : -1));
         frame(s, 5100 + Math.random()*2600, true);
       }, delay);
@@ -228,11 +222,22 @@
       const padding = {top:Math.max(0,2*y),bottom:Math.max(0,-2*y),left:2*x,right:0};
       const arc = drift ? s.side * (.65 + Math.random()*1.45) : 0;
       const zoom = Math.max(20.05,s.home.zoom+1.9) + (drift ? (Math.random()-.5)*.09 : 0);
+      s.drifting=drift;
       map.easeTo({center:s.point, zoom, padding,
         pitch:s.home.pitch === 0 ? 0 : Math.max(s.home.pitch,battle ? 77 : 75),
         bearing:s.home.bearing + arc, duration:reduced()?0:duration,
         ...(drift ? {easing:t => (1-Math.cos(Math.PI*t))/2} : {})});
       scheduleArc(s, duration + 320);
+    }
+    function arrive(s,name,accent){
+      if(reduced())return;
+      stage.inert=true;
+      s.marker?.classList.add('encounter-target');
+      s.hideMarker=setTimeout(()=>s.marker?.classList.remove('encounter-target'),380);
+      s.wipe=foreground(name,accent);
+      if(s.wipe)s.overlay.appendChild(s.wipe);
+      s.overlay.classList.add('enc-arriving');
+      s.intro=setTimeout(()=>finishIntro(s),900);
     }
     function finishIntro(s) {
       clearTimeout(s.intro);
@@ -343,12 +348,13 @@
           current.point[0] === target.lon && current.point[1] === target.lat) {
         current.detach?.();
         current.fishing = false;
-      current.overlay = box;
-      current.marker = null;
-      current.projectLine = null;
+        current.overlay = box;
+        current.marker = null;
+        current.projectLine = null;
         current.battle = battle;
+        arrive(current,'water');
         frame(current,520);
-      return true;
+        return true;
       }
       if (current) {
         const previous = current.home;
@@ -365,19 +371,25 @@
       s.pinBall = () => pinBall(s);
       s.resize = () => { if (current === s && !s.leaving) frame(s,0); };
       try {
-        const name = terrainAt(map,point,biome);
+        const name = target.fromFishing ? 'water' : terrainAt(map,point,biome);
         mask(s);
         map.setMaxZoom(Math.max(fishing?22:21,s.maxZoom));
         if (fishing) attachFishing(s);
         if(target.tufts){
           s.tufts=target.tufts;
           const elements=s.tufts.map(({marker})=>marker.getElement());
+          const resizeTufts=()=>{
+            for(const {marker,lon,lat} of s.tufts)P.NestScene.sizeTuft(map,marker.getElement(),lon,lat);
+          };
           for(const el of elements)el.classList.add('nest-focus');
+          resizeTufts();
+          map.on('move',resizeTufts);
           const ready=()=>{s.approaching=false};
           s.approaching=!reduced();
           map.once('moveend',ready);
           s.undo.push(()=>{
             map.off('moveend',ready);
+            map.off('move',resizeTufts);
             for(const el of elements)el.classList.remove('nest-focus');
           });
         }else if (action) {
@@ -394,17 +406,11 @@
         document.getElementById('toast-stack')?.replaceChildren();
         document.body.classList.add('field-encounter');
         if (!reduced() && !fishing && !s.tufts) {
-          stage.inert = true;
-          s.marker?.classList.add('encounter-target');
-          s.hideMarker = setTimeout(() => s.marker?.classList.remove('encounter-target'),380);
           const types=target.encounter?.species?.types || [];
           const water=types.includes('Water');
           const accent = !['water','pond'].includes(name) && water ? (biome==='freshwater'?'pond':'water') :
             types.includes('Rock') && name==='grass'?'mountain': types.includes('Bug') && name==='grass'?'longgrass':null;
-          s.wipe = foreground(name,accent);
-          if (s.wipe) overlay.appendChild(s.wipe);
-          overlay.classList.add('enc-arriving');
-          s.intro = setTimeout(() => finishIntro(s),900);
+          arrive(s,name,accent);
         }
         frame(s,780);
         return true;
@@ -422,7 +428,21 @@
       s.map.easeTo({zoom:Math.min(s.map.getMaxZoom(),s.map.getZoom()+.22),duration:300});
       setTimeout(()=>{if(current===s && !s.leaving) frame(s,300);},duration-300);
     }
-    return {enter,closeUp,
+    // Camera duration is not a readiness signal on a busy frame or a slow device.
+    // Wait until the last positioning move and any foreground wipe have finished.
+    function whenFramed(run){
+      const s=current;
+      function check(){
+        if(!s || current!==s || s.leaving){run();return}
+        if(s.overlay.classList.contains('enc-arriving') || (!s.drifting && s.map.isMoving())){
+          requestAnimationFrame(check);
+          return;
+        }
+        run();
+      }
+      requestAnimationFrame(check);
+    }
+    return {enter,closeUp,whenFramed,
       cast(){
         const s=current;
         if(!s?.fishing||!s.projectLine)return;

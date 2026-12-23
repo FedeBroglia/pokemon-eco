@@ -376,6 +376,7 @@
             'fill-extrusion-height': buildingHeight(),
             'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
             'fill-extrusion-opacity': 0.48,
+            'fill-extrusion-opacity-transition': {duration:0},
             'fill-extrusion-vertical-gradient': true
           }
         }
@@ -1496,7 +1497,7 @@
   const bloomMaps=new WeakMap();
   // Player distance is independent of camera position and perspective.
   function bloomVisibility(metres){
-    const t=Math.max(0,Math.min(1,(metres-6)/8));
+    const t=Math.max(0,Math.min(1,(metres-30)/15));
     return t*t*(3-2*t);
   }
   function fadeBloom(meadow,pin){

@@ -13,9 +13,9 @@
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="styles/main.css?v=banks42" />
-  <link rel="stylesheet" href="styles/mobile.css?v=scenery49" />
-  <link rel="stylesheet" href="styles/journey.css?v=scenery49" />
-  <link rel="stylesheet" href="styles/recovery.css?v=scenery49" />
+  <link rel="stylesheet" href="styles/mobile.css?v=field51" />
+  <link rel="stylesheet" href="styles/journey.css?v=field51" />
+  <link rel="stylesheet" href="styles/recovery.css?v=field51" />
   <link rel="preload" href="assets/ball-fx/poke.png" as="image" />
   <link rel="preload" href="assets/ball-fx/light.png" as="image" />
   <link rel="preload" href="assets/ball-fx/gold.png" as="image" />
@@ -1145,7 +1145,7 @@
     </div>
   </section>
   <section id="fishing-minigame" aria-label="Fishing" hidden>
-    <div class="fishing-top">
+    <div class="fishing-top enc-wild-hud">
 
       <span><img id="fishing-rod" alt=""><strong id="fishing-rod-name"></strong></span>
       <span><img id="fishing-bait" alt="">Lures ×<b id="fishing-stock"></b></span>
@@ -1160,7 +1160,7 @@
     <canvas id="fishing-player" width="72" height="80" aria-hidden="true"></canvas>
     <div class="fishing-controls">
       <div id="fishing-status-text" role="status"></div>
-      <button type="button" id="btn-fishing-reel">Cast</button>
+      <button type="button" class="enc-drawer-fab" id="btn-fishing-reel">Cast</button>
     </div>
   </section>
 
@@ -1477,7 +1477,7 @@
   <script defer src="js/engine/walker.js?v=training1"></script>
   <script defer src="js/engine/grass.js?v=shore44"></script>
   <script defer src="js/data/desertAreas.js?v=ground45"></script>
-  <script defer src="js/engine/gbaAssets.js?v=scenery49"></script>
+  <script defer src="js/engine/gbaAssets.js?v=field51"></script>
   <script defer src="js/engine/weatherFx.js?v=field46"></script>
   <script defer src="js/engine/partnerMotion.js?v=firstjourney"></script>
   <script defer src="js/engine/pmdSprites.js?v=recovery1"></script>
@@ -1496,19 +1496,19 @@
   <script defer src="js/engine/progression.js?v=waves43"></script>
   <script defer src="js/engine/landscape.js?v=training1"></script>
   <script defer src="js/vendor/earcut/dist/earcut.min.js"></script>
-  <script defer src="js/engine/fieldScenery.js?v=scenery49"></script>
+  <script defer src="js/engine/fieldScenery.js?v=field51"></script>
   <script defer src="js/ui/battleMotion.js?v=training1"></script>
   <script defer src="js/ui/ballFx.js?v=ballfx"></script>
   <script defer src="js/ui/typeIcons.js?v=recovery1"></script>
   <script defer src="js/ui/moveEditor.js?v=recovery1"></script>
-  <script defer src="js/ui/inbox.js?v=waves43"></script>
+  <script defer src="js/ui/inbox.js?v=field51"></script>
   <script defer src="js/data/encounterTerrain.js?v=recovery1"></script>
-  <script defer src="js/ui/encounterScene.js?v=scenery49"></script>
+  <script defer src="js/ui/encounterScene.js?v=field51"></script>
   <script defer src="js/ui/fieldMoves.js?v=firstjourney"></script>
   <script defer src="js/engine/fieldReturn.js?v=recovery1"></script>
   <script defer src="js/engine/nests.js?v=firstjourney"></script>
-  <script defer src="js/ui/nestScene.js?v=scenery49"></script>
-  <script defer src="js/ui/app.js?v=scenery49"></script>
+  <script defer src="js/ui/nestScene.js?v=field51"></script>
+  <script defer src="js/ui/app.js?v=field51"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {
