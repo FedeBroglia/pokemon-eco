@@ -241,6 +241,12 @@
   const chorus = new Set([16,17,18,21,22,39,40,83,84,85,124]);
   const singsAtDawn = sp => chorus.has(sp.id) || sp.types.includes('Flying');
   const damp = new Set([10,13,43,46,47,48,50,60,61,69,72,98,114,183,194,195,220,270,271,283,285,290]);
+  // Flowering plants, fragrant leaves and pollinators. Normal habitat and level checks still apply.
+  const springBloom = new Set([
+    2,3,12,15,43,44,45,69,70,71,                      // Kanto
+    152,153,154,182,187,188,189,191,192,             // Johto
+    267,284,315,357                                  // Hoenn
+  ]);
   const companions = {
     10:[16,23], 13:[14,16,23], 14:[13], 16:[10,13], 19:[20,23], 23:[19],
     25:[26], 29:[32], 32:[29], 35:[36], 41:[42], 43:[69], 46:[48], 48:[46],
@@ -329,6 +335,10 @@
     const seasons = seasonBlend(env,date);
     const {polar,seasonStrength} = climateBands(env.lat || 0);
     const seasonalScale = Number.isFinite(env.lat) && env.sourceMode !== 'Manual Override' ? seasonStrength : 1;
+    const springShare=seasons.find(([name])=>name==='Spring')?.[1] || 0;
+    const latitude=Math.abs(env.lat);
+    const bloomStrength=springShare * (Number.isFinite(latitude) && env.sourceMode!=='Manual Override'
+      ? Math.max(0,Math.min(1,(latitude-20)/15,(70-latitude)/15)) : 1);
     const astroEvent = env.astroEvent || null;
     const meteor=PokeEco.Meteors?.active(env,date.getTime());
     const summer = astroEvent === (env.lat<0 ? 'Solstice (December)' : 'Solstice (June)');
@@ -683,6 +693,11 @@
       if (seasonalBonus > 0) {
         weight *= 1 + seasonalBonus;
         reasons.push(seasons.map(([name])=>name).join(' / ') + ' ×' + (1+seasonalBonus).toFixed(2));
+      }
+      if(bloomStrength>0 && springBloom.has(sp.id)){
+        const factor=1+.65*bloomStrength;
+        weight*=factor;
+        reasons.push('Spring flowers and scents ×'+factor.toFixed(2));
       }
 
       // Solstice / Equinox Celestial Surge
@@ -2550,6 +2565,7 @@
     const climate = climatePreference(sp);
     if (climate === 'tropical') clues.push('It’s more common near the equator and rarer toward the poles.');
     if (climate === 'polar') clues.push('It’s more common toward either pole and rarer near the equator.');
+    if(springBloom.has(sp.id)) clues.push('I see more of them in spring, when the flowers are in bloom.');
     const areas = sp.biomes.map(key => habitatNames[key]).filter(Boolean);
     if (areas.length) clues.push('I’d look around ' + listClues(areas) + '.');
     const places = sp.osm.map(key => placeNames[key]).filter(Boolean);

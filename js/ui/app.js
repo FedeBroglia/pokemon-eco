@@ -867,7 +867,7 @@
         }else input.value=value;
         form.append(input);
       }
-      for(const [v,label] of (mode==='cache'?[['yes','Take stash'],['no','Leave berry'],['cancel','Back']]:[['yes',mode==='choice'?'Allow':'Confirm'],['no',mode==='choice'?'No healing':'Cancel']])){
+      for(const [v,label] of [['yes',mode==='choice'?'Allow':'Confirm'],['no',mode==='choice'?'No healing':'Cancel']]){
         const b=document.createElement('button');b.value=v;b.textContent=label;
         if(v==='yes')b.className='primary-btn';else b.formNoValidate=true;
         form.append(b);
@@ -877,7 +877,7 @@
         const yes=dialog.returnValue==='yes';
         dialog.remove();
         resolve(input?yes?(input.value):null:
-          (mode==='choice'||mode==='cache')&&(!dialog.returnValue||dialog.returnValue==='cancel')?null:yes);
+          mode==='choice'&&(!dialog.returnValue||dialog.returnValue==='cancel')?null:yes);
       };
       dialog.showModal();
       (input||form.lastChild).focus();
@@ -3430,7 +3430,7 @@
     const plain=({marker,...data})=>data;
     const items=worldAssets.filter(a=>live(a) && !a.plantedId && !a.linkedEncounter &&
       (a.staticId || a.kind==='water_ripple' || a.kind==='item_ball')).slice(0,64)
-      .map(({id,staticId,kind,subType,offshore,cache,lat,lon,expiresAt})=>({id,staticId,kind,subType,offshore,cache,lat,lon,expiresAt}));
+      .map(({id,staticId,kind,subType,offshore,lat,lon,expiresAt})=>({id,staticId,kind,subType,offshore,lat,lon,expiresAt}));
     state.surroundings={lat:walker.lat,lon:walker.lon,cursor:nextVisitorCheck,items,
       trainers:trainerNpcs.filter(live).map(plain),visitors:pokeCenterMarkers.map(p=>p.data).filter(live).map(plain)};
   }
@@ -6195,8 +6195,8 @@
       isOutOfHoursSleeper: isOutOfHoursSleeper,
       isSleepy: isSleepy,
       isShy: !enc.fieldMove && isShy,
-      isCurious: !enc.fieldMove && (CURIOUS_SPECIES_IDS.includes(enc.speciesId)||Math.random()<.015*(state.wildlifeTrust||0)),
-      isTerritorial: !!enc.fieldMove || (temperament(enc.speciesId)>.7 && Math.random()>=.025*(state.wildlifeTrust||0)),
+      isCurious: !enc.fieldMove && CURIOUS_SPECIES_IDS.includes(enc.speciesId),
+      isTerritorial: !!enc.fieldMove || temperament(enc.speciesId)>.7,
       isLightMoth: !enc.fieldMove && LIGHT_MOTH_IDS.indexOf(enc.speciesId) !== -1,
       drawnToFlash:isFlashActiveNow()&&LIGHT_MOTH_IDS.includes(enc.speciesId),
       isLeader:isNaturalGroupLead || !!opts?.isLeader,
@@ -7262,7 +7262,7 @@
           let bestGDist = 45;
           for (let gi = 0; gi < worldAssets.length; gi++) {
             const ga = worldAssets[gi];
-            if (!ga || ga.cache || ga.partnerSkipped) continue;
+            if (!ga || ga.partnerSkipped) continue;
             if (ga.kind !== 'berry_tree' && ga.kind !== 'item_ball') continue;
             const gd = WorldApi.haversineMeters(walker.lat, walker.lon, ga.lat, ga.lon);
             if (gd < bestGDist) {
@@ -7783,7 +7783,6 @@
     const asset = {
       id: 'ast_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
       kind: spec.kind, offshore:spec.kind==='item_ball' && spec.wantWater && openSea(),
-      cache:spec.kind==='item_ball'&&!spec.wantWater&&Math.random()<.08,
       subType: spec.subType || null,
       lat: pt.lat,
       lon: pt.lon,
@@ -7885,7 +7884,6 @@
       addWorldAssetMarker({
         id: staticId,
         staticId: staticId, offshore,
-        cache:spec.kind==='item_ball'&&!spec.wantWater&&hashTileSeed(staticId+'_cache')%100<8,
         kind: spec.kind,
         subType: spec.subType || null,
         lat: aLat,
@@ -8513,28 +8511,9 @@
     }
 
     if (asset.kind === 'item_ball') {
-      if(asset.cache){
-        if(automatic||asset.deciding)return;
-        asset.deciding=true;
-        const take=await askGame('Someone hid food here. Take it and scare the owner away, or leave a Razz Berry?',undefined,'cache');
-        delete asset.deciding;
-        if(take===null||!worldAssets.includes(asset)||asset.used)return;
-        if(!take){
-          if(!(state.bag.razz_berry>0))return showToast('You need a Razz Berry.');
-          const owner=spawnWildOnMap(false,null,{speciesId:[19,161,263][Math.floor(3*Math.random())],
-            lat:asset.lat,lon:asset.lon,reason:'A shared berry'});
-          if(!owner)return showToast('Wait for a little more space nearby.');
-          owner.isTerritorial=false;owner.isShy=false;owner.isCurious=true;
-          state.bag.razz_berry--;
-          state.wildlifeTrust=Math.min(10,(state.wildlifeTrust||0)+1);
-          removeWorldAsset(asset);Storage.save(state);
-          return showToast('The owner came out to share your berry.','partner');
-        }
-        state.wildlifeTrust=Math.max(0,(state.wildlifeTrust||0)-1);
-      }
       removeWorldAsset(asset);
       // 4% rare Ambush Camouflage: Voltorb (82%) or Electrode (18%)!
-      if (!asset.cache && Math.random() < 0.04) {
+      if (Math.random() < 0.04) {
         const ambushId = Math.random() < 0.18 ? 101 : 100;
         const enc = Ecology.createSpecialEncounter(ambushId, env, 'Disguised as an Overworld Poké Ball!');
         if (enc) {
@@ -8542,7 +8521,7 @@
           return;
         }
       }
-      const found = asset.cache ? {kind:'item',item:Data.ITEMS.pinap_berry,qty:3} : Ecology.rollGroundItemBall(state,asset.offshore);
+      const found = Ecology.rollGroundItemBall(state,asset.offshore);
       let msg = '';
       let icoId = null;
       if (found.kind === 'coins') {

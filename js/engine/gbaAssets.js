@@ -79,30 +79,6 @@
           filter: ['in', 'class', 'commercial', 'retail', 'industrial', 'school', 'university', 'hospital', 'railway'],
           paint: { 'fill-color': '#d0ccb8' }
         },
-        {
-          id: 'fr-landuse-cemetery',
-          type: 'fill',
-          source: 'openmaptiles',
-          'source-layer': 'landuse',
-          filter: ['==', 'class', 'cemetery'],
-          paint: { 'fill-color': '#789870' }
-        },
-        {
-          id: 'fr-landuse-farmland',
-          type: 'fill',
-          source: 'openmaptiles',
-          'source-layer': 'landuse',
-          filter: ['in', 'class', 'farmland', 'orchard', 'vineyard'],
-          paint: { 'fill-color': '#c8d868' }
-        },
-        {
-          id: 'fr-landuse-pitch',
-          type: 'fill',
-          source: 'openmaptiles',
-          'source-layer': 'landuse',
-          filter: ['in', 'class', 'pitch', 'stadium', 'playground', 'track'],
-          paint: { 'fill-color': '#68c050', 'fill-outline-color': '#387828' }
-        },
         // Landcover: Grass, Viridian Woods, Sand, Wetland, Ice, Rock
         {
           id: 'fr-landcover-grass',
@@ -127,6 +103,15 @@
           filter: ['in', 'class', 'park', 'garden', 'nature_reserve', 'recreation_ground', 'golf_course', 'golf'],
           paint: { 'fill-color': '#58b048', 'fill-outline-color': '#307828' }
         },
+        // Draw maintained grounds above broad park and meadow polygons.
+        ...[
+          ['cemetery',['cemetery'],'#789870'],
+          ['farmland',['farmland','orchard','vineyard'],'#c8d868'],
+          ['pitch',['pitch','stadium','playground','track','sports_centre','recreation_ground','golf_course','golf'],'#589b55']
+        ].map(([kind,classes,color])=>({
+          id:'fr-landuse-'+kind,type:'fill',source:'openmaptiles','source-layer':'landuse',
+          filter:['in','class',...classes],paint:{'fill-color':color}
+        })),
         {
           id: 'fr-landcover-wood',
           type: 'fill',
@@ -181,6 +166,10 @@
           source: 'openmaptiles',
           'source-layer': 'water',
           paint: { 'fill-color': '#4898f8', 'fill-outline-color': '#88d0ff' }
+        },
+        {
+          id:'fr-water-glint',type:'fill',source:'openmaptiles','source-layer':'water',
+          paint:{'fill-opacity':0,'fill-antialias':false,'fill-opacity-transition':{duration:1750,delay:0}}
         },
         {
           id: 'fr-waterway',
@@ -1111,13 +1100,11 @@
     return true;
   }
 
-  // A second fill uses the same local, repeating tile at a slightly different
-  // scale. MapLibre blends the opacity natively, with no per-frame uploads.
   // Assemble a larger repeat from the four original 16px grass quadrants.
   // A fixed seed keeps the pattern continuous when panning or reloading.
-  function grassPattern(img) {
+  function grassPattern(img,size) {
     const c=document.createElement('canvas');
-    c.width=c.height=256;
+    c.width=c.height=size;
     const ctx=c.getContext('2d');
     ctx.imageSmoothingEnabled=false;
     let seed=579;
@@ -1132,17 +1119,115 @@
     }
     return ctx.getImageData(0,0,c.width,c.height);
   }
-  function installWater(map, img) {
-    if (!map.getLayer('fr-water') || map.getLayer('fr-water-glint')) return;
-    // Scale the supplied wave pattern by 25%. Crossfade in the renderer
-    // so the CPU never needs to upload a new texture on each frame.
-    if (!map.hasImage('fr-water-small')) map.addImage('fr-water-small', img, {pixelRatio:1.25});
-    map.addLayer({
-      id:'fr-water-glint',type:'fill',source:'openmaptiles','source-layer':'water',
-      paint:{'fill-pattern':'fr-water-small','fill-opacity':0,'fill-antialias':false,
-        'fill-opacity-transition':{duration:1750, delay:0}}
-    }, 'fr-waterway');
+  // Distance to the closest dry pixel on a merged water mask. Working on the
+  // union avoids lines along tile cuts, and preserves islands and narrow inlets.
+  function shadeShallows(frame,rgb,reach){
+    const {width:w,height:h,data}=frame,dist=new Uint8Array(w*h);
+    const limit=Math.round(reach*3);
+    for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i++){
+      if(data[i*4+3]<128)continue;
+      let v=limit;
+      if(x)v=Math.min(v,dist[i-1]+3);
+      if(y){
+        v=Math.min(v,dist[i-w]+3);
+        if(x)v=Math.min(v,dist[i-w-1]+4);
+        if(x<w-1)v=Math.min(v,dist[i-w+1]+4);
+      }
+      dist[i]=v;
+    }
+    let visible=false;
+    for(let y=h-1,i=dist.length-1;y>=0;y--)for(let x=w-1;x>=0;x--,i--){
+      const k=i*4;
+      data[k+3]=0;
+      let v=dist[i];
+      if(!v)continue;
+      if(x<w-1)v=Math.min(v,dist[i+1]+3);
+      if(y<h-1){
+        v=Math.min(v,dist[i+w]+3);
+        if(x)v=Math.min(v,dist[i+w-1]+4);
+        if(x<w-1)v=Math.min(v,dist[i+w+1]+4);
+      }
+      dist[i]=v;
+      if(v>=limit)continue;
+      const fade=Math.min(1,x/32,y/32,(w-x-1)/32,(h-y-1)/32);
+      data[k]=rgb[0];data[k+1]=rgb[1];data[k+2]=rgb[2];
+      data[k+3]=Math.round(190*(1-v/limit)*fade);
+      visible=true;
+    }
+    return visible;
   }
+
+  const shoreMaps=new WeakMap();
+  function installShallows(map){
+    if(shoreMaps.has(map))return shoreMaps.get(map)();
+    // Keep the canvas non-power-of-two. MapLibre 4.7 samples missing mipmaps
+    // as opaque black on some GPUs when the canvas is 512 x 512.
+    const size=510,half=size/2,metres=1.25,id='fr-shallows';
+    let canvas,last,timer,dirty=true;
+    function draw(){
+      timer=null;
+      if(!map.getLayer('fr-water') || map.getZoom()>18.6)return;
+      const {lng,lat}=map.getCenter();
+      const scale=40075017*Math.cos(lat*Math.PI/180)/360/metres;
+      if(!dirty && last && Math.abs(last.lng-lng)*scale<90 && Math.abs(last.lat-lat)*111320/metres<90)return;
+      last={lng,lat};dirty=false;
+      const features=map.querySourceFeatures('openmaptiles',{sourceLayer:'water'});
+      const existing=map.getSource(id);
+      if(!features.length && !existing)return;
+      if(!canvas){
+        canvas=document.createElement('canvas');
+        canvas.width=canvas.height=size;
+      }
+      const ctx=canvas.getContext('2d',{willReadFrequently:true});
+      ctx.clearRect(0,0,size,size);
+      for(const feature of features){
+        const g=feature.geometry;
+        if(g.type!=='Polygon' && g.type!=='MultiPolygon')continue;
+        for(const polygon of g.type==='Polygon'?[g.coordinates]:g.coordinates){
+          ctx.beginPath();
+          for(const ring of polygon){
+            for(let i=0;i<ring.length;i++){
+              const [x,y]=ring[i];
+              const px=half+(x-lng-360*Math.round((x-lng)/360))*scale,py=half+(lat-y)*111320/metres;
+              if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);
+            }
+            ctx.closePath();
+          }
+          ctx.fill('evenodd');
+        }
+      }
+      const frame=ctx.getImageData(0,0,size,size);
+      const {shallow}=PokeEco.Grass.waterColors(PokeEco.Grass.current().lat);
+      const visible=shadeShallows(frame,shallow,22/metres);
+      if(!visible){
+        if(existing)map.setLayoutProperty(id,'visibility','none');
+        return;
+      }
+      ctx.putImageData(frame,0,0);
+      const dx=half/scale,dy=half*metres/111320;
+      const coordinates=[[lng-dx,lat+dy],[lng+dx,lat+dy],[lng+dx,lat-dy],[lng-dx,lat-dy]];
+      if(existing){
+        map.setLayoutProperty(id,'visibility','visible');
+        existing.setCoordinates(coordinates);
+        existing.play();
+        map.once('render',()=>existing.pause());
+      }else{
+        map.addSource(id,{type:'canvas',canvas,coordinates,animate:false});
+        map.addLayer({id,type:'raster',source:id,paint:{'raster-fade-duration':0}},'fr-waterway');
+      }
+    }
+    // Rebuild on tile arrivals and long walks, never on individual camera frames.
+    function schedule(){
+      if(!timer)timer=setTimeout(draw,220);
+    }
+    function refresh(){dirty=true;schedule();}
+    map.on('sourcedata',e=>{if(e.sourceId==='openmaptiles' && e.tile && e.tile.state==='loaded')refresh();});
+    map.on('moveend',schedule);
+    map.on('remove',()=>clearTimeout(timer));
+    shoreMaps.set(map,refresh);
+    schedule();
+  }
+
   function tickWater(map, visible, reduce) {
     if (!map?.getLayer('fr-water-glint')) return;
     const opacity=map.getPaintProperty('fr-water-glint','fill-opacity');
@@ -1164,95 +1249,98 @@
     }
     return seasonalSources.get(url);
   }
-  function paintGrass(spec,map,apply){
-    const palette=PokeEco.Grass.current();
-    if(!palette)return;
-    const flower=spec.id==='fr-tex-grass'&&palette.w[0]>0;
-    Promise.all([textureSource(spec.url),flower?textureSource('assets/field/spring-flower.png').catch(()=>null):null])
-    .then(([img,bloom])=>{
-      if(palette!==PokeEco.Grass.current())return;
-      const canvas=document.createElement('canvas');
-      const ground=spec.id==='fr-tex-grass';
-      canvas.width=ground?256:img.width;
-      canvas.height=ground?256:img.height;
-      const ctx=canvas.getContext('2d');
-      ctx.imageSmoothingEnabled=false;
-      if(ground)ctx.putImageData(grassPattern(img),0,0);
-      else ctx.drawImage(img,0,0);
-      const frame=PokeEco.Grass.tint(ctx.getImageData(0,0,canvas.width,canvas.height),palette);
-      if(bloom){
-        ctx.putImageData(frame,0,0);
-        const tile=document.createElement('canvas');
-        tile.width=tile.height=16;
-        const pen=tile.getContext('2d');
-        pen.drawImage(bloom,0,0);
-        const raw=pen.getImageData(0,0,16,16),d=raw.data;
-        for(let i=0;i<d.length;i+=4)if(!d[i]&&!d[i+1]&&!d[i+2])d[i+3]=0;
-        pen.putImageData(raw,0,0);
-        let seed=422;
-        for(let y=0;y<256;y+=16)for(let x=0;x<256;x+=16){
-          seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-          if(seed/4294967296<.045){
-            ctx.globalAlpha=palette.w[0];
-            ctx.drawImage(tile,x,y);
-          }
-        }
-        frame.data.set(ctx.getImageData(0,0,256,256).data);
-      }
-      if(map.hasImage(spec.id))map.updateImage(spec.id,frame);
-      else map.addImage(spec.id,frame,{pixelRatio:1});
-      apply();
-    }).catch(err=>console.warn('Grass texture unavailable',spec.id,err));
+  // MapLibre repeats patterns at each integer zoom. Give each stop the
+  // same pixels with a different display ratio so the repeat covers the same
+  // ground through pinches and encounter zooms. Nothing uploads on camera moves.
+  function installPattern(map,spec,frame){
+    const pattern=['step',['zoom'],spec.id+'-15'];
+    for(let z=15;z<=23;z++){
+      const id=z===18?spec.id:spec.id+'-'+z;
+      if(z>15)pattern.push(z,id);
+      if(map.hasImage(id))map.updateImage(id,frame);
+      else map.addImage(id,frame,{pixelRatio:2**(18-z)});
+    }
+    for(const lid of spec.layers){
+      const layer=map.getLayer(lid);
+      if(!layer)continue;
+      const property=layer.type==='background'?'background-pattern':'fill-pattern';
+      if(!map.getPaintProperty(lid,property))map.setPaintProperty(lid,property,pattern);
+    }
   }
 
-  function applyFireRedTexturesToMap(map,refreshGrass=false) {
-    if (!map) return;
-    const ow = PokeEco.FireRedAssetsBundle && PokeEco.FireRedAssetsBundle.overworld;
-    if (!ow) return;
-    const texSpecs = [
-      { id: 'fr-tex-grass', seasonalModifier:'grass', url: ow.tex_grass, layers: ['fr-background', 'fr-landuse-urban', 'fr-landcover-grass', 'fr-park', 'fr-landuse-park'] },
-      { id: 'fr-tex-concrete', url: ow.tex_concrete, layers: ['fr-landuse-plaza'] },
-      { id: 'fr-tex-water', url: ow.tex_water, layers: ['fr-water'] },
-      { id: 'fr-tex-sand', url: ow.tex_sand, layers: ['fr-landcover-sand', 'fr-landuse-farmland'] },
-      { id: 'fr-tex-woods', seasonalModifier:'grass', url: ow.tex_woods, layers: ['fr-landcover-wood'] },
-      { id: 'fr-tex-rock', url: ow.tex_rock, layers: ['fr-landcover-rock'] },
-      { id: 'fr-tex-wetland', seasonalModifier:'grass', url: ow.tex_wetland, layers: ['fr-landcover-wetland'] },
-      { id: 'fr-tex-airport', url: ow.tex_airport, layers: ['fr-aeroway'] }
+  function springFlowers(ctx,bloom,strength){
+    const tile=document.createElement('canvas');
+    tile.width=tile.height=16;
+    const pen=tile.getContext('2d');
+    pen.drawImage(bloom,0,0);
+    const raw=pen.getImageData(0,0,16,16),d=raw.data;
+    for(let i=0;i<d.length;i+=4)if(!d[i]&&!d[i+1]&&!d[i+2])d[i+3]=0;
+    pen.putImageData(raw,0,0);
+    // Two separated blooms per meadow tile. No flowers on town or sports turf.
+    ctx.globalAlpha=.82*strength;
+    ctx.drawImage(tile,38,91,10,10);
+    ctx.drawImage(tile,181,193,10,10);
+  }
+
+  async function paintTexture(map,spec,palette){
+    const flowers=spec.flowers && palette.w[0]>0;
+    const [img,bloom]=await Promise.all([textureSource(spec.url),
+      flowers?textureSource('assets/field/spring-flower.png').catch(()=>null):null]);
+    if(!map.getLayer('fr-background') || (spec.modifier && palette!==PokeEco.Grass.current()))return;
+    const canvas=document.createElement('canvas');
+    canvas.width=spec.size || img.width;
+    canvas.height=spec.size || img.height;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    ctx.imageSmoothingEnabled=false;
+    if(spec.size)ctx.putImageData(grassPattern(img,spec.size),0,0);
+    else ctx.drawImage(img,0,0);
+    const pixels=()=>ctx.getImageData(0,0,canvas.width,canvas.height);
+    if(spec.modifier==='grass'){
+      ctx.putImageData(PokeEco.Grass.tint(pixels(),palette,spec.shade),0,0);
+      if(bloom)springFlowers(ctx,bloom,palette.w[0]);
+    }else if(spec.modifier==='water'){
+      // Crossfade the wave pattern with a translated copy, without resizing it.
+      ctx.putImageData(PokeEco.Grass.tintWater(pixels(),palette.lat),0,0);
+      const waves=pixels();
+      ctx.putImageData(waves,8,0);
+      ctx.putImageData(waves,8-img.width,0);
+      installPattern(map,{id:'fr-tex-wave',layers:['fr-water-glint']},pixels());
+      ctx.putImageData(waves,0,0);
+    }
+    installPattern(map,spec,pixels());
+  }
+
+  function applyFireRedTexturesToMap(map,refresh=false) {
+    const ow=PokeEco.FireRedAssetsBundle?.overworld;
+    const palette=PokeEco.Grass.current();
+    if(!map || !ow || !palette || !map.getLayer('fr-background'))return;
+    const {shallow,deep}=PokeEco.Grass.waterColors(palette.lat);
+    const colors={
+      'fr-waterway':'rgb('+deep.map((v,i)=>Math.round((v+shallow[i])/2)).join(',')+')',
+      'fr-water-shore':'rgb('+deep.join(',')+')'
+    };
+    for(const [layer,color] of Object.entries(colors)){
+      if(map.getLayer(layer))map.setPaintProperty(layer,'line-color',color);
+    }
+    installShallows(map);
+    const specs=[
+      {id:'fr-tex-grass',modifier:'grass',size:256,flowers:true,url:ow.tex_grass,layers:['fr-landcover-grass','fr-park','fr-landuse-park']},
+      {id:'fr-tex-lawn',modifier:'grass',size:128,url:ow.tex_grass,layers:['fr-background','fr-landuse-urban']},
+      {id:'fr-tex-turf',modifier:'grass',shade:.82,url:ow.tex_grass,layers:['fr-landuse-pitch']},
+      {id:'fr-tex-cemetery',modifier:'grass',shade:.72,url:ow.tex_grass,layers:['fr-landuse-cemetery']},
+      {id:'fr-tex-farmland',modifier:'grass',shade:1.09,url:ow.tex_grass,layers:['fr-landuse-farmland']},
+      {id:'fr-tex-woods',modifier:'grass',url:ow.tex_woods,layers:['fr-landcover-wood']},
+      {id:'fr-tex-wetland',modifier:'grass',url:ow.tex_wetland,layers:['fr-landcover-wetland']},
+      {id:'fr-tex-water',modifier:'water',url:ow.tex_water,layers:['fr-water']},
+      {id:'fr-tex-sand',url:ow.tex_sand,layers:['fr-landcover-sand']},
+      {id:'fr-tex-concrete',url:ow.tex_concrete,layers:['fr-landuse-plaza']},
+      {id:'fr-tex-rock',url:ow.tex_rock,layers:['fr-landcover-rock']},
+      {id:'fr-tex-airport',url:ow.tex_airport,layers:['fr-aeroway']}
     ];
-    texSpecs.forEach(function (spec) {
-      if (!spec.url) return;
-      const grass=spec.seasonalModifier==='grass';
-      if(refreshGrass&&!grass)return;
-      function applyToLayers() {
-        spec.layers.forEach(function (lid) {
-          try {
-            if (!map.getLayer(lid)) return;
-            const lyr = map.getLayer(lid);
-            if (lyr.type === 'background') {
-              map.setPaintProperty(lid, 'background-pattern', spec.id);
-            } else if (lyr.type === 'fill') {
-              map.setPaintProperty(lid, 'fill-pattern', spec.id);
-            }
-          } catch (e) { /* layer optional */ }
-        });
-      }
-      if(grass && (refreshGrass || !map.hasImage(spec.id)))return paintGrass(spec,map,applyToLayers);
-      if (map.hasImage && map.hasImage(spec.id)) {
-        applyToLayers();
-        return;
-      }
-      const img = new Image();
-      img.onload = function () {
-        try {
-          if (map && typeof map.addImage === 'function' && !map.hasImage(spec.id)) {
-            map.addImage(spec.id, img, { pixelRatio: 1 });
-          }
-          applyToLayers();
-          if (spec.id==='fr-tex-water') installWater(map,img);
-        } catch (e) { /* ignore if style changed */ }
-      };
-      img.src = spec.url;
-    });
+    for(const spec of specs){
+      if(!spec.url || (refresh?!spec.modifier:map.hasImage(spec.id)))continue;
+      paintTexture(map,spec,palette).catch(err=>console.warn('Map texture unavailable',spec.id,err));
+    }
   }
 
   // --- Official pret/pokefirered Traveling NPC Overworld Sprites (Nurse Joy, Fossil Maniac, Chef, Caretaker) ---
@@ -1356,6 +1444,7 @@
   }
 
   PokeEco.GbaAssets = {
+    shadeShallows,
     buildingHeight,
     createFireRedMapStyle: createFireRedMapStyle,
     createRasterMapStyle: createRasterMapStyle,

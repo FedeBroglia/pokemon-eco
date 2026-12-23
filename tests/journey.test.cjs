@@ -367,3 +367,58 @@ test('Dev pause preserves remaining delays without replaying missed ticks',()=>{
   const [job]=events.values();
   assert.equal(job.ms,200);time+=200;job.fn();assert.equal(count,1);
 });
+
+test('spring flowers attract eligible Pokémon in the local spring only',()=>{
+  function boosted(lat,month,badges=8){
+    const env={biome:'park',weather:'clear',time:'day',lat,lon:0,utcOffsetSec:0,badges};
+    const table=E.computeSpawnTable(env,new Date('2026-'+month+'-16T12:00Z'));
+    return table.rows.filter(row=>row.reasons.some(v=>v.startsWith('Spring flowers and scents'))).map(row=>row.species.id);
+  }
+  const north=boosted(42,'04'),south=boosted(-42,'10');
+  for(const id of [43,69,152,191,267,315]){
+    assert(north.includes(id) && south.includes(id));
+    assert(E.habitatClues(Data.SPECIES_BY_ID[id]).join(' ').includes('in spring'));
+  }
+  assert(!north.includes(19));
+  assert(!boosted(42,'04',0).includes(3));
+  for(const [lat,month] of [[0,'04'],[75,'04'],[-42,'04'],[42,'10']])assert.deepEqual(boosted(lat,month),[]);
+});
+
+test('sports turf has a distinct shade in all seasons and water changes with latitude',()=>{
+  const {palette,tint,tintWater,waterColors}=PokeEco.Grass;
+  const surface=(s,shade)=>tint({data:new Uint8ClampedArray([115,205,164,255])},palette(1,42,s),shade).data;
+  const seasons=['Spring','Summer','Autumn','Winter'];
+  for(const s of seasons)assert.notDeepEqual(surface(s,.82),surface(s,1));
+  assert.equal(new Set(seasons.map(s=>String(surface(s,.82)))).size,4);
+  assert.deepEqual(waterColors(-42),waterColors(42));
+  assert(waterColors(0).deep[1]>waterColors(45).deep[1]);
+  assert(waterColors(45).deep[1]>waterColors(70).deep[1]);
+  for(const lat of [0,45,80]){
+    const {deep,shallow}=waterColors(lat);
+    assert(shallow[1]>deep[1]);
+    const {data}=tintWater({data:new Uint8ClampedArray([74,123,222,255,74,148,222,255])},lat);
+    assert.deepEqual(Array.from(data.slice(0,3)),deep);
+    assert(data[5]>data[1]);
+  }
+});
+
+test('shallow water fades within 22 metres on both sides of an island, never on land or across open water',()=>{
+  require('../js/engine/gbaAssets.js');
+  const {shadeShallows}=PokeEco.GbaAssets;
+  const width=180,height=120,frame={width,height,data:new Uint8ClampedArray(width*height*4)};
+  const alpha=(x,y=60)=>frame.data[(y*width+x)*4+3];
+  const reach=22/1.25;
+  frame.data.fill(255);
+  assert.equal(shadeShallows(frame,[101,212,222],reach),false);
+  frame.data.fill(255);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    if(x<43 || (x>=88&&x<=93&&y>=58&&y<=62))frame.data[(y*width+x)*4+3]=0;
+  }
+  assert.equal(shadeShallows(frame,[101,212,222],reach),true);
+  assert.equal(alpha(42),0);
+  assert(alpha(43)>alpha(53) && alpha(53)>0);
+  assert.equal(alpha(61),0);
+  assert.equal(alpha(90),0);
+  assert(alpha(87)>0 && alpha(94)>0 && alpha(90,63)>0);
+  assert.equal(alpha(113),0);
+});

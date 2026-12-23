@@ -18,10 +18,10 @@
     return {day,lat,w,key:w.join('/'),name:names[w.indexOf(Math.max(...w))]};
   }
   // Convert only vegetation hues. Keep water, stone, flowers and transparent pixels intact.
-  function tint(frame,{w}){
+  function tint(frame,{w},shade=1){
     const d=frame.data,cache=new Map();
     const [,summer,fall,winter]=w;
-    if(!summer&&!fall&&!winter)return frame;
+    if(shade===1&&!summer&&!fall&&!winter)return frame;
     for(let i=0;i<d.length;i+=4){
       const r=d[i],g=d[i+1],b=d[i+2];
       if(!d[i+3]||g<=b+6||g<r-5||g-Math.min(r,b)<9)continue;
@@ -33,13 +33,30 @@
         if(hue<55||hue>160)continue;
         const h=(hue-10*summer+(43-hue)*fall+(94-hue)*winter)/60;
         const l0=(high+low)/510;
-        const l=clamp(l0*(1-.25*winter)+.245*winter-.027*fall-.015*summer);
+        const l=clamp(shade*(l0*(1-.25*winter)+.245*winter-.027*fall-.015*summer));
         const saturation=clamp(delta/(255*(1-Math.abs(2*l0-1)))*(1+.25*summer-.76*winter)+.12*fall);
         const c=(1-Math.abs(2*l-1))*saturation,x=c*(1-Math.abs(h%2-1));
         rgb=(h<1?[c,x,0]:h<2?[x,c,0]:[0,c,x]).map(v=>Math.round(255*(v+l-c/2)));
         cache.set(key,rgb);
       }
       d[i]=rgb[0];d[i+1]=rgb[1];d[i+2]=rgb[2];
+    }
+    return frame;
+  }
+  // Water uses latitude alone. Preserve both light and dark wave pixels in the supplied tile.
+  function waterColors(lat){
+    const cold=smooth(clamp((Math.abs(lat)-18)/48));
+    const mix=(warm,cool)=>warm.map((v,i)=>Math.round(blend(v,cool[i],cold)));
+    return {deep:mix([20,159,198],[41,78,162]),shallow:mix([111,244,221],[100,207,224])};
+  }
+  function tintWater(frame,lat){
+    const {deep}=waterColors(lat),d=frame.data;
+    for(let i=0;i<d.length;i+=4){
+      if(!d[i+3])continue;
+      const light=clamp((d[i+1]-123)/25);
+      d[i]=deep[0]+light*12;
+      d[i+1]=deep[1]+light*22;
+      d[i+2]=deep[2]+light*15;
     }
     return frame;
   }
@@ -94,5 +111,5 @@
     $('grass-reset').onclick=reset;
     return reset;
   }
-  P.Grass={palette,tint,current,start,bind};
+  P.Grass={palette,tint,waterColors,tintWater,current,start,bind};
 })(window.PokeEco);

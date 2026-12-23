@@ -225,3 +225,10 @@ Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `g
 - [ ] Check story priority, interruptions, a lost battle, a retry and re-entry from 110 m. Verify message read gates and Gym Trainer replacements. Test both the chat and Missions views.
 - [ ] Register new badge collections independently. Check saved victory teams, incomplete collections, unearned slots, level curves, evolution floors and the regional cap.
 - [ ] Tag grass textures, preserve non-vegetation pixels and check hemisphere reversal, tropical and polar limits, spring decorations and automatic reset. Preview effects must never change spawn logic.
+
+### Seasonal map and pickup checks
+
+- [ ] Test integer and fractional zoom, encounter close-ups and style reloads. Keep ground patterns fixed to the map, distinguish athletic turf in all seasons and limit flowers to natural grass and parks.
+- [ ] Check tropical and polar water, lake islands, narrow inlets and open ocean. Keep the shoreline tint over mapped water and update the local mask only as the visible area changes.
+- [ ] Verify bloom bonuses in both hemispheres, normal spawn restrictions and matching Oak clues. Keep developer color previews independent from encounter rates.
+- [ ] Try a saved pickup from before the stash rollback. It should use ordinary ground loot without offering a berry exchange.
