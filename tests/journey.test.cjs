@@ -6,6 +6,7 @@ require('../js/engine/journey.js');
 require('../js/engine/nests.js');
 require('../js/engine/opening.js');
 require('../js/engine/grass.js');
+require('../js/engine/gbaAssets.js');
 const {Journey:J,Nests:N,Missions:M,FieldJobs:F,Progression:P}=PokeEco;
 function trainer(){
   const s=PokeEco.Storage.createDefaultSave();
@@ -403,7 +404,6 @@ test('sports turf has a distinct shade in all seasons and water changes with lat
 });
 
 test('shallow water fades within 22 metres on both sides of an island, never on land or across open water',()=>{
-  require('../js/engine/gbaAssets.js');
   const {shadeShallows}=PokeEco.GbaAssets;
   const width=180,height=120,frame={width,height,data:new Uint8ClampedArray(width*height*4)};
   const alpha=(x,y=60)=>frame.data[(y*width+x)*4+3];
@@ -421,4 +421,29 @@ test('shallow water fades within 22 metres on both sides of an island, never on 
   assert.equal(alpha(90),0);
   assert(alpha(87)>0 && alpha(94)>0 && alpha(90,63)>0);
   assert.equal(alpha(113),0);
+});
+
+test('winter turf stays green, trees keep their bark, and banks sit behind sand and water',()=>{
+  const G=PokeEco.Grass;
+  const pixels=()=>({data:Uint8ClampedArray.from([115,205,164,255,56,144,48,255,136,88,48,255])});
+  const summer=G.tint(pixels(),G.palette(172,43,'Summer')).data;
+  const winter=G.tint(pixels(),G.palette(1,43,'Winter')).data;
+  assert(winter[1]>winter[2] && winter[2]>winter[0]);
+  assert(winter[1]-winter[0]>30 && winter[1]-winter[0]<summer[1]-summer[0]);
+  assert.notDeepEqual(winter.slice(4,7),summer.slice(4,7));
+  assert.deepEqual(winter.slice(8),pixels().data.slice(8));
+  const layers=PokeEco.GbaAssets.createFireRedMapStyle('day',false,0).layers.map(l=>l.id);
+  const bank=layers.indexOf('fr-grass-bank');
+  assert(bank>layers.indexOf('fr-landcover-grass') && bank<layers.indexOf('fr-landcover-sand'));
+  assert(bank<layers.indexOf('fr-water'));
+});
+
+test('Pewter trainees have separate sheets with nine directional frames',()=>{
+  const fs=require('node:fs'),path=require('node:path');
+  const sheets=['camper','picnicker'].map(name=>fs.readFileSync(path.join(__dirname,'../assets/field/pewter_'+name+'.png')));
+  for(const sheet of sheets){
+    assert.equal(sheet.readUInt32BE(16),9*16);
+    assert.equal(sheet.readUInt32BE(20),32);
+  }
+  assert(!sheets[0].equals(sheets[1]));
 });

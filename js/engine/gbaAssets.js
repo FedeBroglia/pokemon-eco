@@ -128,6 +128,15 @@
           filter: ['==', 'class', 'wetland'],
           paint: { 'fill-color': '#509878' }
         },
+        // The water fill covers the inner half. Sand, stone and ice cover the
+        // outer edge where the bank isn't grass.
+        {
+          id:'fr-grass-bank',type:'line',source:'openmaptiles','source-layer':'water',
+          layout:{'line-join':'round'},
+          paint:{'line-color':'#132e27','line-opacity':.36,
+            'line-width':['interpolate',['exponential',2],['zoom'],16,9,18,36,20,68],
+            'line-blur':['interpolate',['exponential',2],['zoom'],16,6,18,24,20,44]}
+        },
         {
           id: 'fr-landcover-sand',
           type: 'fill',
@@ -885,7 +894,7 @@
 
   function getWorldAssetUrl(kind, subType, frameIdx) {
     const ow = PokeEco.FireRedAssetsBundle && PokeEco.FireRedAssetsBundle.overworld;
-    if (kind === 'cut_bush') return 'assets/field/cuttable_tree.png';
+    if (kind === 'cut_bush') return seasonalTrees.cut_bush || 'assets/field/cuttable_tree.png';
     if (kind === 'smash_rock' && ow && ow.smash_rock) return ow.smash_rock;
     if (kind === 'item_ball' && ow && ow.item_ball) return ow.item_ball;
     if (kind === 'poke_center') return cachedGrid('ast_poke_center', POKE_CENTER_GRID, PC_PAL, 2);
@@ -898,7 +907,7 @@
       const f = (frameIdx || 0) % WAVE_FRAMES.length;
       return cachedGrid('ast_wave_' + f, WAVE_FRAMES[f], WAVE_PAL, 2);
     }
-    if (kind === 'headbutt_tree') return cachedGrid('ast_tree', TREE_GRID, WORLD_PAL, 2);
+    if (kind === 'headbutt_tree') return seasonalTrees.headbutt_tree || cachedGrid('ast_tree', TREE_GRID, WORLD_PAL, 2);
     if (kind === 'smash_rock') return cachedGrid('ast_rock', ROCK_GRID, WORLD_PAL, 2);
     if (kind === 'item_ball') return cachedGrid('ast_ball', ITEM_BALL_GRID, WORLD_PAL, 2);
     if (kind === 'dig_patch') return cachedGrid('ast_dig', DIG_PATCH_GRID, WORLD_PAL, 2);
@@ -938,6 +947,8 @@
     const isGirl = gender === 'girl';
     const baseKey = useMode === 'surf_fish' ? 'fish' : useMode;
     const sheetKey = isGirl ? ('green_' + baseKey) : baseKey;
+    // Have the mounted pose decoded before stepping onto water.
+    if(useMode==='normal')getOfficialRedSheet(isGirl?'green_surf':'surf');
     const fallbackKey = isGirl ? 'green_normal' : 'normal';
     const rec = getOfficialRedSheet(sheetKey) || getOfficialRedSheet(baseKey) || getOfficialRedSheet(fallbackKey) || getOfficialRedSheet('normal');
     if (!rec || !rec.ready) return false;
@@ -1002,23 +1013,8 @@
       const fdw = 32 * scale;
       const fdx = Math.round((cw - fdw) / 2);
 
-      // If fishing WHILE surfing, render white wake + official FireRed Surf Pokémon (surf_blob.png) underneath Red!
+      // Fishing from the same Surf mount used on the field.
       if (useMode === 'surf_fish') {
-        const t = nowT / 320;
-        const rx = 20 + Math.round(Math.sin(t) * 2);
-        const ripY = Math.round(ch - 14 + waveBob);
-        ctx.save();
-        ctx.fillStyle = 'rgba(24, 68, 136, 0.34)';
-        ctx.beginPath();
-        ctx.ellipse(cw / 2, ripY + 1, rx + 2, 6, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(224, 248, 255, 0.92)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(cw / 2, ripY, rx, 5, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-
         const blobRec = getOfficialRedSheet('surf_blob');
         if (blobRec && blobRec.ready) {
           // surf_blob.png (192x32 = 6 frames of 32x32): 0-1 DOWN, 2-3 UP, 4-5 LEFT (flip for RIGHT)
@@ -1054,23 +1050,7 @@
       return true;
     }
 
-    if (useMode === 'surf') {
-      // Animated FireRed surf wake ripples hugged tightly right beneath Red's surfing sprite!
-      const t = nowT / 320;
-      const rx = 20 + Math.round(Math.sin(t) * 2);
-      const ripY = Math.round(ch - 14 + waveBob);
-      ctx.save();
-      ctx.fillStyle = 'rgba(24, 68, 136, 0.34)';
-      ctx.beginPath();
-      ctx.ellipse(cw / 2, ripY + 1, rx + 2, 6, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(224, 248, 255, 0.92)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(cw / 2, ripY, rx, 5, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    } else {
+    if (useMode !== 'surf') {
       // Crisp 2x2 pixel-art shadow snugly directly beneath Red's shoes!
       const px = 2;
       const rx = useMode === 'bike' ? 8 : 5;
@@ -1149,9 +1129,12 @@
       }
       dist[i]=v;
       if(v>=limit)continue;
-      const fade=Math.min(1,x/32,y/32,(w-x-1)/32,(h-y-1)/32);
+      // Feather the outer fifth of the local overlay before it reaches the horizon.
+      const edge=Math.min(1,Math.min(x,y,w-x-1,h-y-1)/(Math.min(w,h)*.18));
+      const fade=edge*edge*(3-2*edge);
       data[k]=rgb[0];data[k+1]=rgb[1];data[k+2]=rgb[2];
-      data[k+3]=Math.round(190*(1-v/limit)*fade);
+      const t=v/limit;
+      data[k+3]=Math.round(187*(1-t*t*(3-2*t))*fade);
       visible=true;
     }
     return visible;
@@ -1162,7 +1145,7 @@
     if(shoreMaps.has(map))return shoreMaps.get(map)();
     // Keep the canvas non-power-of-two. MapLibre 4.7 samples missing mipmaps
     // as opaque black on some GPUs when the canvas is 512 x 512.
-    const size=510,half=size/2,metres=1.25,id='fr-shallows';
+    const size=766,half=size/2,metres=2,id='fr-shallows';
     let canvas,last,timer,dirty=true;
     function draw(){
       timer=null;
@@ -1198,7 +1181,7 @@
       }
       const frame=ctx.getImageData(0,0,size,size);
       const {shallow}=PokeEco.Grass.waterColors(PokeEco.Grass.current().lat);
-      const visible=shadeShallows(frame,shallow,22/metres);
+      const visible=shadeShallows(frame,shallow,38/metres);
       if(!visible){
         if(existing)map.setLayoutProperty(id,'visibility','none');
         return;
@@ -1278,9 +1261,34 @@
     pen.putImageData(raw,0,0);
     // Two separated blooms per meadow tile. No flowers on town or sports turf.
     ctx.globalAlpha=.82*strength;
-    ctx.drawImage(tile,38,91,10,10);
-    ctx.drawImage(tile,181,193,10,10);
+    ctx.drawImage(tile,35,88,16,16);
+    ctx.drawImage(tile,178,190,16,16);
   }
+
+  // Reuse the same recolored sheet for field markers, close-ups and Cut frames.
+  const seasonalTrees={};
+  async function paintTrees(){
+    const palette=PokeEco.Grass.current();
+    if(!palette)return;
+    const sources={cut_bush:'assets/field/cuttable_tree.png',headbutt_tree:cachedGrid('ast_tree',TREE_GRID,WORLD_PAL,2),
+      leaf:'assets/field/cut_grass.png'};
+    for(const [kind,url] of Object.entries(sources)){
+      const img=await textureSource(url);
+      if(palette!==PokeEco.Grass.current())return;
+      const canvas=document.createElement('canvas');
+      canvas.width=img.width;canvas.height=img.height;
+      const ctx=canvas.getContext('2d');
+      ctx.drawImage(img,0,0);
+      ctx.putImageData(PokeEco.Grass.tint(ctx.getImageData(0,0,img.width,img.height),palette),0,0);
+      const src=canvas.toDataURL();
+      seasonalTrees[kind]=src;
+      if(kind!=='headbutt_tree')document.documentElement.style.setProperty(kind==='leaf'?'--season-leaf':'--season-cut','url("'+src+'")');
+      for(const el of document.querySelectorAll('img[data-field-kind="'+kind+'"]'))el.src=src;
+    }
+  }
+  if(typeof document!=='undefined')document.addEventListener('grasspalette',()=>{
+    paintTrees().catch(err=>console.warn('Field tree palette unavailable',err));
+  });
 
   async function paintTexture(map,spec,palette){
     const flowers=spec.flowers && palette.w[0]>0;

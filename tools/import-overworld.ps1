@@ -30,6 +30,8 @@ try {
     $orange = [Drawing.Color]::FromArgb(255,127,39).ToArgb()
     $green = $src.GetPixel(26,342).ToArgb()
     # Match the existing trainer order. Right is mirrored in the renderer.
+    Export-FieldFrames pewter_camper 825 @(1,4,7,0,2,3,5,6,8)
+    Export-FieldFrames pewter_picnicker 850 @(1,4,7,0,2,3,5,6,8)
     Export-FieldFrames fisherman 1184 @(1,4,7,0,2,3,5,6,8)
     Export-FieldFrames chef 1359 @(1,4,7,10)
     Export-FieldFrames caretaker 775 @(1,4,7,10)

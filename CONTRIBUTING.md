@@ -232,3 +232,10 @@ Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `g
 - [ ] Check tropical and polar water, lake islands, narrow inlets and open ocean. Keep the shoreline tint over mapped water and update the local mask only as the visible area changes.
 - [ ] Verify bloom bonuses in both hemispheres, normal spawn restrictions and matching Oak clues. Keep developer color previews independent from encounter rates.
 - [ ] Try a saved pickup from before the stash rollback. It should use ordinary ground loot without offering a berry exchange.
+
+### Gym visitors, travel and shoreline checks
+
+- [ ] Assign the Gym's trainer sheets to both map and dialogue. Check new and restored trainers, the mission read gate, the spawn timeout, and a tap to challenge. Walking into view must leave the trainer idle.
+- [ ] Test empty chats, Nurse booking with a conscious party member, a full wipeout, duplicate taps, an active visit, insufficient funds and the cooldown.
+- [ ] Cross a bank by foot, bike and at running speed. Check the actual bridge deck, tile loading and the mounted fishing pose.
+- [ ] Restore local colors after changing hemispheres. Check foliage on standing trees, Cut frames, leaf particles and the Headbutt scene. Check the distant shoreline at minimum zoom.

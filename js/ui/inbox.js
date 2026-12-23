@@ -668,8 +668,8 @@
       $('oak-species').hidden = !lookup;
       if (lookup) return;
       choices.replaceChildren();
-      if(P.meetContact && (current==='caretaker' || (current==='nurse_joy' && getState().party.every(m=>m.hp<=0)))){
-        const visit=button(current==='caretaker'?'Meet nearby · Free':'Meet nearby',askVisit);
+      if(P.meetContact && (current==='caretaker' || current==='nurse_joy')){
+        const visit=button(current==='caretaker'?'Meet nearby · Free':'Call Nurse',askVisit);
         visit.disabled=!!pending;choices.append(visit);
       }
       if(['fossil_maniac','fisherman'].includes(current)){
@@ -996,7 +996,7 @@
           fisherman: 'Line’s in the water. I’ve got a minute.',
           bug_catcher: 'Hi hi! Guess what I found in the grass!'
         }[current];
-        log.appendChild(element('div', 'thread-bubble', greeting || 'No messages yet.'));
+        log.appendChild(greeting ? element('div','thread-bubble',greeting) : element('p','empty-thread','No messages yet.'));
       }
       if (focus && !pending) {
         focus.classList.add('opened-message');

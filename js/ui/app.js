@@ -628,9 +628,6 @@
   let flashUntil = 0;
   let hmCutInTimerId = null;
 
-  // Surfing water hysteresis (eliminates surfing <-> walking flicker on tile edges & Turbo speed!)
-  let surfStableState = false;
-  let surfFlipStreak = 0;
 
   // Traveling Nurse Joy, Weather Migrations, Partner Fetch & In-World Partner Ability AI, Fading Footsteps/Bike Trail
   let pokeCenterMarkers = [];
@@ -1002,11 +999,16 @@
     if(!match || !walker || !map)return;
     const pt=persistent?storyPoint():randomPointAround(walker.lat,walker.lon,26,52,true);
     if(!pt)return;
-    const kind=persistent?'leader_0':match.name==='Cam'?'bug_catcher':'hiker';
+    const kind=persistent?'leader_0':gymUniform(match);
     return mountTrainer({id:'gym_'+match.id,kind,name:match.name,gym:match,
       lat:pt.lat,lon:pt.lon,facingRad:0,dir:'down',state:'idle',stepPhase:0,stepAccum:0,
       storyVisit:persistent,declined:persistent,createdAt:Date.now(),greeting:[match.story],
       team:match.roster.map(([speciesId,level])=>Combat.createWildBattleMon({speciesId,level}))},false);
+  }
+  const gymUniforms={Brock:{Cam:'pewter_camper',Leah:'pewter_picnicker'}};
+  const gymSheets=new Set(Object.values(gymUniforms).flatMap(group=>Object.values(group)));
+  function gymUniform(match){
+    return gymUniforms[match.leader]?.[match.name] || 'hiker';
   }
   function gymStudent(){
     const match=Journey.currentMatch(state);
@@ -1023,7 +1025,7 @@
       return;
     }
     o.studentSince??=o.field;
-    if(o.field-o.studentSince>=45 && gymVisitor(match,false))delete o.studentSince;
+    if(o.field-o.studentSince>=8 && gymVisitor(match,false))delete o.studentSince;
   }
   let simulation=null,localForecast=null;
   const weatherSnapshot=o=>Object.fromEntries(['weather','weatherLabel','weatherSource','wmoCode','tempC','rainMm','cloudCoverPct','thunderstorm','snowDepthM','humidity','windKmh','windGustKmh'].map(k=>[k,o[k]]));
@@ -1052,7 +1054,6 @@
   const VISIT_FEE=500;
   PokeEco.visitFee=kind=>kind==='caretaker'||nearbyContact(kind)?0:kind==='nurse_joy'?11000:VISIT_FEE;
   PokeEco.nurseAvailability=()=>{
-    if(!partyWipedOut())return 'Use a Revive or visit me in the field. Emergency calls are for a fully fainted party.';
     if(state.opening.nurse||nearbyContact('nurse_joy'))return 'I’m already nearby. Tap me on the map to heal your team.';
     const wait=(state.visitUntil?.nurse_joy||0)-Date.now();
     return wait>0?'I’m on another call. Try again in '+Math.ceil(wait/60000)+' minutes.':'';
@@ -1102,7 +1103,7 @@
     $('dev-weather-reset').onclick=resetSimulation;
     resetGrass=PokeEco.Grass.bind(()=>{
       if(map && fieldReady && $('ctrl-map-tiles').value==='firered_osm')GbaAssets.applyFireRedTexturesToMap(map,true);
-    },()=>state.devMode);
+    },()=>state.devMode,()=>fieldReady&&walker?{lat:walker.lat,lon:walker.lon,offset:env.utcOffsetSec}:null);
 
     if(navigator.getBattery)navigator.getBattery().then(battery=>{
       battery.addEventListener('chargingchange',()=>{
@@ -3507,7 +3508,7 @@
     if(Opening.guided(state)||(Opening.visitor(state) && !Journey.currentMatch(state)?.final)||(!state.bag.old_rod&&!state.contacts?.fisherman&&state.opening?.field<900))return;
     const trainee=gymStudent();
     if(trainee){
-      if(!trainerNpcs.length && Math.random()<.2)gymVisitor(trainee,false);
+      if(!trainerNpcs.length && Math.random()<.85)gymVisitor(trainee,false);
       return;
     }
       // Swimming trainers can be met from either side of the shoreline.
@@ -6713,39 +6714,33 @@
     }
   }
 
-  let lastWaterProbe = -Infinity;
-  function isPlayerOnWaterLive(instantSnap) {
-    const now = performance.now();
-    if (!instantSnap && now - lastWaterProbe < 70) return surfStableState;
-    lastWaterProbe = now;
-    let rawWater = !env.onBridge && !!env.onWater;
-    if (walker) {
-      const renderedW = isPointOnRenderedWater(walker.lat, walker.lon, false);
-      if (renderedW !== null) {
-        rawWater = renderedW;
-      } else if (env.onBridge) {
-        rawWater = false;
-      } else if (WorldApi.isPointOnWaterSync) {
-        const syncW = WorldApi.isPointOnWaterSync(walker.lat, walker.lon);
-        if (syncW !== null) rawWater = syncW;
+  // Probe the player's feet, not the larger placement margin used for fishing
+  // spots. A bridge wins only on its deck. A missing tile is not proof of land.
+  const surfProbe={lat:null,lon:null,at:-Infinity,wet:false,confirmed:-Infinity};
+  function isPlayerOnWaterLive(instantSnap=false) {
+    if(!walker)return !!env.onWater&&!env.onBridge;
+    const {lat,lon}=walker,now=performance.now();
+    const same=surfProbe.lat===lat && surfProbe.lon===lon;
+    if(!instantSnap && same && now-surfProbe.at<100)return surfProbe.wet;
+    let wet=null;
+    if(map?.getLayer?.('fr-water')){
+      const pt=map.project([lon,lat]),canvas=map.getCanvas();
+      if(pt.x>=0 && pt.y>=0 && pt.x<canvas.clientWidth && pt.y<canvas.clientHeight){
+        const layers=['fr-bridge-fill','fr-water','fr-waterway'].filter(id=>map.getLayer(id));
+        const hits=map.queryRenderedFeatures([pt.x,pt.y],{layers});
+        if(hits.some(f=>f.layer.id==='fr-bridge-fill'))wet=false;
+        else if(hits.length)wet=true;
+        else if(map.isSourceLoaded?.('openmaptiles')!==false)wet=false;
       }
     }
-    if (instantSnap) {
-      surfStableState = rawWater;
-      surfFlipStreak = 0;
-      return surfStableState;
-    }
-    // 4-frame hysteresis prevents jittery surf <-> walk flickering at tile seams & Turbo speed!
-    if (rawWater === surfStableState) {
-      surfFlipStreak = 0;
-    } else {
-      surfFlipStreak += 1;
-      if (surfFlipStreak >= 4) {
-        surfStableState = rawWater;
-        surfFlipStreak = 0;
-      }
-    }
-    return surfStableState;
+    if(wet===null){
+      const water=WorldApi.isPointOnWaterSync?.(lat,lon);
+      const close=surfProbe.lat!=null && WorldApi.haversineMeters(lat,lon,surfProbe.lat,surfProbe.lon)<30;
+      const recentSurf=close && surfProbe.wet && now-surfProbe.confirmed<1600;
+      wet=!env.onBridge && (recentSurf || (water ?? env.onWater));
+    }else surfProbe.confirmed=now;
+    Object.assign(surfProbe,{lat,lon,at:now,wet:!!wet});
+    return surfProbe.wet;
   }
 
   // Accumulate one continuous fast stretch. Ignore teleports and GPS corrections.
@@ -7574,7 +7569,7 @@
         '</div>';
     }
     const tip = escapeHtml(titles[asset.kind] || 'Interactive Map Object');
-    return '<div class="world-asset-pin' + flatClass + '" title="' + tip + '"><img class="world-asset-img" src="' + url + '" style="width:' + sz + 'px; height:auto;" /></div>';
+    return '<div class="world-asset-pin' + flatClass + '" title="' + tip + '"><img data-field-kind="' + escapeHtml(asset.kind) + '" class="world-asset-img" src="' + url + '" style="width:' + sz + 'px; height:auto;" /></div>';
   }
 
   function addWorldAssetMarker(asset) {
@@ -10453,7 +10448,7 @@
     if (!fieldReady) {
       if(pos.source!=='gps-initial' && !(state.devMode&&pos.source==='teleport'))return;
       fieldReady = true;
-      PokeEco.Grass.start(walker.lat);
+      PokeEco.Grass.start(walker.lat,walker.lon);
       document.body.classList.remove('awaiting-location');
       $('location-gate').hidden = true;
       initMapWindow();
@@ -15581,7 +15576,7 @@
   }, 30000);
 
   // ==========================================================================
-  // PHASE 7.1 — MAINLINE 2x2 TURN-BASED COMBAT + BUG CATCHER LINE-OF-SIGHT NPC
+  // Trainer battles, field conversations and movement
   // ==========================================================================
   let activeBattle = null;
   let trainerNpcs = [];
@@ -15598,7 +15593,7 @@
       el.style.transform=dir==='right'?'scaleX(-1)':'none';
       return;
     }
-    const sheet=Progression.trainers[kind]?.sheet || (kind==='fisherman'?'fisherman':null);
+    const sheet=gymSheets.has(kind) ? kind : Progression.trainers[kind]?.sheet || (kind==='fisherman'?'fisherman':null);
     el.style.backgroundImage = 'url("' + (sheet ? 'assets/field/'+sheet+'.png' : CombatData.BUG_CATCHER_SHEET_URL) + '")';
     el.style.backgroundSize = sheet ? '900% 100%' : '1000% 100%';
     // FireRed 10-frame 16x32 sheet: 0=down, 1=up, 2=left, 3/4=down-walk, 5/6=up-walk, 7/8=left-walk
@@ -15664,8 +15659,6 @@
     portrait.style.backgroundImage = '';
     if (trainer) {
       npc.state = 'idle';
-      const alert = npc.marker?.getElement()?.querySelector('.trainer-npc-alert');
-      if (alert) alert.hidden = true;
       pendingChallengeNpc = npc;
       if (walker) {
         npc.facingRad = Math.atan2((walker.lon-npc.lon)*Math.cos(walker.lat*Math.PI/180), walker.lat-npc.lat);
@@ -15934,7 +15927,7 @@
       trainerNpcs.slice().forEach(function (n) { removeTrainerNpc(n.id); });
     }
     const cosL = Math.max(0.2, Math.cos((walker.lat * Math.PI) / 180));
-    // Wait for the player to walk into the trainer's view.
+    // Trainers face the player only when tapped.
     const faceRad = Math.atan2((walker.lon - pt.lon) * cosL, walker.lat - pt.lat) +
       (intro ? 0 : Math.PI / 2 + Math.random() * Math.PI);
     const dir = headingRadToDir4(faceRad);
@@ -15944,7 +15937,6 @@
       id: 'tr_bc_' + Date.now() + '_' + Math.floor(Math.random() * 999),
       kind,
       name:tName, firstCatch:firstFisher ? Data.SPECIES_BY_ID[state.firstWaterCatch].name : null,
-      introSpeed:intro ? Math.max(18,pt.distM/2.4) : 0,
       lat: pt.lat,
       lon: pt.lon,
       facingRad: faceRad,
@@ -15962,20 +15954,21 @@
   }
 
   function mountTrainer(npc,isManual) {
+    if(npc.state==='approaching')npc.state='idle'; // Old saves may contain an interrupted sighting.
+    if(npc.gym && !npc.gym.intro && !npc.gym.final)npc.kind=gymUniform(npc.gym);
     const {kind,facingRad:faceRad}=npc;
     npc.expiresAt ??= Date.now()+600000;
     scheduleSpawnSave();
     const html =
       '<div class="trainer-npc-pin" title="' + escapeHtml(trainerLabel(npc)) + '">' +
       visitorSign(npc)+
-        '<img class="trainer-npc-alert" src="assets/field/alert.png" alt="!" hidden>' +
         '<div class="trainer-npc-sprite" data-kind="' + kind + '"></div>' +
       '</div>';
     const marker = createGlMarker(npc.lat, npc.lon, html, {
       zIndex: 95,
       flat: false,
       onClick: function () {
-        if (npc.visitWalk!=null || npc.defeated || npc.state === 'retreating' || (npc.firstCatch && npc.state==='approaching')) return;
+        if (npc.visitWalk!=null || npc.defeated || npc.state === 'retreating') return;
         openTrainerChallengeModal(npc);
       }
     });
@@ -16003,10 +15996,8 @@
       const dist = WorldApi.haversineMeters(walker.lat, walker.lon, npc.lat, npc.lon);
       const mEl = npc.marker && npc.marker.getElement ? npc.marker.getElement() : null;
       const sprEl = mEl ? mEl.querySelector('.trainer-npc-sprite') : null;
-      const alertEl = mEl ? mEl.querySelector('.trainer-npc-alert') : null;
 
       if (npc.state === 'retreating') {
-        if (alertEl) alertEl.hidden = true;
         npc.retreatTime=(npc.retreatTime||0)+dtSec;
         const retreatSpd = 8;
         const stepM = retreatSpd * dtSec;
@@ -16026,52 +16017,13 @@
       }
 
       if(npc.storyVisit&&!npc.defeated)continue;
-      if (!(npc.introSpeed && npc.state==='approaching') && dist >= fade.fadeEndM + 30 && (now - npc.createdAt) > 12000) {
+      if (dist >= fade.fadeEndM + 30 && (now - npc.createdAt) > 12000) {
         removeTrainerNpc(npc.id);
-        continue;
-      }
-
-      if (npc.state === 'approaching') {
-        if (alertEl) alertEl.hidden = now >= npc.alertUntil;
-        const toPlayerRad = Math.atan2((walker.lon - npc.lon) * cosL, walker.lat - npc.lat);
-        npc.facingRad = toPlayerRad;
-        const gap=npc.firstCatch ? 12 : 5;
-        if (dist>gap+.5 && npc.kind!=='swimmer') {
-          const stepM = Math.min(dist-gap,(npc.introSpeed || 4.2) * dtSec);
-          npc.lat += (Math.cos(toPlayerRad) * stepM) / 111320;
-          npc.lon += (Math.sin(toPlayerRad) * stepM) / (111320 * cosL);
-          npc.stepAccum += dtSec;
-          if (npc.stepAccum >= 0.17) {
-            npc.stepAccum = 0;
-            npc.stepPhase = npc.stepPhase === 1 ? 2 : 1;
-          }
-          if (sprEl) renderTrainerFrame(sprEl, headingRadToDir4(worldHeadingToScreenHeading(npc.lat, npc.lon, toPlayerRad)), npc.stepPhase);
-          if (npc.marker) { npc.marker.setLngLat([npc.lon, npc.lat]); updateSpriteDepthSorting(); }
-        } else {
-          npc.state = 'idle';
-          if (sprEl) renderTrainerFrame(sprEl, headingRadToDir4(worldHeadingToScreenHeading(npc.lat, npc.lon, toPlayerRad)), 0);
-          if (alertEl) alertEl.hidden = true;
-          openTrainerChallengeModal(npc);
-        }
         continue;
       }
 
       // Keep the idle trainer's facing sprite aligned cleanly with any camera rotation!
       if (sprEl) renderTrainerFrame(sprEl, headingRadToDir4(worldHeadingToScreenHeading(npc.lat, npc.lon, npc.facingRad)), 0);
-
-      // Line-of-Sight Detection (Forward Cone <= 26m, ±38° of NPC's facing direction)
-      if (npc.state === 'idle' && !npc.declined && !npc.defeated && isGameStarted() && dist >= 4.0 && dist <= 26) {
-        const angleToPlayer = Math.atan2((walker.lon - npc.lon) * cosL, walker.lat - npc.lat);
-        let diff = angleToPlayer - npc.facingRad;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        if (Math.abs(diff) <= 0.68) {
-          npc.state = 'approaching';
-          npc.alertUntil = now + 1100;
-          if (alertEl) alertEl.hidden = false;
-          if (SoundFx && SoundFx.playSpawnChime) SoundFx.playSpawnChime({ volume: 0.72 });
-        }
-      }
     }
   }
 

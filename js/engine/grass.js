@@ -31,10 +31,10 @@
         const low=Math.min(r,b),high=Math.max(g,r),delta=high-low;
         const hue=high===g?120+60*(b-r)/delta:60*(g-b)/delta;
         if(hue<55||hue>160)continue;
-        const h=(hue-10*summer+(43-hue)*fall+(94-hue)*winter)/60;
         const l0=(high+low)/510;
-        const l=clamp(shade*(l0*(1-.25*winter)+.245*winter-.027*fall-.015*summer));
-        const saturation=clamp(delta/(255*(1-Math.abs(2*l0-1)))*(1+.25*summer-.76*winter)+.12*fall);
+        const h=(hue-10*summer+(43-hue)*fall+(140+14*l0-hue)*winter)/60;
+        const l=clamp(shade*(l0*(1-.09*winter)+.096*winter-.027*fall-.015*summer));
+        const saturation=clamp(delta/(255*(1-Math.abs(2*l0-1)))*(1+.25*summer-.38*winter)+.12*fall);
         const c=(1-Math.abs(2*l-1))*saturation,x=c*(1-Math.abs(h%2-1));
         rgb=(h<1?[c,x,0]:h<2?[x,c,0]:[0,c,x]).map(v=>Math.round(255*(v+l-c/2)));
         cache.set(key,rgb);
@@ -67,11 +67,16 @@
     document.dispatchEvent(new Event('grasspalette'));
     refresh?.();
   }
-  function start(latitude){
+  function localPalette(lat,lon,offset){
+    const now=new Date();
+    const seconds=P.WorldApi?.getLocalTimeInfo(now,offset,lon).offsetSec ?? -now.getTimezoneOffset()*60;
+    const local=new Date(+now+seconds*1000);
+    const day=1+Math.floor((+local-Date.UTC(local.getUTCFullYear(),0,1))/86400000);
+    return palette(day,lat);
+  }
+  function start(latitude,longitude){
     if(session)return;
-    const now=new Date(),y=now.getFullYear();
-    const day=1+Math.floor((Date.UTC(y,now.getMonth(),now.getDate())-Date.UTC(y,0,1))/86400000);
-    session=palette(day,latitude);
+    session=localPalette(latitude,longitude);
     document.dispatchEvent(new Event('grasspalette'));
     if(!preview)sync();
   }
@@ -88,11 +93,13 @@
     const p=current();
     $('grass-readout').textContent=p?(preview?'Preview':'Local')+' · '+p.name+' · Day '+p.day+' · '+Math.abs(p.lat).toFixed(1)+'°'+(p.lat<0?'S':'N'):'Waiting for location';
   }
-  function bind(refresh,allowed){
+  function bind(refresh,allowed,position){
     sync();
     const reset=()=>{
       cancelAnimationFrame(buttonFrame);
-      if(preview)change(null,refresh);
+      const here=position?.();
+      if(Number.isFinite(here?.lat))session=localPalette(here.lat,here.lon,here.offset);
+      if(preview || session)change(null,refresh);
       sync();
     };
     function update(e){

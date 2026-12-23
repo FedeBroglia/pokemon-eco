@@ -96,7 +96,6 @@ img.ball-sheet { object-fit:cover; object-position:50% 0%; image-rendering:pixel
 #enc-stage .waiting-for-sprite {visibility:hidden;}
 .visitor-sign{position:absolute;left:50%;translate:-50% 0;top:-13px;width:28px;height:28px;pointer-events:none;image-rendering:pixelated}
 .visitor-sign.vendor{display:grid;place-items:center;font:bold 24px monospace;color:#f9c83b;-webkit-text-stroke:1px #482b16;text-shadow:0 2px #482b16}
-.trainer-npc-pin:has(.trainer-npc-alert:not([hidden])) .visitor-sign{display:none}
 .visit-choices{display:flex;gap:8px;margin-top:8px}
 .visit-choices button{flex:1;min-height:40px}
 #pokenav-idle-list .idle-lesson{grid-column:1/-1;font-size:16px;line-height:1.2}
@@ -157,7 +156,7 @@ body:not(.dev-mode) :is(.pokenav-env-head,#area-info-env){display:none!important
   box-shadow:0 1px 2px #142c4366;pointer-events:none;
 }
 #pokenav-unread-dot:not([hidden]) + #pokenav-mission-dot:not([hidden]){right:26px}
-img.visitor-sign,.trainer-npc-pin .trainer-npc-alert{top:1px}
+img.visitor-sign{top:1px}
 #nav-thread .oak-gift{display:grid;justify-items:center;align-content:start;gap:5px;
   width:80px;text-align:center;font-size:14px;line-height:1.15;overflow-wrap:anywhere}
 #nav-thread .reward-tray:has(.oak-gift){gap:6px;align-items:start}

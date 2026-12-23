@@ -261,10 +261,6 @@ body.has-universal-back .maplibregl-ctrl-top-right,
   color: var(--ink); border: 2px solid #549995; border-radius: 12px; white-space: normal;
 }
 #trainer-challenge-quote::after { content: ' ▾'; color: #b33d39; }
-.trainer-npc-alert {
-  width:30px; height:30px; top:-7px; padding:0; border:none;
-  background:none; box-shadow:none; image-rendering:pixelated;
-}
 
 /* Field conversations stay anchored to the bottom of the map. */
 #trainer-challenge-modal {
@@ -344,6 +340,7 @@ body.has-universal-back .maplibregl-ctrl-top-right,
   border:1px solid #b2d6d3; border-radius:14px; height:clamp(165px,calc(100dvh - 405px),470px);
 }
 #thread-log > *, #oak-results > * { flex-shrink:0; }
+#thread-log .empty-thread { margin:auto; text-align:center; color:#45636b; font-size:18px; }
 .thread-bubble, .my-reply {
   align-self:flex-start; color:#193a48; background:#fffefa; border-radius:14px 14px 14px 3px;
   padding:9px 11px; font-size:18px; line-height:1.22; overflow-wrap:anywhere; max-width:96%;
@@ -832,13 +829,13 @@ body.dev-mode .fishing-top{left:58px;max-width:calc(100vw - 126px)}
 .cut-sapling .breaking-frames {width:32px;height:32px;}
 .breaking-frames {
   display:block; position:absolute; width:42px; height:42px;
-  background:url(../assets/field/cuttable_tree.png) 0 0/400% 100% no-repeat;
+  background:var(--season-cut,url(../assets/field/cuttable_tree.png)) 0 0/400% 100% no-repeat;
   image-rendering:pixelated; animation:hm-break .57s steps(4,end) forwards;
 }
 .smash_rock .breaking-frames { background-image:url(../assets/field/breakable_rock.png); }
 .field-impact i {
   position:absolute; top:22%; left:44%; width:13px; height:13px; opacity:0;
-  background:url(../assets/field/cut_grass.png) center/contain no-repeat;
+  background:var(--season-leaf,url(../assets/field/cut_grass.png)) center/contain no-repeat;
   animation:falling-leaves .65s ease-out both; image-rendering:pixelated;
 }
 .field-impact.smash_rock i {

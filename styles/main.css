@@ -4738,22 +4738,6 @@ body.dev-mode .pokenav-nearby-pill {
   background-size: 320px 64px;
 
 }
-.trainer-npc-alert {
-  position: absolute;
-  top: -22px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: #fef08a;
-  color: #991b1b;
-  border: 2px solid #991b1b;
-  border-radius: 6px;
-  font-weight: 900;
-  font-size: 16px;
-  line-height: 1;
-  padding: 2px 7px;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
-}
-.trainer-npc-alert[hidden] { display: none !important; }
 
 .trainer-challenge-body {
   display: flex;
