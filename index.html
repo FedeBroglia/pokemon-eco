@@ -12,10 +12,13 @@
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="styles/main.css?v=fieldvisit" />
-  <link rel="stylesheet" href="styles/mobile.css?v=fieldvisit" />
+  <link rel="stylesheet" href="styles/main.css?v=ballfx" />
+  <link rel="stylesheet" href="styles/mobile.css?v=ballfx" />
   <link rel="stylesheet" href="styles/journey.css?v=firstjourney" />
-  <link rel="stylesheet" href="styles/recovery.css?v=fieldvisit" />
+  <link rel="stylesheet" href="styles/recovery.css?v=ballfx" />
+  <link rel="preload" href="assets/ball-fx/poke.png" as="image" />
+  <link rel="preload" href="assets/ball-fx/light.png" as="image" />
+  <link rel="preload" href="assets/ball-fx/gold.png" as="image" />
 </head>
 <body class="play-mode awaiting-location">
   <div hidden id="dev-freeze"><strong>Paused</strong></div>
@@ -1195,9 +1198,7 @@
 
         <!-- Classic Mainline 1-3 Shake Poké Ball Catching Scene -->
         <div id="enc-catch-ball-stage" class="enc-catch-ball-stage" hidden>
-          <div id="enc-catch-flash" class="enc-catch-flash" hidden></div>
           <img id="enc-catch-ball-img" class="enc-catch-ball-img" alt="Poké Ball" />
-          <div id="enc-catch-stars" class="enc-catch-stars" hidden><span>★</span> <span>★</span> <span>★</span></div>
         </div>
 
         <div id="enc-catch-banner" class="pogo-catch-banner" hidden>Gotcha!</div>
@@ -1478,6 +1479,7 @@
   <script defer src="js/engine/progression.js?v=firstjourney"></script>
   <script defer src="js/engine/landscape.js?v=training1"></script>
   <script defer src="js/ui/battleMotion.js?v=training1"></script>
+  <script defer src="js/ui/ballFx.js?v=ballfx"></script>
   <script defer src="js/ui/typeIcons.js?v=recovery1"></script>
   <script defer src="js/ui/moveEditor.js?v=recovery1"></script>
   <script defer src="js/ui/inbox.js?v=firstjourney"></script>
@@ -1487,7 +1489,7 @@
   <script defer src="js/engine/fieldReturn.js?v=recovery1"></script>
   <script defer src="js/engine/nests.js?v=firstjourney"></script>
   <script defer src="js/ui/nestScene.js?v=firstjourney"></script>
-  <script defer src="js/ui/app.js?v=fieldvisit"></script>
+  <script defer src="js/ui/app.js?v=ballfx"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

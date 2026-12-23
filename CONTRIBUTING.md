@@ -208,3 +208,7 @@ Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `g
 - [ ] Use free overworld time for pacing. Verify both rod chapters independently, regional certificates including reserved species, and friendship before and after the Caretaker.
 - [ ] Check locked and unlocked PokéNav tabs, persistent visitor relocation at 110 m, and alert placement against the drawn frame. Keep guided battle controls separate from ordinary encounters.
 - [ ] Test first and repeat visits, manual healing and the contact confirmation. Field dialogue with Oak should keep the environment music. Put contextual partner actions in the tap menu and check availability again on use.
+
+### Poké Ball presentation
+
+- [ ] Check a ball with a three-frame sheet and one with only its inventory icon. Match the ball from selection to impact and recall. Test breakout, lock sparkles, both trainer send-outs, voluntary and forced switches, and skipping Oak’s demonstration with reduced motion on and off.

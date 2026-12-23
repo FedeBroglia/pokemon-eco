@@ -41,6 +41,7 @@
   const DistanceService = PokeEco.DistanceService;
   const WorldApi = PokeEco.WorldApi;
   const GbaAssets = PokeEco.GbaAssets;
+  const BallFx=PokeEco.ballFx;
   const PmdSprites = PokeEco.PmdSprites;
   const SoundFx = PokeEco.SoundFx;
   const Ecology = PokeEco.Ecology;
@@ -1140,7 +1141,7 @@
       if (save === state && Progression.reportEvolutions(save,env)) queueMicrotask(syncPokenavUnreadBadge);
     };
     for (const id of ['enc-wild-sprite','enc-partner-back','oak-showcase-img','oak-starter-sprite','oak-portrait-img','oak-player-preview-img']) {
-      $(id).addEventListener('load',e=>alignFeet(e.target));
+      $(id).addEventListener('load',e=>{e.target.classList.remove('waiting-for-sprite');alignFeet(e.target);});
     }
     applyFieldIcons();
     bindPockets();
@@ -2574,7 +2575,8 @@
     const st = oakIntroState.step;
     const stage = $('oak-25d-stage');
     if(st===0)prepareStarters();
-    stage.querySelector('.oak-throw')?.remove();
+    BallFx.clear($('oak-showcase-img'));
+    clearTimeout(oakIntroState.releaseTimer);
     stage.querySelector('.oak-device')?.remove();
     if (stage) stage.className = 'oak-25d-stage step-' + st;
 
@@ -2621,21 +2623,15 @@
     } else if (st === 4) {
       const spS = Data.SPECIES_BY_ID[oakIntroState.showcaseId] || Data.SPECIES_BY_ID[25];
       if (showImg && spS) {
-        const revealOakMon=()=>{
-          if(oakIntroState.step!==4)return;
-          showOakSpecies(showImg,spS.id);
-          if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
-            showImg.animate([{scale:'.12',filter:'brightness(5)'},{scale:'1',filter:'none'}],330);
-          SoundFx?.playCry(spS.id,{volume:.44,pitchSpread:.04});
+        showOakSpecies(showImg,spS.id);
+        const duration=BallFx.send(showImg,'poke_ball',0,false,true);
+        if(duration)SoundFx?.playBallThrow();
+        const greet=()=>{
+          if(oakIntroState.step!==4||oakIntroState.showcaseId!==spS.id)return;
+          SoundFx?.playEffect('release',.33);
+          SoundFx?.playCry(spS.id,{volume:.44,pitchSpread:.04,delayMs:135});
         };
-        if(matchMedia('(prefers-reduced-motion: reduce)').matches)revealOakMon();
-        else{
-          const ball=document.createElement('img');
-          ball.className='oak-throw';ball.src=GbaAssets.getItemIconUrl('poke_ball');
-          stage.querySelector('.oak-platform-anchor').append(ball);
-          const flight=ball.animate([{transform:'translate(-60px,-46px)'},{transform:'translate(-15px,-84px) rotate(180deg)'},{transform:'translate(24px,0) rotate(360deg)'}],490);
-          flight.onfinish=()=>{if(!ball.isConnected)return;ball.remove();revealOakMon();};
-        }
+        if(duration)oakIntroState.releaseTimer=setTimeout(greet,190);else greet();
       }
       if (dlg) {
         say(dlg, 'Every Trainer starts with a partner. My ' + spS.name + ' and I go way back! I’ve brought Pokémon from Kanto, Johto and Hoenn for you to meet. Choose the one you’d like to travel with.');
@@ -11527,7 +11523,7 @@
     const icoUrl = GbaAssets && GbaAssets.getItemIconUrl ? GbaAssets.getItemIconUrl(activeSlotId) : null;
     ballEl.classList.toggle('is-berry-mode', isBerryArmed);
     if (ballImg && icoUrl) {
-      ballImg.src = icoUrl;
+      BallFx.setBall(ballImg,activeSlotId,icoUrl);
       ballImg.hidden = false;
       ballEl.style.background = isBerryArmed
         ? 'radial-gradient(circle, rgba(254,249,195,0.55) 0%, rgba(161,98,7,0.28) 100%)'
@@ -12807,8 +12803,6 @@
     pogoThrowing = false;
     selectedThrowBerryId = null;
     if ($('enc-catch-ball-stage')) $('enc-catch-ball-stage').hidden = true;
-    if ($('enc-catch-flash')) $('enc-catch-flash').hidden = true;
-    if ($('enc-catch-stars')) $('enc-catch-stars').hidden = true;
     if ($('enc-berries-drawer')) $('enc-berries-drawer').hidden = true;
     if ($('enc-balls-drawer')) $('enc-balls-drawer').hidden = true;
     if ($('enc-details-drawer')) $('enc-details-drawer').hidden = true;
@@ -13072,6 +13066,7 @@
   }
 
   function clearCatchShakeTimers() {
+    BallFx.resetCatch();
     $('enc-stage').classList.remove('catch-focus');
     document.body.style.removeProperty('--catch-zoom');
     document.body.style.removeProperty('--catch-lift');
@@ -13122,26 +13117,28 @@
     const wildCenter = $('enc-wild-center');
     const ballStage = $('enc-catch-ball-stage');
     const ballImg = $('enc-catch-ball-img');
-    const flashEl = $('enc-catch-flash');
-    const starsEl = $('enc-catch-stars');
     const throwBallEl = $('enc-throw-ball');
 
     if (throwBallEl) throwBallEl.style.visibility = 'hidden';
-    if (wildCenter) wildCenter.hidden = true;
-    if (starsEl) starsEl.hidden = true;
-    if (ballImg) {
-      ballImg.src = (GbaAssets && GbaAssets.getItemIconUrl(ballId)) || '';
-      ballImg.className = 'enc-catch-ball-img ball-drop';
-    }
-    if (flashEl) {
-      flashEl.hidden = false;
-      flashEl.style.animation = 'none';
-      void flashEl.offsetWidth;
-      flashEl.style.animation = '';
-    }
-    if (ballStage) ballStage.hidden = false;
-    document.body.style.setProperty('--catch-zoom','1.4');
-    $('enc-stage').classList.add('catch-focus');
+    ballImg.className='enc-catch-ball-img';
+    BallFx.setBall(ballImg,ballId,GbaAssets.getItemIconUrl(ballId));
+    ballStage.hidden=false;
+    const stage=$('enc-stage');
+    stage.classList.add('catch-absorbing');
+    // Let the encounter camera project the ball's ground position first.
+    queueMicrotask(()=>{
+      if(activeEncounter!==enc||ballStage.hidden||!stage.classList.contains('catch-absorbing'))return;
+      const delay=BallFx.absorb(ballImg,$('enc-wild-sprite'));
+      catchShakeTimers.push(setTimeout(()=>{
+        if(activeEncounter!==enc||$('encounter-box').hidden)return clearCatchShakeTimers();
+        wildCenter.hidden=true;
+        BallFx.resetCatch();
+        if(delay)ballImg.classList.add('ball-drop');
+        document.body.style.setProperty('--catch-zoom','1.4');
+        stage.classList.add('catch-focus');
+        catchShakeTimers.push(setTimeout(()=>runShake(0),520));
+      },delay));
+    });
     if (SoundFx) SoundFx.playBallHit();
     $('enc-log').textContent = (bonus.grade ? bonus.grade + ' · ' : '') + 'Threw ' + Data.ITEMS[ballId].name + '! ' + enc.species.name + ' went inside...';
 
@@ -13151,10 +13148,9 @@
         if (caught) {
           document.body.style.setProperty('--catch-zoom','1');
           document.body.style.setProperty('--catch-lift','0%');
-          if (ballImg) ballImg.className = 'enc-catch-ball-img ball-locked';
-          if (starsEl) starsEl.hidden = false;
-          if(starsEl&&!PokeEco.shortMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
-            starsEl.animate([{opacity:0,scale:.35},{opacity:1,scale:1.3},{opacity:0,scale:1.6,translate:'0 -18px'}],530);
+          ballImg.classList.remove('ball-shake-1','ball-shake-2');
+          ballImg.classList.add('ball-locked');
+          BallFx.success();
           if (SoundFx) SoundFx.playCatchSuccess();
           catchShakeTimers.push(setTimeout(function () {
             $('enc-stage').classList.remove('catch-focus');
@@ -13163,46 +13159,42 @@
             if (activeEncounter === enc) finalizeCaughtOutcome(enc, ballId, bonus, ballInfo, chance);
           }, 550));
         } else {
-          $('enc-stage').classList.remove('catch-focus');
-          document.body.style.removeProperty('--catch-zoom');
-          // Break out! Flash red, hide ball, reveal wild Pokémon again, then check escape!
+          const opening=BallFx.pop(ballImg);
           if (SoundFx) {
             SoundFx.playBallBreakout();
             SoundFx.playCry(enc.speciesId, { delayMs: 140, volume: 0.36, pitchSpread: 0.06 });
           }
-          if (flashEl) {
-            flashEl.hidden = false;
-            flashEl.style.animation = 'none';
-            void flashEl.offsetWidth;
-            flashEl.style.animation = '';
-          }
-          if (ballStage) ballStage.hidden = true;
-          if (throwBallEl) throwBallEl.style.visibility = '';
-          if (wildCenter) {
-            wildCenter.style.transform = '';
-            wildCenter.hidden = false;
-            wildCenter.classList.remove('enc-wild-breakout', 'enc-escape-teleport', 'enc-escape-fly', 'enc-escape-dash', 'enc-escape-stretch');
-            void wildCenter.offsetWidth;
-            wildCenter.classList.add('enc-wild-breakout');
-          }
-          encounterLocked = false;
-          pogoThrowing = false;
-          try {
-            finalizeBreakoutOutcome(enc, ballId, bonus, ballInfo, chance, shakesToPlay);
-          } catch (err) {
+          catchShakeTimers.push(setTimeout(()=>{
+            if(activeEncounter!==enc||$('encounter-box').hidden)return;
+            stage.classList.remove('catch-focus');
+            document.body.style.removeProperty('--catch-zoom');
+            if (ballStage) ballStage.hidden = true;
+            if (throwBallEl) throwBallEl.style.visibility = '';
+            if (wildCenter) {
+              wildCenter.style.transform = '';
+              wildCenter.hidden = false;
+              wildCenter.classList.remove('enc-escape-teleport', 'enc-escape-fly', 'enc-escape-dash', 'enc-escape-stretch');
+            }
             encounterLocked = false;
             pogoThrowing = false;
-            resetThrowBallElement();
-            if (activeEncounter) renderActiveEncounter($('enc-announcement').textContent, 'It broke free! Throw another Poké Ball!');
-          }
+            try {
+              finalizeBreakoutOutcome(enc, ballId, bonus, ballInfo, chance, shakesToPlay);
+            } catch (err) {
+              encounterLocked = false;
+              pogoThrowing = false;
+              resetThrowBallElement();
+              if (activeEncounter) renderActiveEncounter($('enc-announcement').textContent, 'It broke free! Throw another Poké Ball!');
+            }
+            if(!wildCenter.hidden)BallFx.reappear($('enc-wild-sprite'));
+          },opening));
         }
         return;
       }
 
       if (ballImg) {
-        ballImg.className = 'enc-catch-ball-img';
+        ballImg.classList.remove('ball-drop','ball-shake-1','ball-shake-2');
         void ballImg.offsetWidth;
-        ballImg.className = 'enc-catch-ball-img ' + (stepIdx % 2 === 0 ? 'ball-shake-1' : 'ball-shake-2');
+        ballImg.classList.add(stepIdx%2===0?'ball-shake-1':'ball-shake-2');
       }
       // A single CSS value keeps the map and ball in register during each step.
       document.body.style.setProperty('--catch-zoom',String(1.58 + stepIdx*.19));
@@ -13214,10 +13206,6 @@
       }, 760));
     }
 
-    catchShakeTimers.push(setTimeout(function () {
-      if (flashEl) flashEl.hidden = true;
-      runShake(0);
-    }, 520));
   }
 
   function finalizeBreakoutOutcome(enc, ballId, bonus, ballInfo, chance, shakesPlayed) {
@@ -16204,6 +16192,7 @@
           wildImg.onload = function () { drawEncounterPixelShadow(performance.now()); };
           wildImg.onerror = function () { this.onerror = null; this.src = Data.getFallbackSpriteUrl(f.mon.speciesId, !!f.mon.shiny); };
           wildImg.src = Data.getGen5AnimatedUrl(f.mon.speciesId, !!f.mon.shiny, false,f.species.form);
+          wildImg.classList.toggle('waiting-for-sprite',!wildImg.complete);
         }
       }
     }
@@ -16223,6 +16212,7 @@
           pImg.dataset.sprKey = pKey;
           pImg.onerror = function () { this.onerror = null; this.src = Data.getFallbackSpriteUrl(p.mon.speciesId, !!p.mon.shiny); };
           pImg.src = Data.getGen5AnimatedUrl(p.mon.speciesId, !!p.mon.shiny, true,p.species.form);
+          pImg.classList.toggle('waiting-for-sprite',!pImg.complete);
         }
       }
     }
@@ -16323,6 +16313,30 @@
     });
   }
 
+  function sendBattleMon(b,side,delay=0){
+    const img=$(side==='player'?'enc-partner-back':'enc-wild-sprite');
+    const unit=side==='player'?b.playerUnit:b.foeUnit;
+    const duration=BallFx.send(img,unit.mon.caughtBall||'poke_ball',delay);
+    const sound=()=>{
+      if(activeBattle===b&&!b.ended)SoundFx?.playEffect('release',.32);
+    };
+    if(duration)setTimeout(sound,delay+180);
+    else if(side==='player'||!delay)sound();
+    return duration;
+  }
+
+  function finishSendOut(b,duration){
+    const ready=()=>{
+      if(activeBattle!==b||b.ended)return;
+      b.busy=false;
+      maybeScheduleAutoBattleTurn();
+    };
+    if(duration){
+      b.busy=true;
+      setTimeout(ready,duration);
+    }else ready();
+  }
+
   function openBattleSession(cfg) {
     if (!Combat || !CombatData || !state || !state.started) return;
     const choice = cfg.mode==='wild' ? state.party.findIndex(m=>m.uid===cfg.wildEncounter?.leadUid && m.hp>0) : -1;
@@ -16411,7 +16425,12 @@
     );
 
     if (encBox) encBox.hidden = false;
-    if (isTrainer) encounterScene.enter(cfg.trainerNpc,env.biome,true);
+    if(isTrainer){
+      encounterScene.enter(cfg.trainerNpc,env.biome,true);
+      const delay=encBox.classList.contains('enc-arriving')?620:0;
+      sendBattleMon(activeBattle,'foe',delay);
+      finishSendOut(activeBattle,sendBattleMon(activeBattle,'player',delay+235));
+    }
     alignFeet($('enc-wild-sprite'));
     alignFeet($('enc-partner-back'));
     // Trigger smooth CSS transition: deck slides UP, wild mon shrinks & glides slightly up-right, partner slides in slowly (0.72s)!
@@ -16446,6 +16465,7 @@
     const enc = activeBattle.wildEncounter;
     for (const hit of impacts.values()) hit.clear();
     PokeEco.battleMotion.clear();
+    BallFx.clear($('enc-partner-back'));
     enc.returnedFromBattle = true;
     enc.leadUid=activeBattle.playerUnit.mon.uid;
     activeBattle = null;
@@ -16502,6 +16522,8 @@
   function closeBattleCleanly() {
     for (const hit of impacts.values()) hit.clear();
     PokeEco.battleMotion.clear();
+    BallFx.clear($('enc-wild-sprite'));
+    BallFx.clear($('enc-partner-back'));
     if (partnerSlideOutTimerId) {
       clearTimeout(partnerSlideOutTimerId);
       partnerSlideOutTimerId = null;
@@ -16570,9 +16592,8 @@
           b.foeUnit = Combat.createBattleUnit(b.foeTeam[nextFoeIdx], false);
           setBattleLog(f.name + ' fainted! ' + xpLine + ' ' + b.trainerName + ' sent out ' + b.foeUnit.name + '!');
           updateBattleHudDom();
-          b.busy = false;
           showBattleSubmenu('main');
-          maybeScheduleAutoBattleTurn();
+          finishSendOut(b,sendBattleMon(b,'foe'));
           return;
         }
         // Trainer Defeated! Show Loot & XP Summary Screen, then the trainer leaves.
@@ -16785,35 +16806,46 @@
 
   function runBattleSwitchPokemon(newIdx) {
     if (!activeBattle || activeBattle.busy || activeBattle.ended) return;
+    if(!state.party[newIdx]||state.party[newIdx].hp<=0||newIdx===activeBattle.playerIdx)return;
     const b = activeBattle;
     const wasForced = b.forcedSwitch;
     if(!wasForced&&!b.switchedForGym){b.switchedForGym=true;Journey.record(state,'switch');}
     b.forcedSwitch = false;
     b.busy = true;
     b.switchCooldown = 2;
-    b.playerIdx = newIdx;
-    b.playerUnit = Combat.createBattleUnit(state.party[newIdx], true);
-    updateBattleHudDom();
     showBattleSubmenu('main');
-    setBattleLog('Go, ' + b.playerUnit.name + '!');
+    const recall=wasForced?0:BallFx.send($('enc-partner-back'),b.playerUnit.mon.caughtBall||'poke_ball',0,true);
+    if(recall){
+      SoundFx?.playEffect('ball_catch',.36);
+      setBattleLog('Come back, '+b.playerUnit.name+'!');
+      setTimeout(choose,recall);
+    }else choose();
 
-    if (wasForced) {
-      b.busy = false;
-      maybeScheduleAutoBattleTurn();
-      return;
-    }
-    setTimeout(function () {
-      if (!activeBattle || activeBattle.ended) return;
-      const p = b.playerUnit;
-      const f = b.foeUnit;
-      if (p.mon.speciesId===351 || f.mon.speciesId===351) updateBattleHudDom();
-      const foeMove = Combat.chooseAiMove(f, p);
-      const logs = performAttack(f, p, foeMove).concat(Combat.applyEndOfTurnStatus(p), Combat.applyEndOfTurnStatus(f));
-      setBattleLog(logs.join(' '), p);
+    function choose(){
+      if(activeBattle!==b||b.ended)return;
+      b.playerIdx=newIdx;
+      b.playerUnit=Combat.createBattleUnit(state.party[newIdx],true);
       updateBattleHudDom();
-      Storage.save(state);
-      setTimeout(function () { checkBattleOutcomeAfterTurn(); }, 420);
-    }, 580);
+      setBattleLog('Go, '+b.playerUnit.name+'!');
+      const duration=sendBattleMon(b,'player');
+      if(wasForced)return finishSendOut(b,duration);
+      respond();
+    }
+
+    function respond(){
+      setTimeout(function () {
+        if (activeBattle!==b || b.ended) return;
+        const p = b.playerUnit;
+        const f = b.foeUnit;
+        if (p.mon.speciesId===351 || f.mon.speciesId===351) updateBattleHudDom();
+        const foeMove = Combat.chooseAiMove(f, p);
+        const logs = performAttack(f, p, foeMove).concat(Combat.applyEndOfTurnStatus(p), Combat.applyEndOfTurnStatus(f));
+        setBattleLog(logs.join(' '), p);
+        updateBattleHudDom();
+        Storage.save(state);
+        setTimeout(function () { if(activeBattle===b)checkBattleOutcomeAfterTurn(); }, 420);
+      }, 580);
+    }
   }
 
   function bindBattleAndTrainerEvents() {

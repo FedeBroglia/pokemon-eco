@@ -661,7 +661,7 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
 #setup-panel :is(.oak-sky-layer,.oak-horizon-hills,.oak-clouds-layer,.oak-ground-plane,.oak-actor-row img[hidden]) { display:none; }
 #setup-panel .oak-spotlight-platform { background:#99b7ae; border:4px solid #658c89; box-shadow:inset 0 5px #c3dfca; }
 #setup-panel .oak-actor-row { margin-bottom:8px; }
-#setup-panel .oak-actor-row img, #oak-starter-sprite { position:relative; object-fit:contain; filter:none; animation:none; }
+#setup-panel .oak-actor-row > img, #oak-starter-sprite { position:relative; object-fit:contain; filter:none; animation:none; }
 @media (prefers-reduced-motion:no-preference) {
   #oak-25d-stage.step-0 .oak-stage-actors { animation:oak-arrives 2.5s ease-in both; }
   #oak-25d-stage.step-0 .oak-dialogue-box { animation:oak-arrives .65s 1.8s both; }

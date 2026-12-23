@@ -20,7 +20,6 @@ body.dev-mode .enc-top-bar{left:58px}
   clip-path:polygon(72% 0%,72% 10%,86% 10%,86% 20%,93% 20%,93% 30%,98% 30%,98% 40%,100% 40%,100% 50%,100% 50%,100% 60%,98% 60%,98% 70%,93% 70%,93% 80%,86% 80%,86% 90%,72% 90%,72% 100%,28% 100%,28% 90%,14% 90%,14% 80%,7% 80%,7% 70%,2% 70%,2% 60%,0% 60%,0% 50%,0% 50%,0% 40%,2% 40%,2% 30%,7% 30%,7% 20%,14% 20%,14% 10%,28% 10%,28% 0%);
   background:#99b7ae;box-shadow:inset 0 6px #c3dfca,inset 0 -6px #658c89
 }
-.oak-throw{position:absolute;z-index:8;bottom:23px;left:50%;width:32px;image-rendering:pixelated}
 #enc-wild-sprite.is-loading{visibility:hidden}
 #chef-cook{position:sticky;bottom:0;width:100%;z-index:2;margin-top:10px}
 #chef-recipe-grid [aria-pressed=true]{outline:3px solid #1565c0;outline-offset:-3px}
@@ -75,8 +74,26 @@ html:has(#dex-detail-modal:not([hidden])),body:has(#dex-detail-modal:not([hidden
   #enc-stage.in-battle-mode #enc-wild-center{transform:translate(56px,var(--opponent-y,-68px)) scale(.84)!important}
 }
 #enc-throw-ball,#enc-throw-ball-img,#enc-balls .selected-ball{box-shadow:none;filter:none;background-image:none}
-#enc-catch-stars span{display:inline-block;color:#ffda4e;text-shadow:2px 2px #a75015}
-#enc-catch-stars span:nth-child(2){translate:0 -14px}
+/* Supplied 16px strips. The first frame is also the icon in flight. */
+img.ball-sheet { object-fit:cover; object-position:50% 0%; image-rendering:pixelated; }
+.ball-effect { position:absolute; z-index:14; width:0; height:0; pointer-events:none; overflow:visible; }
+.ball-effect > * { position:absolute; image-rendering:pixelated; }
+.ball-effect img { width:40px; height:40px; max-width:none; left:-20px; top:-20px; }
+.ball-gold { width:48px; height:48px; left:-24px; top:-24px; background:url(../assets/ball-fx/gold.png) 0 0/100% 700% no-repeat; filter:drop-shadow(0 2px #835124); }
+.ball-light { width:32px; height:32px; left:-16px; top:-16px; background:url(../assets/ball-fx/light.png) 0 0/200% 100% no-repeat; }
+#oak-25d-stage.step-4 #oak-showcase-img { animation:none; transform-origin:50% 100%; }
+#enc-stage.in-battle-mode #enc-partner-observer.ball-materializing::before,
+.ball-materializing #enc-wild-shadow,
+#enc-stage.catch-absorbing #enc-target-outer { visibility:hidden; }
+#enc-stage.catch-absorbing { pointer-events:none; }
+#enc-stage.catch-absorbing #enc-wild-shadow { opacity:0; transition:opacity .24s; }
+#enc-catch-ball-stage img {position:relative;}
+#enc-stage #enc-catch-ball-stage .ball-locked { animation:ball-seal .28s ease-out; }
+@keyframes ball-seal { 0% {filter:brightness(2)} 100% {filter:brightness(.89)} }
+@media (prefers-reduced-motion:reduce) {
+  #enc-stage #enc-catch-ball-stage img, #enc-stage #enc-catch-ball-stage::before {animation:none}
+}
+#enc-stage .waiting-for-sprite {visibility:hidden;}
 .visitor-sign{position:absolute;left:50%;translate:-50% 0;top:-13px;width:28px;height:28px;pointer-events:none;image-rendering:pixelated}
 .visitor-sign.vendor{display:grid;place-items:center;font:bold 24px monospace;color:#f9c83b;-webkit-text-stroke:1px #482b16;text-shadow:0 2px #482b16}
 .trainer-npc-pin:has(.trainer-npc-alert:not([hidden])) .visitor-sign{display:none}

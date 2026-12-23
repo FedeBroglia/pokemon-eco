@@ -1771,3 +1771,35 @@ test('persistent visitors fade by distance and relocate at 110 metres',()=>{
   assert.equal(Opening.storyRange,110);
   assert.deepEqual([0,50,85,97.5,110,125].map(Opening.storyOpacity),[1,1,1,.5,0,0]);
 });
+
+test('catch and send-out sheets keep the chosen ball, transparent palette and three usable frames',()=>{
+  require('../js/ui/ballFx.js');
+  const fs=require('node:fs'),z=require('node:zlib');
+  const read=file=>fs.readFileSync(__dirname+'/../'+file);
+  const img={classList:{toggle(_,sheet){img.sheet=sheet;}},getAttribute(){return img.src;}};
+  let count=0;
+  for(const key of [...Data.POKE_BALL_IDS,'razz_berry']){
+    const fallback='assets/items/'+key+'.png';
+    PokeEco.ballFx.setBall(img,key,fallback);
+    if(!img.sheet){
+      assert.equal(img.src,fallback);
+      continue;
+    }
+    count++;
+    assert.equal(img.src,'assets/ball-fx/'+key.replace(/_ball$/,'')+'.png');
+    const png=read(img.src);
+    assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20),png[24],png[25]],[16,48,4,3]);
+    assert.ok(png.indexOf('tRNS')>0 && png[png.indexOf('tRNS')+4]===0);
+    const pos=png.indexOf('IDAT');
+    const strip=z.inflateSync(png.subarray(pos+4,pos+4+png.readUInt32BE(pos-4)));
+    const frames=[0,1,2].map(i=>strip.subarray(i*144,(i+1)*144).toString('hex'));
+    assert.equal(new Set(frames).size,3,key);
+    assert.ok(frames.every(frame=>/[1-9a-f]/.test(frame)),key);
+  }
+  assert.equal(count,12);
+  for(const [name,w,h] of [['gold',16,112],['light',32,16]]){
+    const png=read('assets/ball-fx/'+name+'.png');
+    assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[w,h]);
+    assert.ok(png.includes('tRNS'));
+  }
+});

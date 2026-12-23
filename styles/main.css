@@ -965,7 +965,7 @@ main:not(.play-screen) {
 }
 
 .enc-catch-ball-img.ball-locked {
-  filter: brightness(0.86) drop-shadow(0 0 10px rgba(250, 204, 21, 0.95));
+  filter: brightness(.89);
 }
 
 @keyframes catchBallDrop {
@@ -991,34 +991,6 @@ main:not(.play-screen) {
   100% { transform: rotate(0deg) translateX(0); }
 }
 
-.enc-catch-flash {
-  position: absolute;
-  width: 96px;
-  height: 96px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.96) 0%, rgba(239, 68, 68, 0.65) 55%, rgba(239, 68, 68, 0) 100%);
-  animation: catchFlashPop 0.32s ease-out forwards;
-}
-
-@keyframes catchFlashPop {
-  0%   { transform: scale(0.3); opacity: 1; }
-  100% { transform: scale(1.45); opacity: 0; }
-}
-
-.enc-catch-stars {
-  position: absolute;
-  top: -28px;
-  font-size: 22px;
-  color: #facc15;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.65);
-  animation: catchStarsBurst 0.55s ease-out forwards;
-}
-
-@keyframes catchStarsBurst {
-  0%   { transform: translateY(10px) scale(0.5); opacity: 0; }
-  45%  { transform: translateY(-6px) scale(1.2); opacity: 1; }
-  100% { transform: translateY(-16px) scale(1.0); opacity: 1; }
-}
 
 /* Wild startled "!" / Curious "?" / Territorial "" / Sentinel "★" emote badges */
 .wild-alert {
@@ -2878,14 +2850,6 @@ body.play-mode .setup-panel {
 }
 
 /* Catch Screen Breakout Pop-Out & Wild Escape Animations */
-.enc-wild-breakout {
-  animation: encWildBreakout 0.36s cubic-bezier(0.22, 1.35, 0.36, 1);
-}
-@keyframes encWildBreakout {
-  0%   { transform: scale(0.25); filter: brightness(5) drop-shadow(0 0 18px #f87171); opacity: 0.4; }
-  65%  { transform: scale(1.16); filter: brightness(1.4); opacity: 1; }
-  100% { transform: scale(1.0); filter: none; opacity: 1; }
-}
 .enc-escape-teleport {
   animation: encEscapeTeleport 0.78s ease-in forwards !important;
 }
