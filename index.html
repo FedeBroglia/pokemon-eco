@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="styles/main.css?v=ballfx" />
   <link rel="stylesheet" href="styles/mobile.css?v=ballfx" />
   <link rel="stylesheet" href="styles/journey.css?v=firstjourney" />
-  <link rel="stylesheet" href="styles/recovery.css?v=fieldfix39" />
+  <link rel="stylesheet" href="styles/recovery.css?v=care40" />
   <link rel="preload" href="assets/ball-fx/poke.png" as="image" />
   <link rel="preload" href="assets/ball-fx/light.png" as="image" />
   <link rel="preload" href="assets/ball-fx/gold.png" as="image" />
@@ -85,6 +85,7 @@
     <!-- Trainer Profile Bar -->
     <div id="trainer-bar" class="trainer-bar" hidden>
       <img id="trainer-portrait" width="80" height="120" alt="" />
+      <section id="badge-case" aria-label="League honors"></section>
       <span id="trainer-summary"></span>
       <div class="trainer-actions">
         <button type="button" id="btn-rename-trainer">Change Username</button>
@@ -540,6 +541,18 @@
         <select id="dev-climate" aria-label="Simulated weather"></select>
         <button id="dev-weather-apply" type="button">Simulate weather</button>
         <button id="dev-weather-reset" type="button">Restore local weather</button>
+          <fieldset class="grass-sim">
+            <legend>Seasonal appearance</legend>
+            <select id="grass-preset" aria-label="Grass season">
+              <option value="auto">Automatic</option><option value="date">Simulate date</option>
+              <option>Spring</option><option>Summer</option><option>Autumn</option><option>Winter</option>
+            </select>
+            <label>Day of year <input id="grass-day" type="range" min="1" max="366"></label>
+            <label>Latitude <input id="grass-lat" type="range" min="0" max="90" step=".1"></label>
+            <select id="grass-hemi" aria-label="Hemisphere"><option value="1">Northern hemisphere</option><option value="-1">Southern hemisphere</option></select>
+            <output id="grass-readout"></output>
+            <button type="button" id="grass-reset">Restore local colors</button>
+          </fieldset>
           <button type="button" id="btn-dev-oak-intro">Replay Oak Intro</button>
           </div>
         </details>
@@ -1450,17 +1463,18 @@
   <script defer src="js/data/firered_assets_bundle.js"></script>
   <script defer src="js/data/localItems.js?v=invite1"></script>
   <script defer src="js/data/regions.js?v=recovery1"></script>
-  <script defer src="js/data/gen1.js?v=invite1"></script>
+  <script defer src="js/data/gen1.js?v=care40"></script>
   <script defer src="js/data/combatData.js?v=recovery1"></script>
   <script defer src="js/engine/gameClock.js?v=training1"></script>
-  <script defer src="js/engine/storage.js?v=firstjourney"></script>
+  <script defer src="js/engine/storage.js?v=care40"></script>
   <script defer src="js/engine/combat.js?v=recovery1"></script>
   <script defer src="js/engine/missions.js?v=firstjourney"></script>
   <script defer src="js/engine/distanceService.js?v=recovery1"></script>
   <script defer src="js/data/skyCalendar.js?v=recovery1"></script>
   <script defer src="js/engine/worldApi.js?v=tufts1"></script>
   <script defer src="js/engine/walker.js?v=training1"></script>
-  <script defer src="js/engine/gbaAssets.js?v=training1"></script>
+  <script defer src="js/engine/grass.js?v=care40"></script>
+  <script defer src="js/engine/gbaAssets.js?v=care40"></script>
   <script defer src="js/engine/weatherFx.js?v=invite1"></script>
   <script defer src="js/engine/partnerMotion.js?v=firstjourney"></script>
   <script defer src="js/engine/pmdSprites.js?v=recovery1"></script>
@@ -1470,26 +1484,26 @@
   <script defer src="js/engine/bgmManager.js?v=training1"></script>
   <script defer src="js/engine/soundFx.js?v=training1"></script>
   <script defer src="js/engine/fieldRules.js?v=recovery1"></script>
-  <script defer src="js/engine/journey.js?v=firstjourney"></script>
-  <script defer src="js/engine/ecology.js?v=fieldfix39"></script>
-  <script defer src="js/engine/idleModes.js?v=fieldfix39"></script>
-  <script defer src="js/engine/oak.js?v=recovery1"></script>
+  <script defer src="js/engine/journey.js?v=care40"></script>
+  <script defer src="js/engine/ecology.js?v=care40"></script>
+  <script defer src="js/engine/idleModes.js?v=care40"></script>
+  <script defer src="js/engine/oak.js?v=care40"></script>
   <script defer src="js/engine/fieldJobs.js?v=firstjourney"></script>
-  <script defer src="js/engine/opening.js?v=fieldvisit"></script>
-  <script defer src="js/engine/progression.js?v=firstjourney"></script>
+  <script defer src="js/engine/opening.js?v=care40"></script>
+  <script defer src="js/engine/progression.js?v=care40"></script>
   <script defer src="js/engine/landscape.js?v=training1"></script>
   <script defer src="js/ui/battleMotion.js?v=training1"></script>
   <script defer src="js/ui/ballFx.js?v=ballfx"></script>
   <script defer src="js/ui/typeIcons.js?v=recovery1"></script>
   <script defer src="js/ui/moveEditor.js?v=recovery1"></script>
-  <script defer src="js/ui/inbox.js?v=firstjourney"></script>
+  <script defer src="js/ui/inbox.js?v=care40"></script>
   <script defer src="js/data/encounterTerrain.js?v=recovery1"></script>
   <script defer src="js/ui/encounterScene.js?v=firstjourney"></script>
   <script defer src="js/ui/fieldMoves.js?v=firstjourney"></script>
   <script defer src="js/engine/fieldReturn.js?v=recovery1"></script>
   <script defer src="js/engine/nests.js?v=firstjourney"></script>
-  <script defer src="js/ui/nestScene.js?v=firstjourney"></script>
-  <script defer src="js/ui/app.js?v=fieldfix39"></script>
+  <script defer src="js/ui/nestScene.js?v=care40"></script>
+  <script defer src="js/ui/app.js?v=care40"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

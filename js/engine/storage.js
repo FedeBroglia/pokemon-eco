@@ -220,6 +220,7 @@
       foragingPackages: [],
       lastActiveAppTs: Date.now(),
       caretakerStay: null,
+      careStays: [],
       activeIdleSession: null,
       idleCompletedCount: 0,
       missions: {
@@ -362,6 +363,8 @@
         if (!Array.isArray(merged.missions.available)) merged.missions.available = [];
       }
       if (!merged.caretakerStay || typeof merged.caretakerStay !== 'object') merged.caretakerStay = null;
+      if(!Array.isArray(merged.careStays))merged.careStays=[];
+      merged.careStays=merged.careStays.filter(stay=>stay?.mon);
       if (!merged.activeIdleSession || typeof merged.activeIdleSession !== 'object' || !merged.activeIdleSession.modeId) {
         merged.activeIdleSession = null;
       }
@@ -399,7 +402,7 @@
       // Auto-migrate existing saves so the Starter Pokémon is always tagged isStarter + starred by default!
       const allMons = merged.party.concat(merged.box);
       if (parsed.xpCurve !== 2) {
-        for (const mon of [...allMons, merged.caretakerStay?.mon]) {
+        for (const mon of [...allMons, merged.caretakerStay?.mon,...merged.careStays.map(x=>x.mon)]) {
           if (!mon?.level || !mon.xp) continue;
           const oldBar = Math.floor(75 + mon.level ** 2 * 8.5);
           const newBar = PokeEco.Ecology.xpForNextLevel(mon.level);
@@ -431,7 +434,7 @@
       }
       // Keep earned bonds, Caretaker contacts and previously used activities on upgrades.
       if (parsed.friendshipIntroduced == null) {
-        merged.friendshipIntroduced=!!(merged.contacts?.caretaker || merged.caretakerStay ||
+        merged.friendshipIntroduced=!!(merged.contacts?.caretaker || merged.caretakerStay || merged.careStays.length ||
           merged.fieldJobs?.caretaker || merged.fieldJobHistory?.caretaker?.length);
       }
       merged.pokenavInbox=merged.pokenavInbox.filter(m=>m && !m.idleMode &&
@@ -677,7 +680,26 @@
     return { party, visible, suggestions:visible.filter(m => safe(m,data[m.speciesId])) };
   }
 
+  function careStays(s){
+    const list=s.careStays??=[];
+    if(s.caretakerStay?.mon){
+      if(!list.some(x=>x.mon.uid===s.caretakerStay.mon.uid))list.push(s.caretakerStay);
+      s.caretakerStay=null;
+    }
+    return list;
+  }
+  function welcomeHome(s,message){
+    const list=careStays(s);
+    const index=list.findIndex(stay=>stay.returned && (message.careUid?
+      stay.mon.uid===message.careUid : message.id==='caretaker_ret_'+stay.startedAt));
+    if(index<0 || message.claimed)return;
+    const [{mon}]=list.splice(index,1);
+    message.claimed=true;
+    return mon;
+  }
+
   PokeEco.Storage = {
+    careStays,welcomeHome,
     boxView,
     makeUid: makeUid,
     getTodayKey: getTodayKey,

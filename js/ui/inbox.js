@@ -103,7 +103,8 @@
       ],
       caretaker: [
         ['Friendship', () => Oak.friendship(getPartner()), 'caretaker-friendship'],
-        ['Building trust', ['Let your partner walk with you. When it looks tired, take a break and share a berry from its summary.']]
+        ['Building trust', ['Let your partner walk with you. When it looks tired, take a break and share a berry from its summary.']],
+        ['A day in care','I can look after three Pokémon at once. Each gets a full day of training, a good meal and a quiet place to rest. Meeting me is free. You’ll see each fee before you send anyone.']
       ],
       fisherman: [
         ['Casting a line', ['Watch the water. See those little rings? That’s where I’d cast.', 'One lure per cast. The Mart sells them singly or in packs of five once you’ve earned a rod.']],
@@ -214,6 +215,8 @@
         return {active,ready:active.some(e=>e.readyToClaim || (e.inst && Missions.stageOf(e.inst)?.done))};
       }
 
+      if(kind==='leader_0' && state.journey?.active && !state.journey.count && state.journey.met)
+        return {active:[P.Journey.view(state)],ready:false};
       const m = Progression.mission(state, kind);
       return { active: m ? [m] : [], ready: m?.ready&&!m.blocked };
     }
@@ -251,9 +254,8 @@
       if (m.claimed || !state.pokenavInbox.includes(m)) return;
       let notice;
       if (m.caretakerReturn) {
-        const mon = state.caretakerStay?.mon;
+        const mon = Storage.welcomeHome(state,m);
         if (!mon) return;
-        state.caretakerStay = null;
         const dest = Storage.addCaughtPokemon(state, mon);
         notice = (mon.nickname || Data.SPECIES_BY_ID[mon.speciesId].name) + ' returned to your ' + dest + '!';
       } else if (m.reward) {
@@ -501,7 +503,7 @@
           showMissions();
         }));
       }
-      if(current==="nurse_joy"&&m.visitFee!=null && !pending && P.meetContact){
+      if(["nurse_joy","caretaker"].includes(current)&&m.visitFee!=null && !pending && P.meetContact){
         const answer=yes=>{
           if(pending || m.visitFee==null || current!==m.contact)return;
           const fee=m.visitFee;
@@ -635,7 +637,7 @@
       if(current.startsWith('leader_')){
         const index=Number(current.slice(7));
         const entry=P.Journey.leaders[index];
-        options.push(['Training tip',[entry[2]]],['Your team',['I train with '+entry[5].map(([id])=>Data.SPECIES_BY_ID[id].name).join(', ')+'.']]);
+        options.push(['Training tip',[index===0?'Check your move’s type as well as your Pokémon’s. Water and Grass moves are especially good against my team.':entry[2]]],['Your team',['I train with '+entry[5].map(([id])=>Data.SPECIES_BY_ID[id].name).join(', ')+'.']]);
         if(index===0)options.push(['Trail cooking',['Berries travel well. I always pack a few extra for the walk home!']]);
       }
       if(trainer){
@@ -659,15 +661,15 @@
       const study = !getState().opening&&current==='oak' && getState().missions?.active?.find(m=>m.id===Missions.sleepStudy);
       if (study) options.splice(1,0,['Research tip',()=>Missions.stageOf(study)]);
       $('thread-back').setAttribute('aria-label', view !== 'messages' ? 'Back to chat' : inDex() ? 'Back to entry' : 'Back to contacts');
-      $('thread-missions').hidden = view !== 'messages' || !['oak','fisherman'].includes(current)||P.Opening?.guided(getState());
+      $('thread-missions').hidden = view !== 'messages' || !['oak','fisherman','leader_0'].includes(current)||P.Opening?.guided(getState());
       $('thread-missions').disabled = !!pending;
       $('thread-composer').hidden = view === 'missions' || !options.length;
       $('thread-topics').hidden = lookup;
       $('oak-species').hidden = !lookup;
       if (lookup) return;
       choices.replaceChildren();
-      if(P.meetContact && current==='nurse_joy' && getState().party.every(m=>m.hp<=0)){
-        const visit=button('Meet nearby',askVisit);
+      if(P.meetContact && (current==='caretaker' || (current==='nurse_joy' && getState().party.every(m=>m.hp<=0)))){
+        const visit=button(current==='caretaker'?'Meet nearby · Free':'Meet nearby',askVisit);
         visit.disabled=!!pending;choices.append(visit);
       }
       if(['fossil_maniac','fisherman'].includes(current)){
@@ -764,9 +766,8 @@
     // Both PokéNav entry points use the same cards. Only the contact filter differs.
     function missionCard(list, {id, giver, title, detail, progress, label, action, completed}) {
       const state=getState();
-      const invite=id==="gym_0"&&!state.journey?.met&&state.pokenavInbox.find(m=>m.brockInvite&&!m.read);
-      if(!completed && (invite || Progression.waiting(state,id))){
-        const mail=invite||state.pokenavInbox.find(m=>m.id===state.missionMail[id]);
+      if(!completed && Progression.waiting(state,id)){
+        const mail=state.pokenavInbox.find(m=>m.id===state.missionMail[id]);
         progress='';label=mail?'Read message':'Message on the way';
         detail='Read the invitation to start this mission.';
         action=mail?()=>{if(pending)return;openInbox();open(contactOf(mail),mail);}:null;
@@ -810,9 +811,8 @@
             }
           }:null});
       }
-      if(!state.opening&&(!kind||kind==='leader_'+state.journey?.count||(kind==='oak'&&!state.journey?.count&&!state.journey?.met))){
-        const gym=P.Journey.view(state);
-        missionCard(list,{...gym,action:gym.match?()=>P.meetGym(gym.match):null});
+      if(state.journey?.active && state.journey.met && !state.journey.count && (!kind||kind==='leader_0')){
+        missionCard(list,P.Journey.view(state));
       }
       const rodTitle = id => Data.ITEMS[id].name + ' + 5 lures';
       for (const role of roles) {

@@ -1155,22 +1155,74 @@
   }
 
   // --- Official pret/pokefirered Grass, Concrete & Water Seamless MapLibre Textures (NOT applied to buildings!) ---
-  function applyFireRedTexturesToMap(map) {
+  const seasonalSources=new Map();
+  function textureSource(url){
+    if(!seasonalSources.has(url)){
+      const img=new Image();
+      img.src=url;
+      seasonalSources.set(url,img.decode().then(()=>img));
+    }
+    return seasonalSources.get(url);
+  }
+  function paintGrass(spec,map,apply){
+    const palette=PokeEco.Grass.current();
+    if(!palette)return;
+    const flower=spec.id==='fr-tex-grass'&&palette.w[0]>0;
+    Promise.all([textureSource(spec.url),flower?textureSource('assets/field/spring-flower.png').catch(()=>null):null])
+    .then(([img,bloom])=>{
+      if(palette!==PokeEco.Grass.current())return;
+      const canvas=document.createElement('canvas');
+      const ground=spec.id==='fr-tex-grass';
+      canvas.width=ground?256:img.width;
+      canvas.height=ground?256:img.height;
+      const ctx=canvas.getContext('2d');
+      ctx.imageSmoothingEnabled=false;
+      if(ground)ctx.putImageData(grassPattern(img),0,0);
+      else ctx.drawImage(img,0,0);
+      const frame=PokeEco.Grass.tint(ctx.getImageData(0,0,canvas.width,canvas.height),palette);
+      if(bloom){
+        ctx.putImageData(frame,0,0);
+        const tile=document.createElement('canvas');
+        tile.width=tile.height=16;
+        const pen=tile.getContext('2d');
+        pen.drawImage(bloom,0,0);
+        const raw=pen.getImageData(0,0,16,16),d=raw.data;
+        for(let i=0;i<d.length;i+=4)if(!d[i]&&!d[i+1]&&!d[i+2])d[i+3]=0;
+        pen.putImageData(raw,0,0);
+        let seed=422;
+        for(let y=0;y<256;y+=16)for(let x=0;x<256;x+=16){
+          seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+          if(seed/4294967296<.045){
+            ctx.globalAlpha=palette.w[0];
+            ctx.drawImage(tile,x,y);
+          }
+        }
+        frame.data.set(ctx.getImageData(0,0,256,256).data);
+      }
+      if(map.hasImage(spec.id))map.updateImage(spec.id,frame);
+      else map.addImage(spec.id,frame,{pixelRatio:1});
+      apply();
+    }).catch(err=>console.warn('Grass texture unavailable',spec.id,err));
+  }
+
+  function applyFireRedTexturesToMap(map,refreshGrass=false) {
     if (!map) return;
     const ow = PokeEco.FireRedAssetsBundle && PokeEco.FireRedAssetsBundle.overworld;
     if (!ow) return;
     const texSpecs = [
-      { id: 'fr-tex-grass', url: ow.tex_grass, layers: ['fr-background', 'fr-landuse-urban', 'fr-landcover-grass', 'fr-park', 'fr-landuse-park'] },
+      { id: 'fr-tex-grass', seasonalModifier:'grass', url: ow.tex_grass, layers: ['fr-background', 'fr-landuse-urban', 'fr-landcover-grass', 'fr-park', 'fr-landuse-park'] },
       { id: 'fr-tex-concrete', url: ow.tex_concrete, layers: ['fr-landuse-plaza'] },
       { id: 'fr-tex-water', url: ow.tex_water, layers: ['fr-water'] },
       { id: 'fr-tex-sand', url: ow.tex_sand, layers: ['fr-landcover-sand', 'fr-landuse-farmland'] },
-      { id: 'fr-tex-woods', url: ow.tex_woods, layers: ['fr-landcover-wood'] },
+      { id: 'fr-tex-woods', seasonalModifier:'grass', url: ow.tex_woods, layers: ['fr-landcover-wood'] },
       { id: 'fr-tex-rock', url: ow.tex_rock, layers: ['fr-landcover-rock'] },
-      { id: 'fr-tex-wetland', url: ow.tex_wetland, layers: ['fr-landcover-wetland'] },
+      { id: 'fr-tex-wetland', seasonalModifier:'grass', url: ow.tex_wetland, layers: ['fr-landcover-wetland'] },
       { id: 'fr-tex-airport', url: ow.tex_airport, layers: ['fr-aeroway'] }
     ];
     texSpecs.forEach(function (spec) {
       if (!spec.url) return;
+      const grass=spec.seasonalModifier==='grass';
+      if(refreshGrass&&!grass)return;
       function applyToLayers() {
         spec.layers.forEach(function (lid) {
           try {
@@ -1184,6 +1236,7 @@
           } catch (e) { /* layer optional */ }
         });
       }
+      if(grass && (refreshGrass || !map.hasImage(spec.id)))return paintGrass(spec,map,applyToLayers);
       if (map.hasImage && map.hasImage(spec.id)) {
         applyToLayers();
         return;
@@ -1192,7 +1245,7 @@
       img.onload = function () {
         try {
           if (map && typeof map.addImage === 'function' && !map.hasImage(spec.id)) {
-            map.addImage(spec.id, spec.id==='fr-tex-grass'?grassPattern(img):img, { pixelRatio: 1 });
+            map.addImage(spec.id, img, { pixelRatio: 1 });
           }
           applyToLayers();
           if (spec.id==='fr-tex-water') installWater(map,img);

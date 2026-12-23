@@ -3,7 +3,8 @@
 (function(P){
   'use strict';
   function attach(s,fresh=false){
-    if(!s?.started || s.opening)return;
+    if(!s?.started)return;
+    if(s.opening){upgrade(s);return;}
     s.opening={version:1,stage:fresh?'waiting':'free',seconds:0,field:fresh?0:900,
       kit:!!s.battleKit,partyTip:!fresh&&s.party.length>=6,legacy:!fresh};
     if(fresh){
@@ -14,6 +15,15 @@
       s.battleKit=true; // Medicine access is independent of the Nurse’s first gift.
       if(s.firstWaterCatch&&!s.bag.old_rod&&!s.bag.good_rod&&!s.bag.super_rod)s.fisherIntroPending=true;
     }
+    upgrade(s);
+  }
+  function upgrade(s){
+    const o=s.opening;
+    if(o.version>=2)return;
+    o.version=2;
+    if(!s.friendshipIntroduced){delete s.bondIntro;s.walkFriendMeters=0;}
+    if(s.bag.old_rod||s.bag.good_rod||s.bag.super_rod)o.careAt=o.field+30;
+    P.Journey?.migrate(s);
   }
   function guided(s){return !!s?.opening&&s.opening.stage!=='free';}
   function stage(s,key){s.opening.stage=key;s.opening.seconds=0;}
@@ -58,10 +68,18 @@
   function visitor(s){
     const o=s.opening;
     if(!o||guided(s))return;
-    if(o.nurse&&(o.wiped||o.nurse==='paid'||o.current!=='fisherman'))return 'nurse_joy';
+    if(o.nurse&&(o.wiped||o.nurse==='paid'))return 'nurse_joy';
+    const match=P.Journey?.currentMatch(s);
+    const brock=match?.intro||match?.final;
+    const bond=!!s.bondIntro&&!s.friendshipIntroduced;
+    if(o.current==='leader_0'&&brock)return 'leader_0';
+    if(o.current==='caretaker'&&bond)return 'caretaker';
+    if(o.current==='nurse_joy'&&o.nurse)return 'nurse_joy';
     if(s.fisherIntroPending&&o.fishTime>=10)return 'fisherman';
     if(o.nurse)return 'nurse_joy';
-    if(s.bondIntro&&!s.friendshipIntroduced&&o.field>=(o.nextIntro||300))return 'caretaker';
+    if(o.field<(o.nextStory||0))return;
+    if(brock && (!bond || (match.intro && o.brockAt<=s.bondIntro.at)))return 'leader_0';
+    if(bond)return 'caretaker';
   }
   function healed(s,name){
     const o=s.opening;

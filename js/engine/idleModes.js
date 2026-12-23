@@ -510,7 +510,7 @@
           const fMult = trainee.heldItem === 'soothe_bell' ? 1.3 : 1.0;
           const fGain = Math.round((2 + Math.floor(minsCapped / 30)) * fMult);
           if(Ecology.gainFriendship(state,trainee,fGain))
-          result.friendshipNote = tName + ' gained +' + fGain + ' Partner Friendship from training together!';
+            result.friendshipNote = tName + ' grew closer to you during training!';
         }
       }
       const dropPool = minsCapped >= 45 ? ['great_ball', 'focus_band', 'poke_ball'] : ['poke_ball', 'razz_berry'];
@@ -535,7 +535,7 @@
         const fMult = partner.heldItem === 'soothe_bell' ? 1.3 : 1.0;
         const fGain = Math.round((1 + Math.floor(minsCapped / 35)) * fMult);
         if(Ecology.gainFriendship(state,partner,fGain))
-        result.friendshipNote = pName + ' sat quietly by your side (+' + fGain + ' Partner Friendship).';
+          result.friendshipNote = pName + ' enjoyed sitting quietly by your side.';
       }
       const researchBalls = minsCapped >= 50 ? 3 : 2;
       state.bag.poke_ball = (state.bag.poke_ball || 0) + researchBalls;
@@ -568,7 +568,7 @@
           Ecology.gainFriendship(state,mon,Math.round(baseFriend*fMult));
       });
       result.xpSummary.push('Your party shared the meal! +'+elapsedMin+' XP each.');
-      if(state.friendshipIntroduced!==false) result.friendshipNote = 'All ' + party.length + ' Party Pokémon shared a warm meal (+' + baseFriend + ' Friendship to EVERY Party member!)';
+        if(state.friendshipIntroduced!==false) result.friendshipNote = 'Your team grew closer over a warm meal.';
       result.spawnChefNpc = true;
       result.highlights.push('A Traveling Chef noticed your meal and set up nearby on the map!');
       const foodVisId = CAFE_VISITORS[Math.floor(Math.random() * CAFE_VISITORS.length)];

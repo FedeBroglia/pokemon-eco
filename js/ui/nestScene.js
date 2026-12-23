@@ -16,8 +16,14 @@
     for(let i=0;i<pixels.length;i+=4){
       if(pixels[i]===pixels[0]&&pixels[i+1]===pixels[1]&&pixels[i+2]===pixels[2])pixels[i+3]=0;
     }
-    ctx.putImageData(frame,0,0);
-    document.documentElement.style.setProperty('--grass-tuft','url("'+sprite.toDataURL()+'")');
+    function paint(){
+      const copy=new ImageData(new Uint8ClampedArray(pixels),16,16);
+      const palette=P.Grass?.current();
+      ctx.putImageData(palette?P.Grass.tint(copy,palette):copy,0,0);
+      document.documentElement.style.setProperty('--grass-tuft','url("'+sprite.toDataURL()+'")');
+    }
+    paint();
+    document.addEventListener('grasspalette',paint);
   }).catch(()=>console.warn('Tall grass sprite unavailable'));
 
   // Offsets in metres. Each tuft has its own ground anchor, perspective and

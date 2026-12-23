@@ -218,3 +218,10 @@ Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `g
 - [ ] Match tutorial prompts to buttons and check item colors during dragging and flight. Verify a wild loss keeps the encounter song through the return to capture.
 - [ ] Pan and zoom away from an active nest and back. Preserve its seven anchors and pause its spawn timer while offscreen.
 - [ ] Apply the shared ball rarity rule to new random loot sources. Keep weekly finds deterministic and guaranteed rewards separate.
+
+### Care, Gym chapters and seasonal textures
+
+- [ ] Check new saves, upgraded saves, active stays, stored partners and full parties. Protect the first eligible gain, daily treat limits, unique returns and one pending nursery offer.
+- [ ] Check story priority, interruptions, a lost battle, a retry and re-entry from 110 m. Verify message read gates and Gym Trainer replacements. Test both the chat and Missions views.
+- [ ] Register new badge collections independently. Check saved victory teams, incomplete collections, unearned slots, level curves, evolution floors and the regional cap.
+- [ ] Tag grass textures, preserve non-vegetation pixels and check hemisphere reversal, tropical and polar limits, spring decorations and automatic reset. Preview effects must never change spawn logic.

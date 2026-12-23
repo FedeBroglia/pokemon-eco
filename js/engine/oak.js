@@ -116,10 +116,10 @@
     const who = mon.nickname || Data.SPECIES_BY_ID[mon.speciesId].name;
     const bond = mon.friendship ?? 70;
     if (bond >= 255) return [who + ' keeps looking back to make sure you’re coming along. You two are best friends!', 'Let your partner take the lead sometimes. You might get a little help gathering things on your walks.'];
-    if (bond >= 200) return [who + ' feels right at home with you. That’s a very strong bond.', 'Try a workout together. I think your partner would love the chance to show you what it can do.'];
-    if (bond >= 140) return [who + ' perks up at the sound of your voice. I’d say you’re good friends!', 'Try taking your whole team to Café & Meal. A little time together does everyone good.'];
-    if (bond >= 70) return [who + ' is starting to trust you. See how close it stays?', 'Open Pokémon from the menu, tap your partner, then choose a Razz or Pinap Berry under Partner Care.'];
-    return [who + ' seems a little distant. That’s all right. Give it time.', 'Start with a quiet walk together. When you stop for a rest, try giving your partner a gentle pat.'];
+    if (bond >= 200) return [who + ' feels right at home with you. That’s a very strong bond.', 'Keep an eye on your partner when a wild Pokémon bats away a Poké Ball. You might get a helping hand!'];
+    if (bond >= 140) return [who + ' perks up at the sound of your voice. I’d say you’re good friends!', 'When you’re out together, try letting your partner take on a familiar Pokémon.'];
+    if (bond >= 70) return [who + ' is starting to trust you. See how close it stays?', 'Open Pokémon from the menu, tap your partner, then choose a Razz, Nanab or Pinap Berry under Partner Care.'];
+    return [who + ' seems a little distant. That’s all right. Give it time.', 'Start with a quiet walk together. When you stop for a rest, offer your partner a berry.'];
   }
 
   global.PokeEco.Oak = { briefing, ensureBriefing, phenomena, phenomenon, search, recognition, where, friendship };

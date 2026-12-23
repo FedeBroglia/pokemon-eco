@@ -1,0 +1,98 @@
+// Generate a grass palette at location lock. Developer previews are visual only.
+(function(P){
+  'use strict';
+  const names=['Spring','Summer','Autumn','Winter'];
+  const smooth=t=>t*t*(3-2*t);
+  const blend=(a,b,t)=>a+(b-a)*t;
+  const clamp=x=>Math.max(0,Math.min(1,x));
+  function palette(day,lat,force){
+    const fixed=names.indexOf(force);
+    const phase=((day-80)/365*4+(lat<0?2:0)+4)%4;
+    const base=Math.floor(phase),t=smooth(phase-base);
+    const weights=[0,0,0,0];
+    weights[base]=1-t;
+    weights[(base+1)%4]=t;
+    const a=Math.abs(lat),edge=a<35?1:3;
+    const bias=smooth(clamp(a<35?(35-a)/15:(a-55)/15));
+    const w=weights.map((x,i)=>fixed>=0?Number(i===fixed):blend(x,Number(i===edge),bias));
+    return {day,lat,w,key:w.join('/'),name:names[w.indexOf(Math.max(...w))]};
+  }
+  // Convert only vegetation hues. Keep water, stone, flowers and transparent pixels intact.
+  function tint(frame,{w}){
+    const d=frame.data,cache=new Map();
+    const [,summer,fall,winter]=w;
+    if(!summer&&!fall&&!winter)return frame;
+    for(let i=0;i<d.length;i+=4){
+      const r=d[i],g=d[i+1],b=d[i+2];
+      if(!d[i+3]||g<=b+6||g<r-5||g-Math.min(r,b)<9)continue;
+      const key=(r<<16)|(g<<8)|b;
+      let rgb=cache.get(key);
+      if(!rgb){
+        const low=Math.min(r,b),high=Math.max(g,r),delta=high-low;
+        const hue=high===g?120+60*(b-r)/delta:60*(g-b)/delta;
+        if(hue<55||hue>160)continue;
+        const h=(hue-10*summer+(43-hue)*fall+(94-hue)*winter)/60;
+        const l0=(high+low)/510;
+        const l=clamp(l0*(1-.25*winter)+.245*winter-.027*fall-.015*summer);
+        const saturation=clamp(delta/(255*(1-Math.abs(2*l0-1)))*(1+.25*summer-.76*winter)+.12*fall);
+        const c=(1-Math.abs(2*l-1))*saturation,x=c*(1-Math.abs(h%2-1));
+        rgb=(h<1?[c,x,0]:h<2?[x,c,0]:[0,c,x]).map(v=>Math.round(255*(v+l-c/2)));
+        cache.set(key,rgb);
+      }
+      d[i]=rgb[0];d[i+1]=rgb[1];d[i+2]=rgb[2];
+    }
+    return frame;
+  }
+  let session,preview,buttonFrame;
+  function current(){return preview||session;}
+  function change(value,refresh){
+    preview=value;
+    document.dispatchEvent(new Event('grasspalette'));
+    refresh?.();
+  }
+  function start(latitude){
+    if(session)return;
+    const now=new Date(),y=now.getFullYear();
+    const day=1+Math.floor((Date.UTC(y,now.getMonth(),now.getDate())-Date.UTC(y,0,1))/86400000);
+    session=palette(day,latitude);
+    document.dispatchEvent(new Event('grasspalette'));
+    if(!preview)sync();
+  }
+  const $=id=>document.getElementById(id);
+  function sync(){
+    if(!$('grass-day'))return;
+    $('grass-day').value=session?.day||80;
+    $('grass-lat').value=Math.abs(session?.lat||0);
+    $('grass-hemi').value=session?.lat<0?'-1':'1';
+    $('grass-preset').value='auto';
+    label();
+  }
+  function label(){
+    const p=current();
+    $('grass-readout').textContent=p?(preview?'Preview':'Local')+' · '+p.name+' · Day '+p.day+' · '+Math.abs(p.lat).toFixed(1)+'°'+(p.lat<0?'S':'N'):'Waiting for location';
+  }
+  function bind(refresh,allowed){
+    sync();
+    const reset=()=>{
+      cancelAnimationFrame(buttonFrame);
+      if(preview)change(null,refresh);
+      sync();
+    };
+    function update(e){
+      if(!allowed())return;
+      const preset=$('grass-preset');
+      if(e.target!==preset)preset.value='date';
+      if(preset.value==='auto')return reset();
+      cancelAnimationFrame(buttonFrame);
+      buttonFrame=requestAnimationFrame(()=>{
+        if(!allowed())return;
+        change(palette(+$('grass-day').value,$('grass-lat').value*$('grass-hemi').value,preset.value),refresh);
+        label();
+      });
+    }
+    for(const id of ['grass-preset','grass-day','grass-hemi','grass-lat'])$(id).oninput=update;
+    $('grass-reset').onclick=reset;
+    return reset;
+  }
+  P.Grass={palette,tint,current,start,bind};
+})(window.PokeEco);

@@ -142,6 +142,7 @@
         {contact:'reports',evolutionReport:true,monUid:mon.uid,read:!gift&&!newlyReady});
     }
     removed.delete(save.caretakerStay?.mon?.uid);
+    for(const stay of save.careStays||[])removed.delete(stay.mon.uid);
     if (removed.size) {
       save.pokenavInbox = save.pokenavInbox.filter(m=>!m.evolutionReport || !removed.has(m.monUid));
       changed = true;

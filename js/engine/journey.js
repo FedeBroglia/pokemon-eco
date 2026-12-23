@@ -4,7 +4,7 @@
   const bands=[[2,6,8],[5,10,12],[8,14,16],[11,18,21],[15,23,26],[19,28,31],[23,33,36],[27,38,42],[32,45,50]];
   const leaders=[
     ['Brock','Boulder','I’m Brock, the Pewter Gym Leader. Professor Oak asked me to help you and your partner find your feet.',
-      [['wild',1,'Win a wild battle'],['level',1,'Raise a Pokémon one level'],['effective',1,'Land a super effective hit']],
+      [['wild',3,'Defeat three wild Pokémon'],['team',3,'Win three battles with at least two different Pokémon'],['effective',5,'Land five super effective hits']],
       [['Cam',[[19,3],[10,3]]],['Leah',[[27,4],[74,4]]]],[[74,5],[95,6]]],
     ['Misty','Cascade','You can’t win every race with the same stroke. Switch partners during a battle. I’ll be watching your timing!',
       [['switch',1,'Switch in battle'],['wild',2,'Win wild battles']],
@@ -37,10 +37,22 @@
   }
   const met=rows=>rows.filter(x=>x.value===x.n).length;
   function record(s,event,id){
-    if(s?.opening)return;
+    if(s?.opening && s.journey?.count)return;
     if(!s?.started) return;
     const j=init(s);
     if(j.count>=8)return;
+    if(!j.count){
+      if(!j.active || !j.met || P.Progression.waiting(s,'gym_0'))return;
+      if(j.step===0 && event==='wild')j.stats.wild=(j.stats.wild||0)+1;
+      else if(j.step===2 && (event==='wild'||event==='trainer') && id){
+        j.stats.wins=(j.stats.wins||0)+1;
+        if(!(j.winners||=[]).includes(id))j.winners.push(id);
+      }else if(j.step===4 && event==='effective')j.stats.effective=(j.stats.effective||0)+1;
+      else return;
+      if(j.stats.wild>=3 || (j.stats.wins>=3 && j.winners?.length>=2) || j.stats.effective>=5)
+        assign(s,j.step+1);
+      return;
+    }
     if(P.Progression.waiting?.(s,'gym_'+j.count))return;
     if(event==='field'){
       if(!id||j.fields.includes(id)||j.fields.length>=8)return;
@@ -54,44 +66,70 @@
   function tick(s,seconds){
     const j=init(s);
     if(P.Progression.waiting?.(s,'gym_'+j.count))return false;
-    if(j.active && j.count===0 && j.met && j.practiceLeft>0 && !s.activeIdleSession && s.started){
-      j.practiceLeft=Math.max(0,j.practiceLeft-Math.min(2,Math.max(0,seconds)));
-      return j.practiceLeft===0;
-    }
+    // Later leagues remain dormant on the current opening path.
+    if(!j.count || s.opening)return false;
     if(j.active||j.count>=8||s.activeIdleSession||!s.started)return false;
     j.seconds+=Math.min(2,Math.max(0,seconds));
-    if(j.count ? j.seconds<3600||met(progress(j,travel))<2 :
-      j.seconds<600||!s.battleKit||P.Progression.caught(s)<5)return false;
+    if(j.seconds<3600||met(progress(j,travel))<2)return false;
     j.active=true;j.met=false;
     j.stats={};j.fields=[];
     if(j.count===2 && (s.raisedEvolution||s.pokenavInbox?.some(m=>m.completedEvolution)))j.stats.evolve=1;
     const [name,badge,body]=leaders[j.count];
-    if(!j.count)P.Progression.addMessage(s,'gym_intro_0','Professor Oak','Meet Brock',
-      'I’ve asked my friend Brock, the Pewter Gym Leader, to help you learn to battle. Shall I send him over?',{contact:'oak',assignment:'gym_0',brockInvite:true});
-    else P.Progression.addMessage(s,'gym_intro_'+j.count,'PokéNav Reports',badge+' Badge',name+' wants to meet you! Look nearby or open Missions for a meeting.',{contact:'reports'});
+    P.Progression.addMessage(s,'gym_intro_'+j.count,'PokéNav Reports',badge+' Badge',name+' wants to meet you! Look nearby or open Missions for a meeting.',{contact:'reports'});
     return true;
   }
+  const lessons=[
+    ['Defeat three wild Pokémon','Let’s start with a few wild battles. Watch both HP bars and win three fights. Catching a Pokémon is a different skill!'],
+    ['Defeat Cam','Three victories! Cam is out looking for you. Keep something in reserve for his second Pokémon.'],
+    ['Win three battles with at least two different Pokémon','Cam tells me you’ve got a good team. Give someone else a chance to shine! Win three battles and have at least two different Pokémon land the finishing blows.'],
+    ['Defeat Leah','You’re learning to trust your whole team. Leah has a Sandshrew and a Geodude. Try Water or Grass moves against them.'],
+    ['Land five super effective hits','Leah was impressed. Now look at the type of each move. Try Water against Rock, or Fire against Grass. Show me five super effective hits!'],
+    ['Defeat Brock','You’ve learned to read a matchup. Now let’s see how you handle my rock-hard defense. I’ll meet you outside!']
+  ];
+  function begin(s){
+    if(!s.started || !s.contacts?.fisherman || !(s.bag.old_rod||s.bag.good_rod||s.bag.super_rod))return false;
+    const j=init(s);
+    if(j.active||j.count)return false;
+    Object.assign(j,{active:true,met:false,stats:{},trainee:0,step:-1});
+    if(s.opening)s.opening.brockAt=s.opening.field;
+    return true;
+  }
+  function assign(s,step){
+    const j=init(s);
+    j.step=step;j.stats={};j.winners=[];j.search=0;
+    const [objective,body]=lessons[step];
+    P.Progression.addMessage(s,'boulder_lesson_'+step,'Brock',objective,body,
+      {contact:'leader_0',starts:'gym_0',assignment:'gym_0',gymStep:step});
+  }
+  function migrate(s){
+    const j=s.journey;
+    if(!j || j.count || !j.active || j.step!=null)return;
+    s.pokenavInbox=s.pokenavInbox.filter(m=>!m.brockInvite);
+    if(s.missionMail)delete s.missionMail.gym_0;
+    if(!j.met){j.step=-1;s.opening.brockAt=s.opening.field;return;}
+    const stage=Math.min(2,j.trainee||0);
+    const ready=[j.stats.wild>0,j.stats.level>(j.levelAtCam||0),j.stats.effective>0][stage];
+    assign(s,stage*2+Number(ready));
+  }
   function boulderLesson(j,card,students,team){
-    const round=j.trainee;
-    const tips=[
-      'Tap a wild Pokémon, choose Battle and win with a move that deals damage. Catching it is a different skill.',
-      'Help a Pokémon gain a level. Battle wild Pokémon or catch them to earn experience. Leah will meet you after practice.',
-      'Land a super effective hit. Match the move to your opponent’s weakness. Try Water against Rock or Fire against Grass.'
-    ];
-    const ready=round===0?j.stats.wild>0:round===1?(j.stats.level||0)>(j.levelAtCam??0):j.stats.effective>0;
-    const wait=Math.ceil((j.practiceLeft||0)/60);
-    if(!ready||wait)return {...card,detail:tips[round],
-      progress:[['Wild victory','Level gained','Super effective hit'][round]+(ready?' · Done':' · 0/1'),
-        wait?'Practice time left · '+wait+' min of play':''].filter(Boolean).join('\n')};
+    const step=j.step,round=Math.floor(step/2);
+    const progress=[
+      (j.stats.wild||0)+'/3 wild victories','Look for Cam on the map.',
+      Math.min(3,j.stats.wins||0)+'/3 wins · '+Math.min(2,j.winners?.length||0)+'/2 finishers',
+      'Look for Leah on the map.',(j.stats.effective||0)+'/5 hits','Brock is waiting on the map.'
+    ][step];
+    const lesson={...card,title:'Boulder Badge · '+(step+1)+'/6',detail:lessons[step][0],progress};
+    if(step%2===0)return lesson;
     const [name,roster]=students[round]||['Brock',team];
     const story=[
-      'Brock sent me to see how you handle two opponents. My Rattata goes first. Keep an eye on your HP!',
-      'Cam told me about you! I’m bringing Sandshrew and Geodude. Water and Grass moves hit both of them hard.',
-      'Oak was right about you. You’ve learned how to train and how to spot a weakness. Ready to earn your Boulder Badge?'
+      'So you’re the Trainer Brock told me about! I’ve got two Pokémon, and they’re both itching for a battle!',
+      'Cam told me all about you! Let’s see how you handle a team with a little more defense.',
+      'Cam and Leah both spoke highly of you. Now it’s my turn. Think you can break through my rock-hard defense?'
     ][round];
-    return {...card,detail:['You won in the wild! Try a trainer battle with Cam.','Show Leah what your team learned in practice.','Challenge Brock for the Boulder Badge.'][round],
-      progress:'Gym trainers '+round+'/2',label:'Meet '+name,
-      match:{id:'0-'+round,name,leader:'Brock',roster,final:round===2,story}};
+    return {...lesson,match:{id:'0-'+round,name,leader:'Brock',roster,final:round===2,story}};
+  }
+  function currentMatch(s){
+    if(s.journey?.active && !s.journey.count)return view(s).match;
   }
   function view(s){
     const j=init(s);
@@ -100,10 +138,11 @@
     const card={id:'gym_'+j.count,giver:name+' · Main mission',title:badge+' Badge · '+j.count+'/8'};
     const list=progress(j,j.active?tasks:travel);
     const details=list.map(r=>r.label+' '+r.value+'/'+r.n).join(' · ');
+    if(!j.active&&!j.count)return {...card,detail:'Defeat a Trainer after receiving the Old Rod.'};
     if(!j.active)return {...card,detail:j.count?'Explore for an hour and complete any two goals.':'Complete a battle and register five species to meet Brock.',
       progress:Math.min(j.count?60:10,Math.floor(j.seconds/60))+'/'+(j.count?60:10)+' min of play · '+(j.count?details:P.Progression.caught(s)+'/5 species · '+(s.battleKit?'Battle complete':'Battle needed'))};
     if(P.Progression.waiting?.(s,card.id))return {...card,detail:'Read your training notes on PokéNav.'};
-    if(!j.met)return {...card,detail:'Meet '+name+' to start training for the '+badge+' Badge.',label:j.count?'Meet '+name:'Accept · Meet Brock',match:{intro:true,id:j.count+'-intro',name,leader:name,story,roster:team}};
+    if(!j.met)return {...card,detail:'Meet '+name+' to start training for the '+badge+' Badge.',match:{intro:true,id:j.count+'-intro',name,leader:name,story,roster:team}};
     if(!j.count)return boulderLesson(j,card,students,team);
     const ready=met(list)===list.length;
     const student=students[j.trainee];
@@ -120,7 +159,8 @@
     j.met=true;
     const role='leader_'+j.count;
     (s.contacts||={})[role]=match.name;
-    P.Progression.addMessage(s,role+'_plan',match.name,'Gym training',j.count?match.story:view(s).detail,{contact:role,starts:'gym_'+j.count,assignment:'gym_'+j.count});
+    if(!j.count)assign(s,0);
+    else P.Progression.addMessage(s,role+'_plan',match.name,'Gym training',j.count?match.story:view(s).detail,{contact:role,starts:'gym_'+j.count,assignment:'gym_'+j.count});
     return true;
   }
   function win(s,match){
@@ -130,17 +170,13 @@
     if(!challenge.final){
       j.trainee++;
       if(!j.count){
-        if(j.trainee===1)j.levelAtCam=j.stats.level||0;
-        j.practiceLeft=j.trainee===1?180:60;
-        const lesson=view(s);
-        P.Progression.addMessage(s,'brock_practice_'+j.trainee,name,'Boulder Badge',lesson.detail,
-          {contact:'leader_0',starts:lesson.id,assignment:lesson.id});
-        return j.trainee===1?'That was fun! I’ll tell Brock. Take a few minutes to train before you meet Leah.':
-          'You’ve earned a shot at Brock. Check your moves and give your team a breather first!';
+        assign(s,j.trainee*2);
+        return j.trainee===1?'Aw, man! I thought I had you there! I’ll tell Brock how well you did.':
+          'Wow! You really know how to find a weakness. I think you’re just about ready for Brock!';
       }
       return 'I’ll tell '+name+' how you battled. Check Missions for your next step!';
     }
-    (j.history||=[]).push({name,badge,date:P.Storage.getTodayKey(),team:s.party.map(m=>({id:m.speciesId,level:m.level}))});
+    (j.history||=[]).push({collection:'kanto',name,badge,date:P.Storage.getTodayKey(),team:s.party.map(m=>({id:m.speciesId,level:m.level}))});
     j.count++;j.active=false;j.seconds=0;j.stats={};j.trainee=0;j.fields=[];
     const msg='You earned the '+badge+' Badge! You can now meet wild Pokémon up to level '+bands[j.count][2]+'.';
     P.Progression.addMessage(s,'badge_'+badge,name,badge+' Badge',msg,{contact:'leader_'+(j.count-1)});
@@ -161,5 +197,14 @@
     }
     return false;
   }
-  P.Journey={greet,fieldWin,bands,leaders,init,tick,record,view,win};
+  // More regions and Elite Four honors can add a collection without changing Kanto level caps.
+  const collections=[{id:'kanto',label:'Kanto Badges',slots:leaders.map(([leader,badge])=>({leader,badge}))}];
+  function honors(s){
+    const j=s.journey||{};
+    return collections.map(c=>({...c,slots:c.slots.map((slot,i)=>{
+      const award=j.history?.find(h=>(h.collection||'kanto')===c.id && h.badge===slot.badge);
+      return {...slot,award,earned:!!award || (c.id==='kanto' && i<j.count)};
+    })}));
+  }
+  P.Journey={collections,honors,begin,migrate,currentMatch,greet,fieldWin,bands,leaders,init,tick,record,view,win};
 })(window.PokeEco);

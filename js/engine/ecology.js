@@ -1170,7 +1170,7 @@
       }
       if (rule.friendship && (mon.friendship || 70) < rule.friendship) {
         ready = false;
-        missing.push('Needs Friendship ' + rule.friendship + '+');
+        missing.push('Needs a closer bond');
       }
       if (rule.time && (rule.time === 'night' ? !['night','dusk'].includes(env?.time) : !['day','dawn'].includes(env?.time))) {
         ready = false;
@@ -1339,28 +1339,28 @@
     if (!sp) return { happy: false, reason: '' };
     const types = sp.types || [];
     if ((env.weather === 'rain' || env.onWater || env.nearWater || env.biome === 'freshwater' || env.biome === 'saltwater' || env.biome === 'beach') && types.indexOf('Water') !== -1) {
-      return { happy: true, reason: 'Loves the rain & water (2× Friendship!)' };
+      return { happy: true, reason: 'Loves the rain & water!' };
     }
     if ((env.biome === 'park' || env.biome === 'forest' || env.biome === 'grassland') && (types.indexOf('Grass') !== -1 || types.indexOf('Bug') !== -1)) {
-      return { happy: true, reason: 'Thriving in green nature (2× Friendship!)' };
+      return { happy: true, reason: 'Thriving in green nature!' };
     }
     if ((env.weather === 'clear' || (env.tempC || 20) >= 27 || env.biome === 'desert') && types.indexOf('Fire') !== -1) {
-      return { happy: true, reason: 'Basking in warm sunshine (2× Friendship!)' };
+      return { happy: true, reason: 'Basking in warm sunshine!' };
     }
     if ((env.weather === 'snow' || (env.tempC || 20) <= 4 || env.biome === 'tundra') && types.indexOf('Ice') !== -1) {
-      return { happy: true, reason: 'Energized by crisp chill (2× Friendship!)' };
+      return { happy: true, reason: 'Energized by crisp chill!' };
     }
     if ((env.biome === 'mountain' || env.biome === 'cave' || (env.elevationM || 0) >= 1000) && (types.indexOf('Rock') !== -1 || types.indexOf('Ground') !== -1)) {
-      return { happy: true, reason: 'At home in rocky terrain (2× Friendship!)' };
+      return { happy: true, reason: 'At home in rocky terrain!' };
     }
     if ((env.weather === 'windy' || (env.windKmh || 0) >= 18) && types.indexOf('Flying') !== -1) {
-      return { happy: true, reason: 'Soaring on the breeze (2× Friendship!)' };
+      return { happy: true, reason: 'Soaring on the breeze!' };
     }
     if ((env.time === 'night' || env.weather === 'fog') && (types.indexOf('Ghost') !== -1 || types.indexOf('Psychic') !== -1 || types.indexOf('Fairy') !== -1)) {
-      return { happy: true, reason: 'Enchanted by the night/mist (2× Friendship!)' };
+      return { happy: true, reason: 'Enchanted by the night/mist!' };
     }
     if ((env.thunderstorm || env.biome === 'urban') && types.indexOf('Electric') !== -1) {
-      return { happy: true, reason: 'Charged up by the area (2× Friendship!)' };
+      return { happy: true, reason: 'Charged up by the area!' };
     }
     return { happy: false, reason: '' };
   }
@@ -1629,12 +1629,24 @@
   function fieldLevel(sp,env,boosted,leader,rng=Math.random){
     const floor=evolutionFloor(sp.id);
     if(env?.badges==null)return Math.max(floor,wildLevel(env?.partyLevel,boosted,leader,rng));
-    const [lo,hi,max]=PokeEco.Journey.bands[env.badges];
-    const outlier=rng()<(leader ? .12 : .02);
-    const level=outlier?hi+1+Math.floor(rng()*(max-hi)):
-      lo+Math.floor((rng()+rng())*.5*(hi-lo+1))+(boosted?1:0)+(leader?2:0);
+    const [,hi,max]=PokeEco.Journey.bands[env.badges];
     const at=Math.min(...normalizeEvoRules(sp).filter(r=>r.level&&!isSpecialRoute(r)).map(r=>r.level));
-    return Math.max(floor,Math.min(max,level,at+(rng()<.01?2:-1)));
+    const cap=Math.min(max,at+(rng()<.01?2:-1));
+    const min=Math.max(2,floor);
+    if(cap<=min)return Math.max(floor,cap);
+    // Split normal. The lower tail always reaches level 2. Sample only legal
+    // levels so evolved species don't pile up at a clamped minimum.
+    const peak=Math.min(cap,hi*.76+(boosted?1:0)+(leader?2:0));
+    const lower=Math.max(1.65,peak*.44), upper=Math.max(1.05,(max-peak)*.38);
+    const weights=[];
+    let total=0;
+    for(let l=min;l<=cap;l++){
+      const z=(l-peak)/(l<peak?lower:upper);
+      total+=Math.exp(-.5*z*z);
+      weights.push(total);
+    }
+    const roll=rng()*total;
+    return min+weights.findIndex(w=>w>roll);
   }
   function rareSample(rows,prior,score,rng=Math.random){
     const choices=prior.map(id=>rows.find(r=>r.species.id===id)).filter(Boolean);
@@ -1865,14 +1877,43 @@
     return 2 * (3 * level * level + 3 * level + 1);
   }
 
+  const partnerTreats=['razz_berry','nanab_berry','pinap_berry','poffin','aim_berry','silver_berry','golden_berry'];
+  function feedPartner(save,mon,id,daily){
+    if(!save.friendshipIntroduced || !partnerTreats.includes(id) ||
+      !(save.bag[id]>0) || mon.uid!==(save.partnerUid||save.party[0]?.uid))return false;
+    const poffin=id==='poffin';
+    const key=poffin?'partnerPoffins':'partnerBerries';
+    const used=daily[key]??(poffin?0:daily.partnerTreatsUsed||0);
+    if(used>=3 || !gainFriendship(save,mon,Math.round((poffin?4:1)*(mon.heldItem==='soothe_bell'?1.3:1))))return false;
+    save.bag[id]--;
+    daily[key]=used+1;
+    return true;
+  }
+  function friendshipEligible(save){
+    return save.friendshipIntroduced || !save.opening || save.opening.field>=save.opening.careAt;
+  }
+  function bondStage(mon){
+    const v=mon.friendship??70;
+    return v<50?'Distant':v<100?'Familiar':v<140?'Friendly':v<200?'Close':v<255?'Devoted':'Best friends';
+  }
+  function startBond(save){
+    const first=save.bondIntro;
+    if(!first || save.opening.bondStarted)return;
+    save.opening.bondStarted=true;
+    const mon=[...save.party,...save.box].find(m=>m.uid===first.uid);
+    gainFriendship(save,mon,first.points);
+    first.points=0;
+  }
   function gainFriendship(save,mon,points){
     if(!mon || points<=0 || mon.friendship>=255)return false;
-    if(save?.friendshipIntroduced===false){
-      if(mon.uid===(save.partnerUid || save.party?.[0]?.uid))
-        save.bondIntro ??= {uid:mon.uid,points};
+    const partner=mon.uid===(save?.partnerUid||save?.party?.[0]?.uid);
+    if(save?.friendshipIntroduced===false && !save.opening?.bondStarted){
+      if(partner && friendshipEligible(save))
+        save.bondIntro ??= {uid:mon.uid,points,at:save.opening?.field};
       return false;
     }
     mon.friendship=Math.min(255,(mon.friendship??70)+points);
+    if(partner && save?.friendshipIntroduced)save.bondHeart=mon.uid;
     return true;
   }
   function introduceFriendship(save,name){
@@ -2594,7 +2635,7 @@
     computeCatchBallInfo: computeCatchBallInfo,
     computeCatchChance: computeCatchChance,
     xpForNextLevel: xpForNextLevel,
-    gainFriendship, introduceFriendship,
+    partnerTreats, feedPartner, bondStage, friendshipEligible, startBond, gainFriendship, introduceFriendship,
     awardSharedCatchXp: awardSharedCatchXp,
     getMaxDailyDigs: getMaxDailyDigs,
     getFieldMoveStatus: getFieldMoveStatus,
