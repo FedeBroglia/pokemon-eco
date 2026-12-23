@@ -178,7 +178,9 @@ img.visitor-sign,.trainer-npc-pin .trainer-npc-alert{top:1px}
 #lesson-line{grid-column:1/-1;font-size:clamp(17px,4.8vw,21px);line-height:1.18}
 #trainer-challenge-modal.contact-added .encounter-head{background:#1565c0;color:white;padding:6px 12px;border-radius:8px}
 #trainer-challenge-modal.contact-added #trainer-challenge-title{color:inherit}
-.guided-catch :is(button,#enc-throw-ball):not(.lesson-target){filter:grayscale(1);opacity:.42;pointer-events:none}
+.guided-catch :is(button,#enc-throw-ball):not(.lesson-target){pointer-events:none}
+.guided-catch button:not(.lesson-target,.ball-btn,[data-berry]){filter:grayscale(1);opacity:.42}
+.guided-catch :is(.ball-btn,[data-berry]):not(.lesson-target){opacity:.65}
 .guided-catch .lesson-target{outline:3px solid #2175cf;outline-offset:3px;box-shadow:0 0 0 6px #fff}
 .oak-waiting :is(#btn-fab-pokenav,[data-pnav="inbox"],[data-contact="oak"]){outline:3px solid #2175cf;outline-offset:2px;animation:nav-notice 1.1s ease-in-out infinite alternate}
 @media(prefers-reduced-motion:reduce){.oak-waiting :is(#btn-fab-pokenav,[data-pnav="inbox"],[data-contact="oak"]){animation:none}}

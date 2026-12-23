@@ -2039,7 +2039,7 @@
       const itemPool = rareStone
         ? ['fire_stone', 'water_stone', 'thunder_stone', 'leaf_stone', 'moon_stone','sun_stone','metal_coat','up_grade','linking_cord']
         : ['poke_ball', 'great_ball', 'dusk_ball', 'net_ball', 'razz_berry', 'pinap_berry'];
-      const itemId = itemPool[Math.floor(Math.random() * itemPool.length)];
+      const itemId = foundItemId(itemPool[Math.floor(Math.random() * itemPool.length)]);
       return { type: 'item', coins: 0, item: PokeEco.Data.ITEMS[itemId], qty: 1, text: 'Unearthed 1× ' + PokeEco.Data.ITEMS[itemId].name + '!' };
     }
     const speciesId = pickWeightedId([[50,15],[27,14],[74,14],[46,12],[95,7],[104,8],
@@ -2313,7 +2313,7 @@
       }
       const waterItems = ['dive_ball', 'net_ball', 'lure_ball', 'fishing_lure', 'water_stone'];
       const rare = ['water_stone','prism_scale','kings_rock','dragon_scale','deep_sea_tooth','deep_sea_scale'];
-      const id = Math.random()<.15 ? rare[Math.floor(Math.random()*rare.length)] : waterItems[Math.floor(Math.random()*4)];
+      const id = foundItemId(Math.random()<.15 ? rare[Math.floor(Math.random()*rare.length)] : waterItems[Math.floor(Math.random()*4)]);
       return { type: 'item', item: PokeEco.Data.ITEMS[id], qty: 1, text: 'Fished up 1× ' + PokeEco.Data.ITEMS[id].name + '!' };
     }
 
@@ -2323,7 +2323,18 @@
     return { type: 'encounter', encounter: createSpecialEncounter(sid, env, 'Hooked with ' + rodName + '!') };
   }
 
+  // Only random finds use this rule. Fixed rewards, shops and unrelated loot keep their odds.
+  function foundItemId(id,random=Math.random) {
+    return id!=='poke_ball' && PokeEco.Data.POKE_BALL_IDS.includes(id) && random()<.75 ? 'poke_ball' : id;
+  }
+
   function rollGroundItemBall(save, offshore=false) {
+    const loot=rollGroundContents(save,offshore);
+    if(loot.kind==='item')loot.item=PokeEco.Data.ITEMS[foundItemId(loot.item.id)];
+    return loot;
+  }
+
+  function rollGroundContents(save, offshore=false) {
     const tierRoll = Math.random();
     // Keep the existing rare tail. Replace some common offshore pickups
     // with supplies that help on the water, even before the first rod.
@@ -2413,7 +2424,9 @@
       reward = { kind: 'treasure', treasure: tr, coins: 200 };
     } else {
       const balls = ['ultra_ball', 'quick_ball', 'heavy_ball', 'moon_ball', 'lure_ball', 'fast_ball', 'luxury_ball', 'great_ball'];
-      const b = balls[Math.floor(((u3 - 0.45) / 0.55) * balls.length) % balls.length];
+      // Reuse the fractional part of the slot so a weekly find stays deterministic.
+      const slot = ((u3 - 0.45) / 0.55) * balls.length;
+      const b = foundItemId(balls[Math.floor(slot) % balls.length], () => slot % 1);
       reward = { kind: 'item', item: PokeEco.Data.ITEMS[b], qty: 2 };
     }
 
@@ -2592,6 +2605,7 @@
     rollCutOutcome: rollCutOutcome,
     rollRockSmashOutcome: rollRockSmashOutcome,
     fishingPool, rollFishingOutcome: rollFishingOutcome,
+    foundItemId,
     rollGroundItemBall: rollGroundItemBall,
     getHiddenItemForCell: getHiddenItemForCell,
     isAggressiveNature: isAggressiveNature,

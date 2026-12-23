@@ -3119,7 +3119,7 @@
         const wild = activeBattle?.wildEncounter || activeEncounter;
         if (catchSummaryOpen) push('wild_win');
         else if (activeBattle?.musicOutcome === 'win') push(activeBattle.mode === 'trainer' ? 'trainer_win' : 'wild_win');
-        else if (activeBattle?.musicOutcome === 'loss') scenes.push({key:'defeat'});
+        else if (activeBattle?.musicOutcome === 'loss' && activeBattle.mode === 'trainer') scenes.push({key:'defeat'});
         else if (activeBattle?.mode === 'trainer') push('trainer_battle', activeBattle);
         else if (wild) {
           const id = Number(wild.speciesId || wild.species?.id);
@@ -5077,7 +5077,8 @@
     if(!map||!walker||!fieldReady||!maySimulateField())return;
     const day=Storage.getTodayKey(),N=PokeEco.Nests;
     const distance=n=>WorldApi.haversineMeters(walker.lat,walker.lon,n.lat,n.lon);
-    const visible=n=>distance(n)<getFadeDistancesNow().fadeEndM && isPointVisibleInMapViewport(n.lat,n.lon);
+    const range=getFadeDistancesNow().fadeEndM;
+    const visible=n=>distance(n)<range && isPointVisibleInMapViewport(n.lat,n.lon);
     let dirty=false;
     if(state.nestHistory?.dev&&(!state.devMode||state.nestHistory.dev.expires<=now))delete state.nestHistory.dev;
     if(now>=firstWildAt && (!nestCenter||distance(nestCenter)>25||now>nestCheck||day!==nestDay)){
@@ -5088,10 +5089,16 @@
     const history=state.nestHistory||{};
     const elapsed=now-lastNestFrame<2500?now-lastNestFrame:0;
     lastNestFrame=now;
-    const live=n=>n&&n.left&&n.expires>now&&visible(n);
-    for(const [id,m] of nestMarkers)if(!live(history[id])){m.remove();nestMarkers.delete(id);}
+    // Pan and zoom only cull individual tufts. Keep the group until the player leaves the area.
+    const nearby=n=>n&&n.left>0&&n.expires>now&&distance(n)<range+N.clearance;
+    for(const [id,m] of nestMarkers)if(!nearby(history[id])){m.remove();nestMarkers.delete(id);}
     for(const n of Object.values(history)){
-      if(!live(n))continue;
+      if(!nearby(n))continue;
+      if(!visible(n)){
+        const group=nestMarkers.get(n.id);
+        if(group)group.inView=false;
+        continue;
+      }
       if(!nestMarkers.has(n.id)){
         nestMarkers.set(n.id,PokeEco.NestScene.place(n,createGlMarker,chooseNest));
         updateSpriteDepthSorting();
@@ -5104,7 +5111,10 @@
 
           }
       }
-      if(N.tick(n,now,elapsed,true,()=>{
+      const group=nestMarkers.get(n.id);
+      const onScreenMs=group.inView?elapsed:0;
+      group.inView=true;
+      if(N.tick(n,now,onScreenMs,true,()=>{
         if(mapSpawns.length>=getEffectiveSpawnCap()+2||mapSpawns.filter(s=>s.encounter.nestId===n.id).length>=2)return false;
         const p=randomPointAround(n.lat,n.lon,1,3);
         if(!p||n.id!=='dev'&&isPointOnRenderedWater(p.lat,p.lon))return false;
@@ -5243,7 +5253,7 @@
     if(selectedThrowBerryId)return ['#enc-throw-ball','Tap the berry to toss it to Pidgey.'];
     if(!$('enc-balls-drawer').hidden)return ['#enc-berries [data-berry="razz_berry"]','Pick your Razz Berry.'];
     if(state.opening.hit)return ['#btn-toggle-enc-balls','Orange means it might still escape. Open your BAG for a treat.'];
-    if(state.opening.broke)return ['#btn-enc-switch-battle','It broke free! Tap BATTLE to weaken it first.'];
+    if(state.opening.broke)return ['#btn-enc-switch-battle','It broke free! Tap FIGHT.'];
     return ['#enc-throw-ball','A red ring means a tough catch. Tap the Poké Ball to throw it.'];
   }
   function coachCatch(){
@@ -7105,7 +7115,7 @@
       toastIco = 'razz_berry';
     } else if (roll < 0.88) {
       const singles = ['poke_ball', 'poke_ball', 'razz_berry', 'pinap_berry', 'great_ball', 'fishing_lure'];
-      const pickedId = singles[Math.floor(Math.random() * singles.length)];
+      const pickedId = Ecology.foundItemId(singles[Math.floor(Math.random() * singles.length)]);
       state.bag[pickedId] = (state.bag[pickedId] || 0) + 1;
       toastIco = pickedId;
       msg = p.partnerName + ' found 1× ' + Data.ITEMS[pickedId].name + ' for you!';
@@ -7115,7 +7125,7 @@
         [{ id: 'poke_ball', qty: 2 }, { id: 'pinap_berry', qty: 1 }],
         [{ id: 'ultra_ball', qty: 1 }, { id: 'fishing_lure', qty: 1 }]
       ];
-      const chosen = rareBundles[Math.floor(Math.random() * rareBundles.length)];
+      const chosen = rareBundles[Math.floor(Math.random() * rareBundles.length)].map(b=>({...b,id:Ecology.foundItemId(b.id)}));
       const parts = chosen.map(function (b) {
         state.bag[b.id] = (state.bag[b.id] || 0) + b.qty;
         return b.qty + '× ' + Data.ITEMS[b.id].name;
@@ -12968,6 +12978,7 @@
 
   function renderEncounterControls() {
     $('btn-enc-switch-battle').disabled=Combat.getFirstHealthyPartyIndex(state.party)<0;
+    $('btn-enc-switch-battle').textContent=activeEncounter?.lesson?'FIGHT':'BATTLE';
     if (!activeEncounter) return;
     const hasProfile = !!(state.started && state.trainerName);
 
@@ -16516,6 +16527,7 @@
     renderEncounterControls();
     updatePogoBallCircle();
     startPogoRingLoop();
+    syncActiveMusicContext();
     syncUniversalBackButton();
   }
 

@@ -514,7 +514,7 @@
         }
       }
       const dropPool = minsCapped >= 45 ? ['great_ball', 'focus_band', 'poke_ball'] : ['poke_ball', 'razz_berry'];
-      const dropId = dropPool[Math.floor(Math.random() * dropPool.length)];
+      const dropId = PokeEco.Ecology.foundItemId(dropPool[Math.floor(Math.random() * dropPool.length)]);
       const dropQty = dropId === 'focus_band' ? 1 : 2;
       state.bag[dropId] = (state.bag[dropId] || 0) + dropQty;
       result.itemsEarned.push({ id: dropId, name: (Data.ITEMS[dropId] && Data.ITEMS[dropId].name) || dropId, qty: dropQty });

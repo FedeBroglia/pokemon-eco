@@ -1803,3 +1803,35 @@ test('catch and send-out sheets keep the chosen ball, transparent palette and th
     assert.ok(png.includes('tRNS'));
   }
 });
+
+test('random finds retain one in four nonstandard balls without rerolling other items', () => {
+  for (const id of Data.POKE_BALL_IDS.filter(id => id !== 'poke_ball')) {
+    const loot = [.125, .375, .625, .875].map(r => Ecology.foundItemId(id, () => r));
+    assert.deepEqual(loot, ['poke_ball', 'poke_ball', 'poke_ball', id]);
+  }
+  for (const id of ['poke_ball', 'razz_berry', 'potion', 'moon_stone', 'fishing_lure']) {
+    assert.equal(Ecology.foundItemId(id, () => assert.fail('unexpected reroll')), id);
+  }
+});
+
+test('land, guarded and offshore ball drops use the same scarcity rule', t => {
+  const s = dexSave(100);
+  const rolls = [];
+  t.mock.method(Math, 'random', () => rolls.shift() ?? assert.fail('unexpected RNG'));
+  for (const [offshore, path, id] of [
+    [false, [.85, .5], 'great_ball'], [false, [.96, .01], 'ultra_ball'],
+    [true, [.86], 'great_ball'], [true, [.91], 'net_ball'], [true, [.935], 'dive_ball']
+  ]) {
+    for (const chance of [.74, .75]) {
+      rolls.push(...path, chance);
+      const loot = Ecology.rollGroundItemBall(s, offshore);
+      assert.equal(loot.item.id, chance < .75 ? 'poke_ball' : id);
+      assert.equal(loot.qty, 1);
+      assert.equal(rolls.length, 0);
+    }
+  }
+  for (let i = 0; i < 40; i++) {
+    const get = () => Ecology.getHiddenItemForCell(0, i / 100);
+    assert.deepEqual(get(), get());
+  }
+});

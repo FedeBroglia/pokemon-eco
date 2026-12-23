@@ -212,3 +212,9 @@ Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `g
 ### Poké Ball presentation
 
 - [ ] Check a ball with a three-frame sheet and one with only its inventory icon. Match the ball from selection to impact and recall. Test breakout, lock sparkles, both trainer send-outs, voluntary and forced switches, and skipping Oak’s demonstration with reduced motion on and off.
+
+### Field and encounter checks
+
+- [ ] Match tutorial prompts to buttons and check item colors during dragging and flight. Verify a wild loss keeps the encounter song through the return to capture.
+- [ ] Pan and zoom away from an active nest and back. Preserve its seven anchors and pause its spawn timer while offscreen.
+- [ ] Apply the shared ball rarity rule to new random loot sources. Keep weekly finds deterministic and guaranteed rewards separate.
