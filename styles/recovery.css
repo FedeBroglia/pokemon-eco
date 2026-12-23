@@ -127,10 +127,17 @@ img.ball-sheet { object-fit:cover; object-position:50% 0%; image-rendering:pixel
 }
 .step-dust {background-image:url('../assets/field/step-dust.png')}
 .step-drop {background-image:url('../assets/field/step-drop.png')}
+.red-player-pin:has(.surfing) { transform-origin:50% 100% }
 .step-wake {
-  width:36px;height:36px;background-image:url('../assets/field/step-wake.png');
+  width:54px;height:54px;background-image:url('../assets/field/step-wake.png');
   background-size:500% 100%;transform-origin:center;
-  animation:field-step 1.35s steps(4,end) forwards;
+  filter:brightness(1.55);
+  animation:wake-spread 1.65s steps(4,end) forwards;
+}
+@keyframes wake-spread {
+  0% {background-position:0 100%;opacity:.94}
+  80% {background-position:100% 100%;opacity:.68}
+  100% {background-position:100% 100%;opacity:0}
 }
 @keyframes field-step {
   0% {background-position:0 100%;opacity:.752}

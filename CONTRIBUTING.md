@@ -268,9 +268,10 @@ Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `g
 - [ ] Use existing tiles and supplied field sprites. Check garden lawns and flowerbeds below sports grounds, paths, sand and water. Verify ordinary parks still use the seasonal texture.
 - [ ] Check that windows and walls rotate together without flicker at dawn, night and dusk. Keep roofs clear and buildings translucent. Check alternating mountain, forest and volcano strips. Keep cities and open ocean clear.
 - [ ] Zoom out and back through multiple tile levels. Verify that surface textures return and shoreline ripples stay in motion, including during dialogue. Test reduced motion separately.
-- [ ] Check all seven nest tufts scale with their ground spacing through both zooms. Throw a berry for a single leaf burst and continuing rustle. Cancelling, restoring or panning back must not replay the burst.
-- [ ] Check lighter trails, animated Surf and distance-spaced wakes on open water. Check bridges, menus, teleports, dismounting and reduced motion. Keep dust and rain particles occasional.
-- [ ] Test slow camera arrivals with a size or shiny announcement and a hooked encounter. Check the full water transition, then the splash at the sprite's feet and the announcement after framing. Check Cast, Bait and Reel in on narrow screens.
+- [ ] Check all seven tufts scale with their ground spacing. Throw a berry for the activation burst. While active and visible, expect occasional leaves from individual tufts. Test pausing, leaving, restoring, exhaustion and reduced motion.
+- [ ] Verify the Surf mount touches water in both rider sheets for all four directions. Use expanding rings without dotted lines. Ride across a narrow lake and confirm tracks stop at the bank. Check bridges, popups and dismounting.
+- [ ] Test fresh and saltwater spots in a park pond, lake with an island, stream, river and open ocean. Check bridge exclusion and spacing. Verify the sparse weekly ocean item roll survives reopening.
+- [ ] Test a hooked encounter with a slow camera and size or shiny announcement. Check the splash and zoom without a dark flash, then the announcement after framing. Preserve regular transitions. Check Cast, Bait and Reel in on narrow screens.
 - [ ] Check the return summary preserves the aspect ratio of trainer sheets, Oak, the Caretaker, service portraits and Pokémon.
 - [ ] Check green Caretaker and Nurse visit actions, price confirmation for paid visits and unchanged balances after cancellations.
 - [ ] In a disposable profile, reset from Trainer and finish the introduction. Verify that the map opens with the previous menus closed.

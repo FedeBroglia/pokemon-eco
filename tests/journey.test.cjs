@@ -334,8 +334,9 @@ test('New habitats use actual boundaries, lawns and walkable corridors',()=>{
 
 test('Seven independent grass anchors share one interaction and despawn together',()=>{
   const ns={};
+  let bursts=0;
   require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../js/ui/nestScene.js'),'utf8'),{
-    window:{PokeEco:ns},Image:class {decode(){return new Promise(()=>{})}}
+    window:{PokeEco:ns,setTimeout(){}},matchMedia:()=>({matches:false}),Image:class {decode(){return new Promise(()=>{})}}
   });
   const style={getPropertyValue:k=>style[k],setProperty:(k,v)=>style[k]=v};
   for(const ppm of [4,12]){
@@ -348,13 +349,19 @@ test('Seven independent grass anchors share one interaction and despawn together
     taps.push(onClick);
     const key=[lat,lon].join(',');
     live.add(key);
-    const el={querySelector:()=>({style:{setProperty(){}}}),firstElementChild:{setAttribute(){}},
+    const el={querySelector:()=>({style:{setProperty(){}}}),firstElementChild:{setAttribute(){},insertAdjacentHTML(){bursts++}},
       classList:{add:()=>active.add(key)}};
     return {remove:()=>live.delete(key),getElement:()=>el};
   },(target,patch)=>{assert.equal(target,site);assert.equal(patch,group)});
   assert.equal(live.size,7);assert.equal(active.size,0);
   assert.equal(new Set(taps).size,1);
+  group.rustle(8000);assert.equal(bursts,0);
   taps[6]();group.activate();assert.equal(active.size,7);
+  site.active=true;site.left=5;
+  group.rustle(1000);assert.equal(bursts,0);
+  group.rustle(7000);assert.equal(bursts,1);
+  group.rustle(8000);assert.equal(bursts,2);
+  site.left=0;group.rustle(8000);assert.equal(bursts,2);
   group.remove();assert.equal(live.size,0);
 });
 

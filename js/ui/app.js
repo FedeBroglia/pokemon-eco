@@ -648,7 +648,7 @@
   let partnerAutoGatherTarget = null;
   let lastAutoPickupCheckAt = 0;
   let catchShakeTimers = [];
-  let fadingTrailPts = []; // { lat, lon, ts, mode: 'walk' | 'bike', side: -1 | 1 }
+  let fadingTrailPts = []; // { lat, lon, ts, mode: 'walk' | 'bike' | 'break', side: -1 | 1 }
   let stepFootSide = 1;
 
   // Species whose PMD walk animations are grounded (walking/standing/flopping on the ground, NOT hovering above their shadow!)
@@ -3443,7 +3443,7 @@
     const plain=({marker,...data})=>data;
     const items=worldAssets.filter(a=>live(a) && !a.plantedId && !a.linkedEncounter &&
       (a.staticId || a.kind==='water_ripple' || a.kind==='item_ball')).slice(0,64)
-      .map(({id,staticId,kind,subType,offshore,lat,lon,expiresAt})=>({id,staticId,kind,subType,offshore,lat,lon,expiresAt}));
+      .map(({id,staticId,kind,subType,offshore,water,lat,lon,expiresAt})=>({id,staticId,kind,subType,offshore,water,lat,lon,expiresAt}));
     state.surroundings={lat:walker.lat,lon:walker.lon,cursor:nextVisitorCheck,items,
       trainers:trainerNpcs.filter(live).map(plain),visitors:pokeCenterMarkers.map(p=>p.data).filter(live).map(plain)};
   }
@@ -3467,6 +3467,8 @@
     for(const it of saved.items) {
       if(!near(it) || it.expiresAt<=now && it.expiresAt!=null ||
         (it.staticId && (!it.staticId.includes(week) || state.clearedTileAssets?.includes(it.staticId)))) continue;
+      if(it.offshore && it.staticId && !keepOffshoreSupply(it.staticId))continue;
+      if(staleRipple(it,lat,lon,now))continue;
       if(!worldAssets.some(a=>a.id===it.id)) addWorldAssetMarker({...it});
     }
   }
@@ -3672,7 +3674,7 @@
       cap:$('ctrl-auto-spawn-map')?.checked===false?0:cap,count:mapSpawns.length,
       park:env.parkDensity,lureUntil:state.lureUntil,flashUntil:isFlashActiveNow()?flashUntil:0,
       cooldown:postEncounterCooldownUntil,sea:openSea(),rippleSlots:rippleLimit()-kept,
-      water:env.onWater || env.nearWater || ['freshwater','saltwater','beach','wetland'].includes(env.biome)});
+      water:!!map && rippleLimit()>kept});
     for (const {age,remaining} of plan.ages) {
       if(mapSpawns.length>=cap) break;
       const spawn=spawnWildOnMap(false,null,{returnVisit:true,silentCry:true,isOverheadFlock:false});
@@ -4733,7 +4735,12 @@
     startDynamicRippleLoop();
   }
 
-  // Water Ripples dynamically spawn & fade on top of water — strictly capped (max 2–3) & uncommon!
+  // Dynamic spots coexist with static items. Ordinary spots left far behind
+  // should not consume the budget for a different stretch of water.
+  function staleRipple(a,lat,lon,now){
+    return a.kind==='water_ripple' && a!==fishingSession?.asset &&
+      (a.expiresAt && a.expiresAt<=now || !a.linkedEncounter && WorldApi.haversineMeters(lat,lon,a.lat,a.lon)>120);
+  }
   function openSea() {
     return env.biome==='saltwater' && !env.onBridge;
   }
@@ -4755,7 +4762,7 @@
         worldAssets.forEach(function (a) {
           if (a.kind === 'water_ripple') {
             if (a === fishingSession?.asset) { keptRipples++; keep.push(a); return; }
-            if ((a.expiresAt && now >= a.expiresAt) || keptRipples >= maxRipples) {
+            if ((walker && staleRipple(a,walker.lat,walker.lon,now)) || keptRipples >= maxRipples) {
               if (a.marker) a.marker.remove();
             } else {
               keptRipples++;
@@ -4767,9 +4774,9 @@
         });
         worldAssets = keep;
 
-        const nearW = !!(env.onWater || env.nearWater || env.biome === 'freshwater' || env.biome === 'saltwater' || env.biome === 'beach' || env.biome === 'wetland');
-        // Replenish open ocean faster than shorelines and freshwater.
-        if (!document.hidden && walker && map && nearW && !pendingReturn && keptRipples < maxRipples && PokeEco.FieldReturn.rippleRoll(openSea())) {
+        // Check the rendered map even when the surrounding biome is dry.
+        if (!document.hidden && walker && map && !encounterScene.active && !pendingReturn &&
+            keptRipples<maxRipples && PokeEco.FieldReturn.rippleRoll(openSea())) {
           const rip = spawnOneWorldAsset(walker.lat, walker.lon, 'water_ripple');
           if (rip) rip.expiresAt = now + 42000 + Math.floor(Math.random() * 14000);
         }
@@ -5134,6 +5141,7 @@
       const group=nestMarkers.get(n.id);
       const onScreenMs=group.inView?elapsed:0;
       group.inView=true;
+      group.rustle(onScreenMs);
       if(N.tick(n,now,onScreenMs,true,()=>{
         if(mapSpawns.length>=getEffectiveSpawnCap()+2||mapSpawns.filter(s=>s.encounter.nestId===n.id).length>=2)return false;
         const p=randomPointAround(n.lat,n.lon,1,3);
@@ -6789,7 +6797,9 @@
     if (canvas) {
       const s=fishingSession;
       const pose=s ? (!s.castAt ? 0 : s.reduce ? 3 : Math.min(3,Math.floor((Date.now()-s.castAt)/110))) : undefined;
-      GbaAssets.drawOfficialRedSprite(canvas, redDir, redStepToggle, s ? (s.surfing?'surf_fish':'fish') : getRedSpriteMode(), s?.reduce ? 1 : nowMs || Date.now(), state.gender || 'boy',pose);
+      const mode=s ? (s.surfing?'surf_fish':'fish') : getRedSpriteMode();
+      canvas.classList.toggle('surfing',mode==='surf'||mode==='surf_fish');
+      GbaAssets.drawOfficialRedSprite(canvas,redDir,redStepToggle,mode,s?.reduce ? 1 : nowMs || Date.now(),state.gender || 'boy',pose);
     }
   }
 
@@ -7673,11 +7683,44 @@
     }
   }
 
-  // Finds a real candidate coordinate strictly INSIDE visible blue water (for water ripples) or on OPEN DRY LAND (never on buildings or water!)
-  function findEnvironmentPoint(lat, lon, wantWater, minM, maxM, forRipple=false) {
+  // Validate in world space. A fixed 7 px screen margin can span most of a
+  // pond behind a tilted camera. A mapped stream can be a single centreline.
+  function fishingWaterAt(lat,lon){
+    if(!map?.getLayer('fr-water'))return WorldApi.isPointOnWaterSync?.(lat,lon);
+    const layers=['fr-water','fr-waterway','fr-bridge-fill'].filter(id=>map.getLayer(id));
+    const sx=111320*Math.max(.01,Math.cos(lat*Math.PI/180));
+    for(const [x,y] of [[0,0],[2,0],[-2,0],[0,2],[0,-2]]){
+      const pt=map.project([lon+x/sx,lat+y/111320]);
+      const hits=map.queryRenderedFeatures(pt,{layers});
+      if(hits.some(f=>f.layer.id==='fr-bridge-fill'))return false;
+      if(!hits.some(f=>f.layer.id==='fr-water')){
+        if(!x && !y && hits.some(f=>f.layer.id==='fr-waterway'))return true;
+        return false;
+      }
+    }
+    return true;
+  }
+  function findFishingSpot(lat,lon,ignore){
+    if(!map)return null;
+    const radius=Math.min(90,getFadeDistancesNow().fadeStartM-2);
+    const layers=['fr-water','fr-waterway'].filter(id=>map.getLayer(id));
+    if(!layers.length)return null;
+    const water=map.queryRenderedFeatures({layers});
+    if(!water.length)return null;
+    const candidates=PokeEco.FieldReturn.fishingCandidates(water,lat,lon,radius);
+    const other=worldAssets.filter(a=>a.kind==='water_ripple'&&a!==ignore);
+    let checks=0;
+    for(const pt of candidates){
+      if(!isPointVisibleInMapViewport(pt.lat,pt.lon))continue;
+      if(other.some(a=>WorldApi.haversineMeters(pt.lat,pt.lon,a.lat,a.lon)<18))continue;
+      if(fishingWaterAt(pt.lat,pt.lon))return pt;
+      if(++checks>=12)break;
+    }
+    return null;
+  }
+  function findEnvironmentPoint(lat, lon, wantWater, minM, maxM) {
     for (let attempt = 0; attempt < 64; attempt++) {
       const pt = randomPointAround(lat, lon, minM || 20, maxM || 110);
-      if (forRipple && worldAssets.some(a=>a.kind==='water_ripple' && WorldApi.haversineMeters(pt.lat,pt.lon,a.lat,a.lon)<18)) continue;
       const renderedW = isPointOnRenderedWater(pt.lat, pt.lon, !!wantWater);
       if (wantWater) {
         if (renderedW === true) return pt;
@@ -7777,7 +7820,8 @@
       spec = { kind: requestedKind, wantWater: false };
     }
 
-    const pt = findEnvironmentPoint(lat, lon, !!spec.wantWater, 20, spec.kind==='water_ripple'?78:108, spec.kind==='water_ripple');
+    const pt = spec.kind==='water_ripple' ? findFishingSpot(lat,lon) :
+      findEnvironmentPoint(lat,lon,!!spec.wantWater,20,108);
     if (!pt) return null;
 
     const asset = {
@@ -7786,6 +7830,7 @@
       subType: spec.subType || null,
       lat: pt.lat,
       lon: pt.lon,
+      water:pt.water,buildingVerified:spec.kind==='water_ripple',
       expiresAt: spec.kind === 'water_ripple' ? (Date.now() + 50000) : null,
       marker: null
     };
@@ -7820,7 +7865,11 @@
     setStatus(msg);
   }
 
-  // Deterministic pre-existing static objects for a 100m tile (Trees, Cut-Plants, Rocks, Berries, Poké Balls, Dig Patches are ALREADY THERE!)
+  // One possible supply per offshore tile. Use the same weekly roll for
+  // newly visited tiles and saved items so reopening never rerolls loot.
+  function keepOffshoreSupply(id){
+    return id.endsWith('_0') && hashTileSeed(id+'_sea')>=0x100000000*.80;
+  }
   function materializeStaticTile(gx, gy, refLat) {
     const latStep = 0.0009;
     const cosLat = Math.max(0.2, Math.cos((refLat * Math.PI) / 180));
@@ -7859,7 +7908,7 @@
       // With only one kind of object in the ocean pool, reducing its
       // relative weight would do nothing. Thin the weekly slots instead.
       const offshore=spec.kind==='item_ball' && spec.wantWater && openSea();
-      if(offshore && hashTileSeed(staticId+'_sea') < 0x100000000*.10) continue;
+      if(offshore && !keepOffshoreSupply(staticId))continue;
       // Pick a deterministic spot inside the tile — land objects NEVER on water/buildings; ocean item balls on water!
       let aLat = null;
       let aLon = null;
@@ -7950,7 +7999,8 @@
     else {
       const keep = [];
       worldAssets.forEach(function (a) {
-        if (a!==fieldMoves.asset && a!==fishingSession?.asset && !a.plantedId && WorldApi.haversineMeters(lat, lon, a.lat, a.lon) > 260) {
+        if (a!==fieldMoves.asset && a!==fishingSession?.asset && !a.plantedId &&
+            (staleRipple(a,lat,lon,Date.now()) || WorldApi.haversineMeters(lat,lon,a.lat,a.lon)>260)) {
           if (a.marker) a.marker.remove();
         } else {
           keep.push(a);
@@ -7968,11 +8018,10 @@
       }
     }
 
-    // Seed an extra fishing spot at sea. Respect a disabled ripple setting.
-    const nearW = !!(env.onWater || env.nearWater || env.biome === 'freshwater' || env.biome === 'saltwater' || env.biome === 'beach' || env.biome === 'wetland');
-    const activeRipples = worldAssets.filter(function (a) { return a.kind === 'water_ripple'; }).length;
-    const seedCount=Math.min(rippleLimit(), openSea()?2:1);
-    for(let n=activeRipples;!lastVisitorPoint && !pendingReturn && nearW && n<seedCount;n++){
+    // Seed when entering a new stretch of water, independently of NPC visits.
+    const activeRipples = worldAssets.filter(a=>a.kind==='water_ripple').length;
+    const seedCount=Math.min(rippleLimit(),openSea()?2:1);
+    for(let n=activeRipples;!pendingReturn && !encounterScene.active && n<seedCount;n++){
       const rip = spawnOneWorldAsset(lat, lon, 'water_ripple');
       if (!rip) break;
       rip.expiresAt = Date.now() + 50000;
@@ -8167,7 +8216,7 @@
     }
     faceFishingSpot(asset);
     const session = fishingSession = {
-      asset, rodId, water:env.biome, surfing:isPlayerOnWaterLive(),
+      asset, rodId, water:asset.water || env.biome, surfing:isPlayerOnWaterLive(),
       reduce:matchMedia('(prefers-reduced-motion: reduce)').matches
     };
     redIsFishing = true;
@@ -9495,14 +9544,6 @@
           filter: ['==', 'kind', 'bike_trail'],
           paint: { 'line-color': '#334155', 'line-width': 3.5, 'line-dasharray': [2, 2.5], 'line-opacity': 0.68 }
         });
-        // Crisp white foam wake line left behind Red when Surfing on water!
-        map.addLayer({
-          id: 'eco-surf-trail',
-          type: 'line',
-          source: 'eco-overlays',
-          filter: ['==', 'kind', 'surf_trail'],
-          paint: { 'line-color': '#ffffff', 'line-width': 3.6, 'line-dasharray': [2.4, 2.2], 'line-opacity': 0.72 }
-        });
         // Fading pixel-style footsteps left behind when walking/running (disappear naturally after ~24s!)
         map.addLayer({
           id: 'eco-footsteps',
@@ -9563,20 +9604,13 @@
       geometry: { type: 'Polygon', coordinates: makeGeoCircleCoords(walker.lat, walker.lon, 180, 48) }
     });
 
-    // Build contiguous dotted Bike/Transit tracks, white Surf wake lines, AND alternating fading Walking footsteps!
+    // Only dry-land movement leaves tracks. Surf uses short-lived water sprites.
     let curBikeSeg = [];
     let prevBikePt = null;
-    let curSurfSeg = [];
-    let prevSurfPt = null;
     for (let i = 0; i < fadingTrailPts.length; i++) {
       const p = fadingTrailPts[i];
       const ageFrac = Math.max(0, 1 - (now - p.ts) / 32000);
       if (p.mode === 'bike') {
-        if (curSurfSeg.length >= 2) {
-          features.push({ type: 'Feature', properties: { kind: 'surf_trail' }, geometry: { type: 'LineString', coordinates: curSurfSeg } });
-        }
-        curSurfSeg = [];
-        prevSurfPt = null;
         if (prevBikePt && WorldApi.haversineMeters(prevBikePt.lat, prevBikePt.lon, p.lat, p.lon) > 55) {
           if (curBikeSeg.length >= 2) {
             features.push({ type: 'Feature', properties: { kind: 'bike_trail' }, geometry: { type: 'LineString', coordinates: curBikeSeg } });
@@ -9585,32 +9619,13 @@
         }
         curBikeSeg.push([p.lon, p.lat]);
         prevBikePt = p;
-      } else if (p.mode === 'surf') {
-        if (curBikeSeg.length >= 2) {
-          features.push({ type: 'Feature', properties: { kind: 'bike_trail' }, geometry: { type: 'LineString', coordinates: curBikeSeg } });
-        }
-        curBikeSeg = [];
-        prevBikePt = null;
-        if (prevSurfPt && WorldApi.haversineMeters(prevSurfPt.lat, prevSurfPt.lon, p.lat, p.lon) > 55) {
-          if (curSurfSeg.length >= 2) {
-            features.push({ type: 'Feature', properties: { kind: 'surf_trail' }, geometry: { type: 'LineString', coordinates: curSurfSeg } });
-          }
-          curSurfSeg = [];
-        }
-        curSurfSeg.push([p.lon, p.lat]);
-        prevSurfPt = p;
       } else {
         if (curBikeSeg.length >= 2) {
           features.push({ type: 'Feature', properties: { kind: 'bike_trail' }, geometry: { type: 'LineString', coordinates: curBikeSeg } });
         }
         curBikeSeg = [];
         prevBikePt = null;
-        if (curSurfSeg.length >= 2) {
-          features.push({ type: 'Feature', properties: { kind: 'surf_trail' }, geometry: { type: 'LineString', coordinates: curSurfSeg } });
-        }
-        curSurfSeg = [];
-        prevSurfPt = null;
-        if (ageFrac > 0.04) {
+        if (p.mode==='walk' && ageFrac > 0.04) {
           features.push({
             type: 'Feature',
             properties: { kind: 'footstep', opacity: +(ageFrac * 0.576).toFixed(3) },
@@ -9624,13 +9639,6 @@
         type: 'Feature',
         properties: { kind: 'bike_trail' },
         geometry: { type: 'LineString', coordinates: curBikeSeg }
-      });
-    }
-    if (curSurfSeg.length >= 2) {
-      features.push({
-        type: 'Feature',
-        properties: { kind: 'surf_trail' },
-        geometry: { type: 'LineString', coordinates: curSurfSeg }
       });
     }
 
@@ -10242,12 +10250,13 @@
         }
         a.buildingVerified = true;
         if (a.kind === 'water_ripple') {
-          const onW = isPointOnRenderedWater(a.lat, a.lon, true);
+          const onW = isPointVisibleInMapViewport(a.lat,a.lon) ? fishingWaterAt(a.lat,a.lon) : null;
           if (onW === false) {
-            const wPt = findEnvironmentPoint(walker ? walker.lat : a.lat, walker ? walker.lon : a.lon, true, 16, 105);
+            const wPt = !a.linkedEncounter && findFishingSpot(walker?.lat??a.lat,walker?.lon??a.lon,a);
             if (wPt) {
               a.lat = wPt.lat;
               a.lon = wPt.lon;
+              a.water=wPt.water;
               if (a.marker) a.marker.setLngLat([a.lon, a.lat]);
               keep.push(a);
             } else {
@@ -10327,24 +10336,24 @@
   let nextStepEffectAt=0, lastWake=null;
   function fieldStep(now,lat,lon){
     if(activeEncounter || fishingSession || encounterScene.active ||
-        document.hidden || stepTrail.size>=3 || !walker || walker.pace==='transit')return;
+       document.hidden || stepTrail.size>=3 || !walker)return;
     const distance=111320*Math.hypot(lat-redLastLat,(lon-redLastLon)*Math.cos(lat*Math.PI/180));
     if(distance>18){lastWake=null;return}
     if(!distance || global.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
     const mode=getRedSpriteMode();
-    if(mode!=='surf')lastWake=null;
+    if(mode!=='surf'){
+      lastWake=null;
+      if(walker.pace==='transit')return;
+    }
     const kind=mode==='surf'?'wake':env.thunderstorm||env.weather==='rain'?'drop':
       (mode==='run' || (mode==='normal' && env.biome==='desert')) && env.weather!=='snow' && !env.snowDepthM?'dust':null;
     if(!kind)return;
     let anchor={lat:redLastLat,lon:redLastLon};
     if(kind==='wake'){
-      if(!lastWake || now-lastWake.ts>4000 || WorldApi.haversineMeters(lastWake.lat,lastWake.lon,lat,lon)>18){
-        lastWake={lat,lon,ts:now};
-        return;
-      }
-      if(now-lastWake.ts<500 || WorldApi.haversineMeters(lastWake.lat,lastWake.lon,lat,lon)<2.4)return;
-      anchor=lastWake;
-      lastWake={lat,lon,ts:now};
+      if(lastWake && (now-lastWake.ts>4000 || WorldApi.haversineMeters(lastWake.lat,lastWake.lon,lat,lon)>24))lastWake=null;
+      if(lastWake && (now-lastWake.ts<520 || WorldApi.haversineMeters(lastWake.lat,lastWake.lon,lat,lon)<1.25))return;
+      // Start each expanding ring at the waterline and leave it anchored there.
+      anchor=lastWake={lat,lon,ts:now};
     }else{
       if(now<nextStepEffectAt)return;
       nextStepEffectAt=now+2500+Math.random()*2000;
@@ -10354,7 +10363,7 @@
     stepTrail.add(pin);
     const clear=()=>{if(stepTrail.delete(pin))pin.remove()};
     pin.getElement().addEventListener('animationend',clear,{once:true});
-    setTimeout(clear,1550);
+    setTimeout(clear,1850);
   }
 
   function updateMapVisuals(lat, lon, panToCenter, screenDx, screenDy) {
@@ -10392,10 +10401,13 @@
           redLastStepTs = now;
         }
         redLastMoveTs = now;
-        fieldStep(now,lat,lon);
         updateRedSpriteDom(now);
       }
+      // A steady stream of small GPS updates can move the rider several
+      // metres without any individual update clearing the turn threshold.
+      if(movedEnough || (surfProbe.wet && (dLat || dLon)))fieldStep(now,lat,lon);
     } else if (panToCenter) {
+      lastWake=null;
       isPlayerOnWaterLive(true);
       updateRedSpriteDom(now);
     }
@@ -10569,27 +10581,31 @@
     const actualMovedM = pos.rawMovedM || pos.movedM || 0;
       updateCycling(pos,actualMovedM);
     if (actualMovedM > 0) {
-      // Uses rawMovedM so Bike, Transit, Turbo, Surfing & Short Teleport Glides leave a smooth fading trail!
+      // Separate the tracks on opposite banks, even for a narrow crossing.
       const redModeNow = getRedSpriteMode();
       const isSurfTrail = redModeNow === 'surf' || redModeNow === 'surf_fish';
         const isFastTrail=redModeNow==='bike';
-      if (pos.source !== 'teleport' && !isTeleportArrive) {
+      if(isSurfTrail || isAnyTeleport){
+        if(fadingTrailPts.length && fadingTrailPts.at(-1).mode!=='break')
+          fadingTrailPts.push({mode:'break',ts:Date.now()});
+        if(isAnyTeleport)lastWake=null;
+      }else{
         const lastTp = fadingTrailPts.length ? fadingTrailPts[fadingTrailPts.length - 1] : null;
-        const stepSpacingM = isSurfTrail ? 2.4 : (isFastTrail ? 2.5 : 3.2);
-        const distFromLast = lastTp ? WorldApi.haversineMeters(lastTp.lat, lastTp.lon, pos.lat, pos.lon) : 999;
+        const stepSpacingM = isFastTrail ? 2.5 : 3.2;
+        const distFromLast = lastTp && lastTp.mode!=='break' ? WorldApi.haversineMeters(lastTp.lat,lastTp.lon,pos.lat,pos.lon) : 999;
         if (!lastTp || distFromLast >= stepSpacingM) {
-          const modeStr = isSurfTrail ? 'surf' : (isFastTrail ? 'bike' : 'walk');
+          const modeStr = isFastTrail ? 'bike' : 'walk';
           const cosL = Math.max(0.2, Math.cos((pos.lat * Math.PI) / 180));
           const nowT = Date.now();
           // If a larger GPS step arrived (e.g. while walking during a catch screen!), interpolate smooth intermediate footsteps!
-          if (lastTp && distFromLast > stepSpacingM * 1.8 && distFromLast <= 380) {
+          if (lastTp && lastTp.mode!=='break' && distFromLast > stepSpacingM * 1.8 && distFromLast <= 380) {
             const steps = Math.min(60, Math.floor(distFromLast / stepSpacingM));
             for (let si = 1; si <= steps; si++) {
               const frac = si / steps;
               const iLat = lastTp.lat + (pos.lat - lastTp.lat) * frac;
               const iLon = lastTp.lon + (pos.lon - lastTp.lon) * frac;
               stepFootSide = -stepFootSide;
-              const footOffI = (isFastTrail || isSurfTrail) ? 0 : (stepFootSide * 0.9);
+              const footOffI = isFastTrail ? 0 : (stepFootSide * 0.9);
               fadingTrailPts.push({
                 lat: iLat,
                 lon: iLon + footOffI / (111320 * cosL),
@@ -10599,7 +10615,7 @@
             }
           } else {
             stepFootSide = -stepFootSide;
-            const footOff = (isFastTrail || isSurfTrail) ? 0 : (stepFootSide * 0.9);
+            const footOff = isFastTrail ? 0 : (stepFootSide * 0.9);
             fadingTrailPts.push({
               lat: pos.lat,
               lon: pos.lon + footOff / (111320 * cosL),

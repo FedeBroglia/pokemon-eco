@@ -3,7 +3,7 @@
 (function (P) {
   'use strict';
   const {setTimeout,clearTimeout,requestAnimationFrame,cancelAnimationFrame,performance}=window.PokeEco?.clock || window;
-  const overlayIds = ['fr-building','eco-explored-fill','eco-radius-line','eco-trail-line','eco-surf-trail','eco-footsteps','eco-flash-grad'];
+  const overlayIds = ['fr-building','eco-explored-fill','eco-radius-line','eco-trail-line','eco-footsteps','eco-flash-grad'];
   const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function terrainAt(map, point, biome) {
@@ -229,7 +229,7 @@
         ...(drift ? {easing:t => (1-Math.cos(Math.PI*t))/2} : {})});
       scheduleArc(s, duration + 320);
     }
-    function arrive(s,name,accent){
+    function arrive(s,name,accent,hooked=false){
       if(reduced())return;
       stage.inert=true;
       s.marker?.classList.add('encounter-target');
@@ -237,6 +237,7 @@
       s.wipe=foreground(name,accent);
       if(s.wipe)s.overlay.appendChild(s.wipe);
       s.overlay.classList.add('enc-arriving');
+      s.overlay.classList.toggle('enc-hooked',hooked);
       s.intro=setTimeout(()=>finishIntro(s),900);
     }
     function finishIntro(s) {
@@ -244,7 +245,7 @@
       clearTimeout(s.hideMarker);
       s.wipe?.remove();
       s.marker?.classList.remove('encounter-target');
-      s.overlay.classList.remove('enc-arriving');
+      s.overlay.classList.remove('enc-arriving','enc-hooked');
       stage.inert = false;
     }
     function restore(s) {
@@ -352,7 +353,7 @@
         current.marker = null;
         current.projectLine = null;
         current.battle = battle;
-        arrive(current,'water');
+        arrive(current,'water',null,true);
         frame(current,520);
         return true;
       }
@@ -410,7 +411,7 @@
           const water=types.includes('Water');
           const accent = !['water','pond'].includes(name) && water ? (biome==='freshwater'?'pond':'water') :
             types.includes('Rock') && name==='grass'?'mountain': types.includes('Bug') && name==='grass'?'longgrass':null;
-          arrive(s,name,accent);
+          arrive(s,name,accent,!!target.fromFishing);
         }
         frame(s,780);
         return true;

@@ -26,6 +26,44 @@ test('bounded field replay uses live intervals, caps, expiry, lure, park and coo
   assert(run().ripples.every(left=>left>0 && left<=56000));
   assert.equal(run({config:{stayMinMin:.5,stayMaxMin:.75}}).ages.length,1);
 });
+
+test('freshwater rolls more often, without changing the ocean clock or the cap',()=>{
+  assert.equal(F.nextRipple(false,()=>.5),16000);
+  assert.equal(F.nextRipple(true,()=>.5),15000);
+  assert(F.rippleRoll(false,()=>.77));
+  assert(!F.rippleRoll(false,()=>.78));
+  assert(F.rippleRoll(true,()=>.79));
+  assert(!F.rippleRoll(true,()=>.8));
+  assert.equal(F.population({...base,sea:false},()=>.5).ripples.length,2);
+  assert.equal(F.population({...base,sea:false,rippleSlots:0},()=>.5).ripples.length,0);
+});
+
+test('pond and lake sampling respects banks, islands and distance from the player',()=>{
+  const pt=(x,y)=>[x/111320,y/111320];
+  const rect=(x,y,w,h)=>[pt(x,y),pt(x+w,y),pt(x+w,y+h),pt(x,y+h),pt(x,y)];
+  const lake=[rect(-70,-55,95,125),rect(-50,-30,40,70)];
+  const pond=[rect(48,10,12,12)];
+  const features=[{geometry:{type:'MultiPolygon',coordinates:[lake,pond,[rect(200,0,50,50)]]},properties:{class:'lake'}}];
+  const samples=F.fishingCandidates(features,0,0,90,()=>.5);
+  assert(samples.some(p=>p.lon*111320>48));
+  assert(samples.some(p=>p.lon<0));
+  for(const {lat,lon,water} of samples){
+    const [x,y]=[lon*111320,lat*111320];
+    assert.equal(water,'freshwater');
+    assert(Math.hypot(x,y)>=7.99 && Math.hypot(x,y)<=90.01);
+    assert(!(x>-50 && x< -10 && y>-30 && y<40));
+    if(x>25)assert(x>=48 && x<=60 && y>=10 && y<=22);
+  }
+  assert.deepEqual(F.fishingCandidates([],0,0),[]);
+});
+
+test('open sea and a narrow river crossing the viewport both supply fishing candidates',()=>{
+  const candidates=(kind,type,coordinates)=>F.fishingCandidates([{properties:{class:kind},geometry:{type,coordinates}}],0,0);
+  const river=candidates('river','LineString',[[-1,0],[1,0]]);
+  assert(river.length && river.every(p=>p.lat===0 && p.water==='freshwater'));
+  const sea=candidates('ocean','Polygon',[[[-1,-1],[-1,1],[1,1],[1,-1],[-1,-1]]]);
+  assert(sea.length && sea.every(p=>p.water==='saltwater'));
+});
 test('Repel steps sideways for a head-on approach and leaves distant spawns alone',()=>{
   assert.equal(F.avoidance(0,40,0),null);
   assert.equal(F.avoidance(0,-30,0),null);

@@ -574,7 +574,7 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
 }
 
 /* Cover the entire viewport, including gaps between foreground tiles. */
-:is(#field-move,#nest-scene).enc-arriving::after, #encounter-box.enc-arriving::after, #tab-play.enc-returning::after {
+:is(#field-move,#nest-scene).enc-arriving::after, #encounter-box.enc-arriving:not(.enc-hooked)::after, #tab-play.enc-returning::after {
   content:""; position:absolute; inset:0; background:#0a1829; pointer-events:none;
   z-index:99; animation:enc-dip 880ms ease-in-out both;
 }

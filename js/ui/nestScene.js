@@ -31,10 +31,10 @@
   const offsets=[[0,0],[-8.4,1.2],[8.2,-.9],[-4.7,8.4],[4,7.6],[-3.5,-7.7],[5.3,-8.6]];
   const leafBurst='<div class="wild-spawn-leaves" aria-hidden="true">'+
     [1,2,3,4,5].map(i=>'<span class="spawn-leaf lf-'+i+'"></span>').join('')+'</div>';
-  function scatterLeaves(group){
+  function scatterLeaves(group,indices=[0,3,6]){
     if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
     // Reuse the land-spawn burst, spread across the patch.
-    for(const index of [0,3,6]){
+    for(const index of indices){
       const tuft=group.parts[index].marker.getElement().firstElementChild;
       tuft.insertAdjacentHTML('beforeend',leafBurst);
       const burst=tuft.lastElementChild;
@@ -46,7 +46,14 @@
     tuft.style.setProperty('--sway-phase',(-Math.random()*4)+'s');
   }
   function place(n,makeMarker,interact){
+    let leafDelay=4000+Math.random()*3500;
     const group={
+      // Only advance on visible field ticks. No independent timers per nest.
+      rustle(ms){
+        if(!n.active || n.left<=0 || (leafDelay-=ms)>0)return;
+        leafDelay=4000+Math.random()*3500;
+        scatterLeaves(group,[Math.floor(Math.random()*parts.length)]);
+      },
       getElement:()=>parts[0].marker.getElement(),
       remove:()=>parts.forEach(p=>p.marker.remove()),
       activate:()=>parts.forEach(({marker})=>{

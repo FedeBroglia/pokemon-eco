@@ -12,10 +12,78 @@
     return empty || lure || flash || random() < (park ? .85:.65);
   }
   function nextRipple(sea,random=Math.random) {
-    return sea ? 12000+random()*6000 : 22000+random()*14000;
+    return sea ? 12000+random()*6000 : 12000+random()*8000;
   }
   function rippleRoll(sea,random=Math.random) {
-    return random() < (sea ? .80:.26);
+    return random() < (sea ? .80:.78);
+  }
+  // Sample spans of actual water in metres. A location near a pond can
+  // still be classified as city or park. Scan clipped rows including holes.
+  function fishingCandidates(features,lat,lon,radius=90,random=Math.random){
+    const sx=111320*Math.max(.01,Math.cos(lat*Math.PI/180)),sy=111320;
+    const points=[];
+    function add(x,y,water){
+      const d=Math.hypot(x,y);
+      if(d>=8 && d<=radius)points.push({lat:lat+y/sy,lon:lon+x/sx,water});
+    }
+    for(const f of features){
+      if(points.length>=160)break;
+      const {type,coordinates}=f.geometry;
+      const water=['ocean','sea'].includes(f.properties?.class)?'saltwater':'freshwater';
+      if(type==='LineString'||type==='MultiLineString'){
+        for(const line of type==='LineString'?[coordinates]:coordinates){
+          for(let i=1;i<line.length && points.length<160;i++){
+            const [a,b]=line[i-1],x=(a-lon)*sx,y=(b-lat)*sy;
+            const dx=(line[i][0]-a)*sx,dy=(line[i][1]-b)*sy;
+            const length=Math.hypot(dx,dy);
+            if(!length)continue;
+            const t=-(x*dx+y*dy)/length;
+            for(const offset of [0,-24,24,-52,52]){
+              const u=Math.min(1,Math.max(0,(t+offset)/length));
+              add(x+u*dx,y+u*dy,water);
+            }
+          }
+        }
+        continue;
+      }
+      if(type!=='Polygon'&&type!=='MultiPolygon')continue;
+      for(const rings of type==='Polygon'?[coordinates]:coordinates){
+        if(!rings[0]?.length || points.length>=160)continue;
+        let low=radius,high=-radius;
+        for(const [,v] of rings[0]){
+          const y=(v-lat)*sy;
+          low=Math.min(low,y);high=Math.max(high,y);
+        }
+        low=Math.max(-radius,low);high=Math.min(radius,high);
+        if(high-low<4)continue;
+        const rows=Math.min(17,Math.max(3,Math.ceil((high-low)/9)));
+        for(let row=0;row<rows && points.length<160;row++){
+          const y=low+(high-low)*(row+.5)/rows;
+          const cuts=[],reach=Math.sqrt(radius*radius-y*y);
+          for(const ring of rings){
+            for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+              const [a,b]=ring[j],[c,d]=ring[i],v=(b-lat)*sy,w=(d-lat)*sy;
+              if((v>y)!==(w>y))cuts.push(((a-lon)+(c-a)*(y-v)/(w-v))*sx);
+            }
+          }
+          cuts.sort((a,b)=>a-b);
+          for(let i=1;i<cuts.length;i+=2){
+            const left=Math.max(-reach,cuts[i-1]+2),right=Math.min(reach,cuts[i]-2);
+            if(left>=right)continue;
+            add((left+right)/2,y,water);
+            if(right-left>12){
+              add(left+(right-left)*(.1+random()*.3),y,water);
+              add(right-(right-left)*(.1+random()*.3),y,water);
+            }
+          }
+        }
+      }
+    }
+    for(let i=points.length-1;i>0;i--){
+      const j=Math.floor(random()*(i+1));
+      [points[i],points[j]]=[points[j],points[i]];
+    }
+    return points;
   }
   function population(options,random=Math.random) {
     const {away,now,config,count,cap,park,lureUntil,flashUntil,cooldown,water,sea,rippleSlots}=options;
@@ -72,5 +140,5 @@
     return !!(enc.shiny || enc.size?.isUltraRare || tier==='ultra_rare' ||
       (natural && tier==='rare' && enc.spawnPercent>0 && enc.spawnPercent<=.3));
   }
-  P.FieldReturn={interval,eligible,nextRipple,rippleRoll,population,avoidance,rareSignal};
+  P.FieldReturn={fishingCandidates,interval,eligible,nextRipple,rippleRoll,population,avoidance,rareSignal};
 })(window.PokeEco);

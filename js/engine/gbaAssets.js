@@ -1061,8 +1061,9 @@
     const dh = fh * scale;
     const dx = Math.round((cw - dw) / 2);
     const isSurfingAny = useMode === 'surf' || useMode === 'surf_fish';
-    const waveBob = isSurfingAny ? Math.round(Math.sin(nowT / 260) * 2) : 0;
-    const dy = Math.round(ch - dh - 1 + waveBob);
+    // Ground the visible mount at the marker, not its transparent padding.
+    const bottomRow = useMode==='surf_fish' ? (d==='up'?29:27) : (frameIndex===5?28:27);
+    const dy = isSurfingAny ? ch-(bottomRow+1)*scale : ch-dh-1;
 
     if (useMode === 'fish' || useMode === 'surf_fish') {
       fw = 32;
