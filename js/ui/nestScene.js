@@ -33,18 +33,6 @@
     tuft.style.setProperty('--sway-time',(2+Math.random()*2.5)+'s');
     tuft.style.setProperty('--sway-phase',(-Math.random()*4)+'s');
   }
-  function plant(patch){
-    if(patch.childElementCount)return;
-    offsets.forEach(([x,y],index)=>{
-      const tuft=document.createElement('i');
-      tuft.style.left=(50+x*5.6)+'%';
-      tuft.style.bottom=(35+y*5)+'%';
-      if(index%2)tuft.style.scale='-1 1';
-      tuft.style.zIndex=String(Math.round(50-y*10));
-      sway(tuft);
-      patch.append(tuft);
-    });
-  }
   function place(n,makeMarker,interact){
     const group={
       getElement:()=>parts[0].marker.getElement(),
@@ -73,11 +61,10 @@
 
   function create(camera){
     const $=id=>document.getElementById(id);
-    const overlay=$('nest-scene'),patch=$('nest-grass'),bag=$('nest-bag');
+    const overlay=$('nest-scene'),bag=$('nest-bag');
     const options=$('nest-options'),toss=$('nest-throw'),hint=$('nest-hint');
     const back=$('nest-back'),reopen=$('nest-reopen');
     let session;
-    plant(patch);
     function toggleBag(open){
       bag.hidden=!open;
       reopen.setAttribute('aria-expanded',String(open));
@@ -91,8 +78,8 @@
       clearTimeout(s.timer);
       s.flight?.cancel();
       overlay.hidden=bag.hidden=true;
+      if(s.spent && !s.activated)s.marker.activate();
       camera.endAction();
-      if(s.spent)s.marker.activate();
       s.focus?.focus({preventScroll:true});
     }
     function cancel(){
@@ -103,7 +90,6 @@
     function open(n,marker,biome,choices,feed){
       if(camera.active||session)return;
       session={marker,feed,focus:document.activeElement};
-      patch.classList.remove('nest-active');
       back.disabled=false;
       reopen.hidden=false;
       toss.classList.remove('is-flying');
@@ -111,7 +97,7 @@
       hint.textContent='Use a berry to lure Pokémon out.';
       options.innerHTML=choices||'<span class="help-text">Pick a berry from a berry tree and try again.</span>';
       overlay.hidden=false;
-      if(!camera.action({lat:n.lat,lon:n.lon,marker},biome,overlay,false))return close();
+      if(!camera.action({lat:n.lat,lon:n.lon,tufts:marker.parts},biome,overlay,false))return close();
       toggleBag(true);
     }
     options.onclick=event=>{
@@ -127,7 +113,7 @@
     };
     toss.onclick=()=>{
       const s=session;
-      if(!s?.id||s.spent||!bag.hidden||overlay.classList.contains('enc-arriving'))return;
+      if(!s?.id||s.spent||!bag.hidden||camera.approachingNest)return;
       if(!s.feed(s.id)){
         toss.hidden=reopen.hidden=true;
         hint.textContent='The grass has gone quiet.';
@@ -137,13 +123,14 @@
       s.spent=true;
       back.disabled=reopen.hidden=true;
       hint.textContent='';
-      const a=toss.getBoundingClientRect(),b=patch.getBoundingClientRect();
+      const a=toss.getBoundingClientRect(),b=s.marker.getElement().querySelector('i').getBoundingClientRect();
       const x=b.left+b.width/2-a.left-a.width/2,y=b.top+b.height*.66-a.top-a.height/2;
       toss.classList.add('is-flying');
       function arrive(){
         if(session!==s)return;
         toss.hidden=true;
-        patch.classList.add('nest-active');
+        s.marker.activate();
+        s.activated=true;
         hint.textContent='The grass is rustling!';
         s.timer=setTimeout(close,950);
       }

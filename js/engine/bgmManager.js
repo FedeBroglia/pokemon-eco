@@ -43,7 +43,9 @@
       return data;
     }
     function prepare(scene) {
-      if (!enabled || !scene.tracks.length || warming.size>=2) return;
+      if (!enabled || paused || !scene.tracks.length) return;
+      // Reserve a third slot for the immediate challenge if background cues are still loading.
+      if (warming.size >= (scene.key==='trainer_battle'?3:2)) return;
       const url=scene.tracks[(cursors.get(scene.key)||0)%scene.tracks.length].url;
       if (cache.has(url)||warming.has(url)||url===song(pending?.frame)?.url) return;
       const request=audio.load(context,url).then(data=>rememberAudio(url,data))

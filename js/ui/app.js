@@ -560,7 +560,7 @@
   });
   const fieldMoves = PokeEco.FieldMoves.create(encounterScene);
   const nestScene=PokeEco.NestScene.create(encounterScene);
-  let landscape;
+  let landscape,fieldScenery,heightOrigin;
   let mapTileLayer = null;
   let mapMarker = null;
   let partnerMarker = null;
@@ -1104,7 +1104,10 @@
     };
     $('dev-weather-reset').onclick=resetSimulation;
     resetGrass=PokeEco.Grass.bind(()=>{
-      if(map && fieldReady && $('ctrl-map-tiles').value==='firered_osm')GbaAssets.applyFireRedTexturesToMap(map,true);
+      if(map && fieldReady && $('ctrl-map-tiles').value==='firered_osm'){
+        GbaAssets.applyFireRedTexturesToMap(map,true);
+        if(walker)GbaAssets.setFlowerPosition(map,walker.lat,walker.lon);
+      }
     },()=>state.devMode,()=>fieldReady&&walker?{lat:walker.lat,lon:walker.lon,offset:env.utcOffsetSec}:null);
 
     if(navigator.getBattery)navigator.getBattery().then(battery=>{
@@ -1156,6 +1159,7 @@
       }
     }, true);
     if ($('ctrl-mystery-pins')) $('ctrl-mystery-pins').checked = false;
+    $('ctrl-tile-grid').checked = false;
     buildBiomeOptions();
     buildOsmCheckboxes();
     buildEditorStaticControls();
@@ -2211,6 +2215,7 @@
       if(state.nestHistory?.dev){delete state.nestHistory.dev;nestMarkers.get('dev')?.remove();nestMarkers.delete('dev');Storage.save(state);}
       setFieldLog('Cleared wild map objects.');
     });
+    $('ctrl-tile-grid').addEventListener('change', updateMapOverlayGeoJson);
     $('ctrl-mystery-pins').addEventListener('change', function () {
       refreshAllMapSpawnPins();
     });
@@ -2834,7 +2839,10 @@
     activeEncounter = null;
     activeBerry = null;
     $('encounter-box').hidden = true;
-    switchTab('ecology');
+    tabBackStack = [];
+    closeDrawers();
+    switchTab('play');
+    applyDevModeUi();
     renderProfileUI();
     setStatus('Local save cleared. Create a new profile to start again.');
   }
@@ -3112,7 +3120,9 @@
     }
     if (state?.started) {
       if (showing('fishing-minigame')) push('fishing');
-      if (showing('trainer-challenge-modal')) push($('trainer-challenge-modal').dataset.music);
+      // A silent partner reaction still belongs to the Caretaker's conversation.
+      if (careScene) push('caretaker');
+      else if (showing('trainer-challenge-modal')) push($('trainer-challenge-modal').dataset.music);
       for (const [id, key] of [['pokecenter','nurse_joy'], ['fossil','fossil_maniac'], ['chef','chef'],
           ['caretaker','caretaker'], ['evo','evolution']]) {
         if (showing(id + '-modal') && !(key==='evolution' && $('evo-modal').dataset.finished)) push(key);
@@ -3202,7 +3212,6 @@
       $('music-prev').disabled = $('music-next').disabled = !info.canSkip;
       $('popup-next').disabled = $('popup-prev').disabled = !info.canSkip;
       if (info.playing && (info.category==='environment' || info.key==='surfing')) SoundFx.prepareMusic('encounter');
-      if (info.playing && ['bug_intro','fish_intro'].includes(info.key)) SoundFx.prepareMusic('trainer_battle');
       const trigger = PokeEco.musicMap[info.key];
       const reason = trigger?.category === 'environment' ? 'Biome · ' + trigger.label : trigger?.label;
       $('music-trigger').textContent = info.quiet ? 'Team defeated · field music resumes on return' :
@@ -3370,6 +3379,7 @@
   function applyDevModeUi() {
     const isDev = !!(state && state.devMode);
     document.body.classList.toggle('dev-mode', isDev);
+    if (!isDev) $('ctrl-tile-grid').checked = false;
     if (map && fieldReady) updateMapOverlayGeoJson();
     if (!isDev && (activeTab === 'ecology' || activeTab === 'editor')) {
       switchTab('play');
@@ -4773,12 +4783,13 @@
   function startMapSpriteAnimLoop() {
     if (mapSpriteAnimTimerId) clearInterval(mapSpriteAnimTimerId);
     mapSpriteAnimTimerId = setInterval(function () {
-      if(careScene || document.hidden || PokeEco.clock.paused)return;
+      if(document.hidden || PokeEco.clock.paused)return;
       const blocked=isAnyUiOverlayOpen() && !fishingSession && !fieldMoves.active;
-      if(map && activeTab==='play' && !state.activeIdleSession && (!blocked || encounterScene.active)){
+      if(map && activeTab==='play' && !state.activeIdleSession){
         GbaAssets.tickWater(map,true,waterMotion.matches,env);
+        fieldScenery?.(env,encounterScene.active||nestScene.active||!!activeEncounter||!!fishingSession||fieldMoves.active,waterMotion.matches,heightOrigin,camConfig.terrain3d);
       }
-      if(!PmdSprites || blocked)return;
+      if(careScene || !PmdSprites || blocked)return;
       if(state.started && !fieldMoves.active && !fishingSession) displayLevelNotice();
 
       const now = Date.now();
@@ -7469,7 +7480,7 @@
     });
     if(partnerFrame){
       const heart=el.querySelector('.bond-heart');
-      if(heart)heart.style.bottom=(canvas.height-partnerFrame.top+5)+'px';
+      if(heart)heart.style.bottom=(canvas.height-partnerFrame.top+13)+'px';
       if(state.bondHeart && !careScene && activeTab==='play' && !isAnyUiOverlayOpen() && !isCatchScreenActive()){
         if(state.bondHeart===partner.uid)showBondHeart(partner);
         delete state.bondHeart;
@@ -9109,7 +9120,7 @@
     const pin=heart.parentElement;
     pin.classList.add('show-bond');
     clearTimeout(heart.fadeTimer);
-    const duration=lesson?1450:4000;
+    const duration=lesson?1900:4000;
     const quiet=matchMedia('(prefers-reduced-motion: reduce)').matches;
     heart.getAnimations().forEach(a=>a.cancel());
     heart.animate(quiet?[{opacity:1},{opacity:1}]:[
@@ -9138,13 +9149,19 @@
         if(canvas)PmdSprites.drawSpriteFrame(canvas,{speciesId:mon.speciesId,shiny:!!mon.shiny,
           headingRad:worldHeadingToScreenHeading(partnerLat,partnerLon,heading),animPrefs:['Idle','Walk'],elapsedMs:0,sizeScale:1});
       }
-      if(!quiet)canvas?.animate([{translate:'0 0'},{translate:'0 -16px'},{translate:'0 0'}],
-        {duration:350,iterations:first?2:1,easing:'ease-in-out'});
+      // Let the camera settle, leave a beat between hops and hold the landing.
+      const hops=first?2:3, start=quiet?0:first?410:240;
+      const landing=quiet?200:start+500*hops;
+      if(!quiet)canvas?.animate([
+        {translate:'0 0',easing:'ease-out'},
+        {translate:'0 -16px',offset:.38,easing:'ease-in'},
+        {translate:'0 0',offset:.78},{translate:'0 0'}
+      ],{delay:start,duration:500,iterations:hops});
       if(first){
-        SoundFx?.playCry(mon.speciesId,{volume:.42});
-        setTimeout(()=>showBondHeart(mon,true),quiet?50:800);
+        setTimeout(()=>SoundFx?.playCry(mon.speciesId,{volume:.42}),start);
+        setTimeout(()=>showBondHeart(mon,true),landing+100);
       }
-      setTimeout(()=>{shield.close();shield.remove();done();},first?(quiet?1520:2300):quiet?50:400);
+      setTimeout(()=>{shield.close();shield.remove();done();},landing+(first?2220:540));
     };
     page(['Oh, just a moment! Did you notice the way '+name+' looked at you?',
       'I know that look. I think someone’s starting to trust you!'],'Next',()=>scene(true,()=>{
@@ -9480,9 +9497,10 @@
           source: 'eco-overlays',
           filter: ['==', 'kind', 'footstep'],
           paint: {
-            'circle-radius': 4.2,
+          'circle-radius': ['interpolate',['exponential',2],['zoom'],14,.37,17.5,4.2,18.5,5.4],
             'circle-color': '#3f2e1d',
-            'circle-stroke-width': 1,
+          'circle-stroke-width': ['interpolate',['exponential',2],['zoom'],14,.09,17.5,1,18.5,1.2],
+          'circle-stroke-opacity': ['get', 'opacity'],
             'circle-stroke-color': 'rgba(255, 255, 255, 0.38)',
             'circle-opacity': ['get', 'opacity'],
             'circle-pitch-alignment': 'map'
@@ -9502,7 +9520,11 @@
       }
       if (GbaAssets && GbaAssets.applyFireRedTexturesToMap) {
         const curProvider = ($('ctrl-map-tiles') && $('ctrl-map-tiles').value) || 'firered_osm';
-        if (curProvider === 'firered_osm') GbaAssets.applyFireRedTexturesToMap(map);
+        if (curProvider === 'firered_osm') {
+          GbaAssets.applyFireRedTexturesToMap(map);
+          if(walker)GbaAssets.setFlowerPosition(map,walker.lat,walker.lon);
+          GbaAssets.updateGround(map,env);
+        }
       }
       updateMapOverlayGeoJson();
     } catch (e) { /* retry on next style/load tick */ }
@@ -9521,7 +9543,7 @@
       fadingTrailPts = fadingTrailPts.filter(function (p) { return (now - p.ts) < 32000; });
     }
 
-    const features = state.devMode ? exploredCellFeatures.slice() : [];
+    const features = state.devMode && $('ctrl-tile-grid').checked ? exploredCellFeatures.slice() : [];
     features.push({
       type: 'Feature',
       properties: { kind: 'radius' },
@@ -9979,7 +10001,8 @@
     // Crisp 2D upright +/- and Compass controls in top-right (clear of HUD & above sky mist!)
     map.addControl(new global.maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
 
-      let heightOrigin=null;
+      heightOrigin=null;
+      fieldScenery=PokeEco.FieldScenery.attach(map);
       function updateBuildingHeights() {
         if (!walker || encounterScene.active || !map.getLayer('fr-building')) return;
         if (heightOrigin && WorldApi.haversineMeters(walker.lat,walker.lon,heightOrigin.lat,heightOrigin.lon)<25) return;
@@ -10035,6 +10058,7 @@
       const z = map.getZoom();
       const s = Math.max(0.45, Math.min(2.4, Math.pow(2, (z - 17.5) * 0.72)));
       el.style.setProperty('--map-zoom-scale', s.toFixed(3));
+      el.style.setProperty('--step-scale', Math.min(s,2**(z-17.5)).toFixed(3));
       if (!pinching && camConfig.tilt25d && !encounterScene.active) {
         const wantPitch = computeZoomLinkedPitch(z);
         if (Math.abs(map.getPitch() - wantPitch) > 0.15) {
@@ -10281,7 +10305,29 @@
       const removed = exploredCellFeatures.shift();
       delete exploredCellIdsSeen[removed.properties.id];
     }
-    updateMapOverlayGeoJson();
+    if (state.devMode && $('ctrl-tile-grid').checked) updateMapOverlayGeoJson();
+  }
+
+  // One world-anchored footprint at a time per step. Even at high speeds
+  // there are at most three short-lived markers and no animation timer loop.
+  const stepTrail=new Set();
+  let nextStepEffectAt=0;
+  function fieldStep(now,lat,lon){
+    if(now<nextStepEffectAt || activeEncounter || fishingSession || encounterScene.active ||
+        document.hidden || stepTrail.size>=3 || !walker || walker.pace==='transit')return;
+    const distance=111320*Math.hypot(lat-redLastLat,(lon-redLastLon)*Math.cos(lat*Math.PI/180));
+    if(!distance || distance>18 || global.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+    const mode=getRedSpriteMode();
+    const kind=mode==='surf'?'wake':env.thunderstorm||env.weather==='rain'?'drop':
+      (mode==='run' || (mode==='normal' && env.biome==='desert')) && env.weather!=='snow' && !env.snowDepthM?'dust':null;
+    if(!kind)return;
+    nextStepEffectAt=now+2500+Math.random()*2000;
+    const pin=createGlMarker(redLastLat,redLastLon,'<i class="step-fx step-'+kind+'" aria-hidden="true"></i>',
+      {flat:kind==='wake',zIndex:3});
+    stepTrail.add(pin);
+    const clear=()=>{if(stepTrail.delete(pin))pin.remove()};
+    pin.getElement().addEventListener('animationend',clear,{once:true});
+    setTimeout(clear,900);
   }
 
   function updateMapVisuals(lat, lon, panToCenter, screenDx, screenDy) {
@@ -10319,6 +10365,7 @@
           redLastStepTs = now;
         }
         redLastMoveTs = now;
+        fieldStep(now,lat,lon);
         updateRedSpriteDom(now);
       }
     } else if (panToCenter) {
@@ -10328,6 +10375,7 @@
     redLastLon = lon;
 
     if(!fishingSession) mapMarker.setLngLat([lon, lat]);
+    GbaAssets.setFlowerPosition(map,lat,lon);
     updatePartnerFollow(lat, lon);
     // Throttle GeoJSON overlay rebuilds cleanly (110ms keeps dotted bike/transit trails silky smooth!)
     if (panToCenter || now - lastOverlayUpdateTs >= (walker && walker.pace === 'transit' ? 220 : 110)) {
@@ -11020,6 +11068,9 @@
       nestCheck=0;
       env.osmTags = o.osmTags;
       env.rawOsmTags = o.rawOsmTags.length ? o.rawOsmTags : ['No matching OSM tags in local radius'];
+      env.localBuildingCount=o.localBuildingCount||0;
+      env.insideDesert=!!o.insideDesert;
+      GbaAssets.updateGround(map,env);
       env.osmSource = o.source;
 
       env.lastRainAt = w.lastRainAt || 0;
@@ -11116,7 +11167,19 @@
   function updateWeatherPaletteShader() {
     const sh = $('weather-palette-shader');
     const flashOnNow = isFlashActiveNow();
+    if(map){
+      GbaAssets.updateSurfaceWeather(map,env);
+      const wind=Math.min(1,Math.max(0,(env.windKmh||0)/40));
+      const style=map.getContainer().style;
+      style.setProperty('--wind-lean',(2+wind*6).toFixed(1)+'deg');
+      style.setProperty('--wind-speed',(4.2-2*wind).toFixed(1)+'s');
+    }
     if (sh) {
+      // Keep near ground clear. Saturated air gets a lighter version of the fog.
+      const mist=env.weather==='fog'?1:Math.max(0,Math.min(1,(env.humidity-94)/6))*.32;
+      const field=$('map-window');
+      field.style.setProperty('--mist',String(mist*(flashOnNow ? .32 : 1)));
+      field.classList.toggle('misty',mist>0);
       sh.classList.remove('pal-rain', 'pal-storm', 'pal-snow', 'pal-fog', 'pal-flash-clear', 'pal-dusk', 'pal-dawn', 'pal-night');
       if (env.thunderstorm) sh.classList.add('pal-storm');
       else if (env.weather === 'rain') sh.classList.add('pal-rain');
@@ -15806,6 +15869,8 @@
       npc.team=match.roster.map(([speciesId],idx)=>Combat.createWildBattleMon({speciesId,
         level:Combat.trainerLevel(state.party,npc.kind,idx,delta)}));
     }
+    // Warm the next playlist entry on the tap, including Trainers with no intro theme.
+    SoundFx?.prepareMusic('trainer_battle');
     const fishing = npc.kind === 'fisherman';
     if(!npc.gym){
       const intro=fishing&&!state.contacts?.fisherman&&!state.bag.old_rod;
@@ -16429,6 +16494,7 @@
       ended: false,
       xpLines: []
     };
+    if(isTrainer)syncActiveMusicContext(true);
     $('btn-bat-run').textContent=isTrainer?'FORFEIT':'RUN';
     const encBox = $('encounter-box');
     const wasHidden = !!(encBox && encBox.hidden);

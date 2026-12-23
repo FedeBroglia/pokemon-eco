@@ -246,3 +246,28 @@ Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `g
 - [ ] Check seeded grass and flower rotations after a seasonal reset and a zoom round trip.
 - [ ] Check the Nurse quote and actual charge at every badge tier. Keep free nearby healing and the three-hour call cooldown.
 - [ ] Test Trainer defeat, forfeit, cancellation during Auto Battle and repeated taps. Verify the 10% wallet cap, Gym Leader versus trainee rates, and free wild exits and losses.
+
+### Caretaker, Trainer audio and shoreline motion
+
+- [ ] Keep the Caretaker track through both partner reactions. Check two hops, the heart bubble, three hops and the return to dialogue. Verify reduced motion and the contact handoff.
+- [ ] Warm the next battle track on a Trainer tap, including Gym challengers without an intro theme. Declining must preserve playlist order. Confirm one request for a track still loading at battle start.
+- [ ] Check wave fronts on bays, islands and open coasts. Verify travel away from shore, fading, and no animation uploads on dry land or with reduced motion.
+- [ ] For every grass sheet, test varied orientations and sparse flowers in spring. Compare park, golf, pitch and ordinary ground colors for both landuse and landcover tags. Confirm flowers disappear outside spring.
+
+### Regional ground
+
+- [ ] Check both landcover and landuse for farms and vineyards. Keep mapped vegetation, ice, beaches, paths and water above regional backgrounds. A protected area alone does not imply a lawn.
+- [ ] Test central Córdoba, Atacama, Etna and Mendoza at field and encounter zoom. Check a coastal dune, a hot spring, a city park and an oasis. A hot spring alone never indicates volcanic rock.
+- [ ] Use existing loaded map features and local surveys. Keep rough Natural Earth desert polygons as visual fallbacks only. Verify no extra remote calls, recurring idle scans or changes to ecology and nests.
+- [ ] Keep unapproved art studies in the offline review.
+
+### Field graphics and movement
+- [ ] Verify physical widths of roads, paths, bridges and piers at field and encounter zoom. Keep clay on athletic tracks and sand on playgrounds.
+- [ ] Test the 18-flower limit on open and residential grass. Check for flowers on paving, roads and water after tile updates. Flowers fade from 14 m and disappear within 6 m of the player. Check footstep size and 2.5–4.5 second particle spacing through zooms.
+- [ ] Test reduced motion, wind on upright plants, active nest rustling, berry picking, Cut and Headbutt separately. Check rain and snow resets, extreme humidity, fog and Flash.
+- [ ] Use existing tiles and supplied field sprites. Check garden lawns and flowerbeds below sports grounds, paths, sand and water. Verify ordinary parks still use the seasonal texture.
+- [ ] Check night windows starting 5 m above ground with 75% independent fades, a changing share of lit windows and 48% building opacity. Keep roofs clear. Check alternate mirroring for all four horizons, stable city heights, and brief versus sustained crossings. Leave the ocean clear.
+- [ ] Zoom out and back through multiple tile levels. Verify that surface textures return and shoreline ripples stay in motion, including during dialogue. Test reduced motion separately.
+- [ ] Check that the berry camera keeps the seven original nest tufts visible. Cancel and throw, then check rustling, the bag count and the return view.
+- [ ] In a disposable profile, reset from Trainer and finish the introduction. Verify that the map opens with the previous menus closed.
+- [ ] Confirm that explored tile squares start hidden, appear only with the developer toggle enabled and clear when Developer Mode ends. Tile discovery must continue while hidden.

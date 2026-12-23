@@ -200,6 +200,15 @@
     function frame(s, duration, drift = false) {
       if(s.fishing && s.projectLine) return fishingFrame(s,duration,drift);
       const {map, battle} = s;
+      if(s.tufts){
+        // Fit the original 17 m patch with space at both sides, including on narrow screens.
+        const pixelsPerMetre=Math.min(field.clientWidth/29,field.clientHeight/23);
+        const zoom=Math.log2(40075017*Math.cos(s.point[1]*Math.PI/180)*pixelsPerMetre/512);
+        map.easeTo({center:s.point,zoom:Math.min(21,Math.max(s.home.zoom,zoom)),
+          pitch:Math.min(57,s.home.pitch),bearing:s.home.bearing,
+          padding:{top:0,bottom:field.clientHeight*.10,left:0,right:0},duration:reduced()?0:duration});
+        return;
+      }
       const pin = document.getElementById('enc-wild-center');
       // The shadow expands about a fixed center even as sprites finish loading.
       // Match the encounter's ground contact, including the existing CSS
@@ -237,7 +246,7 @@
       if (current !== s) return;
       clearTimeout(s.exit);
       clearTimeout(s.arc);
-      if (s.leaving && !reduced() && !document.hidden) {
+      if (s.leaving && !s.tufts && !reduced() && !document.hidden) {
         field.classList.add('enc-restored');
         s.fade = setTimeout(() => field.classList.remove('enc-restored'),300);
       }
@@ -268,7 +277,7 @@
       const point = getReturnPoint() || s.home.center;
       const far = Array.isArray(point) && P.WorldApi.haversineMeters(s.point[1],s.point[0],point[1],point[0]) > 250;
       const duration = reduced() || document.hidden || far ? 0 : 610;
-      if (duration && !s.fishing) field.classList.add('enc-returning');
+      if (duration && !s.fishing && !s.tufts) field.classList.add('enc-returning');
       s.map.once('moveend',s.done);
       s.exit = setTimeout(s.done,duration+160);
       s.map.easeTo({...s.home,center:point,duration});
@@ -360,7 +369,18 @@
         mask(s);
         map.setMaxZoom(Math.max(fishing?22:21,s.maxZoom));
         if (fishing) attachFishing(s);
-        if (action) {
+        if(target.tufts){
+          s.tufts=target.tufts;
+          const elements=s.tufts.map(({marker})=>marker.getElement());
+          for(const el of elements)el.classList.add('nest-focus');
+          const ready=()=>{s.approaching=false};
+          s.approaching=!reduced();
+          map.once('moveend',ready);
+          s.undo.push(()=>{
+            map.off('moveend',ready);
+            for(const el of elements)el.classList.remove('nest-focus');
+          });
+        }else if (action) {
           const place = () => {
             const {x,y} = map.project(point);
             action.style.setProperty('--target-x', x+'px');
@@ -373,7 +393,7 @@
         map.on('resize',s.resize);
         document.getElementById('toast-stack')?.replaceChildren();
         document.body.classList.add('field-encounter');
-        if (!reduced() && !fishing) {
+        if (!reduced() && !fishing && !s.tufts) {
           stage.inert = true;
           s.marker?.classList.add('encounter-target');
           s.hideMarker = setTimeout(() => s.marker?.classList.remove('encounter-target'),380);
@@ -455,6 +475,7 @@
         });
         return true;
       },
+      get approachingNest(){return !!current?.approaching;},
       action: (target,biome,overlay,battle=true) => enter(target,biome,battle,false,overlay),
       endAction: () => { if (current?.action) leave(); },
       fish: target => enter(target,'freshwater',false,true), get fishing(){return !!current?.fishing;}, get active(){return !!current;}};

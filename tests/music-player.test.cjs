@@ -251,3 +251,26 @@ test('manual pause persists through refreshes and resumes the same track and pla
   assert.equal(starts.at(-1).file,starts[0].file);
   assert.ok(events.at(-1).playing && !events.at(-1).paused);
 });
+
+test('Trainer preloading shares a pending request and leaves the playlist cursor untouched until battle',async()=>{
+  const {player,starts,loads,audio}=fixture();
+  const challenge={...scene('trainer_battle','a','b'),perEncounter:true};
+  await player.setScenes([field],true);
+  const waiting=new Map();
+  audio.load=(_,url)=>new Promise(resolve=>{loads.push(url);waiting.set(url,()=>resolve(url))});
+  player.prepare(scene('encounter','wild'));
+  player.prepare(scene('evolved','cue'));
+  player.prepare(challenge);
+  player.prepare(challenge);
+  assert.deepEqual(loads.slice(1),['wild','cue','a']);
+  assert.equal(starts.length,1);
+  const playing=player.setScenes([field,{...challenge,token:{}}],true);
+  for(const finish of waiting.values())finish();
+  await playing;
+  assert.deepEqual(starts.at(-1),{file:'a',offset:0,fade:0});
+  assert.equal(loads.filter(url=>url==='a').length,1);
+  await player.setScenes([field],true);
+  player.prepare(challenge);
+  assert.equal(loads.at(-1),'b');
+  waiting.get('b')();
+});

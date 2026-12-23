@@ -620,6 +620,7 @@
     };
     const osmTags = {};
     const rawTagsSet = {};
+    let localBuildingCount=0,insideDesert=false;
     let nearWater = false;
     let onWater = false;
     let onWaterType = null;
@@ -706,6 +707,8 @@
       const hasTags = Object.keys(t).length > 0;
       if (!hasTags) return;
 
+      if(t.natural==='desert' && insidePark(el))insideDesert=true;
+      if(t.building && t.building!=='no')localBuildingCount++;
       inspectKeys.forEach(function (k) {
         if (t[k]) recordRaw(k, t[k]);
       });
@@ -1032,6 +1035,7 @@
 
     return {
       biome: bestBiome,
+      localBuildingCount, insideDesert,
       biomeScores: biomeScores,
       onWater: onWater,
       onBridge: onBridge,

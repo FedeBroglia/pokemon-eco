@@ -13,9 +13,9 @@
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="styles/main.css?v=banks42" />
-  <link rel="stylesheet" href="styles/mobile.css?v=banks42" />
-  <link rel="stylesheet" href="styles/journey.css?v=firstjourney" />
-  <link rel="stylesheet" href="styles/recovery.css?v=banks42" />
+  <link rel="stylesheet" href="styles/mobile.css?v=scenery49" />
+  <link rel="stylesheet" href="styles/journey.css?v=scenery49" />
+  <link rel="stylesheet" href="styles/recovery.css?v=scenery49" />
   <link rel="preload" href="assets/ball-fx/poke.png" as="image" />
   <link rel="preload" href="assets/ball-fx/light.png" as="image" />
   <link rel="preload" href="assets/ball-fx/gold.png" as="image" />
@@ -191,7 +191,7 @@
     <div id="elevation-tint-overlay" class="elevation-tint-overlay"></div>
     <div id="weather-palette-shader" class="weather-palette-shader"></div>
     <div id="flash-light-overlay" class="flash-light-overlay" hidden></div>
-    <div id="sky-horizon" class="sky-horizon"></div>
+    <div id="sky-horizon" hidden aria-hidden="true" class="sky-horizon"></div>
 
     <!-- Classic FireRed Pure-CSS Town / Place Nameplate Signboard -->
     <div id="song-signboard" class="location-signboard theme-water" hidden aria-live="polite">
@@ -463,6 +463,10 @@
             <input type="checkbox" id="ctrl-allow-teleport" />
             <span>Allow Map Tap-to-Teleport</span>
           </label>
+              <label class="play-menu-check">
+                <input type="checkbox" id="ctrl-tile-grid" autocomplete="off" />
+                <span>Show explored tile squares</span>
+              </label>
           <button type="button" id="btn-toggle-tilt" class="primary-btn">2.5D: ON</button>
           <button type="button" id="btn-toggle-cam-lock" class="primary-btn">Camera: Locked</button>
           <button type="button" id="btn-toggle-pixel-map" class="primary-btn">Pixel Map: ON</button>
@@ -1119,13 +1123,11 @@
     </div>
   </section>
 
-  <section id="nest-scene" role="dialog" aria-modal="true" aria-labelledby="nest-name" hidden>
+  <section id="nest-scene" role="dialog" aria-modal="true" aria-label="Feed the grass nest" hidden>
     <div class="move-stage enc-stage-full">
       <div class="enc-top-bar">
-        <div id="nest-name" class="enc-wild-hud pogo-hud">Tall grass</div>
         <button type="button" class="enc-top-pill enc-flee-corner" id="nest-back">Back</button>
       </div>
-      <div id="nest-grass" aria-hidden="true"></div>
       <div class="enc-bottom-bar">
         <div class="pogo-throw-zone">
           <button class="pogo-ball-circle" type="button" id="nest-throw" hidden>
@@ -1471,17 +1473,18 @@
   <script defer src="js/engine/missions.js?v=firstjourney"></script>
   <script defer src="js/engine/distanceService.js?v=recovery1"></script>
   <script defer src="js/data/skyCalendar.js?v=recovery1"></script>
-  <script defer src="js/engine/worldApi.js?v=tufts1"></script>
+  <script defer src="js/engine/worldApi.js?v=ground45"></script>
   <script defer src="js/engine/walker.js?v=training1"></script>
-  <script defer src="js/engine/grass.js?v=waves43"></script>
-  <script defer src="js/engine/gbaAssets.js?v=waves43"></script>
-  <script defer src="js/engine/weatherFx.js?v=invite1"></script>
+  <script defer src="js/engine/grass.js?v=shore44"></script>
+  <script defer src="js/data/desertAreas.js?v=ground45"></script>
+  <script defer src="js/engine/gbaAssets.js?v=scenery49"></script>
+  <script defer src="js/engine/weatherFx.js?v=field46"></script>
   <script defer src="js/engine/partnerMotion.js?v=firstjourney"></script>
   <script defer src="js/engine/pmdSprites.js?v=recovery1"></script>
   <script defer src="js/data/localEffects.js?v=recovery1"></script>
   <script defer src="js/data/musicMap.js?v=recovery1"></script>
   <script defer src="js/engine/bgm.js?v=recovery1"></script>
-  <script defer src="js/engine/bgmManager.js?v=training1"></script>
+  <script defer src="js/engine/bgmManager.js?v=shore44"></script>
   <script defer src="js/engine/soundFx.js?v=training1"></script>
   <script defer src="js/engine/fieldRules.js?v=recovery1"></script>
   <script defer src="js/engine/journey.js?v=care40"></script>
@@ -1492,18 +1495,20 @@
   <script defer src="js/engine/opening.js?v=care40"></script>
   <script defer src="js/engine/progression.js?v=waves43"></script>
   <script defer src="js/engine/landscape.js?v=training1"></script>
+  <script defer src="js/vendor/earcut/dist/earcut.min.js"></script>
+  <script defer src="js/engine/fieldScenery.js?v=scenery49"></script>
   <script defer src="js/ui/battleMotion.js?v=training1"></script>
   <script defer src="js/ui/ballFx.js?v=ballfx"></script>
   <script defer src="js/ui/typeIcons.js?v=recovery1"></script>
   <script defer src="js/ui/moveEditor.js?v=recovery1"></script>
   <script defer src="js/ui/inbox.js?v=waves43"></script>
   <script defer src="js/data/encounterTerrain.js?v=recovery1"></script>
-  <script defer src="js/ui/encounterScene.js?v=firstjourney"></script>
+  <script defer src="js/ui/encounterScene.js?v=scenery49"></script>
   <script defer src="js/ui/fieldMoves.js?v=firstjourney"></script>
   <script defer src="js/engine/fieldReturn.js?v=recovery1"></script>
   <script defer src="js/engine/nests.js?v=firstjourney"></script>
-  <script defer src="js/ui/nestScene.js?v=care40"></script>
-  <script defer src="js/ui/app.js?v=waves43"></script>
+  <script defer src="js/ui/nestScene.js?v=scenery49"></script>
+  <script defer src="js/ui/app.js?v=scenery49"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

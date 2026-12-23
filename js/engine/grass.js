@@ -18,7 +18,7 @@
     return {day,lat,w,key:w.join('/'),name:names[w.indexOf(Math.max(...w))]};
   }
   // Convert only vegetation hues. Keep water, stone, flowers and transparent pixels intact.
-  function tint(frame,{w},shade=1){
+  function tint(frame,{w},shade=1,hueShift=0){
     const d=frame.data,cache=new Map();
     const [spring,summer,fall,winter]=w;
     for(let i=0;i<d.length;i+=4){
@@ -31,7 +31,7 @@
         const hue=high===g?120+60*(b-r)/delta:60*(g-b)/delta;
         if(hue<55||hue>160)continue;
         const l0=(high+low)/510;
-        const h=(hue-6*spring-10*summer+(43-hue)*fall+(140+14*l0-hue)*winter)/60;
+        const h=(hue+hueShift*(1-.7*fall)-6*spring-10*summer+(43-hue)*fall+(140+14*l0-hue)*winter)/60;
         const l=clamp(shade*(l0*(1-.09*winter)+.096*winter-.027*fall-.015*summer));
         const saturation=clamp(delta/(255*(1-Math.abs(2*l0-1)))*(1+.15*spring+.25*summer-.38*winter)+.12*fall);
         const c=(1-Math.abs(2*l-1))*saturation,x=c*(1-Math.abs(h%2-1));

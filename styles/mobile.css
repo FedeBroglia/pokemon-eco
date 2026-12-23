@@ -532,7 +532,7 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
 .field-encounter #enc-wild-shadow { bottom:var(--foot-offset); transform:translate(-50%,50%); }
 .field-encounter #tab-play > :not(#map-window,#sky-backdrop,#sky-horizon,#weather-palette-shader,#elevation-tint-overlay,.sky-celestial-canvas,.cloud-shadow-canvas,.weather-fx-canvas),
 .field-encounter #map-window .maplibregl-control-container,
-.field-encounter #map-window .maplibregl-marker:not(.encounter-target,.fishing-angler,.fishing-spot) {
+.field-encounter #map-window .maplibregl-marker:not(.encounter-target,.fishing-angler,.fishing-spot,.nest-focus) {
   visibility:hidden !important;
   pointer-events:none !important;
 }

@@ -610,8 +610,6 @@
     if (this.weather === 'fog') {
       // Subtle atmospheric mist (low opacity so map & sprites stay crisp) — clears even more when Partner Flash is active!
       const flashClear = this.flashActive ? 0.42 : 1.0;
-      ctx.fillStyle = 'rgba(226, 234, 244, ' + (0.10 * flashClear).toFixed(3) + ')';
-      ctx.fillRect(0, 0, w, h);
       for (let i = 0; i < this.particles.length; i++) {
         const p = this.particles[i];
         p.x += p.vx;

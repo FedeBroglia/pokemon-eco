@@ -103,7 +103,55 @@ img.ball-sheet { object-fit:cover; object-position:50% 0%; image-rendering:pixel
 #pokenav-idle-list.mode-grid small{font-size:14px}
 .ditto-reveal{display:block;image-rendering:pixelated;width:84px;margin:auto}
 #bag-summary .item-details{grid-column:1/-1}
-#weather-palette-shader.pal-fog:not(.pal-flash-clear){opacity:.48}
+#weather-palette-shader.pal-fog {opacity:1;background:none}
+#map-window.misty::after {
+  content:"";position:absolute;inset:0;z-index:5;pointer-events:none;opacity:var(--mist);
+  background:linear-gradient(180deg,rgba(230,238,246,.83),rgba(223,235,245,.38) 40%,rgba(218,231,244,.04) 85%);
+}
+/* The sky sits between the cloud canvas and the transparent map. */
+#sky-horizon:not([hidden]){display:block!important;position:absolute;inset:0 0 auto;overflow:hidden;z-index:6;pointer-events:none}
+#sky-horizon canvas{position:absolute;bottom:0;left:0;width:100%;height:auto;image-rendering:pixelated}
+#sky-horizon[data-light=night]{filter:brightness(.36) saturate(1.3)}
+#sky-horizon:is([data-light=dawn],[data-light=dusk]){filter:brightness(.78) sepia(.25)}
+.spring-bloom,.step-fx {pointer-events:none!important}
+.spring-bloom img {transition:opacity .34s ease-out}
+@starting-style { .spring-bloom img {opacity:0!important} }
+.spring-bloom img,.step-fx {
+  display:block;image-rendering:pixelated;
+  transform-origin:50% 100%;transform:scale(var(--map-zoom-scale,1));
+}
+.step-fx {
+  transform:scale(var(--step-scale,1));
+  width:24px;height:24px;background:no-repeat left bottom/600% 100%;
+  animation:field-step .43s steps(5,end) forwards;
+}
+.step-dust {background-image:url('../assets/field/step-dust.png')}
+.step-drop {background-image:url('../assets/field/step-drop.png')}
+.step-wake {
+  width:36px;height:36px;background-image:url('../assets/field/step-wake.png');
+  background-size:500% 100%;transform-origin:center;
+  animation:field-step .77s steps(4,end) forwards;
+}
+@keyframes field-step {
+  0% {background-position:0 100%;opacity:.94}
+  84%,100% {background-position:100% 100%}
+  100% {opacity:0}
+}
+@media(prefers-reduced-motion:no-preference) {
+  /* Active nests own the rustling animation. Leave harvesting and HM impacts alone. */
+  .maplibregl-marker:not(.nest-active) .nest-patch i,
+  .spring-bloom img,
+  .maplibregl-marker .world-asset-pin:not(.field-impact,.mimic-bush) img:is([data-field-kind="cut_bush"],[data-field-kind="headbutt_tree"]),
+  .maplibregl-marker .berry-plant:not([data-stage=soil]) img:not(.harvested) {
+    transform-origin:50% 100%;
+    animation:field-wind var(--wind-speed,3.7s) steps(4,end) var(--wind-phase,var(--sway-phase,-.6s)) infinite;
+  }
+}
+@keyframes field-wind {
+  0%,100% {rotate:calc(-.42 * var(--wind-lean,3deg))}
+  40% {rotate:var(--wind-lean,3deg)}
+  76% {rotate:0deg}
+}
 @media(prefers-reduced-motion:no-preference){
   .ditto-reveal{animation:ditto-in .55s steps(6)}
   @keyframes ditto-in{0%{scale:.3;filter:brightness(6)}65%{scale:1.15}100%{scale:1;filter:none}}
@@ -189,9 +237,18 @@ img.visitor-sign{top:1px}
 .partner-sprite-pin .bond-heart {
   position:absolute; left:50%; transform:translateX(-50%); bottom:86px;
   width:48px; height:48px; min-height:0; z-index:7; pointer-events:auto;
-  padding:0; border:0; box-shadow:none; background:transparent; line-height:1;
+  padding:0; border:3px solid #1e3a8a; border-radius:12px; background:#fff;
+  box-shadow:none; line-height:1; overflow:visible;
 }
 .partner-sprite-pin .bond-heart:not([hidden]) { display:grid;place-items:center }
+.partner-sprite-pin .bond-heart::before,
+.partner-sprite-pin .bond-heart::after {
+  content:''; position:absolute; left:50%; transform:translateX(-50%);
+  bottom:-11px; border:8px solid transparent; border-top:10px solid #1e3a8a; border-bottom:0;
+}
+.partner-sprite-pin .bond-heart::after {
+  bottom:-6px; border-width:6px 5px 0; border-top-color:white;
+}
 .partner-sprite-pin.show-bond :is(.partner-rare-bubble,.partner-emote) { visibility:hidden }
 .care-shield[open] { border:0; margin:0; padding:0; inset:0; width:100%; height:100%; max-width:none; max-height:none; background:transparent; box-shadow:none; touch-action:none }
 .care-shield::backdrop { background:transparent }

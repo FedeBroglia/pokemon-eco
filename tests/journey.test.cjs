@@ -470,3 +470,122 @@ test('Pewter trainees have separate sheets with nine directional frames',()=>{
   }
   assert(!sheets[0].equals(sheets[1]));
 });
+
+test('shore crests advance into water and fade without crossing islands, land or the deep-water limit',()=>{
+  const {shadeShallows,rippleStrength}=PokeEco.GbaAssets;
+  const width=130,height=80,frame={width,height,data:new Uint8ClampedArray(width*height*4)};
+  for(let y=0;y<height;y++)for(let x=25;x<width;x++){
+    if(x!==80)frame.data[4*(y*width+x)+3]=255;
+  }
+  const bands=Array.from({length:36},()=>[]);
+  shadeShallows(frame,[60,180,240],19,bands);
+  const pixel=x=>4*(40*width+x);
+  assert(bands[3].includes(pixel(25)) && bands[6].includes(pixel(26)));
+  assert(bands[3].includes(pixel(79)) && bands[3].includes(pixel(81)));
+  const wet=bands.flat();
+  for(const x of [20,24,50,80,110])assert(!wet.includes(pixel(x)));
+  assert(rippleStrength(3,3/18)>rippleStrength(21,3/18));
+  assert(rippleStrength(6,6/18)>rippleStrength(3,6/18));
+  assert.equal(rippleStrength(36,0),0);
+  assert.equal(rippleStrength(12,0),0);
+});
+
+test('regional terrain keeps city, desert, stone and vegetation rules separate',()=>{
+  require('../js/data/desertAreas.js');
+  const {groundSignals,createFireRedMapStyle}=PokeEco.GbaAssets;
+  const point=c=>({properties:{class:c}});
+  assert.deepEqual(groundSignals(['natural=hot_spring (1)','natural=scrub (2)','natural=bare_rock (1)']),
+    {volcano:false,city:false,desert:false});
+  assert.equal(groundSignals(['natural=dune (1)']).desert,false);
+  assert.equal(groundSignals(['natural=desert (1)'],[],[],0,true).desert,true);
+  assert.equal(groundSignals(['natural=volcano (1)']).volcano,true);
+  assert.equal(groundSignals([],[point('volcano')]).volcano,true);
+  assert.equal(groundSignals([],[],[point('city')]).city,true);
+  assert.equal(groundSignals([],[],[],25).city,true);
+  const style=createFireRedMapStyle('day',false,0);
+  const ids=style.layers.map(l=>l.id);
+  assert(style.sources['regional-deserts'].data.features.some(f=>f.properties.name.includes('ATACAMA')));
+  for(const id of ['fr-cover-park','fr-landcover-grass','fr-cover-crops','fr-landcover-wood','fr-water','fr-road-major']){
+    assert(ids.indexOf(id)>ids.indexOf('fr-desert'));
+  }
+  assert(!ids.includes('fr-city-base'));
+  assert(ids.indexOf('fr-cover-crops')<ids.indexOf('fr-vineyard-landcover'));
+  assert.equal(new Set(ids).size,ids.length);
+});
+
+test('an actual desert polygon contains the survey point, a nearby dune does not replace grass',()=>{
+  const nodes=[[0,0],[0,1],[1,1],[1,0]].map(([lat,lon],i)=>({type:'node',lat,lon,id:i+1}));
+  const area={type:'way',id:10,nodes:[1,2,3,4,1],tags:{natural:'desert'}};
+  const survey=(lat,tags)=>PokeEco.WorldApi.classifyOsmElements([...nodes,{...area,tags}],lat,.5);
+  assert.equal(survey(.5,area.tags).insideDesert,true);
+  assert.equal(survey(1.2,area.tags).insideDesert,false);
+  assert.equal(survey(.5,{natural:'dune'}).insideDesert,false);
+  assert.equal(survey(.5,{building:'apartments'}).localBuildingCount,1);
+});
+
+test('paths, roads and bridge decks keep their width on the ground through combat zooms',()=>{
+  const layers=PokeEco.GbaAssets.createFireRedMapStyle('day',false,0).layers;
+  for(const l of layers.filter(l=>/^fr-(path|road|bridge|pier)-/.test(l.id))){
+    const [op,curve,input,z1,w1,z2,w2]=l.paint['line-width'];
+    assert.equal(op,'interpolate');
+    assert.deepEqual(curve,['exponential',2]);
+    assert.deepEqual(input,['zoom']);
+    assert(z1<=14 && z2>=22);
+    assert.equal(w1/2**z1,w2/2**z2,l.id);
+  }
+  const layer=id=>layers.find(l=>l.id===id);
+  assert(!layer('fr-landuse-pitch').filter.includes('playground'));
+  assert.deepEqual(layer('fr-clay').filter,['==','class','track']);
+  for(const id of ['fr-water','fr-road-minor','fr-building']){
+    assert(layers.indexOf(layer('fr-snow-cover'))<layers.indexOf(layer(id)));
+  }
+});
+
+test('upright flowers keep the same ground coordinates across cell boundaries',()=>{
+  const cells=PokeEco.GbaAssets.bloomCells;
+  const a=cells(800.91,991.1),b=cells(801.02,991.1);
+  assert.equal(new Set(a.map(c=>c.id)).size,81);
+  const common=a.filter(c=>b.some(k=>k.id===c.id));
+  assert.equal(common.length,72);
+  for(const point of common){
+    const other=b.find(k=>k.id===point.id);
+    assert.equal(point.u,other.u);
+    assert.equal(point.v,other.v);
+    assert.equal(point.size,other.size);
+  }
+});
+
+test('surface weather recovers dry roads, caps snow and skips unchanged paints',()=>{
+  const G=PokeEco.GbaAssets,layer={},paints=new Map();
+  let remove,writes=0;
+  const map={getLayer:()=>layer,on:(type,fn)=>{if(type==='remove')remove=fn},
+    setPaintProperty:(id,prop,v)=>{writes++;paints.set(id,v)}};
+  G.updateGround(map,{weather:'rain'});
+  remove();
+  const wet=paints.get('fr-road-major'),first=writes;
+  G.updateSurfaceWeather(map,{weather:'rain'});
+  assert.equal(writes,first);
+  G.updateSurfaceWeather(map,{weather:'snow',snowDepthM:10});
+  assert.notEqual(paints.get('fr-road-major'),wet);
+  assert.equal(paints.get('fr-snow-cover'),.52);
+  G.updateSurfaceWeather(map,{weather:'sunny'});
+  assert.equal(paints.get('fr-snow-cover'),0);
+});
+
+test('mapped gardens and rose beds keep paths, playgrounds and water clear',()=>{
+  const layers=PokeEco.GbaAssets.createFireRedMapStyle('day',false,0).layers;
+  for(const [name,source,key] of [['fr-garden-landuse','landuse','garden'],['fr-garden-landcover','landcover','garden'],['fr-flowerbeds','landcover','flowerbed']]){
+    const i=layers.findIndex(l=>l.id===name);
+    assert.equal(layers[i]['source-layer'],source);
+    assert.deepEqual(layers[i].filter,['==',source==='landuse'?'class':'subclass',key]);
+    assert(i>layers.findIndex(l=>l.id==='fr-cover-park'));
+    for(const id of ['fr-play-sand','fr-water','fr-path-fill'])assert(i<layers.findIndex(l=>l.id===id));
+  }
+  assert(!layers.some(l=>/windows|horizon/.test(l.id)));
+});
+
+test('close flowers fade smoothly between six and fourteen metres',()=>{
+  const {bloomVisibility}=PokeEco.GbaAssets;
+  assert.deepEqual([0,6,10,14,20].map(bloomVisibility),[0,0,.5,1,1]);
+  for(let m=6;m<14;m+=.25)assert(bloomVisibility(m)<bloomVisibility(m+.25));
+});
