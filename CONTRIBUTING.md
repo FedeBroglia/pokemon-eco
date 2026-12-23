@@ -196,3 +196,6 @@ Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `g
 - [ ] Check that the PokéNav preview opens RADAR with unread mail. Verify normal and developer visibility, Back then Exit, avatar and reward indicators, and reduced motion.
 - [ ] Check every HM tap, the Headbutt reveal, small encounter framing, sky during storms, bike distance, visitor signs, and automatic departure after introductions. Check that active grass passes taps through to the emerging Pokémon.
 - [ ] Confirm generation headings, caught and seen states, and the recorded region and country on newly caught Pokémon. Never invent a location for an old save.
+- [ ] Check ready missions with a read Inbox and simultaneous messages. Use the shared notice animation for all unlocks and reward controls. Verify item labels and quantities on Oak’s old and new gift messages.
+- [ ] Verify evolution hints, alerts and stone consumption at levels 15 and 16. Test non-stone branches independently.
+- [ ] Check fast following, nest pursuit from both sides, the Headbutt handoff, catch assists and manual Master Ball throws against attacking opponents.

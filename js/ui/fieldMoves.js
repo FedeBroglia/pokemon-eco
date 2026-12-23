@@ -148,6 +148,19 @@
         }
       }
       const enc = result.encounter;
+      const falling=enc && result.capture && s.move.key==='headbutt' && !reduced();
+      if(falling){
+        // Warm the actual capture sprite during the last tree shake.
+        const warm=new Image();
+        warm.src=P.Data.getGen5AnimatedUrl(enc.speciesId,!!enc.shiny,false,enc.species.form);
+        const start=performance.now();
+        timer=setTimeout(function land(){
+          if(current!==s)return;
+          if(!warm.complete && performance.now()-start<900){timer=setTimeout(land,40);return;}
+          reveal();
+        },300);
+        return;
+      }
       const item = result.item || result.treasure;
       drop.className=enc?'encounter':result.type;
       if (result.type === 'coins') drop.textContent = '+' + result.coins + '₽';
@@ -159,22 +172,16 @@
       }
       function reveal(){
         if(current!==s)return;
-        if(result.capture && camera.handoff?.()){
-          current=null;overlay.hidden=true;
+        if(result.capture && camera.handoff?.(falling)){
+          current=null;if(!falling)overlay.hidden=true;
           result.capture();return;
         }
         drop.hidden=false;
         tip.textContent=enc?'A wild '+enc.species.name+' appeared!':(result.text||'Nothing here this time.');
         timer=setTimeout(close,1250);
       }
-      if(enc && s.move.key==='headbutt' && !reduced()){
-        timer=setTimeout(()=>{
-          if(current!==s)return;
-          tip.textContent='A wild '+enc.species.name+' dropped down!';
-          drop.hidden=false;
-          timer=setTimeout(reveal,720);
-        },240);
-      }else timer=setTimeout(reveal,reduced()?0:460);
+      timer=setTimeout(reveal,reduced()?0:460);
+
     }
     target.addEventListener('pointerdown', e => {
       if (!e.isPrimary || e.button!==0 || !current || current.done) return;

@@ -219,7 +219,7 @@
     addStock(save, 'potion', 5);
     addStock(save, 'revive', 4);
     addMessage(save, 'oak_battle_kit', 'Professor Oak', 'Your first battle',
-      'How did it go? I’ve sent five Potions and four Revives. A Revive brings a fainted Pokémon back to half health. A Potion restores 20 HP. You can buy both at the Mart now.',{itemPhotos:['potion','revive']});
+      'How did it go? I’ve sent five Potions and four Revives. A Revive brings a fainted Pokémon back to half health. A Potion restores 20 HP. You can buy both at the Mart now.',{itemPhotos:['potion','revive'],attachments:[{item:'potion',qty:5},{item:'revive',qty:4}]});
     return true;
   }
   const CONTACT_DELAY_MS=30000;
@@ -323,7 +323,7 @@
       addMessage(save,'gift_'+first.item,'Professor Oak',gifts.length>1?'New supplies at the Mart':first.name+' unlocked',
         'You’ve registered '+registered+' species! I put '+(gifts.length>1?'one of each':'one')+' in your Bag. '+
         gifts.map(g=>g.name+' — '+g.explanation).join(' '),
-        {attachment:{item:first.item},attachments:gifts.map(g=>({item:g.item}))});
+        {attachment:{item:first.item},attachments:gifts.map(g=>({item:g.item,qty:1}))});
     }
     for(const role of PokeEco.FieldJobs.roles) {
       if(PokeEco.FieldJobs.start(save,role)) changed=true;

@@ -1058,11 +1058,16 @@
     return '';
   }
 
+  function requiredEvolutionLevel(rule) {
+    const stone = rule.stone || rule.item?.endsWith('_stone');
+    return Math.max(rule.level || 0, stone ? 16 : 0);
+  }
   function describeEvoRule(rule) {
     const target = PokeEco.Data.SPECIES_BY_ID[rule.to];
     const targetName = target ? target.name : ('#' + rule.to);
     const reqs = [];
-    if (rule.level) reqs.push('Lv. ' + rule.level);
+    const level=requiredEvolutionLevel(rule);
+    if(level)reqs.push('Lv. ' + level);
     if (rule.stone) reqs.push(rule.stone.charAt(0).toUpperCase() + rule.stone.slice(1) + ' Stone');
     if (rule.trade) reqs.push('Linking Cord');
     if (specialRequirement(rule)) reqs.push(specialRequirement(rule));
@@ -1077,7 +1082,8 @@
     for (const parent of PokeEco.Data.SPECIES_LIST) for (const rule of normalizeEvoRules(parent)) {
       if (rule.to!==sp.id) continue;
       const how=[];
-      if (rule.level) how.push('at level '+rule.level+' or higher');
+      const level=requiredEvolutionLevel(rule);
+      if(level)how.push('at level '+level+' or higher');
       if (rule.stone) how.push('with a '+PokeEco.Data.ITEMS[rule.stone+'_stone'].name);
       if (rule.trade) how.push('using a Linking Cord');
       if (rule.held) how.push('while it holds a ' + PokeEco.Data.ITEMS[rule.held].name);
@@ -1143,9 +1149,10 @@
         }
       }
 
-      if (rule.level && mon.level < rule.level) {
+      const level=requiredEvolutionLevel(rule);
+      if (level && !(mon.level >= level)) {
         ready = false;
-        missing.push('Needs Lv.' + rule.level + ' (now Lv.' + mon.level + ')');
+        missing.push('Needs Lv.' + level + ' (now Lv.' + mon.level + ')');
       }
       if (rule.stone) {
         consumeItemId = rule.stone + '_stone';

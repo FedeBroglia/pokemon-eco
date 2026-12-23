@@ -22,7 +22,7 @@
 
   // Offsets in metres. Each tuft has its own ground anchor, perspective and
   // depth order. Only the centre is a tab stop. Every tuft opens the same nest.
-  const offsets=[[0,0],[-5.8,.8],[5.6,-.6],[-3.2,5.8],[2.7,5],[-2.4,-5.3],[3.7,-5.9]];
+  const offsets=[[0,0],[-8.4,1.2],[8.2,-.9],[-4.7,8.4],[4,7.6],[-3.5,-7.7],[5.3,-8.6]];
   function sway(tuft){
     tuft.style.setProperty('--sway-time',(2+Math.random()*2.5)+'s');
     tuft.style.setProperty('--sway-phase',(-Math.random()*4)+'s');

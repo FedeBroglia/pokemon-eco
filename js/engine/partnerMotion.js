@@ -1,4 +1,4 @@
-// Field movement in local metres. No dependency on the trainer's reported speed.
+// Field movement in local metres. Match a fast trainer only while catching up.
 (function (P) {
   'use strict';
   const M = 111320;
@@ -34,6 +34,11 @@
         stop = 0;
       } else {
         if (gap >= catchUpAt) following = true;
+        if(following && gap>restAt){
+          const pace=Math.max(0,Number(player.speedMs)||0);
+          // A small lead closes an existing gap, then tapers off at the follow distance.
+          if(pace>=speed) speed=pace+Math.min(2,(gap-restAt)*.18);
+        }
         if (gap <= restAt + 0.01) following = false;
       }
       if (task || following || gap < 6) {

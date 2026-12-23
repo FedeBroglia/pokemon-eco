@@ -889,7 +889,7 @@
         renderNotificationHistory();
       }
       if(!state.battleKit&&['partner','encounter'].includes(variant)&&!itemIconId&&
-          !/distant cry|battle|nest|hatch/i.test(msg)&&Date.now()<(state.calmUntil||0))return;
+          !/battle|nest|hatch/i.test(msg)&&Date.now()<(state.calmUntil||0))return;
       if(!state.battleKit&&['partner','encounter'].includes(variant))state.calmUntil=Date.now()+30000;
     }
 
@@ -1124,7 +1124,19 @@
       if (!control || control.disabled || control.closest('#encounter-box,#fishing-minigame,#field-move-game,#map-window,.maplibregl-marker')) return;
       SoundFx?.playEffect('menu',.21);
     },true);
+    // Align newly mounted indicators to the same document clock.
+    document.addEventListener('animationstart',event=>{
+      if(event.animationName!=='nav-notice')return;
+      for(const a of event.target.getAnimations()){
+        if(a.animationName==='nav-notice' && a.startTime!==0)a.startTime=0;
+      }
+    });
+    let refreshRewards=0;
     Storage.beforeSave = save => {
+      if(save===state && !refreshRewards)refreshRewards=requestAnimationFrame(()=>{
+        refreshRewards=0;
+        inboxUI.syncRewards();
+      });
       if(save===state) PokeEco.FieldJobs.friendship(save,getLeadPartner());
       if(save===state && Progression.friendshipNews(save,getLeadPartner())) queueMicrotask(syncPokenavUnreadBadge);
       if (save === state && Progression.reportEvolutions(save,env)) queueMicrotask(syncPokenavUnreadBadge);
@@ -3397,7 +3409,7 @@
       badge.hidden = unread.length===0;
       badge.textContent = String(PokeEco.Mail.unreadChats(unread));
     }
-    inboxUI?.syncRewards?.();
+
   }
 
   function queuePendingEvent(evt) {
@@ -3997,7 +4009,7 @@
         if(lesson.ready){
           const learn=document.createElement('button');
           learn.textContent='Unlock '+IdleModes.MODE_META[lesson.modeId].name;
-          learn.className='primary-btn';
+          learn.className='primary-btn new-content';
           learn.onclick=()=>{
             if(IdleModes.learn(state,lesson.modeId)) Storage.save(state);
             renderPokenavIdleModes(lesson.modeId);
@@ -4962,34 +4974,7 @@
   // Only keep markers for the current viewport. Refresh on travel and after encounters.
   const siteMarkers = new Map();
   let fieldCheckAt = 0;
-  // Use the same walked metres as eggs, never GPS jumps or time spent away.
-  function followCry(now){
-    if(!walker||now<firstWildAt||!state.battleKit||!maySimulateField()||!state.distance)return;
-    const metres=state.distance.totalDistanceMeters||0;
-    const trail=state.cryTrail;
-    if(trail){
-      if(PokeEco.FieldRules.blockedInWild(trail.id)){delete state.cryTrail;return;}
-      if(metres<trail.goal||mapSpawns.length>=getEffectiveSpawnCap())return;
-      const visitor=spawnWildOnMap(false,null,{speciesId:trail.id,reason:'Following a distant cry'});
-      if(!visitor)return;
-      delete state.cryTrail;
-      showToast('That cry belonged to '+visitor.encounter.species.name+'!','encounter');
-      Storage.save(state);return;
-    }
-    const day=Storage.getTodayKey();
-    if(state.cryDate===day||state.distance.dailyDistanceMeters<250||!lastTableResult?.rows?.length)return;
-    const picks=lastTableResult.rows.filter(r=>r.percent>0&&r.percent<3&&
-      (!state.pokedex[r.species.id]?.caught||r.species.rarityTier==='rare')&&
-      !PokeEco.FieldRules.blockedInWild(r.species.id)&&!r.species.traits?.includes('fossil_revival_only'));
-    if(!picks.length)return;
-    const id=picks[Math.floor(Math.random()*picks.length)].species.id;
-    const distance=200+100*Math.floor(19*Math.random());
-    state.cryDate=day;
-    state.cryTrail={id,goal:metres+distance};
-    SoundFx?.playCry(id,{volume:.4});
-    showToast('A distant cry! Walk '+distance+' m in any direction. Check Radar for a clue.','encounter');
-    Storage.save(state);
-  }
+
   function fieldAssists(now){
     for(const [role,wait] of Object.entries(state.jobWait||{})){
       if(wait.due<=now&&PokeEco.FieldJobs.start(state,role)){
@@ -5009,7 +4994,7 @@
         }
       }
     }
-    followCry(now);
+
   }
   function syncSites() {
     if (!map || !walker || !fieldReady || !state.started || encounterScene.active) return;
@@ -5276,9 +5261,9 @@
 
         // Make newly emerged visitors walk clear of the tufts. Other ground
         // Pokémon turn away at the edge, including after a patch comes into view.
-        if((s.emergeFrom||patches.length)&&!s.isOverheadFlock && !s.isMigration && !['fleeing','sleeping'].includes(s.moveState)){
-          if(s.emergeFrom&&WorldApi.haversineMeters(s.emergeFrom.lat,s.emergeFrom.lon,s.lat,s.lon)>=12)delete s.emergeFrom;
-          const patch=s.emergeFrom||patches.find(n=>Math.abs(n.lat-s.lat)<.00012 && WorldApi.haversineMeters(n.lat,n.lon,s.lat,s.lon)<(s.encounter.nestId===n.id?12:10));
+        if((s.emergeFrom||patches.length)&&!s.isOverheadFlock && !s.isMigration && !['fleeing','sleeping','chasing'].includes(s.moveState)){
+          if(s.emergeFrom&&WorldApi.haversineMeters(s.emergeFrom.lat,s.emergeFrom.lon,s.lat,s.lon)>=PokeEco.Nests.clearance+1)delete s.emergeFrom;
+          const patch=s.emergeFrom||patches.find(n=>Math.abs(n.lat-s.lat)<.00012 && WorldApi.haversineMeters(n.lat,n.lon,s.lat,s.lon)<PokeEco.Nests.clearance);
           if(patch){
             const heading=Math.atan2((s.lon-patch.lon)*cosLatS,s.lat-patch.lat);
             const step=Math.min(1,dtSec*4.8);
@@ -5402,9 +5387,24 @@
             const dyC = walker.lat - s.lat;
             const dxC = (walker.lon - s.lon) * cosLatS;
             s.headingRad = Math.atan2(dxC, dyC);
+            let steering=false;
+            for(const nest of patches){
+              if(Math.abs(nest.lat-s.lat)>.0007)continue;
+              const turn=PokeEco.Nests.pursuit(dxC*111320,dyC*111320,
+                (nest.lon-s.lon)*cosLatS*111320,(nest.lat-s.lat)*111320,
+                s.skirtNest===nest.id?s.skirtSide:0);
+              if(!turn.side)continue;
+              s.headingRad=turn.heading;
+              s.skirtNest=nest.id;
+              s.skirtSide=turn.side;
+              steering=true;
+              break;
+            }
+            if(!steering)s.skirtSide=0;
             const chaseSpd = Math.max(4.0, (s.speedMs || 2.2) * 1.45);
-            s.lat += (Math.cos(s.headingRad) * chaseSpd * dtSec) / 111320;
-            s.lon += (Math.sin(s.headingRad) * chaseSpd * dtSec) / (111320 * cosLatS);
+            const stepM=Math.min(distToRed,chaseSpd*dtSec);
+            s.lat += Math.cos(s.headingRad)*stepM/111320;
+            s.lon += Math.sin(s.headingRad)*stepM/(111320*cosLatS);
             if (s.marker) s.marker.setLngLat([s.lon, s.lat]);
             anyMoved = true;
             continue;
@@ -5883,7 +5883,7 @@
     if(pt && !enc.nestId && !opts?.isOverheadFlock && !opts?.landmarkId && !opts?.fieldMove){
       for(const id of nestMarkers.keys()){
         const nest=state.nestHistory?.[id];
-        if(nest&&WorldApi.haversineMeters(pt.lat,pt.lon,nest.lat,nest.lon)<10)return null;
+        if(nest&&WorldApi.haversineMeters(pt.lat,pt.lon,nest.lat,nest.lon)<PokeEco.Nests.clearance)return null;
       }
     }
     if (opts?.fieldMove) enc.fieldMove = true;
@@ -10976,7 +10976,9 @@
     const button=$('btn-fab-pokenav');
     const badge=$('pokenav-unread-dot');
     const show=count>0 && state.alerts?.inbox!==false;
-    const label='Open PokéNav Radar'+(show?' · '+count+' unread chat'+(count===1?'':'s'):'');
+    inboxUI.syncRewards();
+    const mission=$('pokenav-mission-dot');
+    const label='Open PokéNav Radar'+(show?' · '+count+' unread chat'+(count===1?'':'s'):'')+(!mission.hidden?' · Mission ready':'');
     button.setAttribute('aria-label',label);
     button.title=label;
     badge.hidden=!show;
@@ -11056,14 +11058,7 @@
       '<div><strong>Walked Today:</strong> ' + dailyKm.toFixed(2) + ' km · <strong>OSM:</strong> ' + escapeHtml(activeOsm) + '</div>' +
       (notes.length ? '<div><strong>Active Bonuses:</strong> ' + escapeHtml(notes.join(' · ')) + '</div>' : '');
     const tips=$('radar-tips');tips.replaceChildren();
-    if(state.cryTrail){
-      const clue=document.createElement('div'), silhouette=new Image();
-      silhouette.src=Data.getFallbackSpriteUrl(state.cryTrail.id,false);
-      silhouette.style.cssText='filter:brightness(0);width:48px;vertical-align:middle;image-rendering:pixelated';
-      const left=Math.max(0,Math.ceil(state.cryTrail.goal-(state.distance?.totalDistanceMeters||0)));
-      clue.append(silhouette,left?'Distant cry · Walk '+left+' m in any direction to find it.':'Distant cry · Look for a visitor nearby!');
-      tips.append(clue);
-    }
+
     if(mapSpawns.some(s=>s.drawnToFlash)){
       const leave=document.createElement('button');
       leave.textContent='Let light followers go';
@@ -11735,6 +11730,22 @@
     shadow.style.transform='translate3d('+x+'px,'+y+'px,0) translate(-50%,-50%) scale('+(scale*(1-.38*lift))+')';
   }
 
+  // Load only the current partner, and only when catch assist is possible.
+  let assistSprite;
+  function prepareAssist(mon){
+    const key=[mon.speciesId,mon.shiny,mon.form].join(':');
+    if(assistSprite?.dataset.key===key)return assistSprite;
+    const sprite=assistSprite=new Image();
+    sprite.dataset.key=key;
+    sprite.className='catch-assist-partner';
+    sprite.alt='';
+    sprite.onerror=()=>{
+      sprite.onerror=null;
+      sprite.src=Data.getFallbackSpriteUrl(mon.speciesId,!!mon.shiny);
+    };
+    sprite.src=Data.getGen5AnimatedUrl(mon.speciesId,!!mon.shiny,true,mon.form);
+    return sprite;
+  }
   function returnDeflection(ball, bid, reset) {
     const mon=getLeadPartner();
     if (!mon || !activeEncounter || !(mon.hp>0) || !(mon.friendship>=200) || partnerPickupAnim ||
@@ -11743,14 +11754,51 @@
     const quick=matchMedia('(prefers-reduced-motion: reduce)').matches;
     SoundFx?.playBallBounceOff();
     impactText('CATCH ASSIST!');
-    if (!quick) ball?.animate([
-      {translate:'0 0'}, {translate:'-26vw 20vh',offset:.48}, {translate:'0 -6vh',offset:.86}, {translate:'0 0'}
-    ],{duration:490,easing:'ease-in-out'});
+    const duration=quick?100:780;
+    if(!quick && ball){
+      const stage=$('enc-stage'),rect=stage.getBoundingClientRect();
+      const b=ball.getBoundingClientRect();
+      const size=Math.min(180,rect.width*.36,rect.height*.24);
+      const hitX=rect.width*.24,hitY=rect.height*.66;
+      const dx=rect.left+hitX-b.left-b.width/2,dy=rect.top+hitY-b.top-b.height/2;
+      const sprite=prepareAssist(mon);
+      // Match the top of the visible sprite, excluding the padded rows in its sheet.
+      let pad=.1;
+      if(sprite.naturalWidth && sprite.src.startsWith(location.origin+'/')){
+        const sample=document.createElement('canvas');
+        sample.width=sample.height=48;
+        const ctx=sample.getContext('2d');
+        ctx.drawImage(sprite,0,0,48,48);
+        const alpha=ctx.getImageData(0,0,48,48).data;
+        let first=3;
+        while(first<alpha.length && alpha[first]<80)first+=4;
+        if(first<alpha.length)pad=Math.floor(first/192)/48;
+      }
+      Object.assign(sprite.style,{width:size+'px',height:size+'px',
+        left:hitX-size*.5+'px',top:hitY+b.height*.28-size*pad+'px'});
+      stage.append(sprite);
+      const out=(-size)+'px '+(rect.height-hitY+size*.4)+'px';
+      const rise=sprite.animate([
+        {translate:out,rotate:'-15deg'},
+        {translate:'-10px 25px',rotate:'-8deg',offset:.36},
+        {translate:'0 0',rotate:'4deg',offset:.46},
+        {translate:'4px 10px',rotate:'10deg',offset:.55},
+        {translate:out,rotate:'0deg'}
+      ],{duration,easing:'linear'});
+      rise.onfinish=rise.oncancel=()=>sprite.remove();
+      ball.animate([
+        {translate:'0 0'}, {translate:dx*.62+'px '+(dy*.38-22)+'px',offset:.26},
+        {translate:dx+'px '+dy+'px',offset:.46},
+        {translate:dx*.5+'px -52px',offset:.74}, {translate:'0 0'}
+      ],{duration,easing:'linear'});
+      $('throw-shadow').hidden=true;
+      setTimeout(()=>{if(activeEncounter===enc)SoundFx?.playBallBounceOff();},duration*.46);
+    }
     setTimeout(()=>{
       if(activeEncounter!==enc) return;
       reset();
       handleThrowBall(bid);
-    },quick?100:490);
+    },duration);
     return true;
   }
 
@@ -11949,7 +11997,8 @@
             let mult = 1.0;
             let bonusXp = 0;
             if (dist <= innerRingRadius || bid === 'master_ball') {
-              if (throwGrade(snapRingScale)==='EXCELLENT!') { grade = 'EXCELLENT!'; mult = 1.75; bonusXp = 100; }
+              if (bid==='master_ball') { grade='MASTER BALL ★'; mult=100; bonusXp=100; }
+              else if (throwGrade(snapRingScale)==='EXCELLENT!') { grade = 'EXCELLENT!'; mult = 1.75; bonusXp = 100; }
               else if (throwGrade(snapRingScale)==='GREAT!') { grade = 'GREAT!'; mult = 1.40; bonusXp = 50; }
               else if (throwGrade(snapRingScale)==='NICE!') { grade = 'NICE!'; mult = 1.15; bonusXp = 20; }
             }
@@ -12185,10 +12234,7 @@
       openQuickBuyBallModal(bid);
       return;
     }
-    if (bid === 'master_ball') {
-      handleThrowBall('master_ball', { grade: 'MASTER BALL ★', mult: 100, bonusXp: 100 });
-      return;
-    }
+
 
     pogoThrowing = true;
     const ballEl = $('enc-throw-ball');
@@ -12274,7 +12320,8 @@
       let grade = '';
       let mult = 1.0;
       let bonusXp = 0;
-      if (throwGrade(snapRingScale)==='EXCELLENT!') { grade = 'EXCELLENT!'; mult = 1.75; bonusXp = 100; }
+      if (bid==='master_ball') { grade='MASTER BALL ★'; mult=100; bonusXp=100; }
+      else if (throwGrade(snapRingScale)==='EXCELLENT!') { grade = 'EXCELLENT!'; mult = 1.75; bonusXp = 100; }
       else if (throwGrade(snapRingScale)==='GREAT!') { grade = 'GREAT!'; mult = 1.40; bonusXp = 50; }
       else if (throwGrade(snapRingScale)==='NICE!') { grade = 'NICE!'; mult = 1.15; bonusXp = 20; }
       if (gradeEl && grade) {
@@ -12380,10 +12427,7 @@
 
     ballEl.addEventListener('pointerdown', function (ev) {
       if (!activeEncounter || pogoThrowing || encounterLocked) return;
-      if (ensureValidSelectedBall() === 'master_ball' && (state.bag.master_ball || 0) > 0) {
-        handleThrowBall('master_ball', { grade: 'MASTER BALL ★', mult: 100, bonusXp: 100 });
-        return;
-      }
+
       ev.preventDefault();
       dragging = true;
       activePtrId = ev.pointerId;
@@ -12519,6 +12563,10 @@
   // Guarantees the Poké Ball throw circle is ALWAYS visible, centered & ready on every new encounter!
   function resetThrowBallElement() {
     $('throw-shadow').hidden=true;
+    if(assistSprite?.isConnected){
+      for(const a of assistSprite.getAnimations())a.cancel();
+      assistSprite.remove();
+    }
     pogoThrowing = false;
     clearBallTrailDots();
     const ballEl = $('enc-throw-ball');
@@ -12640,7 +12688,7 @@
     const wildImg = $('enc-wild-sprite');
     const scene=$('enc-stage');
     scene.querySelector('.field-remnant')?.remove();
-    const kind=({headbutt:'headbutt_tree',dig:'dig_patch',rock_smash:'smash_rock'})[enc.fieldSource];
+    const kind=({dig:'dig_patch',rock_smash:'smash_rock'})[enc.fieldSource];
     if(kind&&document.body.classList.contains('field-encounter')){
       const prop=new Image();
       prop.className='field-remnant '+kind;
@@ -12696,6 +12744,8 @@
     const partnerObs = $('enc-partner-observer');
     const partnerBack = $('enc-partner-back');
     if (partnerObs) partnerObs.hidden = true;
+    const helper=getLeadPartner();
+    if(helper?.hp>0&&helper.friendship>=200)prepareAssist(helper);
     if (partnerBack) delete partnerBack.dataset.sprKey;
 
     const guardedBallEl = $('enc-guarded-ball');
@@ -12841,14 +12891,7 @@
       btn.addEventListener('click', function () {
         const picked = btn.getAttribute('data-ball');
         selectedThrowBerryId = null;
-        // Master Ball: 1-click instant guaranteed catch — never flung, never fails!
-        if (picked === 'master_ball' && (state.bag.master_ball || 0) > 0 && activeEncounter && !encounterLocked) {
-          if ($('enc-balls-drawer')) $('enc-balls-drawer').hidden = true;
-          selectedBallId = 'master_ball';
-          updatePogoBallCircle();
-          handleThrowBall('master_ball', { grade: 'MASTER BALL ★', mult: 100, bonusXp: 100 });
-          return;
-        }
+
         selectedBallId = picked;
         if ($('enc-balls-drawer')) $('enc-balls-drawer').hidden = true;
         $('enc-balls').querySelectorAll('button').forEach(function (b) {
@@ -12888,7 +12931,7 @@
       catchCombo: state.catchCombo
     });
     const precision=activeBerry==='aim_berry'?(/excellent/i.test(bonus.grade)?2.6:/great/i.test(bonus.grade)?1.7:/nice/i.test(bonus.grade)?1.15:1):1;
-    const chance = Math.min(0.99, ballId === 'master_ball' ? 1.0 : (ballInfo.chance * precision * (bonus.mult || 1.0)));
+    const chance = ballId === 'master_ball' ? 1 : Math.min(0.99, ballInfo.chance * precision * (bonus.mult || 1));
     enc.throwsMade = (enc.throwsMade || 0) + 1;
 
     // Mainline 3-Shake Roll: each individual wobble passes with probability p^(1/3) so total 3-shake catch rate === chance!

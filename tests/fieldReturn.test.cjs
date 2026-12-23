@@ -58,9 +58,11 @@ test('early routes tighten slightly and harder targets stay difficult',()=>{
 
 test('Eevee keeps all stone choices and swaps only the friendship branch as daylight changes',()=>{
   const bag={water_stone:1,thunder_stone:1,fire_stone:1};
-  const ready=(time,friendship)=>E.getEvolutionOptions({speciesId:133,friendship},bag,{time})
+  const ready=(time,friendship,level=16)=>E.getEvolutionOptions({speciesId:133,friendship,level},bag,{time})
     .filter(o=>o.ready).map(o=>o.toId);
   for (const time of ['day','dawn','dusk','night']) {
+    assert.deepEqual(ready(time,159,15),[]);
+    assert.deepEqual(ready(time,160,15),[['dawn','day'].includes(time)?196:197]);
     assert.deepEqual(ready(time,159),[134,135,136]);
     assert.deepEqual(ready(time,160),[134,135,136,['dawn','day'].includes(time)?196:197]);
   }

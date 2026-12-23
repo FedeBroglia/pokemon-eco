@@ -281,6 +281,8 @@
       const parsed = JSON.parse(raw);
       const base = createDefaultSave();
       const merged = Object.assign({}, base, parsed);
+    delete merged.cryTrail;
+    delete merged.cryDate;
       if (!parsed.startedDate) merged.startedDate = getTodayKey();
       if (!parsed.startedAtIso) merged.startedAtIso = new Date().toISOString();
       merged.bag = Object.assign({}, base.bag, parsed.bag || {});

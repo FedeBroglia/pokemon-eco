@@ -94,5 +94,24 @@
     n.left--;n.delay=25000+Math.floor(Math.random()*15000);
     return true;
   }
-  P.Nests={habitat,spacing,tileRoll,berries,pools,sites,discover,feed,tick};
+  // Local east/north metres measured from a pursuing Pokémon. Look ahead
+  // along the entire segment so the chaser turns before it hits the grass.
+  const clearance=12;
+  function pursuit(east,north,grassEast,grassNorth,side=0){
+    const direct=Math.atan2(east,north);
+    const remaining=Math.hypot(east,north);
+    const distance=Math.hypot(grassEast,grassNorth);
+    const along=(east*grassEast+north*grassNorth)/remaining;
+    // If the player is standing in the patch, allow the final approach.
+    if(!remaining || along<=0 || along>=remaining ||
+       Math.hypot(east-grassEast,north-grassNorth)<=clearance ||
+       Math.abs(east*grassNorth-north*grassEast)/remaining>=clearance){
+      return {heading:direct,side:0};
+    }
+    const center=Math.atan2(grassEast,grassNorth);
+    const turn=side || (Math.sin(direct-center)<0?-1:1);
+    const tangent=Math.asin(Math.min(1,(clearance+1)/distance));
+    return {heading:center+turn*tangent,side:turn};
+  }
+  P.Nests={clearance,pursuit,habitat,spacing,tileRoll,berries,pools,sites,discover,feed,tick};
 })(window.PokeEco);

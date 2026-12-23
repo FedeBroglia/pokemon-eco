@@ -876,11 +876,21 @@ test('caretaker training scales at check-in without walking and preserves old bo
   Ecology.applyCaretakerTraining(legacy);
   assert.equal(legacy.mon.level,42);
 });
-test('stones are required at every level and get consumed',()=>{
-  for (const [speciesId,level,item] of [[25,5,'thunder_stone'],[90,6,'water_stone']]){
+test('stone evolutions require level 16 and consume the item only on success',()=>{
+  for (const [speciesId,level,item] of [[25,5,'thunder_stone'],[90,6,'water_stone'],[102,3,'leaf_stone']]){
     const mon={speciesId,level};
     assert.equal(Ecology.getEvolutionOptions(mon,{},{}).some(o=>o.ready),false);
     const bag={[item]:1};
+    for (const n of [level,15]){
+      mon.level=n;
+      const route=Ecology.getEvolutionOptions(mon,bag,{}).find(o=>o.consumeItemId===item);
+      assert.equal(route.ready,false);
+      assert.match(route.missing.join(' '),/Lv.16/);
+      assert.equal(Ecology.evolvePokemonInstance(mon,route.toId,bag,item),null);
+      assert.equal(bag[item],1);
+    }
+    mon.level=16;
+    assert.ok(!Ecology.getEvolutionOptions(mon,{},{}).some(o=>o.ready));
     const opt=Ecology.getEvolutionOptions(mon,bag,{}).find(o=>o.ready);
     assert.ok(opt);
     assert.ok(Ecology.evolvePokemonInstance(mon,opt.toId,bag,opt.consumeItemId));
@@ -998,7 +1008,9 @@ test('partner sets its own pace, pauses nearby and catches up after a large jump
   const start={lat:-20/M,lon:0};
   const walk=step(start,player,100);
   assert.ok(Math.abs(walk.lat*M+19.74)<1e-6);
-  assert.deepEqual(walk,step(start,{...player,speedMs:40},100));
+  const run=step(start,{...player,speedMs:10},100);
+  assert.ok(run.lat*M>=-19 && run.lat*M<-18);
+  assert.equal(step({...start,lat:-12/M},{...player,speedMs:10},100).moving,false);
   const half=step(start,player,50);
   assert.ok(Math.abs(step(half,player,50).lat-walk.lat)<1e-10);
   const idle=step({lat:-13/M,lon:0},player,100);
@@ -1146,7 +1158,7 @@ test('evolution readiness follows individuals in Party and PC across saves and i
   save.started=true;
   const starter={speciesId:1,uid:'starter',level:15};
   save.party=[starter];
-  save.box=[{speciesId:25,uid:'first',level:5},{speciesId:25,uid:'second',level:12}];
+  save.box=[{speciesId:25,uid:'first',level:16},{speciesId:25,uid:'second',level:17}];
   save.bag.thunder_stone=0;
   const env={time:'day'};
   const messages=s=>s.pokenavInbox.filter(m=>m.evolutionReport);
@@ -1207,11 +1219,11 @@ test('Oak gives the incoming evolution requirements for every registered and unk
       if(PokeEco.FieldRules.paused(route.to)){assert.match(message,/keeping out of sight/);continue;}
       assert.ok(message.includes('evolve '+parent.name+' into '),message);
       if (route.level) assert.ok(message.includes('level '+route.level),message);
-      if (route.stone) assert.ok(message.includes(Data.ITEMS[route.stone+'_stone'].name),message);
+      if (route.stone) {assert.match(message,/level 16/);assert.ok(message.includes(Data.ITEMS[route.stone+'_stone'].name),message);}
       if (route.trade) assert.match(message,/Linking Cord/);
     }
   }
-  assert.match(answer(134),/Eevee into Vaporeon with a Water Stone/);
+  assert.match(answer(134),/Eevee into Vaporeon at level 16 or higher with a Water Stone/);
   assert.doesNotMatch(answer(134),/Fire Stone/);
   assert.match(answer(65),/Kadabra.*Linking Cord/);
   assert.doesNotMatch(answer(1),/also evolve/);

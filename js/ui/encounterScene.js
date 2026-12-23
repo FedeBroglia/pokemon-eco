@@ -414,11 +414,45 @@
         }
         animate();
       },
-      handoff(){
+      handoff(fromTree=false){
         const s=current;
         if(!s?.action||s.leaving)return false;
-        s.detach?.();s.detach=null;s.action=null;s.overlay=box;s.battle=false;
-        requestAnimationFrame(()=>{if(current===s&&!s.leaving)frame(s,260);});
+        const fieldUI=s.action;
+        const tree=fromTree && fieldUI.querySelector('#move-object')?.getBoundingClientRect();
+        s.action=null;s.overlay=box;s.battle=false;
+        if(!tree){s.detach?.();s.detach=null;}
+        // Keep the original tree on its geographic anchor while the camera
+        // settles. The real encounter sprite makes the drop exactly once.
+        requestAnimationFrame(()=>{
+          if(current!==s || s.leaving || box.hidden){
+            fieldUI.hidden=true;
+            if(current===s&&!s.leaving)leave();
+            return;
+          }
+          if(tree){
+            const pin=document.getElementById('enc-wild-center');
+            const end=pin.getBoundingClientRect();
+            const x=tree.left+tree.width/2-end.left-end.width/2;
+            const y=Math.min(-64,tree.top+tree.height*.14-end.top-end.height/2);
+            const fade=fieldUI.animate([{opacity:1},{opacity:0}],{duration:430,fill:'forwards'});
+            const detach=s.detach;
+            s.detach=()=>{
+              detach?.();
+              fieldUI.hidden=true;
+              fade.cancel();
+              s.detach=null;
+            };
+            fade.onfinish=()=>s.detach?.();
+            pin.animate([
+              {translate:x+'px '+y+'px',scale:'.48',opacity:0},
+              {translate:x*.65+'px '+(y-14)+'px',scale:'.7',opacity:1,offset:.27},
+              {translate:'0 0',scale:'1',offset:.73},
+              {translate:'0 -10px',offset:.86},
+              {translate:'0 0'}
+            ],{duration:650,easing:'ease-in-out'});
+          }
+          frame(s,tree?620:260);
+        });
         return true;
       },
       action: (target,biome,overlay,battle=true) => enter(target,biome,battle,false,overlay),

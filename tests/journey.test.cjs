@@ -189,6 +189,22 @@ test('Brock requires a fresh wild victory, then a fresh level and practice after
   assert.equal(J.view(JSON.parse(JSON.stringify(s))).match.name,'Leah');
 });
 
+test('a territorial visitor skirts the nest once and reaches a player on the far side',()=>{
+  for(const offset of [-3,0,3]){
+    let x=offset,y=-13,side=0;
+    for(let i=0;i<300&&y<18;i++){
+      const turn=N.pursuit(-x,20-y,-x,-y,side);
+      if(side && turn.side)assert.equal(side,turn.side);
+      side=turn.side;
+      x+=.4*Math.sin(turn.heading);
+      y+=.4*Math.cos(turn.heading);
+      assert.ok(Math.hypot(x,y)>=N.clearance);
+    }
+    assert.ok(y>=18);
+  }
+  assert.equal(N.pursuit(0,16,0,15).side,0);
+  assert.equal(N.pursuit(0,20,23,10).side,0);
+});
 test('Nest habitat accepts secondary park layers and mapped boundaries, excluding water and holes',()=>{
   const square=r=>[[-r,-r],[r,-r],[r,r],[-r,r],[-r,-r]];
   const areas=[{outer:[square(2)],holes:[square(.5)]}],p={lat:1,lon:0};

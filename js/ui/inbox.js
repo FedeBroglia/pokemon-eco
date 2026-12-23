@@ -193,7 +193,9 @@
       const s=getState();
       if(!s?.started)return;
       const tab=document.querySelector('[data-pnav="missions"]');
-      const ready=new Set(['oak',...Object.keys(s.contacts||{})].filter(kind=>tasks(kind).ready));
+      const ready=new Set(Progression.questRoles.filter(kind=>tasks(kind).ready));
+      const badge=$('pokenav-mission-dot');
+      badge.hidden=!ready.size;
       tab?.classList.toggle('new-content',ready.size>0);
       for(const tile of grid.querySelectorAll('[data-contact]')){
         tile.classList.toggle('has-reward',ready.has(tile.dataset.contact));
@@ -213,7 +215,8 @@
           const low=[1,152,252][i],high=[151,251,386][i];
           return Data.SPECIES_LIST.every(sp=>sp.id<low||sp.id>high||state.pokedex?.[sp.id]?.caught||P.FieldRules.paused(sp.id)||P.FieldRules.reserved(sp.id));
         });
-        return {active,ready:certificate||active.some(e=>e.readyToClaim)};
+        const training=state.journey?.active && !state.journey.count && !state.journey.met && !state.journey.invited;
+        return {active,ready:certificate||training||active.some(e=>e.readyToClaim || (e.inst && Missions.stageOf(e.inst)?.done))};
       }
       if(kind==='leader_'+state.journey?.count)return {active:[P.Journey.view(state)],ready:false};
       const m = Progression.mission(state, kind);
@@ -291,7 +294,12 @@
         } else image.remove();
       };
       if(sp)image.classList.add('species-photo');
-      if(attachment.qty&&specimen){
+      if(specimen && current==='oak' && attachment.gift){
+        const group=element('span','oak-gift');
+        const amount=attachment.qty>1?' ×'+attachment.qty:'';
+        group.append(image,element('span','',specimen.name+amount));
+        card.append(group);
+      }else if(attachment.qty&&specimen){
         const qty=attachment.qty;
         const plural=specimen.name.endsWith('Berry')?specimen.name.slice(0,-1)+'ies':specimen.name+'s';
         const group=element('span','reward-item');
@@ -486,7 +494,7 @@
             save();
           open(current,note);
           }
-        },stage.last?'primary-btn new-content':'primary-btn'));
+        },'primary-btn new-content'));
       }
 
       if (m.completed) card.prepend(element('strong', 'thread-caption', 'Mission complete'));
@@ -770,7 +778,7 @@
         : element(completed ? 'button' : 'article', 'review-mission');
       card.dataset.mission = id;
       if(giver?.endsWith(' · Main mission'))card.classList.add('main-mission');
-      const ready=action && /^(claim|finish research|collect|receive|unlock |start next stage)/i.test(label||'');
+      const ready=action && /^(claim|finish research|collect|receive|unlock |accept |next stage|start next stage)/i.test(label||'');
       if(ready)card.classList.add('reward-ready');
       if (completed) {
         card.type = 'button';
@@ -960,6 +968,13 @@
         const offer = offers.get(msg);
         const photos=[...(msg.specimenItem?[{item:msg.specimenItem}]:[]),
           ...(msg.attachments || msg.itemPhotos?.map(item=>({item})) || (msg.attachment?[msg.attachment]:[]))];
+        if(current==='oak' && (msg.id==='oak_battle_kit'||msg.id?.startsWith('gift_'))){
+          // Older saves have only item IDs on the same gift messages.
+          for(const [i,a] of photos.entries())if(a.item){
+            const qty=msg.id==='oak_battle_kit'?({potion:5,revive:4})[a.item]:1;
+            photos[i]={...a,qty:a.qty||qty,gift:true};
+          }
+        }
         const fossil=current==='fossil_maniac' && Data.ITEMS[msg.attachment?.item]?.category==='fossil';
         const textParts=(fossil?0:msg.leadReplies?.length||0)+1;
         const visible=msg===pending?delivered:Infinity;

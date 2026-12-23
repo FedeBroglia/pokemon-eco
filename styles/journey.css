@@ -1,6 +1,6 @@
 
 :root {--action-primary:#1559A6}
-body button:is(.primary-btn,.evolution-ready):enabled, #btn-fishing-reel:enabled,.review-mission:enabled .mission-cta {
+body button:is(.primary-btn,.evolution-ready):enabled:not(.new-content), #btn-fishing-reel:enabled,.review-mission:enabled .mission-cta:not(.new-content) {
   background:var(--action-primary)!important;color:#fff!important;
 }
 .clear-search {padding:5px 8px;font-size:12px;white-space:nowrap}

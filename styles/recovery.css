@@ -134,11 +134,19 @@ body:not(.dev-mode) :is(.pokenav-env-head,#area-info-env){display:none!important
 .dev-group :is(input[type=search],button,select){min-width:0;max-width:100%}
 .nest-active,.nest-active button.nest-patch:disabled{pointer-events:none!important}
 .nest-active button.nest-patch:disabled{opacity:1;filter:none}
-#field-move[data-kind=headbutt_tree] #move-drop.encounter img{width:100%;image-rendering:pixelated}
-#field-move[data-kind=headbutt_tree] #move-drop.encounter{z-index:3;animation:fall-from-tree 650ms ease-out both}
-@keyframes fall-from-tree{
-  from{transform:translate(0,-205%) scale(.55);opacity:0}
-  25%{opacity:1}
-  62%,100%{transform:translate(-50%,-100%)}
-  79%{transform:translate(-50%,-117%)}
+#pokenav-mission-dot:not([hidden]){
+  position:absolute;top:-6px;right:-5px;z-index:3;display:grid;place-items:center;
+  width:21px;height:21px;border-radius:50%;font:900 15px/1 sans-serif;
+  box-shadow:0 1px 2px #142c4366;pointer-events:none;
+}
+#pokenav-unread-dot:not([hidden]) + #pokenav-mission-dot:not([hidden]){right:26px}
+img.visitor-sign,.trainer-npc-pin .trainer-npc-alert{top:1px}
+#nav-thread .oak-gift{display:grid;justify-items:center;align-content:start;gap:5px;
+  width:80px;text-align:center;font-size:14px;line-height:1.15;overflow-wrap:anywhere}
+#nav-thread .reward-tray:has(.oak-gift){gap:6px;align-items:start}
+#nav-thread .oak-gift img{margin:0}
+
+.catch-assist-partner{
+  position:absolute;z-index:12;object-fit:contain;pointer-events:none;
+  image-rendering:pixelated;transform-origin:50% 15%;
 }
