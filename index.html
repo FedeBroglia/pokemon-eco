@@ -12,10 +12,10 @@
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="styles/main.css?v=perspective1" />
-  <link rel="stylesheet" href="styles/mobile.css?v=training1" />
+  <link rel="stylesheet" href="styles/main.css?v=fieldvisit" />
+  <link rel="stylesheet" href="styles/mobile.css?v=fieldvisit" />
   <link rel="stylesheet" href="styles/journey.css?v=firstjourney" />
-  <link rel="stylesheet" href="styles/recovery.css?v=firstjourney" />
+  <link rel="stylesheet" href="styles/recovery.css?v=fieldvisit" />
 </head>
 <body class="play-mode awaiting-location">
   <div hidden id="dev-freeze"><strong>Paused</strong></div>
@@ -308,7 +308,7 @@
       </div>
       <div class="pokenav-tabs" id="pokenav-tabs">
         <button type="button" class="pokenav-tab-btn active" data-pnav="radar">RADAR</button>
-        <button type="button" class="pokenav-tab-btn" data-pnav="idle">IDLE MODES</button>
+        <button type="button" class="pokenav-tab-btn" hidden data-pnav="idle">IDLE MODES</button>
         <button type="button" class="pokenav-tab-btn" data-pnav="missions">MISSIONS</button>
         <button type="button" class="pokenav-tab-btn" data-pnav="inbox">INBOX <span id="pokenav-inbox-count" class="pokenav-badge" hidden>0</span></button>
         <button type="button" class="pokenav-tab-btn" data-pnav="journal">JOURNAL</button>
@@ -1147,13 +1147,16 @@
   </section>
 
   <div id="encounter-box" class="encounter-modal enc-fullscreen-modal" hidden>
-          <aside id="lesson-hint" role="status" hidden></aside>
     <div class="encounter-card enc-fullscreen-card">
       <div id="enc-stage" class="enc-stage pogo-stage enc-stage-full biome-park">
         <div id="enc-feature" role="status" hidden></div>
         <div id="throw-shadow" hidden></div>
         <!-- Floating Top Action Bar -->
         <div class="enc-top-bar">
+            <aside id="lesson-hint" role="status" hidden>
+              <div class="encounter-head"><strong>Professor Oak</strong></div>
+              <div id="lesson-line"></div>
+            </aside>
           <button type="button" id="btn-toggle-enc-details" data-dev-only="1" class="enc-top-pill enc-capture-only" title="Inspect Wild Pokémon Details &amp; Modifiers">Info</button>
           <div id="battle-top-controls" class="battle-top-controls" hidden>
             <span id="battle-header-badge" class="battle-header-badge">Wild Battle</span>
@@ -1395,6 +1398,12 @@
   </div>
 
   <!-- TRAINER LINE-OF-SIGHT CHALLENGE POPUP (Non-Forced! Decline via Universal Top-Right X) -->
+  <div id="partner-actions" hidden>
+    <div role="dialog" aria-label="Partner actions" aria-modal="true">
+      <button type="button" id="partner-interact">INTERACT</button>
+      <button type="button" id="partner-flash" hidden>FLASH</button>
+    </div>
+  </div>
   <div id="trainer-challenge-modal" class="encounter-modal" style="z-index: 3550;" hidden>
     <div class="dex-detail-card">
       <div class="encounter-head">
@@ -1465,7 +1474,7 @@
   <script defer src="js/engine/idleModes.js?v=firstjourney"></script>
   <script defer src="js/engine/oak.js?v=recovery1"></script>
   <script defer src="js/engine/fieldJobs.js?v=firstjourney"></script>
-  <script defer src="js/engine/opening.js"></script>
+  <script defer src="js/engine/opening.js?v=fieldvisit"></script>
   <script defer src="js/engine/progression.js?v=firstjourney"></script>
   <script defer src="js/engine/landscape.js?v=training1"></script>
   <script defer src="js/ui/battleMotion.js?v=training1"></script>
@@ -1478,7 +1487,7 @@
   <script defer src="js/engine/fieldReturn.js?v=recovery1"></script>
   <script defer src="js/engine/nests.js?v=firstjourney"></script>
   <script defer src="js/ui/nestScene.js?v=firstjourney"></script>
-  <script defer src="js/ui/app.js?v=firstjourney"></script>
+  <script defer src="js/ui/app.js?v=fieldvisit"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

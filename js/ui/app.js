@@ -167,6 +167,7 @@
   }
 
   const UNIVERSAL_BACK_MODAL_IDS = [
+    'partner-actions',
     'quick-buy-ball-modal',
     'mart-detail',
     'medicine-picker',
@@ -253,7 +254,7 @@
     const topModal = getTopOpenBackModalId();
 
     let show = false;
-    if (oakOpen || !$('idle-lock-overlay').hidden) {
+    if (activeEncounter?.lesson || oakOpen || !$('idle-lock-overlay').hidden) {
       show = false;
     } else if (forageOpen) {
       show = true;
@@ -266,6 +267,7 @@
     } else if (fishingSession || topModal || activeTab !== 'play') {
       show = true;
     }
+    if(topModal==='pokecenter-modal' && $('btn-pc-heal').disabled)show=false;
     btn.hidden = !show;
     btn.title=activeBattle && !battleSheets.some(id=>!$(id).hidden)?'Leave battle':forageOpen?'Collect and close':'Back';
     btn.setAttribute('aria-label',btn.title);
@@ -288,6 +290,7 @@
     if ($('box-panel').open) return $('box-panel').close();
     const topModal = getTopOpenBackModalId();
     if (topModal) {
+      if(topModal==='pokecenter-modal' && $('btn-pc-heal').disabled)return;
       if (topModal === 'area-info-popup' && activePokenavTab === 'inbox' && inboxUI.back()) return;
       if (topModal === 'area-info-popup' && activePokenavTab === 'idle' &&
           !$('pokenav-idle-list').classList.contains('mode-grid')) {
@@ -1412,6 +1415,20 @@
   }
 
   function bindEvents() {
+    const actions=$('partner-actions');
+    actions.addEventListener('click',e=>{
+      if(e.target===actions)handleUniversalBack();
+    });
+    $('partner-interact').addEventListener('click',()=>{
+      actions.hidden=true;
+      syncUniversalBackButton();
+      handlePartnerClick();
+    });
+    $('partner-flash').addEventListener('click',()=>{
+      actions.hidden=true;
+      syncUniversalBackButton();
+      if(partnerCanFlash())handleFieldFlash(false);
+    });
     function attachClear(input,select){
       const clear=document.createElement('button');
       clear.type='button';clear.textContent='Clear filters';clear.className='clear-search';
@@ -3924,6 +3941,9 @@
   }
 
   function switchPokenavTab(tab) {
+    const idleAvailable=IdleModes.getModeList().some(m=>IdleModes.unlocked(state,m.id));
+    $('pokenav-tabs').querySelector('[data-pnav="idle"]').hidden=!idleAvailable;
+    if(tab==='idle'&&!idleAvailable)tab='radar';
     if(tab==='radar')rareChoice=[];
     if (!inboxUI.inDex()) inboxUI.close();
     activePokenavTab = tab || 'radar';
@@ -4607,6 +4627,7 @@
     if (state && state.activeIdleSession) return true;
     if (activeTab !== 'play' || isCatchScreenActive()) return true;
     const uiIds = [
+      'partner-actions',
       'trainer-challenge-modal',
       'play-tools-drawer',
       'pokecenter-modal',
@@ -4836,7 +4857,7 @@
         }
         if (isCrabWalking) sprScreenHead += Math.PI / 2;
 
-        PmdSprites.drawSpriteFrame(canvas, {
+        const frame=PmdSprites.drawSpriteFrame(canvas, {
           speciesId: s.encounter.speciesId===351 ? Data.weatherSpecies(351,env).fieldId || 351 : s.encounter.speciesId,
           animPrefs: animPrefs,
           shiny: !!s.encounter.shiny,
@@ -4845,6 +4866,14 @@
           sizeScale: s.sizeScale || 1.0,
           elevationMode: s.isOverheadFlock ? 'high_flying' : (s.moveState === 'sleeping' ? 'grounded' : (s.elevationMode || 'grounded'))
         });
+      if(s.encounter.lesson && frame){
+        const sign=el.querySelector('.visitor-sign');
+        if(sign){
+          const bottom=canvas.height-frame.top+4+'px';
+          if(sign.style.bottom!==bottom)sign.style.bottom=bottom;
+          if(sign.hidden)sign.hidden=false;
+        }
+      }
 
         const alertEl = el.querySelector('.wild-alert');
         if (alertEl && (s.lastAlert!==alertEl || s.lastAlertState!==s.moveState || s.lastSentinel!==s.isSentinel)) {
@@ -5172,8 +5201,7 @@
     return {lat:p.lat,lon:p.lng};
   }
   function outOfReach(n){
-    return WorldApi.haversineMeters(walker.lat,walker.lon,n.lat,n.lon)>95 ||
-      !isPointVisibleInMapViewport(n.lat,n.lon);
+    return WorldApi.haversineMeters(walker.lat,walker.lon,n.lat,n.lon)>=Opening.storyRange;
   }
   function revealStory(pin){
     if(pin&&!matchMedia('(prefers-reduced-motion: reduce)').matches)pin.animate([{opacity:0},{opacity:1}],670);
@@ -5215,7 +5243,7 @@
       if(!$('battle-menu-moves').hidden)return ['.lesson-move','Use this attack to weaken Pidgey.'];
       return ['#btn-bat-fight','Tap FIGHT to choose an attack.'];
     }
-    if(activeBerry)return ['#enc-throw-ball','Green! Now throw another Poké Ball.'];
+    if(activeBerry)return ['#enc-throw-ball','Green! Pidgey is unlikely to run now. Throw another Poké Ball!'];
     if(selectedThrowBerryId)return ['#enc-throw-ball','Tap the berry to toss it to Pidgey.'];
     if(!$('enc-balls-drawer').hidden)return ['#enc-berries [data-berry="razz_berry"]','Pick your Razz Berry.'];
     if(state.opening.hit)return ['#btn-toggle-enc-balls','Orange means it might still escape. Open your BAG for a treat.'];
@@ -5232,7 +5260,8 @@
     }
     box.classList.toggle('guided-catch',!!activeEncounter?.lesson);
     hint.hidden=!target;
-    if(target&&hint.textContent!==next[1])hint.textContent=next[1];
+    const line=$('lesson-line');
+    if(target&&line.textContent!==next[1])line.textContent=next[1];
   }
   for(const event of ['pointerdown','click','keydown'])document.addEventListener(event,e=>{
     if(!activeEncounter?.lesson||$('encounter-box').hidden||e.key==='Tab')return;
@@ -5823,7 +5852,7 @@
     const sizeStyle = ' style="--size-scale:' + (spawnObj.sizeScale || 1.0) + ';"';
     return '<div class="' + wrapClasses.join(' ') + '"' + sizeStyle + '>' +
       starHtml +
-      (spawnObj.encounter.lesson&&!state.opening.tapped?'<img class="visitor-sign" alt="!" src="assets/field/alert.png">':'') +
+      (spawnObj.encounter.lesson&&!state.opening.tapped?'<img hidden class="visitor-sign" alt="!" src="assets/field/alert.png">':'') +
       '<span class="wild-zzz"' + zzzHidden + '>zZz</span>' +
       '<span class="wild-alert" hidden>!</span>' +
       particleHtml +
@@ -6530,6 +6559,7 @@
   }
 
   function syncFieldMoveControls() {
+    if(!$('partner-actions').hidden)$('partner-flash').hidden=!partnerCanFlash();
     const daily = ensureTodayDaily();
     const partner = getLeadPartner();
     const total=move=>state.party.reduce((n,m)=>n+PokeEco.FieldMoves.remaining(m,move,daily),0);
@@ -6773,7 +6803,6 @@
   function buildPartnerHtml() {
     return '<div class="partner-sprite-pin" title="Click to talk to your Partner Pokémon!">' +
       '<div class="partner-rare-bubble" hidden title="Your Partner spotted something rare!"><img class="partner-rare-bubble-sil" alt="" /></div>' +
-      '<button type="button" class="partner-flash-bubble" hidden title="Tap to have your Partner use Flash!" aria-label="Use Flash"><img src="assets/field/flash-light.png" alt="">Flash</button>' +
       '<span class="partner-emote" hidden></span>' +
       '<canvas class="partner-sprite-canvas wild-sprite-canvas" width="160" height="200"></canvas>' +
       '<div class="sprite-hitbox"></div>' +
@@ -6931,6 +6960,30 @@
       });
     return true;
   }
+  function partnerCanFlash(){
+    if(!state.started || Opening.guided(state) || partnerPickupAnim || !isFlashAllowedNow() ||
+       isFlashActiveNow() || Date.now()<(state.flashCooldownUntil||0))return false;
+    const user=findPartyLearnerForMove('flash');
+    return !!user && user.hp>0 && Ecology.getPartnerMoStatus(user,'flash').unlocked &&
+      PokeEco.FieldMoves.remaining(user,fieldRule('flash'),ensureTodayDaily())>0;
+  }
+
+  function openPartnerActions(){
+    if(Opening.guided(state)||fieldDuel||isAnyUiOverlayOpen()||!getLeadPartner())return;
+    const anchor=partnerMarker?.getElement().querySelector('.sprite-hitbox');
+    if(!anchor)return;
+    const actions=$('partner-actions'), panel=actions.firstElementChild;
+    $('partner-flash').hidden=!partnerCanFlash();
+    actions.hidden=false;
+    const {left,top,width,bottom}=anchor.getBoundingClientRect();
+    const x=left+(width-panel.offsetWidth)/2;
+    const y=top-panel.offsetHeight-10;
+    panel.style.left=Math.max(8,Math.min(x,innerWidth-panel.offsetWidth-8))+'px';
+    panel.style.top=Math.min(y<60?bottom+10:y,innerHeight-panel.offsetHeight-12)+'px';
+    syncUniversalBackButton();
+    $('partner-interact').focus({preventScroll:true});
+  }
+
   function handlePartnerClick() {
     if(Opening.guided(state))return;
     const partner = getLeadPartner();
@@ -7371,21 +7424,6 @@
       }
     }
 
-    // Nighttime & Fog Partner Flash Dialogue Bubble: appears whenever Night OR Fog & Partner has Flash unlocked!
-    const flashBtn = el.querySelector('.partner-flash-bubble');
-    if (flashBtn) {
-      const flashUser=!Opening.guided(state)&&!partnerPickupAnim && isFlashAllowedNow() && !isFlashActiveNow() && now>=(state.flashCooldownUntil||0) ?
-        findPartyLearnerForMove('flash') : null;
-      const flashActiveNow = isFlashActiveNow();
-      const flashReadyNow = !!(
-        state.started &&
-        isFlashAllowedNow() &&
-        !flashActiveNow &&
-        now >= (state.flashCooldownUntil || 0) &&
-        flashUser && PokeEco.FieldMoves.remaining(flashUser,fieldRule('flash'),ensureTodayDaily())
-      );
-      flashBtn.hidden = !flashReadyNow;
-    }
 
     const excited = abilityReady || emoteActive || rareStillOnMap;
     if (excited && !partnerExcited && now - lastPartnerHop > 18000) lastPartnerHop = now;
@@ -7415,10 +7453,6 @@
       if(hit){hit.style.width=Math.max(44,partnerFrame.width)+'px';
         hit.style.height=Math.max(44,partnerFrame.foot-partnerFrame.top)+'px';
         hit.style.bottom=Math.max(0,canvas.height-partnerFrame.foot)+'px';}
-    }
-    if (flashBtn && !flashBtn.hidden && partnerFrame) {
-      const y=Math.max(18,canvas.height-partnerFrame.top-13)+'px';
-      if(flashBtn.style.bottom!==y) flashBtn.style.bottom=y;
     }
     if (rareStillOnMap && rareBubbleEl && partnerFrame) {
       const bottom = (canvas.height - partnerFrame.top + 13) + 'px';
@@ -8919,6 +8953,7 @@
     const visit=activePokeCenter;
     activePokeCenter=null;
     $('btn-pc-heal').disabled=true;
+    syncUniversalBackButton();
     const preview=$('pc-modal-body').querySelector('.nurse-preview');
     preview?.querySelectorAll('.party-tile').forEach((tile,i)=>{
       const bar=tile.querySelector('.party-health i'), mon=state.party[i];
@@ -8933,8 +8968,12 @@
       $('pokecenter-modal').hidden=true;
       const done=()=>finishContact(visit.name,welcome.first,()=>departVisitor(visit.id));
       if(welcome.first||welcome.kit){
-        const pages=['Everyone is feeling better! If your whole party faints, call me on your PokéNav. Emergency visits cost ₽11,000 when I’m available.'];
-        if(welcome.kit)pages.push('Take these five Potions and four Revives. Use a Revive first if a Pokémon has fainted, then a Potion to restore HP.');
+        const pages=["There we go! Everyone's feeling much better."];
+        if(welcome.kit)pages.push(
+          'A Revive will help a fainted Pokémon back onto its feet. A Potion will restore some of its health.',
+          "Take a few with you. You never know when you'll need them!"
+        );
+        pages.push('If your whole party faints, call me on your PokéNav. Emergency visits cost ₽11,000 when I’m available.');
         requiredDialogue(visit.name,pages,'Thanks!',done);
       }else done();
     },920);
@@ -9611,24 +9650,25 @@
     const slope = Math.tan(pitch*Math.PI/180) / focalPx;
     const playerY = walker ? map.project([walker.lon,walker.lat]).y : centerY;
     const reference = Math.max(.25, 1+(playerY-centerY)*slope);
-    function sortMarker(m, lon, lat, cullFar, allowSky, smoothFade, flat) {
+    function sortMarker(m, lon, lat, cullFar, allowSky, smoothFade, flat, story=false) {
       if (!m) return;
       const cached=markerLayout.get(m);
       if(cached && cached.version===viewRevision && cached.lon===lon && cached.lat===lat &&
-         cached.allowSky===allowSky && cached.child===cached.el.firstElementChild) return;
+         cached.story===story && cached.allowSky===allowSky && cached.child===cached.el.firstElementChild) return;
       const el = m && m.getElement();
       if (!el) return;
-      markerLayout.set(m,{version:viewRevision,lon,lat,allowSky,el,child:el.firstElementChild});
+      markerLayout.set(m,{version:viewRevision,lon,lat,allowSky,story,el,child:el.firstElementChild});
       const dist = walker ? WorldApi.haversineMeters(walker.lat, walker.lon, lat, lon) : 0;
-      const pt = cullFar && dist >= wildFadeEndM ? null : map.project([lon, lat]);
+      const pt = cullFar && dist >= (story ? Opening.storyRange : wildFadeEndM) ? null : map.project([lon, lat]);
       const hidden = cullFar && (!pt || (!allowSky && pt.y < minGroundY) ||
         pt.x < -100 || pt.x > viewW + 100 || pt.y < -100 || pt.y > viewH + 180);
       const display = hidden ? 'none' : '';
       if (el.style.display !== display) el.style.display = display;
       if (hidden) return;
       const pin = el.firstElementChild;
+      const fade=story ? Opening.storyOpacity(dist) : smoothFade ? computeSmoothFade(dist) : 1;
       if (smoothFade && pin) {
-        const opacity = String(+computeSmoothFade(dist).toFixed(2));
+        const opacity = String(+fade.toFixed(2));
         if (!pin.matches('.trainer-npc-pin,.nurse-npc-pin') && pin.style.opacity !== opacity) pin.style.opacity = opacity;
         if (pin.nextElementSibling?.classList.contains('wild-carried-ball'))
           pin.nextElementSibling.style.opacity=opacity;
@@ -9644,7 +9684,7 @@
       if(npc){
         const margin=Math.min(pt.x,viewW-pt.x,pt.y-minGroundY,viewH-pt.y);
         const edgeFade=Math.max(0,Math.min(1,margin/Math.min(84,viewW*.22)));
-        pin.style.setProperty('--distance-fade',String(edgeFade*computeSmoothFade(dist)));
+        pin.style.setProperty('--distance-fade',String(edgeFade*fade));
       }
       const z = flat ? '15' : String(100 + 2*Math.round(Math.max(0,feet)*4) + (npc ? 1 : 0));
       if (el.style.zIndex !== z) el.style.zIndex = z;
@@ -9654,12 +9694,12 @@
       for(const {marker,lon,lat} of group.parts)sortMarker(marker,lon,lat,true,false,true);
     }
     for (const npc of trainerNpcs) {
-      if (npc && npc.marker) sortMarker(npc.marker, npc.lon, npc.lat, true, false, true);
+      if (npc && npc.marker) sortMarker(npc.marker, npc.lon, npc.lat, true, false, true, false, !!npc.storyVisit);
     }
     if (partnerMarker && partnerLat !== null && partnerLon !== null) sortMarker(partnerMarker, partnerLon, partnerLat, false, true, false);
     for (let i = 0; i < mapSpawns.length; i++) {
       const s = mapSpawns[i];
-      if (s && s.marker) sortMarker(s.marker, s.lon, s.lat, true, !!s.isOverheadFlock, true);
+      if (s && s.marker) sortMarker(s.marker, s.lon, s.lat, true, !!s.isOverheadFlock, true, false, !!s.encounter.lesson);
     }
     for (const a of worldAssets) {
       if (!a || !a.marker) continue;
@@ -9675,7 +9715,7 @@
     }
     for (let i = 0; i < pokeCenterMarkers.length; i++) {
       const pc = pokeCenterMarkers[i];
-      if (pc && pc.marker && pc.data) sortMarker(pc.marker, pc.data.lon, pc.data.lat, true, false, true);
+      if (pc && pc.marker && pc.data) sortMarker(pc.marker, pc.data.lon, pc.data.lat, true, false, true, false, !!pc.data.storyVisit);
     }
   }
 
@@ -9892,22 +9932,12 @@
       applyCameraPerspective(false);
     });
 
-    // Following Partner Pokémon marker (Lead Party Pokémon — UPRIGHT 2D + CLICKABLE + Nighttime Flash Bubble!)
+    // Tap the partner to choose a field action.
     partnerMarker = createGlMarker(walker.lat - 0.0001, walker.lon, buildPartnerHtml(), {
       zIndex: 150,
       flat: false,
-      onClick: function () { handlePartnerClick(); }
+      onClick: openPartnerActions
     });
-    if (partnerMarker && partnerMarker.getElement()) {
-      const pEl = partnerMarker.getElement();
-      const fBubble = pEl.querySelector('.partner-flash-bubble');
-      if (fBubble) {
-        fBubble.addEventListener('click', function (ev) {
-          ev.stopPropagation();
-          handleFieldFlash(false);
-        });
-      }
-    }
 
     // Player = Official pret/pokefirered Red Sprite (UPRIGHT 2D, ALWAYS on top!)
     redLastLat = walker.lat;
@@ -15521,8 +15551,11 @@
     if (!npc || !state.started || isAnyUiOverlayOpen()) return;
     acknowledgeVisitor(npc);
     const modal = $('trainer-challenge-modal');
-    modal.dataset.music = pendingFarewell && title!=='PokéNav' && title!=='Professor Oak' && !title.startsWith('Nurse ') ? 'trainer_win' :
-      ({ bug_catcher: 'bug_intro', fisherman: 'fish_intro' })[npc.kind] || npc.kind || 'oak_field';
+    const contact=title==='PokéNav';
+    modal.classList.toggle('contact-added',contact);
+    modal.dataset.music = contact || title==='Professor Oak' ? '' :
+      npc.kind==='nurse_joy' || title.startsWith('Nurse ') ? 'nurse_joy' : pendingFarewell ? 'trainer_win' :
+      ({ bug_catcher: 'bug_intro', fisherman: 'fish_intro' })[npc.kind] || npc.kind || '';
     $('trainer-challenge-title').textContent = title;
     const portrait = $('trainer-challenge-sprite');
     const trainer = !!npc.team;
@@ -15600,7 +15633,13 @@
     const [, line, label, visit] = services[npc.kind];
     const title = npc.name;
     const intro=[line];
-    if(npc.kind==='nurse_joy')return openPokeCenterModal(npc);
+    if(npc.kind==='nurse_joy'){
+      if(state.contacts?.nurse_joy)return openPokeCenterModal(npc);
+      const greeting=state.party.some(mon=>mon.hp<=0)
+        ? 'Oh dear! You have fainted Pokémon with you!' : 'Hello! How are your Pokémon feeling?';
+      return fieldDialogue(npc,title,[greeting,'Here, let me take a look at your team.'],
+        'Check party',()=>openPokeCenterModal(npc));
+    }
     if(npc.kind==='caretaker' && !state.friendshipIntroduced){
       return fieldDialogue(npc,title,[
           'Hello! I’m the Traveling Caretaker. See how your partner keeps looking back to check on you? That’s trust!',

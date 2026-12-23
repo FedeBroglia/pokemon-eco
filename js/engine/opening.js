@@ -91,5 +91,10 @@
     }
     return changed;
   }
-  P.Opening={attach,guided,stage,read,tick,health,visitor,healed,certificates};
+  const storyRange=110;
+  function storyOpacity(meters){
+    // Ease persistent visitors out over the last 25 metres before relocation.
+    return Math.max(0,Math.min(1,(storyRange-meters)/25));
+  }
+  P.Opening={storyRange,storyOpacity,attach,guided,stage,read,tick,health,visitor,healed,certificates};
 })(window.PokeEco);

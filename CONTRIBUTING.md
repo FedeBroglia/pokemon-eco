@@ -206,3 +206,5 @@ Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `g
 - [ ] Test every starter’s first attack, interrupted throws, one-time rewards, Pokédex registration and the farewell. Check persistent visitors while moving, reloading and healing after a wipeout.
 - [ ] Keep the PokéNav landing page on RADAR. Finish every new contact with the shared confirmation and sound. Guard dormant quest sources, UI and progress together.
 - [ ] Use free overworld time for pacing. Verify both rod chapters independently, regional certificates including reserved species, and friendship before and after the Caretaker.
+- [ ] Check locked and unlocked PokéNav tabs, persistent visitor relocation at 110 m, and alert placement against the drawn frame. Keep guided battle controls separate from ordinary encounters.
+- [ ] Test first and repeat visits, manual healing and the contact confirmation. Field dialogue with Oak should keep the environment music. Put contextual partner actions in the tap menu and check availability again on use.

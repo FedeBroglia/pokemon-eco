@@ -1767,3 +1767,7 @@ test('every starter has a usable damaging move in the opening',()=>{
     assert.ok(mon.moves.some(m=>m.pp>0&&PokeEco.CombatData.MOVES[m.id]?.power>0));
   }
 });
+test('persistent visitors fade by distance and relocate at 110 metres',()=>{
+  assert.equal(Opening.storyRange,110);
+  assert.deepEqual([0,50,85,97.5,110,125].map(Opening.storyOpacity),[1,1,1,.5,0,0]);
+});
