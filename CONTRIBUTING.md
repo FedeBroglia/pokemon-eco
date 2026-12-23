@@ -239,3 +239,10 @@ Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `g
 - [ ] Test empty chats, Nurse booking with a conscious party member, a full wipeout, duplicate taps, an active visit, insufficient funds and the cooldown.
 - [ ] Cross a bank by foot, bike and at running speed. Check the actual bridge deck, tile loading and the mounted fishing pose.
 - [ ] Restore local colors after changing hemispheres. Check foliage on standing trees, Cut frames, leaf particles and the Headbutt scene. Check the distant shoreline at minimum zoom.
+
+### Animated surfaces and battle costs
+
+- [ ] Repack supplied frames with `tools/import-water.ps1` if the tileset changes. Check pond, lake, ocean, river and narrow stream motion, wind, shore foam, reduced motion, menu pause and camera zoom. Moving waves must leave dry land still.
+- [ ] Check seeded grass and flower rotations after a seasonal reset and a zoom round trip.
+- [ ] Check the Nurse quote and actual charge at every badge tier. Keep free nearby healing and the three-hour call cooldown.
+- [ ] Test Trainer defeat, forfeit, cancellation during Auto Battle and repeated taps. Verify the 10% wallet cap, Gym Leader versus trainee rates, and free wild exits and losses.

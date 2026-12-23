@@ -128,15 +128,6 @@
           filter: ['==', 'class', 'wetland'],
           paint: { 'fill-color': '#509878' }
         },
-        // The water fill covers the inner half. Sand, stone and ice cover the
-        // outer edge where the bank isn't grass.
-        {
-          id:'fr-grass-bank',type:'line',source:'openmaptiles','source-layer':'water',
-          layout:{'line-join':'round'},
-          paint:{'line-color':'#132e27','line-opacity':.36,
-            'line-width':['interpolate',['exponential',2],['zoom'],16,9,18,36,20,68],
-            'line-blur':['interpolate',['exponential',2],['zoom'],16,6,18,24,20,44]}
-        },
         {
           id: 'fr-landcover-sand',
           type: 'fill',
@@ -161,25 +152,22 @@
           filter: ['==', 'class', 'ice'],
           paint: { 'fill-color': '#d8f4ff', 'fill-outline-color': '#88c8e8' }
         },
-        // Water (Cerulean / Route 21 FireRed Sapphire Water + Light Shoreline Trim)
-        {
-          id: 'fr-water-shore',
-          type: 'line',
-          source: 'openmaptiles',
-          'source-layer': 'water',
-          paint: { 'line-color': '#2860b0', 'line-width': 3.5 }
-        },
-        {
-          id: 'fr-water',
-          type: 'fill',
-          source: 'openmaptiles',
-          'source-layer': 'water',
-          paint: { 'fill-color': '#4898f8', 'fill-outline-color': '#88d0ff' }
-        },
-        {
-          id:'fr-water-glint',type:'fill',source:'openmaptiles','source-layer':'water',
-          paint:{'fill-opacity':0,'fill-antialias':false,'fill-opacity-transition':{duration:1750,delay:0}}
-        },
+        // A plain base keeps water queries and the map working while the atlas loads.
+        {id:'fr-water',type:'fill',source:'openmaptiles','source-layer':'water',
+          paint:{'fill-color':'#4898f8'}},
+        ...Object.entries({
+          lake:['!in','class','ocean','sea','river','canal','pond','basin'],
+          ocean:['in','class','ocean','sea'],
+          river:['in','class','river','canal'],
+          pond:['in','class','pond','basin']
+        }).map(([kind,filter])=>({
+          id:'fr-waves-'+kind,type:'fill',source:'openmaptiles','source-layer':'water',
+          filter,paint:{'fill-antialias':false,'fill-opacity':0.98}
+        })),
+        {id:'fr-water-shore',type:'line',source:'openmaptiles','source-layer':'water',
+          layout:{'line-cap':'butt','line-join':'bevel'},
+          paint:{'line-color':'#f2fdff','line-opacity':.75,
+            'line-width':['interpolate',['linear'],['zoom'],13,2,17,5,20,8]}},
         {
           id: 'fr-waterway',
           type: 'line',
@@ -1094,6 +1082,7 @@
       ctx.save();
       ctx.translate(x+8,y+8);
       ctx.scale(seed&0x20000?-1:1,1);
+      ctx.rotate(((seed>>>24)&3)*Math.PI/2);
       ctx.drawImage(img,(variant%2)*16,(variant>>1)*16,16,16,-8,-8,16,16);
       ctx.restore();
     }
@@ -1196,7 +1185,7 @@
         map.once('render',()=>existing.pause());
       }else{
         map.addSource(id,{type:'canvas',canvas,coordinates,animate:false});
-        map.addLayer({id,type:'raster',source:id,paint:{'raster-fade-duration':0}},'fr-waterway');
+        map.addLayer({id,type:'raster',source:id,paint:{'raster-fade-duration':0}},'fr-water-shore');
       }
     }
     // Rebuild on tile arrivals and long walks, never on individual camera frames.
@@ -1211,15 +1200,89 @@
     schedule();
   }
 
-  function tickWater(map, visible, reduce) {
-    if (!map?.getLayer('fr-water-glint')) return;
-    const opacity=map.getPaintProperty('fr-water-glint','fill-opacity');
-    if (!visible || reduce) {
-      if (opacity) map.setPaintProperty('fr-water-glint','fill-opacity',0);
-      return;
+  // OpenMapTiles may identify a small pond only as a lake.
+  const waves={
+    lake:  {id:'fr-tex-water', row:0,size:32,contrast:.77,fps:3.6},
+    ocean: {id:'fr-tex-sea',   row:0,size:48,contrast:1.22,fps:5},
+    pond:  {id:'fr-tex-pond',  row:0,size:24,contrast:.44,fps:2.4},
+    river: {id:'fr-tex-river', row:1,size:32,contrast:.85,fps:4.5},
+    stream:{id:'fr-current',   row:2,size:16,contrast:.85,fps:4.5}
+  };
+  const waterMaps=new WeakMap();
+  function waterFps(kind,env){
+    const wind=Math.max(Number(env?.windKmh)||0,(Number(env?.windGustKmh)||0)*.6);
+    return waves[kind].fps+Math.min(1,wind/45)*(kind==='pond'? .6:1);
+  }
+  // MapLibre wraps this narrow white strip along the polygon's actual edge.
+  // Keep the centre unbroken and let small pixel crests move along the bank.
+  function foamStrip(phase){
+    const strip=new ImageData(64,4);
+    for(let x=0;x<64;x++){
+      const a=Math.sin(Math.PI*x/8+phase), b=Math.sin(Math.PI*x/16-phase);
+      for(let y=0;y<4;y++){
+        const i=(64*y+x)*4;
+        const alpha=[a+b>1.15?190:0,a+b>-.5?242:145,230,b-a>.65?170:0][y];
+        strip.data.set([245,254,255,alpha],i);
+      }
     }
-    if (!map.queryRenderedFeatures({layers:['fr-water']}).length) return;
-    map.setPaintProperty('fr-water-glint','fill-opacity',opacity ? 0 : .92);
+    return strip;
+  }
+  function installWaterFrames(map,palette,atlas){
+    const anim={frames:{},next:{},index:{},check:0,foam:0,crest:0};
+    anim.strips=Array.from({length:8},(_,i)=>foamStrip(i*Math.PI/4));
+    if(map.hasImage('fr-foam'))map.updateImage('fr-foam',anim.strips[0]);
+    else map.addImage('fr-foam',anim.strips[0]);
+    map.setPaintProperty('fr-water-shore','line-pattern','fr-foam');
+    const canvas=document.createElement('canvas');
+    for(const [kind,{id,row,size,contrast}] of Object.entries(waves)){
+      canvas.width=canvas.height=size;
+      const ctx=canvas.getContext('2d',{willReadFrequently:true});
+      ctx.imageSmoothingEnabled=false;
+      const frames=anim.frames[kind]=[];
+      for(let n=0;n<8;n++){
+        ctx.clearRect(0,0,size,size);
+        ctx.drawImage(atlas,16*n,16*row,16,16,0,0,size,size);
+        frames.push(PokeEco.Grass.tintWater(ctx.getImageData(0,0,size,size),palette.lat,contrast));
+      }
+      if(kind==='stream'){
+        if(map.hasImage(id))map.updateImage(id,frames[0]);
+        else map.addImage(id,frames[0]);
+        map.setPaintProperty('fr-waterway','line-pattern',id);
+      }else installPattern(map,{id,layers:['fr-waves-'+kind]},frames[0]);
+      anim.next[kind]=anim.index[kind]=0;
+    }
+    waterMaps.set(map,anim);
+  }
+
+  function tickWater(map,visible,reduce,env,now=Date.now()){
+    const anim=waterMaps.get(map);
+    if(!visible || reduce || !anim || !map.getLayer('fr-waves-lake') || !map.hasImage('fr-tex-water'))return;
+    if(now>=anim.check){
+      anim.check=now+950;
+      const layers=['fr-waves-lake','fr-waves-ocean','fr-waves-pond','fr-waves-river','fr-waterway'];
+      anim.visible=new Set(map.queryRenderedFeatures({layers}).map(f=>
+        f.layer.id==='fr-waterway'?'stream':f.layer.id.slice('fr-waves-'.length)));
+    }
+    let changed=false;
+    for(const kind of anim.visible){
+      if(now<anim.next[kind])continue;
+      const period=1000/waterFps(kind,env);
+      anim.next[kind]=(now-anim.next[kind]>period?now:anim.next[kind])+period;
+      const {id}=waves[kind];
+      anim.index[kind]=(anim.index[kind]+1)%8;
+      const frame=anim.frames[kind][anim.index[kind]];
+      if(kind==='stream')map.updateImage(id,frame);
+      else for(let z=15;z<=23;z++)map.updateImage(z===18?id:id+'-'+z,frame);
+      changed=true;
+    }
+    if(changed){
+      if(now>=anim.foam && (anim.visible.size>1 || !anim.visible.has('stream'))){
+        anim.foam=now+310;
+        anim.crest=(anim.crest+1)%anim.strips.length;
+        map.updateImage('fr-foam',anim.strips[anim.crest]);
+      }
+      map.triggerRepaint();
+    }
   }
 
   // --- Official pret/pokefirered Grass, Concrete & Water Seamless MapLibre Textures (NOT applied to buildings!) ---
@@ -1259,10 +1322,32 @@
     const raw=pen.getImageData(0,0,16,16),d=raw.data;
     for(let i=0;i<d.length;i+=4)if(!d[i]&&!d[i+1]&&!d[i+2])d[i+3]=0;
     pen.putImageData(raw,0,0);
-    // Two separated blooms per meadow tile. No flowers on town or sports turf.
-    ctx.globalAlpha=.82*strength;
-    ctx.drawImage(tile,35,88,16,16);
-    ctx.drawImage(tile,178,190,16,16);
+    // Repeat a seeded meadow, so flowers stay put through seasonal repaints.
+    let seed=364;
+    const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    const points=[];
+    ctx.save();
+    ctx.globalAlpha=.88*strength;
+    for(let i=0;i<6;i++){
+      let x,y;
+      for(let tries=0;tries<24;tries++){
+        x=50+Math.floor(random()*(ctx.canvas.width-100));
+        y=50+Math.floor(random()*(ctx.canvas.height-100));
+        if(points.every(([a,b])=>Math.hypot(x-a,y-b)>88))break;
+      }
+      points.push([x,y]);
+      const angle=random()*2*Math.PI;
+      for(let j=0;j<(i===2?3:1);j++){
+        const size=20+2*Math.floor(random()*3);
+        ctx.save();
+        ctx.translate(x+(j?Math.round(32*Math.cos(angle+j*2)):0),
+          y+(j?Math.round(32*Math.sin(angle+j*2)):0));
+        ctx.rotate(Math.floor(random()*8)*Math.PI/4);
+        ctx.drawImage(tile,-size/2,-size/2,size,size);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
   }
 
   // Reuse the same recolored sheet for field markers, close-ups and Cut frames.
@@ -1295,6 +1380,7 @@
     const [img,bloom]=await Promise.all([textureSource(spec.url),
       flowers?textureSource('assets/field/spring-flower.png').catch(()=>null):null]);
     if(!map.getLayer('fr-background') || (spec.modifier && palette!==PokeEco.Grass.current()))return;
+    if(spec.modifier==='water')return installWaterFrames(map,palette,img);
     const canvas=document.createElement('canvas');
     canvas.width=spec.size || img.width;
     canvas.height=spec.size || img.height;
@@ -1306,14 +1392,6 @@
     if(spec.modifier==='grass'){
       ctx.putImageData(PokeEco.Grass.tint(pixels(),palette,spec.shade),0,0);
       if(bloom)springFlowers(ctx,bloom,palette.w[0]);
-    }else if(spec.modifier==='water'){
-      // Crossfade the wave pattern with a translated copy, without resizing it.
-      ctx.putImageData(PokeEco.Grass.tintWater(pixels(),palette.lat),0,0);
-      const waves=pixels();
-      ctx.putImageData(waves,8,0);
-      ctx.putImageData(waves,8-img.width,0);
-      installPattern(map,{id:'fr-tex-wave',layers:['fr-water-glint']},pixels());
-      ctx.putImageData(waves,0,0);
     }
     installPattern(map,spec,pixels());
   }
@@ -1323,23 +1401,18 @@
     const palette=PokeEco.Grass.current();
     if(!map || !ow || !palette || !map.getLayer('fr-background'))return;
     const {shallow,deep}=PokeEco.Grass.waterColors(palette.lat);
-    const colors={
-      'fr-waterway':'rgb('+deep.map((v,i)=>Math.round((v+shallow[i])/2)).join(',')+')',
-      'fr-water-shore':'rgb('+deep.join(',')+')'
-    };
-    for(const [layer,color] of Object.entries(colors)){
-      if(map.getLayer(layer))map.setPaintProperty(layer,'line-color',color);
-    }
+    map.setPaintProperty('fr-water','fill-color','rgb('+deep.join(',')+')');
+    map.setPaintProperty('fr-waterway','line-color','rgb('+deep.map((v,i)=>Math.round((v+shallow[i])/2)).join(',')+')');
     installShallows(map);
     const specs=[
-      {id:'fr-tex-grass',modifier:'grass',size:256,flowers:true,url:ow.tex_grass,layers:['fr-landcover-grass','fr-park','fr-landuse-park']},
+      {id:'fr-tex-grass',modifier:'grass',size:512,flowers:true,url:ow.tex_grass,layers:['fr-landcover-grass','fr-park','fr-landuse-park']},
       {id:'fr-tex-lawn',modifier:'grass',size:128,url:ow.tex_grass,layers:['fr-background','fr-landuse-urban']},
       {id:'fr-tex-turf',modifier:'grass',shade:.82,url:ow.tex_grass,layers:['fr-landuse-pitch']},
       {id:'fr-tex-cemetery',modifier:'grass',shade:.72,url:ow.tex_grass,layers:['fr-landuse-cemetery']},
       {id:'fr-tex-farmland',modifier:'grass',shade:1.09,url:ow.tex_grass,layers:['fr-landuse-farmland']},
       {id:'fr-tex-woods',modifier:'grass',url:ow.tex_woods,layers:['fr-landcover-wood']},
       {id:'fr-tex-wetland',modifier:'grass',url:ow.tex_wetland,layers:['fr-landcover-wetland']},
-      {id:'fr-tex-water',modifier:'water',url:ow.tex_water,layers:['fr-water']},
+      {id:'fr-tex-water',modifier:'water',url:'assets/field/water-frames.png'},
       {id:'fr-tex-sand',url:ow.tex_sand,layers:['fr-landcover-sand']},
       {id:'fr-tex-concrete',url:ow.tex_concrete,layers:['fr-landuse-plaza']},
       {id:'fr-tex-rock',url:ow.tex_rock,layers:['fr-landcover-rock']},
@@ -1456,7 +1529,7 @@
     buildingHeight,
     createFireRedMapStyle: createFireRedMapStyle,
     createRasterMapStyle: createRasterMapStyle,
-    tickWater, applyFireRedTexturesToMap,
+    waterFps, tickWater, applyFireRedTexturesToMap,
     injectFireRedUiFrames: injectFireRedUiFrames,
     getRedSpriteUrl: getRedSpriteUrl,
     drawOfficialRedSprite: drawOfficialRedSprite,

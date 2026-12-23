@@ -864,7 +864,9 @@
         }else input.value=value;
         form.append(input);
       }
-      for(const [v,label] of [['yes',mode==='choice'?'Allow':'Confirm'],['no',mode==='choice'?'No healing':'Cancel']]){
+      const actions=mode==='forfeit'?['Forfeit','Keep battling']:
+        mode==='choice'?['Allow','No healing']:['Confirm','Cancel'];
+      for(const [v,label] of [['yes',actions[0]],['no',actions[1]]]){
         const b=document.createElement('button');b.value=v;b.textContent=label;
         if(v==='yes')b.className='primary-btn';else b.formNoValidate=true;
         form.append(b);
@@ -1052,7 +1054,7 @@
       n.kind===kind&&!n.leaving&&!n.defeated&&!n.helped&&n.state!=='retreating');
   }
   const VISIT_FEE=500;
-  PokeEco.visitFee=kind=>kind==='caretaker'||nearbyContact(kind)?0:kind==='nurse_joy'?11000:VISIT_FEE;
+  PokeEco.visitFee=kind=>kind==='caretaker'||nearbyContact(kind)?0:kind==='nurse_joy'?Progression.nurseFee(state):VISIT_FEE;
   PokeEco.nurseAvailability=()=>{
     if(state.opening.nurse||nearbyContact('nurse_joy'))return 'I’m already nearby. Tap me on the map to heal your team.';
     const wait=(state.visitUntil?.nurse_joy||0)-Date.now();
@@ -4767,16 +4769,17 @@
     tickRipple();
   }
 
-  let nextWaterChange = 0;
+  const waterMotion=matchMedia('(prefers-reduced-motion: reduce)');
   function startMapSpriteAnimLoop() {
     if (mapSpriteAnimTimerId) clearInterval(mapSpriteAnimTimerId);
     mapSpriteAnimTimerId = setInterval(function () {
-      if (careScene || document.hidden || !PmdSprites || (isAnyUiOverlayOpen() && !fishingSession && !fieldMoves.active)) return;
-      if(state.started && !fieldMoves.active && !fishingSession) displayLevelNotice();
-      if (map && !document.hidden && Date.now() >= nextWaterChange) {
-        nextWaterChange = Date.now() + 1850;
-        GbaAssets.tickWater(map, activeTab === 'play' && !state.activeIdleSession, matchMedia('(prefers-reduced-motion: reduce)').matches);
+      if(careScene || document.hidden || PokeEco.clock.paused)return;
+      const blocked=isAnyUiOverlayOpen() && !fishingSession && !fieldMoves.active;
+      if(map && activeTab==='play' && !state.activeIdleSession && (!blocked || encounterScene.active)){
+        GbaAssets.tickWater(map,true,waterMotion.matches,env);
       }
+      if(!PmdSprites || blocked)return;
+      if(state.started && !fieldMoves.active && !fishingSession) displayLevelNotice();
 
       const now = Date.now();
       const mysteryOn = $('ctrl-mystery-pins') && $('ctrl-mystery-pins').checked;
@@ -16090,7 +16093,7 @@
 
     activeBattle.autoMode = false;
     syncAutoBattleButton();
-    showEncounterSummary(title, lines, 'Continue', onContinue || closeBattleCleanly);
+    showEncounterSummary(title, lines, outcome==='loss' && activeBattle.mode==='trainer'?'Return to adventure':'Continue', onContinue || closeBattleCleanly);
     syncActiveMusicContext();
   }
 
@@ -16423,11 +16426,10 @@
       busy: false,
       autoMode: false,
       forcedSwitch: false,
-      runWarned: false,
       ended: false,
       xpLines: []
     };
-
+    $('btn-bat-run').textContent=isTrainer?'FORFEIT':'RUN';
     const encBox = $('encounter-box');
     const wasHidden = !!(encBox && encBox.hidden);
     const stage = $('enc-stage');
@@ -16623,6 +16625,11 @@
     return lines.join(' ');
   }
 
+  function trainerLossLine(b){
+    const paid=Combat.settleTrainerLoss(state,b);
+    return paid?'You paid ₽'+paid.toLocaleString('en-US')+' to '+b.trainerName+'.':'You didn’t lose any money.';
+  }
+
   function checkBattleOutcomeAfterTurn(extraLogs) {
     if (!activeBattle || activeBattle.ended) return;
     const b = activeBattle;
@@ -16650,9 +16657,7 @@
         }
         // Trainer Defeated! Show Loot & XP Summary Screen, then the trainer leaves.
         b.ended = true;
-        const avgLv = Math.max(5, Math.round(b.foeTeam.reduce(function (a, m) { return a + m.level; }, 0) / b.foeTeam.length));
-        const prizeCoins = 120 + avgLv * 18;
-        const prizeBalls = avgLv >= 16 ? 4 : (avgLv >= 10 ? 3 : 2);
+        const {coins:prizeCoins,balls:prizeBalls}=Combat.trainerPrize(b.foeTeam);
         state.pokedollars = (state.pokedollars || 0) + prizeCoins;
         state.bag.poke_ball = (state.bag.poke_ball || 0) + prizeBalls;
         if(b.trainerNpc.gym){
@@ -16738,15 +16743,14 @@
         return;
       }
       b.ended = true;
-      if (b.mode === 'trainer') {
-        b.trainerNpc.declined = true;
-
-      }
+      const trainerLoss=b.mode==='trainer';
+      if(trainerLoss)b.trainerNpc.declined=true;
+      const lines=[];
+      if(trainerLoss)lines.push(trainerLossLine(b));
+      lines.push(b.trainerNpc?.gym?'Try switching your lead and checking move types. You can retry from Missions after healing.':'Your team fainted. Use a Revive from the Bag, visit a nurse or rest for 8 hours.');
       Storage.save(state);
       setBattleLog('Your team needs rest.');
-      showBattleSummaryScreen('Your Team Needs Rest', [
-        b.trainerNpc?.gym?'Try switching your lead and checking move types. You can retry from Missions after healing.':'Your team fainted. Use a Revive from the Bag, visit a nurse or rest for 8 hours.'
-      ], function () {
+      showBattleSummaryScreen(trainerLoss?'You were defeated by '+b.trainerName+'!':'Your Team Needs Rest', lines, function () {
 
         if(b.mode==='wild' && b.wildEncounter && b.foeUnit.mon.hp>0){
           b.ended=false;b.busy=false;b.forcedSwitch=false;
@@ -16935,17 +16939,27 @@
       });
     }
     if ($('btn-bat-run')) {
-      $('btn-bat-run').addEventListener('click', function () {
-        if (!activeBattle || activeBattle.busy) return;
-        if (activeBattle.mode === 'trainer') {
-          if (!activeBattle.runWarned) {
-            activeBattle.runWarned = true;
-            setBattleLog('No! There\'s no running from a Trainer battle! (Tap RUN again if you wish to forfeit.)');
+      $('btn-bat-run').addEventListener('click', async function () {
+        const b=activeBattle;
+        if (!b || b.busy || b.ended || b.forcedSwitch) return;
+        if (b.mode === 'trainer') {
+          b.busy=true;
+          clearTimeout(b.autoTimer);
+          const cost=Combat.trainerPenalty(state,b);
+          const confirmed=await askGame('Forfeit against '+b.trainerName+'? '+
+            (cost?'You’ll pay ₽'+cost.toLocaleString('en-US')+'. ':'There’s no fee. ')+
+            'Your team will keep its current HP.',undefined,'forfeit');
+          if(activeBattle!==b || b.ended)return;
+          if(!confirmed){
+            b.busy=false;
+            maybeScheduleAutoBattleTurn();
             return;
           }
-          if (activeBattle.trainerNpc) activeBattle.trainerNpc.declined = true;
-          closeBattleCleanly();
-          showToast('Stepped away from the Trainer battle.');
+          b.ended=true;
+          b.trainerNpc.declined=true;
+          const receipt=trainerLossLine(b);
+          Storage.save(state);
+          showBattleSummaryScreen('Battle forfeited',[receipt]);
           return;
         }
         // Wild battle escape -> wild Pokémon bolts away on map!

@@ -390,7 +390,7 @@
       if(current==='nurse_joy'&&P.nurseAvailability?.())return exchange('Could we meet nearby?',P.nurseAvailability());
           for(const m of messages(current))delete m.visitFee;
           const fee=P.visitFee(current);
-          exchange('Could we meet nearby?',fee?'Do you want to meet nearby for ₽'+fee+'?':'I’m close by! Shall I come over for free?',{visitFee:fee});
+          exchange('Could we meet nearby?',fee?'Do you want to meet nearby for ₽'+fee.toLocaleString('en-US')+'?':'I’m close by! Shall I come over for free?',{visitFee:fee});
     }
     function bubble(m, latestSurvey, hasCard) {
       // Resolve earlier specimen cards from the same item record as new messages.

@@ -1463,27 +1463,25 @@ test('New trainer classes have habitats, distinct parties and delayed contacts',
   }
 });
 
-test('water blends only for visible water and resets for reduced motion',()=>{
+test('water uses separate pond, lake, river and sea rates, with wind but no rain override',()=>{
   require('../js/engine/gbaAssets.js');
-  const {tickWater}=PokeEco.GbaAssets;
-  let opacity=0, water=true, present=true, writes=0;
-  const map={
-    getLayer:id=>id==='fr-water-glint' && present,
-    getPaintProperty:()=>opacity,
-    setPaintProperty:(id,key,value)=>{assert.equal(id,'fr-water-glint');assert.equal(key,'fill-opacity');opacity=value;writes++;},
-    queryRenderedFeatures:q=>{assert.deepEqual(q.layers,['fr-water']);return water?[{}]:[]}
-  };
-  tickWater(map,false,false);
-  assert.equal(writes,0);
-  tickWater(map,true,false);
-  assert.ok(opacity>0 && opacity<1);
-  tickWater(map,true,true);
-  assert.equal(opacity,0);
-  water=false;
-  tickWater(map,true,false);
-  present=false;
-  tickWater(map,true,false);
-  assert.equal(writes,2);
+  const {waterFps,tickWater,createFireRedMapStyle}=PokeEco.GbaAssets;
+  assert(waterFps('pond')<waterFps('lake'));
+  assert(waterFps('lake')<waterFps('river'));
+  assert(waterFps('river')<waterFps('ocean'));
+  for(const kind of ['pond','lake','ocean','river','stream']){
+    assert(waterFps(kind,{windKmh:30})>waterFps(kind));
+    assert(waterFps(kind,{windGustKmh:150})<=6);
+    assert.equal(waterFps(kind,{rainMm:30}),waterFps(kind));
+  }
+  const style=createFireRedMapStyle('day',false,0);
+  assert.equal(style.layers.filter(l=>l.id.startsWith('fr-waves-')).length,4);
+  const {readFileSync}=require('node:fs');
+  const atlas=readFileSync(require.resolve('../assets/field/water-frames.png'));
+  assert.equal(atlas.readUInt32BE(16),8*16);
+  assert.equal(atlas.readUInt32BE(20),3*16);
+  tickWater({},false,false);
+  tickWater({},true,true);
 });
 test('berry growth sheets have indexed transparency and intact 16-pixel frames',()=>{
   const fs=require('node:fs');

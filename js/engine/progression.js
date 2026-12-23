@@ -370,6 +370,10 @@
     if(landed)log.landed++;
     if(quality>=.4/.84)log.casts++;
   }
-  global.PokeEco.Progression = { waiting, openMission, BOND_BATTLE, friendshipNews, rodPractice, completeEvolution, pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
+  function nurseFee(save){
+    const badges=Math.max(0,save.journey?.count||0);
+    return 2000+500*Math.min(4,Math.floor(badges/2));
+  }
+  global.PokeEco.Progression = { nurseFee, waiting, openMission, BOND_BATTLE, friendshipNews, rodPractice, completeEvolution, pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
     trainers, questRoles, waterGoals, roles, finishBattle, meet, queueContact, deliverContacts, CONTACT_DELAY_MS, mission, claimSurvey, nextUnlock, sync, addMessage, levelNews, reviewTarget, reportLevel, reportEvolutions, moneyAdvice, moneyTip };
 })(window);

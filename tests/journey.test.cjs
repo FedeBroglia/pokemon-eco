@@ -423,7 +423,7 @@ test('shallow water fades within 22 metres on both sides of an island, never on 
   assert.equal(alpha(113),0);
 });
 
-test('winter turf stays green, trees keep their bark, and banks sit behind sand and water',()=>{
+test('winter turf stays green, trees keep their bark, and foam sits over water without darkening grass',()=>{
   const G=PokeEco.Grass;
   const pixels=()=>({data:Uint8ClampedArray.from([115,205,164,255,56,144,48,255,136,88,48,255])});
   const summer=G.tint(pixels(),G.palette(172,43,'Summer')).data;
@@ -433,9 +433,32 @@ test('winter turf stays green, trees keep their bark, and banks sit behind sand 
   assert.notDeepEqual(winter.slice(4,7),summer.slice(4,7));
   assert.deepEqual(winter.slice(8),pixels().data.slice(8));
   const layers=PokeEco.GbaAssets.createFireRedMapStyle('day',false,0).layers.map(l=>l.id);
-  const bank=layers.indexOf('fr-grass-bank');
-  assert(bank>layers.indexOf('fr-landcover-grass') && bank<layers.indexOf('fr-landcover-sand'));
-  assert(bank<layers.indexOf('fr-water'));
+  assert(!layers.includes('fr-grass-bank'));
+  assert(layers.indexOf('fr-water-shore')>layers.indexOf('fr-waves-lake'));
+  const spring=G.tint(pixels(),G.palette(100,43,'Spring')).data;
+  assert(spring[1]-spring[0]>90 && spring[1]-spring[0]<summer[1]-summer[0]);
+  assert.deepEqual(spring.slice(8),pixels().data.slice(8));
+});
+
+test('Nurse visit fee scales every other badge and stops at eight',()=>{
+  assert.equal(P.nurseFee({}),2000);
+  assert.deepEqual(Array.from({length:10},(_,count)=>P.nurseFee({journey:{count}})),
+    [2000,2000,2500,2500,3000,3000,3500,3500,4000,4000]);
+});
+
+test('trainer losses are capped, charged once, and leave wild encounters free',()=>{
+  const battle={mode:'trainer',foeTeam:[{level:8},{level:12}],trainerNpc:{gym:{final:false}}};
+  const s={pokedollars:10000};
+  assert.deepEqual(Combat.trainerPrize(battle.foeTeam),{coins:300,balls:3});
+  assert.equal(Combat.trainerPenalty(s,battle),150);
+  assert.equal(Combat.trainerPenalty(s,{...battle,mode:'wild'}),0);
+  battle.trainerNpc.gym.final=true;
+  assert.equal(Combat.trainerPenalty(s,battle),300);
+  s.pokedollars=997;
+  assert.equal(Combat.settleTrainerLoss(s,battle),99);
+  Combat.settleTrainerLoss(s,battle);
+  assert.equal(s.pokedollars,898);
+  assert.equal(Combat.trainerPenalty({pokedollars:9},battle),0);
 });
 
 test('Pewter trainees have separate sheets with nine directional frames',()=>{

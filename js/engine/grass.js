@@ -20,8 +20,7 @@
   // Convert only vegetation hues. Keep water, stone, flowers and transparent pixels intact.
   function tint(frame,{w},shade=1){
     const d=frame.data,cache=new Map();
-    const [,summer,fall,winter]=w;
-    if(shade===1&&!summer&&!fall&&!winter)return frame;
+    const [spring,summer,fall,winter]=w;
     for(let i=0;i<d.length;i+=4){
       const r=d[i],g=d[i+1],b=d[i+2];
       if(!d[i+3]||g<=b+6||g<r-5||g-Math.min(r,b)<9)continue;
@@ -32,9 +31,9 @@
         const hue=high===g?120+60*(b-r)/delta:60*(g-b)/delta;
         if(hue<55||hue>160)continue;
         const l0=(high+low)/510;
-        const h=(hue-10*summer+(43-hue)*fall+(140+14*l0-hue)*winter)/60;
+        const h=(hue-6*spring-10*summer+(43-hue)*fall+(140+14*l0-hue)*winter)/60;
         const l=clamp(shade*(l0*(1-.09*winter)+.096*winter-.027*fall-.015*summer));
-        const saturation=clamp(delta/(255*(1-Math.abs(2*l0-1)))*(1+.25*summer-.38*winter)+.12*fall);
+        const saturation=clamp(delta/(255*(1-Math.abs(2*l0-1)))*(1+.15*spring+.25*summer-.38*winter)+.12*fall);
         const c=(1-Math.abs(2*l-1))*saturation,x=c*(1-Math.abs(h%2-1));
         rgb=(h<1?[c,x,0]:h<2?[x,c,0]:[0,c,x]).map(v=>Math.round(255*(v+l-c/2)));
         cache.set(key,rgb);
@@ -47,13 +46,13 @@
   function waterColors(lat){
     const cold=smooth(clamp((Math.abs(lat)-18)/48));
     const mix=(warm,cool)=>warm.map((v,i)=>Math.round(blend(v,cool[i],cold)));
-    return {deep:mix([20,159,198],[41,78,162]),shallow:mix([111,244,221],[100,207,224])};
+    return {deep:mix([20,159,198],[41,78,162]),shallow:mix([92,209,244],[104,194,239])};
   }
-  function tintWater(frame,lat){
+  function tintWater(frame,lat,contrast=1){
     const {deep}=waterColors(lat),d=frame.data;
     for(let i=0;i<d.length;i+=4){
       if(!d[i+3])continue;
-      const light=clamp((d[i+1]-123)/25);
+      const light=(d[i+1]-123)/25*contrast;
       d[i]=deep[0]+light*12;
       d[i+1]=deep[1]+light*22;
       d[i+2]=deep[2]+light*15;

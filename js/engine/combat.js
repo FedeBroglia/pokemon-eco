@@ -615,6 +615,24 @@
     return true;
   }
 
+  function trainerPrize(team){
+    const level=Math.max(5,Math.round(team.reduce((sum,m)=>sum+m.level,0)/team.length));
+    return {coins:120+level*18,balls:level>=16?4:level>=10?3:2};
+  }
+  function trainerPenalty(save,battle){
+    if(battle.mode!=='trainer' || !battle.trainerNpc || !battle.foeTeam?.length)return 0;
+    const rate=battle.trainerNpc.gym?.final?1:.5;
+    return Math.min(Math.floor(trainerPrize(battle.foeTeam).coins*rate),
+      Math.floor(Math.max(0,save.pokedollars||0)/10));
+  }
+  function settleTrainerLoss(save,battle){
+    if(battle.lossPaid===undefined){
+      battle.lossPaid=trainerPenalty(save,battle);
+      if(battle.lossPaid)save.pokedollars-=battle.lossPaid;
+    }
+    return battle.lossPaid;
+  }
+
   PokeEco.Combat = {
     swapMove, canUseMedicine, useMedicine,
     calcStats: calcStats,
@@ -622,7 +640,7 @@
     healPokemonFull: healPokemonFull,
     healPartyFull: healPartyFull,
     applyPassiveHpRegen: applyPassiveHpRegen,
-    getTypeEffectiveness: getTypeEffectiveness, trainerLevel, trainerDifficulty,
+    getTypeEffectiveness: getTypeEffectiveness, trainerLevel, trainerDifficulty, trainerPrize, trainerPenalty, settleTrainerLoss,
     ringPause, computeWildCatchBonus: computeWildCatchBonus,
     createBattleUnit: createBattleUnit,
     createWildBattleMon: createWildBattleMon,
