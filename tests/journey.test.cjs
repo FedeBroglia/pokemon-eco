@@ -12,6 +12,7 @@ function trainer(){
   s.party=[E.createStarterPokemon(1,{})];s.partnerUid=s.party[0].uid;
   return s;
 }
+  function receive(s){for(const m of s.pokenavInbox)if(m.starts)P.openMission(s,m);}
 test('Eight gyms require active minutes, fresh travel goals, training and unique wins',()=>{
   const s=trainer(),j=J.init(s);
   s.activeIdleSession={};J.tick(s,4000);assert.equal(j.seconds,0);
@@ -28,6 +29,7 @@ test('Eight gyms require active minutes, fresh travel goals, training and unique
     assert(J.tick(s,1));
     assert.equal(J.view(s).match.intro,true);
     assert(J.greet(s,J.view(s).match));
+    receive(s);
     for(const student of J.leaders[n][4]){
       if(!n){
         assert.equal(J.view(s).match,undefined);
@@ -41,6 +43,7 @@ test('Eight gyms require active minutes, fresh travel goals, training and unique
       const match=J.view(s).match;
       assert.equal(match.name,student[0]);
       assert(J.win(s,match));assert(!J.win(s,match));
+      receive(s);
     }
     for(const [key,num] of J.leaders[n][3])for(let k=0;k<num;k++)J.record(s,key,k+1);
     if(!n)for(let i=0;i<30;i++)J.tick(s,2);
@@ -76,13 +79,13 @@ test('ocean latitude is symmetric and warm and cold affinities are opposite',()=
 });
 test('Castform study cannot double pay, repeats only on a new successful day',()=>{
   const s=trainer(),observe=form=>M.observeCastform(s,{id:351,form});
-  observe('normal');observe('rain');
+  observe('normal');observe('rain');assert(!M.claimMissionReward(s,M.forecastStudy,'sun_stone'));receive(s);observe('rain');
   assert(!M.claimMissionReward(s,M.forecastStudy,'fire_stone'));
   assert(M.claimMissionReward(s,M.forecastStudy,'moon_stone'));
   assert(!M.claimMissionReward(s,M.forecastStudy,'sun_stone'));
   assert(!observe('sun'));
   s.forecastRollDay='yesterday';const random=Math.random;
-  try{Math.random=()=>.05;assert(observe('sun'));assert(observe('snow'));}
+  try{Math.random=()=>.05;assert(observe('sun'));receive(s);assert(observe('snow'));}
   finally{Math.random=random;}
   assert(M.claimMissionReward(s,M.forecastStudy,'sun_stone'));
   assert.equal(s.bag.moon_stone,1);assert.equal(s.bag.sun_stone,1);
@@ -150,6 +153,7 @@ test('Everstone gifts are per trainer, bound evolution follows two levels withou
 });
 test('a rage task persists and requires the exact target',()=>{
   const s=trainer();F.start(s,'oak');
+  receive(s);
   Object.assign(s.fieldJobs.oak,{key:'pacify',species:19,need:1,count:0});
   const id=F.current(s,'oak').id;
   F.record(s,'pacify',{job:id,id:21});F.record(s,'catch',{id:19});assert(!F.claim(s,'oak',id));
@@ -171,10 +175,12 @@ test('Brock requires a fresh wild victory, then a fresh level and practice after
   assert.match(intro.story,/Oak/);
   J.greet(s,intro);
   assert.equal(J.view(s).match,undefined);
+  J.record(s,'wild');assert.equal(J.view(s).match,undefined);receive(s);
   J.record(s,'wild');J.record(s,'level');
   const cam=J.view(s).match;
   assert.equal(cam.name,'Cam');J.win(s,cam);
   assert(!J.win(s,cam));
+  receive(s);
   s.activeIdleSession={};J.tick(s,2);delete s.activeIdleSession;
   assert.equal(j.practiceLeft,180);
   for(let i=0;i<90;i++)J.tick(s,2);

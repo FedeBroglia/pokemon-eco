@@ -14,6 +14,7 @@
   }
   function markRead(save, message) {
     if (!message || message.read || !save.pokenavInbox.includes(message)) return false;
+    P.Progression.openMission(save,message);
     message.read = true;
     return true;
   }
@@ -45,7 +46,7 @@
   function readThread(state, kind) {
     let changed = false;
     for (const m of state.pokenavInbox) {
-      if (!m.read && contactOf(m) === kind) { m.read = true; changed = true; }
+      if (!m.read && contactOf(m)===kind && markRead(state,m))changed=true;
     }
     return changed;
   }
@@ -188,6 +189,17 @@
       }
     }
 
+    function syncRewards(){
+      const s=getState();
+      if(!s?.started)return;
+      const tab=document.querySelector('[data-pnav="missions"]');
+      const ready=new Set(['oak',...Object.keys(s.contacts||{})].filter(kind=>tasks(kind).ready));
+      tab?.classList.toggle('new-content',ready.size>0);
+      for(const tile of grid.querySelectorAll('[data-contact]')){
+        tile.classList.toggle('has-reward',ready.has(tile.dataset.contact));
+      }
+      $('thread-missions').classList.toggle('new-content',ready.has(current));
+    }
     function tasks(kind) {
       const state = getState();
       if (kind === 'oak') {
@@ -196,11 +208,16 @@
         if(lesson)active.push({readyToClaim:lesson.ready});
         const task=Progression.mission(state,'oak');
         if(task)active.push({readyToClaim:task.ready});
-        return { active, ready: active.some(e => e.readyToClaim) };
+        const certificate=state.battleKit&&['Kanto','Johto','Hoenn'].some((name,i)=>{
+          if(state.surveys?.['regional_'+name])return false;
+          const low=[1,152,252][i],high=[151,251,386][i];
+          return Data.SPECIES_LIST.every(sp=>sp.id<low||sp.id>high||state.pokedex?.[sp.id]?.caught||P.FieldRules.paused(sp.id)||P.FieldRules.reserved(sp.id));
+        });
+        return {active,ready:certificate||active.some(e=>e.readyToClaim)};
       }
       if(kind==='leader_'+state.journey?.count)return {active:[P.Journey.view(state)],ready:false};
       const m = Progression.mission(state, kind);
-      return { active: m ? [m] : [], ready: m?.ready };
+      return { active: m ? [m] : [], ready: m?.ready&&!m.blocked };
     }
     function renderGrid() {
       const state = getState();
@@ -218,12 +235,13 @@
         portrait(tile, kind);
         tile.appendChild(element('strong', '', nameOf(kind)));
         if (unread.has(kind)) {
-          const badge = element('span', 'contact-count', '•');
+          const badge = element('span', 'contact-count', String(unread.get(kind)));
           badge.setAttribute('aria-label', 'Unread chat');
           tile.appendChild(badge);
         }
         const t = tasks(kind);
-        if (t.active.length) tile.appendChild(element('small', t.ready ? 'is-ready' : '', t.ready ? 'Reward ready' : 'Mission active'));
+        tile.classList.toggle('has-reward',!!t.ready);
+        if (t.active.length) tile.appendChild(element('small', t.ready ? 'is-ready' : '', t.ready ? 'Reward ready' : t.active.some(a=>Progression.waiting(state,a.id))?'New mission':'Mission active'));
       }
     }
 
@@ -260,9 +278,9 @@
       const specimen = Data.ITEMS[attachment.item];
       if (!sp && !specimen) return;
       const image = element('img','field-photo' + (attachment.silhouette ? ' mystery-photo' : ''));
-      const specimenPhoto = current==='fossil_maniac' && ['old_amber','dome_fossil'].includes(attachment.item);
+      const specimenPhoto = !attachment.qty && current==='fossil_maniac' && ['old_amber','dome_fossil'].includes(attachment.item);
       if (specimenPhoto) image.classList.add('specimen-photo');
-      const item = specimenPhoto ? 'assets/specimens/'+attachment.item+'.png' : specimen && (specimen.art || GbaAssets.getItemIconUrl(specimen.id));
+      const item = specimenPhoto ? 'assets/specimens/'+attachment.item+'.png' : specimen && ((!attachment.qty && specimen.art) || GbaAssets.getItemIconUrl(specimen.id));
       image.alt = item ? Data.ITEMS[attachment.item].name : attachment.silhouette ? 'Pokémon silhouette' : sp.name;
       image.src = item || Data.getFallbackSpriteUrl(sp.id,false);
       image.loading = 'lazy';
@@ -272,7 +290,14 @@
           image.src=GbaAssets.getItemIconUrl(specimen.id);
         } else image.remove();
       };
-      card.appendChild(image);
+      if(sp)image.classList.add('species-photo');
+      if(attachment.qty&&specimen){
+        const qty=attachment.qty;
+        const plural=specimen.name.endsWith('Berry')?specimen.name.slice(0,-1)+'ies':specimen.name+'s';
+        const group=element('span','reward-item');
+        group.append(image,element('span','',qty===1?'You received one '+specimen.name+'.':'You received '+qty+' '+plural+'.'));
+        card.append(group);
+      }else card.append(image);
     }
     // Old saves predate explicit assignment IDs. Resolve their original invitations too.
     function assignedMission(m) {
@@ -461,7 +486,7 @@
             save();
           open(current,note);
           }
-        },'primary-btn'));
+        },stage.last?'primary-btn new-content':'primary-btn'));
       }
 
       if (m.completed) card.prepend(element('strong', 'thread-caption', 'Mission complete'));
@@ -526,6 +551,8 @@
     function deliverIncoming() {
       clearTimeout(timer);
       if (!incoming.length || pending !== incoming[0]) return;
+      if(thread.hidden||!thread.getClientRects().length){endTyping();return;}
+      if(document.hidden){timer=setTimeout(deliverIncoming,600);return;}
       if(advancePart()){
         timer=setTimeout(deliverIncoming,1150);
         return;
@@ -713,13 +740,13 @@
         if(!Progression.claimRod(state,m.id)) return;
         Progression.addMessage(state,'claimed_'+m.id,state.contacts[role],m.reward,
           'You’ve earned my trust. Take the '+m.reward+' and these five lures. Let me know what bites!',
-          {contact:role,completed:m.id,assignment:Progression.mission(state,role)?.id});
+          {contact:role,completed:m.id,starts:Progression.mission(state,role)?.id,assignment:Progression.mission(state,role)?.id,
+            attachments:[{item:m.id,qty:1},{item:'fishing_lure',qty:5}]});
       } else {
         if(m.blocked) return showToast('Hatch an egg first. I’ll save your reward!');
         if(!P.FieldJobs.claim(state,role,m.id)) return;
       }
       Progression.sync(state);
-      if(current===role && view==='missions')readThread(state,role);
       save(); refreshProfile(); refresh();
       showToast(m.reward==='Next stage'?'Next stage unlocked!':'Received '+m.reward+(role==='fisherman'?' and five lures':'')+'!');
     }
@@ -731,11 +758,20 @@
     }
     // Both PokéNav entry points use the same cards. Only the contact filter differs.
     function missionCard(list, {id, giver, title, detail, progress, label, action, completed}) {
+      const state=getState();
+      const invite=id==="gym_0"&&!state.journey?.met&&state.pokenavInbox.find(m=>m.brockInvite&&!m.read);
+      if(!completed && (invite || Progression.waiting(state,id))){
+        const mail=invite||state.pokenavInbox.find(m=>m.id===state.missionMail[id]);
+        progress='';label=mail?'Read message':'Message on the way';
+        detail='Read the invitation to start this mission.';
+        action=mail?()=>{if(pending)return;openInbox();open(contactOf(mail),mail);}:null;
+      }
       const card = action ? button('', action, 'review-mission')
         : element(completed ? 'button' : 'article', 'review-mission');
       card.dataset.mission = id;
       if(giver?.endsWith(' · Main mission'))card.classList.add('main-mission');
-      if(action&&/claim|finish|collect|receive/i.test(label||''))card.classList.add('reward-ready');
+      const ready=action && /^(claim|finish research|collect|receive|unlock |start next stage)/i.test(label||'');
+      if(ready)card.classList.add('reward-ready');
       if (completed) {
         card.type = 'button';
         card.disabled = true;
@@ -745,7 +781,7 @@
       heading.append(element('strong','',title),element('small','',giver));
       card.append(heading, P.TypeIcons.inText(element('span','',detail)));
       if (progress) card.appendChild(P.TypeIcons.inText(element('span','mission-progress',progress)));
-      if (label || completed) card.appendChild(element('strong','mission-cta',completed ? 'Completed' : label));
+      if (label || completed) card.appendChild(element('strong',ready?'mission-cta new-content':'mission-cta',completed ? 'Completed' : label));
       list.appendChild(card);
     }
     function missionList(list, kind = null, inline = false) {
@@ -763,7 +799,7 @@
             }
           }:null});
       }
-      if(!kind||kind==='leader_'+state.journey?.count){
+      if(!kind||kind==='leader_'+state.journey?.count||(kind==='oak'&&!state.journey?.count&&!state.journey?.met)){
         const gym=P.Journey.view(state);
         missionCard(list,{...gym,action:gym.match?()=>P.meetGym(gym.match):null});
       }
@@ -774,7 +810,7 @@
         if (!m) continue;
         missionCard(list, {
           id:m.id, giver:nameOf(role)+(['fisherman','fossil_maniac'].includes(role)?' · Main mission':' · Sidequest'), title:m.title || rodTitle(m.id),
-          detail:m.detail || requests[m.id], progress:m.progress, label:m.key==='pacify'&&!m.ready?'Meet nearby':m.blocked?'Egg slots full · Hatch one first':m.ready ? (m.reward==='Next stage'?'Start next stage':'Claim '+m.reward) : 'Ask about progress',
+          detail:m.detail || requests[m.id], progress:m.progress, label:m.key==='pacify'&&!m.ready?'Meet nearby':m.blocked?'Egg slots full · Hatch one first':m.ready ? (m.reward==='Next stage'?'Start next stage':'Collect rewards') : 'Ask about progress',
           action() {
             if(m.key==='pacify'&&!m.ready)return P.meetAngry(m);
             if(m.ready) return takeMission(role,m,refresh);
@@ -809,7 +845,7 @@
             missionCard(list,{...card,progress:progress+' · Choose one stone'});
             const actions=element('span','stone-choice');
             for(const stone of ['sun_stone','moon_stone']){
-              const choice=button(Data.ITEMS[stone].name,()=>{if(pending||!choice.isConnected)return;if(finishResearch(def.id,stone))refresh();},'primary-btn');
+              const choice=button(Data.ITEMS[stone].name,()=>{if(pending||!choice.isConnected)return;if(finishResearch(def.id,stone))refresh();},'primary-btn new-content');
               choice.insertAdjacentHTML('afterbegin',itemIconImg(stone,22));
               actions.append(choice);
             }
@@ -874,6 +910,11 @@
       const t = tasks(current);
       const mission = view === 'missions', lookup = view === 'species';
       $('thread-name').textContent = nameOf(current);
+      const avatar=$('chat-avatar');
+      if(avatar.dataset.contact!==current){
+        avatar.replaceChildren();avatar.dataset.contact=current;portrait(avatar,current);
+      }
+      $('thread-missions').classList.toggle('new-content',!!t.ready);
       $('thread-missions').textContent = t.ready?'Claim reward':t.active.length?'Mission · '+t.active.length:'Missions';
       renderActions();
       if (lookup) return;
@@ -884,6 +925,7 @@
         return;
       }
       const all = recentMessages(getState().pokenavInbox,current,target)
+        .filter(m=>!inDex()||m.read)
         .filter(m=>!incoming.length || m===pending || !incoming.includes(m));
       if (target) limit = Math.max(limit, all.indexOf(target) + 1);
       if (all.length > limit) {
@@ -921,14 +963,15 @@
         const fossil=current==='fossil_maniac' && Data.ITEMS[msg.attachment?.item]?.category==='fossil';
         const textParts=(fossil?0:msg.leadReplies?.length||0)+1;
         const visible=msg===pending?delivered:Infinity;
-        if(msg===pending)partCount=textParts+photos.length+Number(!!offer);
+        const count=Number(photos.length>0);
+        if(msg===pending)partCount=textParts+count+Number(!!offer);
         const card=bubble(msg,latestSurvey,!!offer);
-        for(let i=0;i<photos.length && visible>textParts+i;i++){
+        if(photos.length && visible>textParts){
           const tray=element('article','thread-bubble reward-tray');
-          photo(tray,photos[i]);
+          for(const image of photos)photo(tray,image);
           if(tray.childElementCount)log.append(tray);
         }
-        if(offer && visible>textParts+photos.length)log.appendChild(offer);
+        if(offer && visible>textParts+count)log.appendChild(offer);
         if(msg===pending)typingBubble();
         if(msg===target)focus=card;
       }
@@ -984,7 +1027,7 @@
           return;
         }
       }
-      if (readThread(getState(), kind)) {
+      if (!missions && !inDex() && readThread(getState(), kind)) {
         if (!missions) messageTick();
         trimHistory(getState(),kind);
         save();
@@ -1046,7 +1089,7 @@
       }
     };
     return {
-      portrait,
+      portrait, syncRewards,
       receive(message) {
         if (!current || thread.hidden || view!=='messages' || !thread.getClientRects().length ||
             contactOf(message)!==current) return false;
@@ -1074,10 +1117,10 @@
           log.scrollTop = scroll;
         }
       },
-      preview(m) {
 
-        open(contactOf(m), m);
-      },
+
+
+
       fromDex(sp) {
         const card = $('dex-detail-modal').querySelector('.dex-detail-card');
         card.classList.add('consulting-oak');

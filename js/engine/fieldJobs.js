@@ -125,27 +125,27 @@
       if(!wait||wait.due>Date.now()||jobs[role])return false;
       const next=jobs[role]=issue(s,role,wait.previous);
       delete s.jobWait[role];
-      if(next)P.Progression.addMessage(s,'task_'+next.id,s.contacts[role],next.title,next.detail,{contact:role,assignment:next.id});
+      if(next)P.Progression.addMessage(s,'task_'+next.id,s.contacts[role],next.title,next.detail,{contact:role,starts:next.id,assignment:next.id});
       return true;
     }
     const job=jobs[role]=issue(s,role);
     if(role==='bug_catcher' && notify) restorePage(s,job);
     friendship(s,s.party?.find(m=>m.uid===s.partnerUid)||s.party?.[0]);
-    if(notify) P.Progression.addMessage(s,'task_'+job.id,s.contacts[role],job.title,job.detail,{contact:role,assignment:job.id});
+    if(notify) P.Progression.addMessage(s,'task_'+job.id,s.contacts[role],job.title,job.detail,{contact:role,starts:job.id,assignment:job.id});
     return true;
   }
   function current(s,role) {
     const j=s.fieldJobs?.[role];
     if(!j) return null;
     const detail=j.key==='baby'?j.detail.replace('Catch or hatch','Hatch'):j.detail;
-    return {...j,detail,ready:j.count>=j.need,progress:j.count+'/'+j.need+' · '+j.reward,
+    return {...j,detail,ready:!P.Progression.waiting(s,j.id)&&j.count>=j.need,progress:j.count+'/'+j.need+' · '+j.reward,
       blocked:j.egg && (s.eggs?.length||0)>=6};
   }
   function record(s,event,o={}) {
     const sp=Data.SPECIES_BY_ID[o.id], bug=sp?.types.includes('Bug');
     const caught=event==='catch';
     for(const j of Object.values(s.fieldJobs||{})) {
-      if(!j || j.count>=j.need) continue;
+      if(!j || P.Progression.waiting(s,j.id) || j.count>=j.need) continue;
       const key=j.key;
       if(key==='study'){
         if(event==='catch'){j.samples=(j.samples||0)+1;if(j.samples<3)continue;}
@@ -220,7 +220,7 @@
       role==='caretaker'?'Thank you for looking after them! Your reward is here — '+j.reward+'!':
       j.stage===3?'You found the '+j.reward+'! Bring it to me in the field to revive it.':'Excellent fieldwork! I have a new lead.';
     P.Progression.addMessage(s,'finished_'+id,s.contacts[role],j.title,note,
-      {contact:role,completed:id,attachments:Object.keys(j.items).map(item=>({item})),assignment:next?.id});
+      {contact:role,completed:id,attachments:Object.keys(j.items).map(item=>({item,qty:j.items[item]})),starts:next?.id,assignment:next?.id});
     balance(s);
     return true;
   }

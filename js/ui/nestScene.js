@@ -22,7 +22,7 @@
 
   // Offsets in metres. Each tuft has its own ground anchor, perspective and
   // depth order. Only the centre is a tab stop. Every tuft opens the same nest.
-  const offsets=[[0,0],[-3.6,.5],[3.5,-.4],[-2,3.6],[1.7,3.1],[-1.5,-3.3],[2.3,-3.7]];
+  const offsets=[[0,0],[-5.8,.8],[5.6,-.6],[-3.2,5.8],[2.7,5],[-2.4,-5.3],[3.7,-5.9]];
   function sway(tuft){
     tuft.style.setProperty('--sway-time',(2+Math.random()*2.5)+'s');
     tuft.style.setProperty('--sway-phase',(-Math.random()*4)+'s');
@@ -31,8 +31,8 @@
     if(patch.childElementCount)return;
     offsets.forEach(([x,y],index)=>{
       const tuft=document.createElement('i');
-      tuft.style.left=(50+x*9)+'%';
-      tuft.style.bottom=(35+y*8)+'%';
+      tuft.style.left=(50+x*5.6)+'%';
+      tuft.style.bottom=(35+y*5)+'%';
       if(index%2)tuft.style.scale='-1 1';
       tuft.style.zIndex=String(Math.round(50-y*10));
       sway(tuft);
@@ -46,10 +46,12 @@
       activate:()=>parts.forEach(({marker})=>{
         const el=marker.getElement();
         el.classList.add('nest-active');
+        el.inert=true;
+        el.firstElementChild.disabled=true;
         el.firstElementChild.setAttribute('aria-label','Rustling grass nest');
       })
     };
-    const onClick=()=>interact(n,group);
+    const onClick=()=>{if(!n.active)interact(n,group);};
     const parts=group.parts=offsets.map(([x,y],i)=>{
       const lat=n.lat+y/111320,lon=n.lon+x/(111320*Math.max(.01,Math.cos(n.lat*Math.PI/180)));
       const html='<button type="button" class="nest-patch" aria-label="Grass nest"'+(i?' tabindex="-1"':'')+'><i></i></button>';

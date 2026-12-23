@@ -180,6 +180,7 @@ test('Forecast changes one species, with four battle and ground forms and one re
       exists(PmdSprites.getSheetUrl(s.fieldId||351,'Walk',shiny));
     }
     Missions.observeCastform(state,s);
+    for(const m of state.pokenavInbox)if(m.starts)PokeEco.Progression.openMission(state,m);
     assert.equal(Missions.observeCastform(state,s),false);
   }
   assert.equal(state.missions.active.length,1);

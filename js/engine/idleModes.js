@@ -415,6 +415,7 @@
             caughtAt: new Date().toLocaleDateString(),
             caughtArea: (enc.routeEnv && enc.routeEnv.areaName) || envNow.areaName || 'Auto-Catch Route',
             caughtPlaceName: (enc.routeEnv && enc.routeEnv.areaName) || envNow.areaName || 'the wild',
+            caughtSpecies:sp.name,caughtRegion:(enc.routeEnv||envNow).catchRegion||'',caughtCountry:(enc.routeEnv||envNow).catchCountry||'',
             caughtBehavior: 'caught via Auto-Catch',
             caughtBiome: (enc.routeEnv && enc.routeEnv.biome) || envNow.biome,
             caughtWeather: envNow.weatherLabel,

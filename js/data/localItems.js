@@ -22,6 +22,7 @@ window.PokeEco.LocalItemIcons = {
   "safari_ball": "assets/items/safari_ball.png",
   "master_ball": "assets/items/master_ball.png",
   "razz_berry": "assets/items/razz_berry.png",
+    "nanab_berry": "assets/items/nanab_berry.png",
   "pinap_berry": "assets/items/pinap_berry.png",
   "poffin": "assets/items/poffin_case.png",
   "silver_berry": "assets/items/bluk_berry.png",

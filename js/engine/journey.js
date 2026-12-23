@@ -40,6 +40,7 @@
     if(!s?.started) return;
     const j=init(s);
     if(j.count>=8)return;
+    if(P.Progression.waiting?.(s,'gym_'+j.count))return;
     if(event==='field'){
       if(!id||j.fields.includes(id)||j.fields.length>=8)return;
       j.fields.push(id);
@@ -51,6 +52,7 @@
   }
   function tick(s,seconds){
     const j=init(s);
+    if(P.Progression.waiting?.(s,'gym_'+j.count))return false;
     if(j.active && j.count===0 && j.met && j.practiceLeft>0 && !s.activeIdleSession && s.started){
       j.practiceLeft=Math.max(0,j.practiceLeft-Math.min(2,Math.max(0,seconds)));
       return j.practiceLeft===0;
@@ -63,7 +65,9 @@
     j.stats={};j.fields=[];
     if(j.count===2 && (s.raisedEvolution||s.pokenavInbox?.some(m=>m.completedEvolution)))j.stats.evolve=1;
     const [name,badge,body]=leaders[j.count];
-    P.Progression.addMessage(s,'gym_intro_'+j.count,'PokéNav Reports',badge+' Badge',name+' wants to meet you! Look nearby or open Missions for a meeting.',{contact:'reports'});
+    if(!j.count)P.Progression.addMessage(s,'gym_intro_0','Professor Oak','Meet Brock',
+      'I’ve asked my friend Brock, the Pewter Gym Leader, to help you learn to battle. Shall I send him over?',{contact:'oak',assignment:'gym_0',brockInvite:true});
+    else P.Progression.addMessage(s,'gym_intro_'+j.count,'PokéNav Reports',badge+' Badge',name+' wants to meet you! Look nearby or open Missions for a meeting.',{contact:'reports'});
     return true;
   }
   function boulderLesson(j,card,students,team){
@@ -97,7 +101,8 @@
     const details=list.map(r=>r.label+' '+r.value+'/'+r.n).join(' · ');
     if(!j.active)return {...card,detail:j.count?'Explore for an hour and complete any two goals.':'Complete a battle and register five species to meet Brock.',
       progress:Math.min(j.count?60:10,Math.floor(j.seconds/60))+'/'+(j.count?60:10)+' min of play · '+(j.count?details:P.Progression.caught(s)+'/5 species · '+(s.battleKit?'Battle complete':'Battle needed'))};
-    if(!j.met)return {...card,detail:'Meet '+name+' to start training for the '+badge+' Badge.',label:'Meet '+name,match:{intro:true,id:j.count+'-intro',name,leader:name,story,roster:team}};
+    if(P.Progression.waiting?.(s,card.id))return {...card,detail:'Read your training notes on PokéNav.'};
+    if(!j.met)return {...card,detail:'Meet '+name+' to start training for the '+badge+' Badge.',label:j.count?'Meet '+name:'Accept · Meet Brock',match:{intro:true,id:j.count+'-intro',name,leader:name,story,roster:team}};
     if(!j.count)return boulderLesson(j,card,students,team);
     const ready=met(list)===list.length;
     const student=students[j.trainee];
@@ -114,7 +119,7 @@
     j.met=true;
     const role='leader_'+j.count;
     (s.contacts||={})[role]=match.name;
-    P.Progression.addMessage(s,role+'_plan',match.name,'Gym training',j.count?match.story:view(s).detail,{contact:role,assignment:'gym_'+j.count});
+    P.Progression.addMessage(s,role+'_plan',match.name,'Gym training',j.count?match.story:view(s).detail,{contact:role,starts:'gym_'+j.count,assignment:'gym_'+j.count});
     return true;
   }
   function win(s,match){
@@ -128,7 +133,7 @@
         j.practiceLeft=j.trainee===1?180:60;
         const lesson=view(s);
         P.Progression.addMessage(s,'brock_practice_'+j.trainee,name,'Boulder Badge',lesson.detail,
-          {contact:'leader_0',assignment:lesson.id});
+          {contact:'leader_0',starts:lesson.id,assignment:lesson.id});
         return j.trainee===1?'That was fun! I’ll tell Brock. Take a few minutes to train before you meet Leah.':
           'You’ve earned a shot at Brock. Check your moves and give your team a breather first!';
       }

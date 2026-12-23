@@ -188,3 +188,11 @@ Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `g
 - [ ] Give new idle activities a lesson and a frequency. Test both unlock surfaces, sessions in progress and legacy saves.
 - [ ] Check the three-sidequest limit across contacts and research. Confirm old progress resumes and main missions stay available.
 - [ ] Check fishing and HM camera handoffs, Run, grounded sprites, the battle health plate and Pokédex scroll containment on phone layouts.
+
+## Mission invitations, encounter feedback and item handoffs
+
+- [ ] Test unopened, delayed and partially typed mission mail, including a save and reload. Progress starts on reveal. Check the contact, Missions tab, inline claim, quantity, item icon and horizontal photo row. Preserve old progress.
+- [ ] Test a brand-new save and one with old Mart receipts. Compare the unlock table with Oak’s sample messages. Check the medicine meter, new capture berries, empty stock and a missed throw.
+- [ ] Check that the PokéNav preview opens RADAR with unread mail. Verify normal and developer visibility, Back then Exit, avatar and reward indicators, and reduced motion.
+- [ ] Check every HM tap, the Headbutt reveal, small encounter framing, sky during storms, bike distance, visitor signs, and automatic departure after introductions. Check that active grass passes taps through to the emerging Pokémon.
+- [ ] Confirm generation headings, caught and seen states, and the recorded region and country on newly caught Pokémon. Never invent a location for an old save.

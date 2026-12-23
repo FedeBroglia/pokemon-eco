@@ -367,6 +367,10 @@ test('Fisherman requires a battle contact, distinct Water species and total entr
   assert.equal(save.pokedollars, 100000);
 });
 
+function readInvites(s){
+  Progression.deliverContacts(s,Infinity);
+  for(const m of s.pokenavInbox)if(m.starts)PokeEco.Mail.markRead(s,m);
+}
 test('Bug requests start after meeting the trainer, persist and pay once', t => {
   t.mock.method(Math,'random',()=>0);
   const s=dexSave(12);
@@ -377,6 +381,9 @@ test('Bug requests start after meeting the trainer, persist and pay once', t => 
   assert.deepEqual(Progression.mission(JSON.parse(JSON.stringify(s)),'bug_catcher'),j);
   PokeEco.Storage.recordDex(s,j.species,{caught:true});
   assert.equal(Progression.claimSurvey(s,j.id),false);
+  PokeEco.Storage.recordDex(s,j.species,{caught:true,wild:true});
+  assert.equal(s.fieldJobs.bug_catcher.count,0);
+  readInvites(s);
   PokeEco.Storage.recordDex(s,j.species,{caught:true,wild:true});
   const balls=s.bag.poke_ball||0;
   assert.equal(Progression.claimSurvey(s,j.id),true);
@@ -390,14 +397,14 @@ test('Bug requests start after meeting the trainer, persist and pay once', t => 
 });
 
 test('Oak pays once per unlock across repeat catches, catch-up, inbox cleanup and reload', () => {
-  const save = dexSave(9);
+  const save = dexSave(19);
   const register = (id, caught) => PokeEco.Storage.recordDex(save, id, { caught });
-  register(10, false);
+  register(20, false);
   assert.ok(!save.bag.antidote);
-  register(10, true); register(10, true);
+  register(20, true); register(20, true);
   assert.equal(save.bag.antidote, 1);
   assert.equal(save.pokenavInbox.filter(m => m.id === 'gift_antidote').length, 1);
-  const old = dexSave(150);
+  const old = dexSave(160);
   const lures = old.bag.fishing_lure;
   assert.ok(Progression.sync(old));
   assert.equal(old.bag.fishing_lure, lures);
@@ -683,8 +690,8 @@ test('starter, first Water catch and repeated registration paths stay independen
   assert.deepEqual(s.pendingDiscoveries,[7,8,19]);
   for(const id of ['antidote','awakening','paralyze_heal']) {
     assert.equal(Progression.canBuy(s,id),false);
-    assert.equal(Progression.canBuy(dexSave(9),id),false);
-    assert.equal(Progression.canBuy(dexSave(10),id),true);
+    assert.equal(Progression.canBuy(dexSave(19),id),false);
+    assert.equal(Progression.canBuy(dexSave(20),id),true);
   }
 });
 
@@ -762,9 +769,9 @@ test('paralysis rolls one small-ring hold and Ice Beam freezes non-Ice targets',
   } finally {Math.random=rand;}
 });
 
-test('All opens with Field Gear first and Full Heal needs 75 entries',()=>{
+test('All opens with Field Gear first and Full Heal needs 85 entries',()=>{
   assert.deepEqual(Object.keys(PokeEco.Progression.pockets).slice(0,2),['all','field']);
-  for (const n of [10,40,74,75]) assert.equal(PokeEco.Progression.canBuy(dexSave(n),'full_heal'), n>=75);
+  for (const n of [10,40,84,85]) assert.equal(PokeEco.Progression.canBuy(dexSave(n),'full_heal'), n>=85);
 });
 test('season peaks switch hemispheres and blend continuously across calendar boundaries',()=>{
   const blend=(lat,day)=>Ecology.seasonBlend({lat,utcOffsetSec:0},new Date(day));
@@ -839,12 +846,12 @@ test('moves never auto-replace a full set, preserve benched PP, and survive relo
   Combat.healPokemonFull(mon);
   assert.equal(mon.moves[3].pp,mon.moves[3].maxPp);
 });
-test('legacy IV fields are inert and Honey Lure unlocks at 60',()=>{
+test('legacy IV fields are inert and Honey Lure unlocks at 70',()=>{
   const mon={speciesId:25,level:80};
   assert.deepEqual(Combat.calcStats(mon),Combat.calcStats({...mon,ivs:{hp:31,atk:1,def:31}}));
   const p=PokeEco.Progression;
-  for(const n of [15,30,39,40,59,60,61]) assert.equal(p.canBuy(dexSave(n),'honey_lure'),n>=60);
-  const s=dexSave(60);
+  for(const n of [15,30,39,40,60,69,70,71]) assert.equal(p.canBuy(dexSave(n),'honey_lure'),n>=70);
+  const s=dexSave(70);
   p.sync(s);
   p.sync(s);
   assert.equal(s.pokenavInbox.filter(m=>m.attachments?.some(a=>a.item==='honey_lure')).length,1);
@@ -1286,7 +1293,7 @@ test('generation boundaries and search restrict results without changing the cat
 });
 
 test('existing Oak receipts keep purchases available without duplicate gifts',()=>{
-  const s = dexSave(15);
+  const s = dexSave(20);
   s.dexGifts={great_ball:true,super_potion:true};
   assert.ok(Progression.canBuy(s,'great_ball'));
   assert.match(Progression.nextUnlock(s), /Super Repel/);
@@ -1311,12 +1318,14 @@ test('Old notebook progress carries over, including evolved species and complete
   const s=dexSave(11);
   s.contacts={bug_catcher:'Ali'};
   Progression.sync(s);
+  readInvites(s);
   assert.equal(s.fieldJobs.bug_catcher.count,2);
   PokeEco.Storage.recordDex(s,12,{caught:true});
   assert.ok(Progression.claimSurvey(s));
   const old=dexSave(386);
   Object.assign(old,{contacts:s.contacts,bugSurveyPage:20,bugSurveyCatches:30});
   Progression.sync(old);
+  readInvites(old);
   const job=Progression.mission(old,'bug_catcher');
   assert.ok(job.ready && job.items.poke_ball>=63 && job.items.lure_ball);
   assert.ok(Progression.claimSurvey(old,job.id));
@@ -1333,6 +1342,7 @@ test('Bug notebook counts only qualifying sizes, HMs and species and always pays
   Progression.meet(s,{kind:'bug_catcher',name:'Sam'});
   const add=(id,size,move)=>PokeEco.FieldJobs.record(s,'catch',{id,size,move});
   for(const [key,size,move] of [['large','XL'],['small','XS'],['tree',null,'cut'],['tree',null,'headbutt']]) {
+  readInvites(s);
     const j=s.fieldJobs.bug_catcher;
     Object.assign(j,{key,need:1});
     add(1,size,move);add(10,'M','rock_smash');
@@ -1345,6 +1355,7 @@ test('Bug notebook counts only qualifying sizes, HMs and species and always pays
   assert.ok(PokeEco.FieldJobs.start(s,'bug_catcher'));
   }
   for(let i=0;i<24;i++){
+  readInvites(s);
     const j=s.fieldJobs.bug_catcher;
     assert.ok(j.items.poke_ball>=2*j.need+3 && j.items.lure_ball);
     for(let k=0;k<j.need;k++) add(10+k%3);
@@ -1362,12 +1373,13 @@ test('Nursery tracks paired catches, gender, friendship and hatching and holds e
   s.contacts={caretaker:'Lia'};
   const {start,record,claim,friendship}=PokeEco.FieldJobs;
   start(s,'caretaker');
+  readInvites(s);
   const job=()=>s.fieldJobs.caretaker;
   const take=()=>{
     if(!claim(s,'caretaker',job().id))return false;
     assert.equal(job(),null);
     s.jobWait.caretaker.due=Date.now()-1;
-    return start(s,'caretaker');
+    const next=start(s,'caretaker');readInvites(s);return next;
   };
   Object.assign(job(),{key:'pair',need:2});
   for(const id of [1,2,1]) record(s,'catch',{id});
@@ -1406,6 +1418,7 @@ test('Fossil digs require four fresh stages each, grant one specimen and unlock 
   const role='fossil_maniac';
   for(const fossil of ['helix_fossil','dome_fossil','root_fossil','claw_fossil','old_amber']){
     for(const id of [7,74,27,0]){
+  readInvites(s);
       const j=current(s,role);
       assert.equal(j.count,0);
       assert.equal(claim(s,role,j.id),false);
@@ -1492,7 +1505,7 @@ test('unread badge groups messages by sender and idle hints belong to reports',(
 test('Oak attaches the correct item pictures to new unlocks and the first battle kit',()=>{
   const save=PokeEco.Storage.createDefaultSave();
   save.started=true;
-  for(let i=1;i<=10;i++)save.pokedex[i]={caught:1};
+  for(let i=1;i<=20;i++)save.pokedex[i]={caught:1};
   PokeEco.Progression.sync(save);
   for(const item of ['awakening','antidote','paralyze_heal'])
     assert.ok(save.pokenavInbox.some(m=>m.attachments?.some(a=>a.item===item)));
@@ -1565,6 +1578,7 @@ test('one contact can wait for a follow-up without blocking another one',()=>{
   const s=dexSave(0);
   s.contacts={caretaker:'Care',bug_catcher:'Ben'};
   PokeEco.FieldJobs.start(s,'bug_catcher');
+  readInvites(s);
   const j=s.fieldJobs.bug_catcher;
   j.count=j.need;
   assert.ok(PokeEco.FieldJobs.claim(s,'bug_catcher',j.id));
@@ -1606,6 +1620,7 @@ test('sidequest cap counts Castform, excludes story missions and resumes saved p
   jobs.balance(s);
   assert.equal(jobs.current(s,'caretaker'),null);
   assert.equal(jobs.sideCount(s),3);
+  readInvites(s);
   const j=s.fieldJobs.chef;
   j.count=j.need;
   assert.ok(jobs.claim(s,'chef',j.id));

@@ -553,6 +553,7 @@
       }
 
       if (this.thunderstorm) {
+        if(document.body.classList.contains('field-encounter') || document.getElementById('encounter-box')?.hidden===false){this.flashAlpha=0;return;}
         const now = Date.now();
         if (now >= this.nextFlashAt) {
           this.flashAlpha = 0.65;

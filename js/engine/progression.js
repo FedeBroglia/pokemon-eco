@@ -7,11 +7,11 @@
   };
   // The same allowlist gates the grid and the in-encounter purchase path.
   const stock = {
-    poke_ball: 0, great_ball: 30, ultra_ball: 110,
-    razz_berry: 0, pinap_berry: 0,
-    potion: 'battle', antidote: 10, awakening: 10, paralyze_heal: 10, super_potion: 20,
-    full_heal: 75, revive: 'battle', hyper_potion: 90, max_potion: 150,
-    fishing_lure: 'rod', fishing_lure_pack: 'rod', repel: 0, super_repel: 50, honey_lure: 60
+    poke_ball: 0, great_ball: 40, ultra_ball: 120,
+    razz_berry: 0, pinap_berry: 0, nanab_berry: 0,
+    potion: 'battle', antidote: 20, awakening: 20, paralyze_heal: 20, super_potion: 30,
+    full_heal: 85, revive: 'battle', hyper_potion: 100, max_potion: 160,
+    fishing_lure: 'rod', fishing_lure_pack: 'rod', repel: 0, super_repel: 60, honey_lure: 70
   };
   const rods = { old_rod: 1, good_rod: 30, super_rod: 75 };
   function caught(save) {
@@ -183,9 +183,33 @@
     return addMessage(save,'bond_'+mon.uid+'_'+level,save.contacts?.caretaker||'Traveling Caretaker',
       'Growing closer',news.join(' '),{contact:'caretaker',attachment:{species:mon.speciesId}});
   }
+  // Invitations may be in transit, typing or unread. Only their original
+  // delivery opens a mission; later progress reports never reset it.
+  function waiting(save,id){return Boolean(save.missionMail?.[id]);}
+  function invite(save,extra,messageId){
+    if(extra?.starts)(save.missionMail??={})[extra.starts]=messageId;
+  }
+  function openMission(save,m){
+    const id=m.starts;
+    if(!id || save.missionMail?.[id]!==m.id)return;
+    delete save.missionMail[id];
+    const job=Object.values(save.fieldJobs||{}).find(j=>j?.id===id);
+    const research=save.missions?.active?.find(inst=>inst.id===id);
+    const goal=job||research;
+    if(goal)goal.startedAt=Date.now();
+    if(job)job.acceptedBadge=save.journey?.count||0;
+    if(job?.key==='friend'){
+      const partner=save.party.find(mon=>mon.uid===save.partnerUid)||save.party[0];
+      job.partner=partner?.uid;job.bond=partner?.friendship??70;
+    }
+    if(research&&m.firstForm){
+      research.forms=[m.firstForm];research.progress.forms=1;
+    }
+  }
   function addMessage(save, id, sender, title, body, extra) {
     save.pokenavInbox ||= [];
     if (save.pokenavInbox.some(m => m.id === id)) return false;
+    invite(save,extra,id);
     save.pokenavInbox.unshift({ id, sender, title, body, date: global.PokeEco.Storage.getTodayKey(), read: false, ...extra });
     return true;
   }
@@ -201,6 +225,7 @@
   const CONTACT_DELAY_MS=30000;
   function queueContact(save,id,sender,title,body,extra) {
     const pending=save.pendingContacts ||= [];
+    invite(save,extra,id);
     if(!pending.some(m=>m.id===id)) pending.push({id,sender,title,body,extra,due:Date.now()+CONTACT_DELAY_MS});
   }
   function deliverContacts(save,now=Date.now()) {
@@ -226,7 +251,7 @@
     if(npc.kind==='bug_catcher') PokeEco.FieldJobs.start(save,npc.kind,false);
     queueContact(save, 'met_' + npc.kind, sender, 'New contact',
       npc.kind === 'fisherman' ? 'You can battle, I’ll give you that! Bring me news of the Water Pokémon you catch. I have a few more tricks to teach you.'
-        : 'That was SO close! I almost dropped my net! Wanna go bug hunting with me?', { contact: npc.kind, assignment: npc.kind === 'fisherman' ? 'old_rod' : mission(save,npc.kind)?.id });
+        : 'That was SO close! I almost dropped my net! Wanna go bug hunting with me?', { starts:npc.kind==='bug_catcher'?mission(save,npc.kind)?.id:undefined, contact: npc.kind, assignment: npc.kind === 'fisherman' ? 'old_rod' : mission(save,npc.kind)?.id });
     return true;
   }
 
@@ -250,7 +275,7 @@
     const reward = Data.ITEMS[id].name;
     const chapter = id==='good_rod'?[4,1]:id==='super_rod'?[9,3]:[0,0];
     const log=save.rodLog?.[id]||{landed:0,casts:0};
-    const ready = count>=need && registered>=total && log.landed>=chapter[0] && log.casts>=chapter[1];
+    const ready = !waiting(save,id) && count>=need && registered>=total && log.landed>=chapter[0] && log.casts>=chapter[1];
     const progress = type + ' species ' + Math.min(count, need) + '/' + need +
       (total ? ' · Pokédex ' + Math.min(registered, total) + '/' + total : '')+
       (chapter[0]?' · Hook Pokémon '+Math.min(log.landed,chapter[0])+'/'+chapter[0]+' · Great or better casts '+Math.min(log.casts,chapter[1])+'/'+chapter[1]:'');
@@ -321,11 +346,11 @@
     return (next[1] - n) + ' more ' + (next[1]-n === 1 ? 'entry' : 'entries') + ' for ' + names.join(', ') + ' · ' + n + '/' + next[1];
   }
   function rodPractice(s,landed,quality){
-    const id=nextRod(s);if(!id||id==="old_rod")return;
+    const id=nextRod(s);if(!id||waiting(s,id)||id==="old_rod")return;
     const log=((s.rodLog??={})[id]??={landed:0,casts:0});
     if(landed)log.landed++;
     if(quality>=.4/.84)log.casts++;
   }
-  global.PokeEco.Progression = { BOND_BATTLE, friendshipNews, rodPractice, completeEvolution, pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
+  global.PokeEco.Progression = { waiting, openMission, BOND_BATTLE, friendshipNews, rodPractice, completeEvolution, pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
     trainers, questRoles, waterGoals, roles, finishBattle, meet, queueContact, deliverContacts, CONTACT_DELAY_MS, mission, claimSurvey, nextUnlock, sync, addMessage, levelNews, reviewTarget, reportLevel, reportEvolutions, moneyAdvice, moneyTip };
 })(window);

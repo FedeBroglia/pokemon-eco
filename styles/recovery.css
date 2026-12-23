@@ -92,3 +92,53 @@ html:has(#dex-detail-modal:not([hidden])),body:has(#dex-detail-modal:not([hidden
   .ditto-reveal{animation:ditto-in .55s steps(6)}
   @keyframes ditto-in{0%{scale:.3;filter:brightness(6)}65%{scale:1.15}100%{scale:1;filter:none}}
 }
+/* One visual cue for unread mail and ready rewards. */
+@keyframes nav-notice {
+  from {background-color:#fff;color:#082548;border-color:#1565c0}
+  64% {color:#082548}
+  65% {color:#fff}
+  to {background-color:#1565c0;color:#fff;border-color:#fff}
+}
+:is(#pokenav-unread-dot,#pokenav-inbox-count,.contact-tile .contact-count,.has-reward .contact-picture,.new-content):not([hidden]){
+  background:#1565c0;color:white;border:2px solid #1565c0;
+  animation:nav-notice 1.1s ease-in-out infinite alternate;
+}
+.contact-tile .contact-count{font-size:13px}
+.review-mission .mission-cta.new-content{padding:5px 10px;border-radius:6px}
+@media(prefers-reduced-motion:reduce){
+  :is(#pokenav-unread-dot,#pokenav-inbox-count,.contact-tile .contact-count,.has-reward .contact-picture,.new-content):not([hidden]){animation:none}
+}
+@media(prefers-reduced-motion:no-preference){
+  img.visitor-sign{animation:story-bob .8s steps(5) infinite alternate}
+}
+@keyframes story-bob{to{translate:-50% -6px}}
+body:not(.dev-mode) :is(.pokenav-env-head,#area-info-env){display:none!important}
+#radar-tips:empty{display:none}
+#radar-tips{padding:6px;font-size:14px}
+#chat-avatar{width:35px;height:40px;flex:none;overflow:hidden;position:relative}
+#chat-avatar .contact-picture{width:94px;height:104px;transform-origin:top left;transform:scale(.375);background:none}
+#chat-avatar .contact-picture>canvas{height:94px}
+#nav-thread .thread-head strong{text-align:left;min-width:0;font-size:clamp(14px,4vw,18px)}
+#thread-missions{max-width:35%}
+#nav-thread .reward-tray{flex-flow:row nowrap;gap:10px;max-width:94%;width:fit-content;overflow-x:auto;scroll-snap-type:x proximity}
+.reward-tray>*{flex:none;scroll-snap-align:start}
+.reward-tray img.species-photo{width:100px;height:100px}
+.reward-tray .reward-item{display:flex;align-items:center;gap:7px;max-width:192px}
+.reward-item img{flex:none}
+.dex-generation-heading{grid-column:1/-1;text-align:center;margin:12px 0 3px;font-size:15px;display:flex;gap:10px;align-items:center}
+.dex-generation-heading::before,.dex-generation-heading::after{content:"";height:1px;background:#9eb6c7;flex:1}
+.dex-card.dex-seen .dex-card-spr.silhouette{filter:brightness(0);opacity:1}
+.dex-card.dex-unseen .dex-card-spr.silhouette{filter:brightness(0) invert(.65);opacity:1}
+.dev-group summary{cursor:pointer;font-size:14px}
+.dev-group .play-menu-stack{padding-block:5px}
+.dev-group :is(input[type=search],button,select){min-width:0;max-width:100%}
+.nest-active,.nest-active button.nest-patch:disabled{pointer-events:none!important}
+.nest-active button.nest-patch:disabled{opacity:1;filter:none}
+#field-move[data-kind=headbutt_tree] #move-drop.encounter img{width:100%;image-rendering:pixelated}
+#field-move[data-kind=headbutt_tree] #move-drop.encounter{z-index:3;animation:fall-from-tree 650ms ease-out both}
+@keyframes fall-from-tree{
+  from{transform:translate(0,-205%) scale(.55);opacity:0}
+  25%{opacity:1}
+  62%,100%{transform:translate(-50%,-100%)}
+  79%{transform:translate(-50%,-117%)}
+}

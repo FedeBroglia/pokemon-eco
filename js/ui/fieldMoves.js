@@ -113,13 +113,18 @@
       const s = current;
       if (!s || s.done || overlay.classList.contains('enc-arriving') || document.hidden) return;
       meter.children[s.hits++].classList.add('filled');
+      P.SoundFx?.playFieldMove(s.move.key);
       // Field moves use the capture ring to show remaining hits, with no timing penalty.
       ring.firstElementChild.style.transform='scale('+(1-s.hits/s.move.hits)+')';
       if (!reduced()) {
         const heavy = s.move.key==='rock_smash' || s.move.key==='dig';
         const shake = heavy ? 'translate(6px,-3px)' : 'rotate(10deg)';
         object.animate([{transform:'none'},{transform:shake},{transform:heavy?'translateX(-5px)':'rotate(-7deg)'},{transform:'none'}],180);
-        partner.animate([{transform:'none'},{transform:'translate(12%,-7%)'},{transform:'none'}],185);
+        s.lunge?.cancel();
+        s.lunge=partner.querySelector('img').animate([
+          {translate:'0 0'}, {translate:'-5% 2%',rotate:'-4deg',offset:.18},
+          {translate:'23% -15%',rotate:'7deg',offset:.49}, {translate:'0 0'}
+        ],{duration:205,easing:'ease-out'});
       }
       if (s.hits < s.move.hits) return;
       s.done = true;
@@ -127,7 +132,6 @@
       back.disabled = target.disabled = true;
       const result = s.commit();
       if (!result) return close();
-      P.SoundFx?.playFieldMove(s.move.key);
       if (['cut','rock_smash'].includes(s.move.key)) {
         const frames = document.createElement('span');
         frames.className = 'breaking-frames';
@@ -145,7 +149,7 @@
       }
       const enc = result.encounter;
       const item = result.item || result.treasure;
-      drop.className = result.type;
+      drop.className=enc?'encounter':result.type;
       if (result.type === 'coins') drop.textContent = '+' + result.coins + '₽';
       else if (enc || item) {
         const img = new Image();
@@ -153,15 +157,24 @@
         img.src = enc ? P.Data.getFallbackSpriteUrl(enc.speciesId,!!enc.shiny) : P.GbaAssets.getItemIconUrl(item.id);
         drop.append(img);
       }
-      timer = setTimeout(() => {
-        if(result.capture&&camera.handoff?.()){
+      function reveal(){
+        if(current!==s)return;
+        if(result.capture && camera.handoff?.()){
           current=null;overlay.hidden=true;
           result.capture();return;
         }
-        drop.hidden = false;
-        tip.textContent = enc ? 'A wild ' + enc.species.name + ' appeared!' : (result.text || 'Nothing here this time.');
-        timer = setTimeout(close,1250);
-      },reduced()?0:460);
+        drop.hidden=false;
+        tip.textContent=enc?'A wild '+enc.species.name+' appeared!':(result.text||'Nothing here this time.');
+        timer=setTimeout(close,1250);
+      }
+      if(enc && s.move.key==='headbutt' && !reduced()){
+        timer=setTimeout(()=>{
+          if(current!==s)return;
+          tip.textContent='A wild '+enc.species.name+' dropped down!';
+          drop.hidden=false;
+          timer=setTimeout(reveal,720);
+        },240);
+      }else timer=setTimeout(reveal,reduced()?0:460);
     }
     target.addEventListener('pointerdown', e => {
       if (!e.isPrimary || e.button!==0 || !current || current.done) return;

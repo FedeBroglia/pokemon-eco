@@ -127,6 +127,7 @@
         lure_ball: 0,
         love_ball: 0,
         level_ball: 0,
+        nanab_berry: 0,
         luxury_ball: 0,
         heal_ball: 0,
         safari_ball: 0,

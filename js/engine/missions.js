@@ -168,7 +168,7 @@
 
     ms.active.forEach(function (inst) {
       const def = REGISTRY[inst.id];
-      if (!def || !Array.isArray(def.steps)) return;
+      if (global.PokeEco.Progression?.waiting?.(state,inst.id)||!def || !Array.isArray(def.steps)) return;
       const wasComplete = isMissionComplete(inst);
       if (!inst.progress) inst.progress = {};
       const current = stageOf(inst)?.step;
@@ -286,6 +286,14 @@
     }
     const inst=startMission(state,forecastStudy);
     if (!inst || isMissionComplete(inst)) return false;
+    if(PokeEco.Progression.waiting(state,forecastStudy))return false;
+    if(!inst.forms && !inst.progress.forms){
+      const def=REGISTRY[forecastStudy];inst.startedAt=null;
+      PokeEco.Progression.addMessage(state,'forecast_invite_'+(state.forecastRounds||0),'Professor Oak',def.title,
+        'You’ve seen Castform! I’ve noted its shape for you. Can you spot it in another form when the weather changes?',
+        {contact:'oak',assignment:forecastStudy,starts:forecastStudy,firstForm:sp.form||'normal'});
+      return true;
+    }
     const forms=inst.forms ||= [];
     const form=sp.form || 'normal';
     if (forms.includes(form)) return false;

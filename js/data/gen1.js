@@ -479,6 +479,7 @@
     aim_berry:{id:'aim_berry',name:'Focus Berry',category:'berry',price:0,mult:1,pityOnEscape:2,desc:'Rewards precision. Nice, Great and Excellent throws get progressively stronger.'},
     chef_bait:{id:'chef_bait',name:'Chef’s Bait',category:'field',price:0,desc:'Add before casting to attract Pokémon instead of lost items.'},
     razz_berry:    { id: 'razz_berry',    name: 'Razz Berry',    category: 'berry', price: 150,  mult: 1.45, pityOnEscape: 2, desc: 'Calms wild Pokémon (×1.45 catch odds, +2% Pity on escape).' },
+    nanab_berry: {id:'nanab_berry',name:'Nanab Berry',category:'berry',price:150,mult:1,pityOnEscape:0,desc:'Calms a wild Pokémon so it attacks less often during capture.'},
     pinap_berry:   { id: 'pinap_berry',   name: 'Pinap Berry',   category: 'berry', price: 250,  mult: 1.0, xpMult: 1.5, pityOnEscape: 2, desc: 'Boosts Catch XP by +50% (+2% Pity on escape)!' },
     poffin:        { id: 'poffin',        name: 'Chef Poffin',   category: 'berry', price: 0,    mult: 1.25, calmTurns: 2, pityOnEscape: 3, desc: 'Chef treat! Prevents wild fleeing for 2 turns (+3% Pity) or feeds Partner for +18 Friendship.' },
     silver_berry:  { id: 'silver_berry',  name: 'Bluk Berry',  category: 'berry', price: 0,    mult: 1.60, pityOnEscape: 3, desc: 'Chef craft! Strong ×1.60 catch boost + adds +3% species Pity on escape.' },
