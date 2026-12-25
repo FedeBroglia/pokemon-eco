@@ -278,3 +278,21 @@ Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `g
 - [ ] Check green Caretaker and Nurse visit actions, price confirmation for paid visits and unchanged balances after cancellations.
 - [ ] In a disposable profile, reset from Trainer and finish the introduction. Verify that the map opens with the previous menus closed.
 - [ ] Confirm that explored tile squares start hidden, appear only with the developer toggle enabled and clear when Developer Mode ends. Tile discovery must continue while hidden.
+
+## Economy and progression checks
+
+- [ ] Verify that a new reward can be earned on an ordinary save. Test reloads, repeated claims and old saves. Keep optional costs out of the critical path.
+- [ ] For League tasks, check alternatives with an inland player, a nearly complete Pokédex and a broken streak. Test the actual leader roster, moves, level cap and HP at the badge before the fight.
+- [ ] For every field pool, resolve the low-badge evolution fallback before sampling. Exclude paused, egg-only and reserved species. Verify the resulting encounter exists.
+- [ ] Reconcile coins and inventory across opening, long and assisted economy simulations. Report skipped steps separately and test manual exchanges, idle XP and simultaneous egg deliveries.
+
+- [ ] Give each League a header palette. Keep each Gym’s original repeatable task independent from the main mission alternatives. Compare sequential difficulty with ordinary and prepared teams.
+- [ ] Check wipe fees against forfeits, free recovery with no cash, and permanent purchase receipts after reload. Gray unaffordable items without hiding the description.
+- [ ] Check catch controls during absorption, shakes, escape and disguise reveals. Validate new fishing sources against pool tags, tiny polygons, rivers, lakes and islands.
+
+## Encounter and field feedback
+
+- [ ] Check real objective gains across active missions, alternatives and Gym battles. Switching saves, reading mail and receiving a new objective should stay silent.
+- [ ] Compare the wild nameplate before and after FIGHT at phone and desktop widths. Show the registration icon only for caught wild species.
+- [ ] On a trainer wipe, check the single penalty, instant heal, rescue message and temporary nurse. Verify forfeits and wild battles separately.
+- [ ] Test nests with full spawn slots, offscreen pauses and older saves. Restart a populated save and verify the tutorial has no old occupants.

@@ -91,6 +91,11 @@ test('Full Kanto League, 8 badges, 16 trainees, 7 fresh checklists, read gates a
     assert.equal(s.contacts[role],gym.name);
     assert.equal(s.journey.count,idx+1);
   }
+  assert.equal(s.bag.master_ball,1);
+  s.bag.master_ball=0;
+  J.migrate(s);assert.equal(s.bag.master_ball,0);
+  delete s.journey.masterAward; // a completed save from before this update
+  J.migrate(s);J.migrate(s);assert.equal(s.bag.master_ball,1);
   assert(J.view(s).completed);assert(!J.currentMatch(s));assert(!J.question(s));
   const [kanto]=J.honors(s);
   assert.equal(kanto.slots.filter(x=>x.earned).length,8);
@@ -227,9 +232,9 @@ test('nest sample is repeatable, spaced and only interrupted by visibility or ex
   const s=trainer();s.bag.razz_berry=1;
   N.discover(s,spots,'2026-12-22',0);
   const n=s.nestHistory[spots[0].id],qty=n.left;
-  assert(qty>=5&&qty<=10);
+  assert(qty>=8&&qty<=12);
   assert(!N.tick(n,1,5000,true,()=>true));assert(N.feed(s,n,'razz_berry',1));assert(!N.feed(s,n,'razz_berry',1));
-  assert(!N.tick(n,2,3000,false,()=>true));assert.equal(n.delay,2500);
+  assert(!N.tick(n,2,3000,false,()=>true));assert.equal(n.delay,1500);
   assert(!N.tick(n,4000,3000,true,()=>false));assert.equal(n.left,qty);
   while(n.left)assert(N.tick(n,40000,50000,true,()=>true));
   N.discover(s,spots,'2026-12-22',40000);assert.equal(s.nestHistory[n.id].left,0);
@@ -741,4 +746,195 @@ test('Water animation clips to the player, retains islands and excludes distant 
   assert.ok(island.every(([x,y],i)=>Math.hypot(x-hole[i][0],y-hole[i][1])<1e-10));
   assert.ok(outer.every(([x,y])=>Math.hypot(x,y)*111320<180));
   assert.deepEqual(outer[0],outer.at(-1));
+});
+
+test('Farewell supplies are unique and a wiped team with balls still gets medical help',()=>{
+  const s=trainer();O.attach(s,true);s.bag={poke_ball:13};
+  for(let i=0;i<2;i++){O.stage(s,'farewell');O.stage(s,'free');}
+  assert.equal(s.bag.poke_ball,18);
+  s.party[0].hp=0;s.pokedollars=200;
+  assert(P.fieldAid(s));assert.equal(s.opening.nurse,'intro');assert(!P.fieldAid(s));
+  assert.equal(s.bag.poke_ball,18);
+});
+test('Research payouts survive saves, paid trades protect the last specimen and reject stale quotes',()=>{
+  let s=invitation();s.bag={leaf_stone:3};s.pokedollars=4000;
+  for(let i=1;i<=10;i++)s.pokedex[i]={caught:true};
+  const available=Math.floor(P.caught(s)/10);
+  assert.equal(P.researchBalance(s),0);
+  s.journey.count=1;assert.equal(P.researchBalance(s),available);
+  assert(P.exchangeMaterial(s,'linking_cord','',P.materialCost(s,'')));
+  s=JSON.parse(JSON.stringify(s));assert.equal(P.researchBalance(s),available-1);
+  assert(P.exchangeMaterial(s,'fire_stone','leaf_stone',P.materialCost(s,'leaf_stone')));
+  assert.equal(s.bag.leaf_stone,1);assert.equal(s.pokedollars,4000);
+  s.bag.leaf_stone++;assert.equal(P.materialCost(s,'leaf_stone'),null);
+  s.journey.count=4;const quote=P.materialCost(s,'leaf_stone');
+  assert(P.exchangeMaterial(s,'moon_stone','leaf_stone',quote));
+  assert(!P.exchangeMaterial(s,'moon_stone','leaf_stone',quote));
+  assert.equal(s.pokedollars,1000);assert.equal(s.bag.leaf_stone,1);
+  s.journey.favorsPaid=3;assert.equal(P.researchBalance(s),available);
+});
+test('Three simultaneous Care Centre stays have separate offers and only one offer per stay',()=>{
+  const s=invitation();s.journey.count=5;
+  for(const uid of ['a','b','c']){
+    const stay={mon:{speciesId:1,uid},returned:true,eggEligible:true,startedAt:1000};
+    assert(P.nurseryOffer(s,stay));assert(!P.nurseryOffer(s,stay));
+  }
+  assert.equal(s.pokenavInbox.filter(m=>m.nurseryEgg).length,3);
+  const m=s.party[0];assert.equal(P.carePrice(s,m,true)-P.carePrice(s,m),3000);
+});
+test('League guests and cumulative goals respect assignment and completion',()=>{
+  const s=invitation();next(s);J.greet(s,J.currentMatch(s));
+  const j=s.journey;j.step=2;
+  assert(!J.trainingEncounter(s,{biome:'park'},()=>0));receive(s);
+  assert(!J.trainingEncounter(s,{onWater:true},()=>0));
+  assert(J.trainingEncounter(s,{biome:'park'},()=>0));
+  j.count=5;j.step=2;j.stats={};j.practice=0;
+  for(let i=0;i<19;i++){J.record(s,'throw',{grade:2});J.record(s,'throw',{grade:0});}
+  assert(!J.view(s).ready);J.record(s,'throw',{grade:3});assert(J.view(s).ready);
+  assert.equal(j.practice,20);
+});
+test('Misty is possible inland and duplicate catches count only once on the alternate road',()=>{
+  const s=invitation();next(s);J.greet(s,J.currentMatch(s));receive(s);
+  const j=s.journey;Object.assign(j,{count:1,step:2,stats:{}});
+  for(let i=0;i<16;i++)J.record(s,'feed');
+  assert(J.view(s).ready);Object.assign(j,{phase:'road',alerted:false,stats:{},roadSpecies:[]});
+  for(const id of [1,1,4,7,19])J.record(s,'catch',{id});
+  assert(!j.stats.dex);J.record(s,'catch',{id:16});assert.equal(j.stats.dex,3);
+});
+
+test('Gym Leaders keep their planned attacks and balanced levels when rebuilt',()=>{
+  for(const g of PokeEco.Kanto.gyms){
+    const step=g.steps[5];
+    for(const [index,{species,moves}] of step.team.entries()){
+      const mon=Combat.gymOpponent([{level:23}],index,step.bonus,species,true);
+      Combat.ensureCombatState(mon);
+      assert.deepEqual(mon.moves.map(m=>m.id),moves);
+      assert.equal(mon.level,23+step.training.offset+(index?step.training.aceStep:0));
+      assert.equal(mon.gymHpFactor,step.training.hp);
+    }
+  }
+});
+test('Field encounters never spend a draw on paused Nincada or egg-only Pichu',()=>{
+  const rng=Math.random;
+  let seed=4342;
+  try{
+    Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    for(const badges of [0,3,8]){
+      const env={badges,partyLevel:8,biome:'mountain',weather:'clear',time:'day',tempC:23,osmTags:['peak'],humidity:80};
+      for(const roll of [E.rollDigOutcome,E.rollHeadbuttOutcome,E.rollCutOutcome,E.rollRockSmashOutcome]){
+        let valid=0;
+        for(let i=0;i<250;i++){
+          const out=roll(env);
+          if(out.type!=='encounter')continue;
+          assert(out.encounter);assert(![172,290].includes(out.encounter.speciesId));valid++;
+        }
+        assert(valid>0);
+      }
+    }
+  }finally{Math.random=rng}
+});
+
+test('Oak supplies survive jumping directly over the fifth registration without repeat claims',()=>{
+  const s=trainer();O.attach(s,true);O.stage(s,'farewell');O.stage(s,'free');
+  s.pokedex[8]={caught:true};
+  P.sync(s);P.sync(s);
+  assert.equal(s.bag.poke_ball,10);
+});
+
+test('Every full defeat calls Joy and costs more than forfeiting, without charging twice',()=>{
+  for(const mode of ['trainer','wild'])for(const final of [false,true])for(const cash of [0,1,201,50000]){
+    const s=trainer();O.attach(s);s.contacts.nurse_joy='Joy';s.pokedollars=cash;
+    s.bag.revive=9;s.bag.poke_ball=9;s.party[0].hp=0;s.opening.wiped=true;
+    assert(O.health(s));assert.equal(O.visitor(s),'nurse_joy');
+    const b={mode,trainerNpc:mode==='trainer'?{gym:{final}}:null,foeTeam:[{level:23}]};
+    const exit=Combat.trainerPenalty(s,b);
+    const cost=Combat.settleTrainerLoss(s,b,true);
+    assert(cash?cost>exit:!cost);assert.equal(Combat.settleTrainerLoss(s,b,true),cost);
+    assert.equal(s.pokedollars,cash-cost);assert(s.pokedollars>=0);
+    O.healed(s,'Joy');s.party[0].hp=10;O.health(s);s.party[0].hp=0;
+    O.health(s);assert.equal(O.visitor(s),'nurse_joy');
+  }
+});
+test('Kanto leaders can issue original goals as independent repeatable requests',()=>{
+  const {gyms,pools}=PokeEco.Kanto;
+  for(const [i,g] of gyms.entries()){
+    const tasks=pools[i+1].tasks;
+    for(const {goal} of g.steps)if(goal?.alternative||goal?.type==='evolvedWin'){
+      const target=tasks.find(t=>t.type===goal.type&&t.count===(goal.type==='evolvedWin'?14:goal.count));
+      assert(target?.weight>0,g.name+' '+goal.type);assert(!target.alternative);
+    }
+  }
+  const s=invitation(),j=s.journey;
+  Object.assign(j,{count:2,phase:'task',step:0,sideClock:1000});
+  s.contacts.leader_1='Misty';
+  assert(J.offer(s,'leader_1',()=>.9999));const q=j.requests.leader_1;
+  assert.equal(q.goal.type,'excellentCast');receive(s);
+  for(let i=0;i<25;i++)J.record(s,'throw',{grade:3});assert(!q.done);
+  for(let i=0;i<6;i++)J.record(s,'excellentCast');assert(q.done);
+});
+test('Permanent training pass is optional, post-League, single purchase and leaves base fee intact',()=>{
+  const s=invitation();s.pokedollars=P.carePassPrice;s.journey.count=7;
+  assert(!P.buyCarePass(s));s.journey.count=8;s.pokedollars--;assert(!P.buyCarePass(s));
+  s.pokedollars++;assert(P.buyCarePass(s));assert.equal(s.pokedollars,0);
+  const loaded=JSON.parse(JSON.stringify(s));loaded.pokedollars=50000;
+  assert(!P.buyCarePass(loaded));assert.equal(loaded.pokedollars,50000);
+  assert.equal(P.carePrice(loaded,s.party[0],true),P.carePrice(loaded,s.party[0]));
+});
+
+test('only a defeated trainer party gets an instant rescue, one charge and one welcome kit',()=>{
+  const s=trainer();O.attach(s);s.opening.kit=false;s.pokedollars=4500;
+  const b={mode:'trainer',foeTeam:[{level:10}],trainerNpc:{}};
+  const before=s.pokedollars,penalty=Combat.wipePenalty(s,b);
+  s.bag.potion=0;s.bag.revive=0;
+  s.party.push(E.createStarterPokemon(7,{}));
+  Combat.healPartyFull(s.party);s.party[0].hp=0;assert(!O.rescueTrainer(s,b,'Nurse Joy'));
+  for(const m of s.party){m.hp=0;m.status='PSN';m.moves[0].pp=0}
+  assert(!O.rescueTrainer(s,{mode:'wild'},'Nurse Joy'));
+  assert.equal(s.pokedollars,before);
+  const r=O.rescueTrainer(s,b,'Nurse Joy');
+  assert(r.first&&r.kit&&r.paid===penalty&&penalty>0);
+  assert(s.party.every(m=>m.hp===m.maxHp&&m.moves[0].pp===m.moves[0].maxPp&&!m.status));
+  assert.equal(s.contacts.nurse_joy,'Nurse Joy');
+  assert.equal(s.pokedollars,before-penalty);
+  assert(!s.opening.nurse&&!s.opening.wiped);
+  for(const m of s.party)m.hp=0;
+  assert(!O.rescueTrainer(s,b,'Nurse Joy'));
+  assert.equal(s.pokedollars,before-penalty);
+  const again=O.rescueTrainer(s,{mode:'trainer',foeTeam:b.foeTeam,trainerNpc:{}},'Nurse Joy');
+  assert(!again.first&&!again.kit);
+  assert.equal(s.bag.revive,4);assert.equal(s.bag.potion,5);
+});
+
+test('progress popups count real gains, including alternatives, without crediting the skipped route',()=>{
+  const s=invitation(), j=s.journey;
+  Object.assign(j,{count:1,phase:'task',step:2,stats:{},practice:0,alerted:false});
+  const goal=PokeEco.Kanto.gyms[1].steps[2].goal;
+  const take=()=>P.missionCounters(s);
+  let before=take();
+  assert.deepEqual(P.missionGains(null,before),[]);
+  assert.deepEqual(P.missionGains(before,take()),[]);
+  j.practice=goal.alternative.count-1;
+  before=take();
+  J.record(s,goal.alternative.event,{grade:3});
+  const result=P.missionGains(before,take());
+  assert.equal(result.length,1);assert.equal(result[0][1].label,goal.alternative.label);
+  assert.equal(result[0][1].value,goal.alternative.count);
+  before=take();next(s);
+  assert.deepEqual(P.missionGains(before,take()),[]);
+  s.contacts.fisherman='Rob';s.bag.old_rod=1;
+  before=take();s.rodLog={good_rod:{landed:1,casts:1}};
+  assert.deepEqual(P.missionGains(before,take()).map(([id])=>id),['good_rod_hook','good_rod_cast']);
+  before=take();s.pokedex[55]={caught:true};
+  const changes=P.missionGains(before,take()).map(([id])=>id);
+  assert(changes.includes('dex_main')&&changes.includes('good_rod_water'));
+});
+
+test('nest cadence stays within bounds and failed releases keep the remaining stock',()=>{
+  const n={active:true,left:10,delay:40000,expires:7200000};
+  assert(!N.tick(n,17000,17000,true,()=>true));
+  assert(!N.tick(n,18000,1000,true,()=>false));
+  assert.equal(n.left,10);
+  assert(N.tick(n,19000,1000,true,()=>true));
+  assert(n.delay>=12000&&n.delay<=18000);
+  assert.equal(n.left,9);
 });

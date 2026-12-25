@@ -64,7 +64,7 @@
         const pool=pools[tier];
         site.species=pool[Math.floor(r()*pool.length)];
         site.tier=tier;
-        site.left=5+Math.floor(r()*6);
+        site.left=8+Math.floor(r()*5);
         sites.push(site);
       }
     }
@@ -84,14 +84,14 @@
   }
   function feed(save,n,berry,now){
     if(!n||!n.left||now>=n.expires||n.active||!berries.includes(berry)||!(save.bag[berry]>0))return false;
-    save.bag[berry]--;n.active=true;n.delay=2500;
+    save.bag[berry]--;n.active=true;n.delay=1500;
     return true;
   }
   function tick(n,now,elapsed,visible,emit){
     if(!visible||!n.active||!n.left||now>=n.expires)return false;
-    n.delay=Math.max(0,n.delay-elapsed);
+    n.delay=Math.max(0,Math.min(n.delay,18000)-elapsed);
     if(n.delay||!emit(n))return false;
-    n.left--;n.delay=25000+Math.floor(Math.random()*15000);
+    n.left--;n.delay=12000+Math.floor(Math.random()*6001);
     return true;
   }
   // Local east/north metres measured from a pursuing Pokémon. Look ahead

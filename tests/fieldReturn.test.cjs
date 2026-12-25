@@ -42,7 +42,7 @@ test('pond and lake sampling respects banks, islands and distance from the playe
   const pt=(x,y)=>[x/111320,y/111320];
   const rect=(x,y,w,h)=>[pt(x,y),pt(x+w,y),pt(x+w,y+h),pt(x,y+h),pt(x,y)];
   const lake=[rect(-70,-55,95,125),rect(-50,-30,40,70)];
-  const pond=[rect(48,10,12,12)];
+  const pond=[rect(48,10,23,21)];
   const features=[{geometry:{type:'MultiPolygon',coordinates:[lake,pond,[rect(200,0,50,50)]]},properties:{class:'lake'}}];
   const samples=F.fishingCandidates(features,0,0,90,()=>.5);
   assert(samples.some(p=>p.lon*111320>48));
@@ -52,7 +52,7 @@ test('pond and lake sampling respects banks, islands and distance from the playe
     assert.equal(water,'freshwater');
     assert(Math.hypot(x,y)>=7.99 && Math.hypot(x,y)<=90.01);
     assert(!(x>-50 && x< -10 && y>-30 && y<40));
-    if(x>25)assert(x>=48 && x<=60 && y>=10 && y<=22);
+    if(x>25)assert(x>=48 && x<=71 && y>=10 && y<=31);
   }
   assert.deepEqual(F.fishingCandidates([],0,0),[]);
 });
@@ -104,4 +104,13 @@ test('Eevee keeps all stone choices and swaps only the friendship branch as dayl
     assert.deepEqual(ready(time,159),[134,135,136]);
     assert.deepEqual(ready(time,160),[134,135,136,['dawn','day'].includes(time)?196:197]);
   }
+});
+
+test('Fishing ignores small isolated water, even next to lakes, and tagged swimming pools of any size',()=>{
+  const box=(x,w)=>[[x,0],[x+w,0],[x+w,w],[x,w],[x,0]].map(([x,y])=>[x/111320,y/111320]);
+  const shape=(properties,...rings)=>({properties,geometry:{type:'MultiPolygon',coordinates:rings.map(r=>[r])}});
+  assert.equal(F.fishingCandidates([shape({leisure:'swimming_pool'},box(8,50))],0,0).length,0);
+  assert.equal(F.fishingCandidates([shape({},box(8,15),box(30,15))],0,0).length,0);
+  const samples=F.fishingCandidates([shape({},box(8,15),box(30,30))],0,0);
+  assert(samples.length>0);assert(samples.every(p=>p.lon*111320>=30));
 });

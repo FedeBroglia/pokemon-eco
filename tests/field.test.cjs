@@ -356,7 +356,7 @@ test('Fisherman requires a battle contact, distinct Water species and total entr
   assert.equal(Progression.claimRod(save,'good_rod'),false);
   practice(1,1);
   assert.ok(Progression.claimRod(save,'good_rod'));
-  assert.equal(save.bag.fishing_lure,lures+10);
+  assert.equal(save.bag.fishing_lure,lures+10+8); // Two hook milestones before Good Rod
   land.slice(30,65).forEach(register);
   waters.slice(20,34).forEach(register);
   practice(49,29);
@@ -366,7 +366,7 @@ test('Fisherman requires a battle contact, distinct Water species and total entr
   practice(1,1);
   assert.ok(Progression.claimRod(save,'super_rod'));
   assert.equal(Progression.nextRod(save), undefined);
-  assert.equal(save.bag.fishing_lure, lures + 15); // five with each rod
+  assert.equal(save.bag.fishing_lure, lures + 15 + 28); // Five per rod and four per ten hooks within each survey
   assert.equal(save.pokedollars, 100000);
 });
 
@@ -1709,7 +1709,7 @@ test('new and migrated openings keep their separate inventories and one read rec
   assert.equal(Progression.canBuy(existing,'revive'),true);
   assert.equal(PokeEco.FieldJobs.start(existing,'oak'),false);
 });
-test('first visitor ordering, whole-party exception, once per wipe roll and one medical gift',()=>{
+test('first visitor ordering, whole-party exception, guaranteed rescue and one medical gift',()=>{
   const s=dexSave(2);
   Opening.attach(s);
   s.party=[{hp:1},{hp:3}];s.fisherIntroPending=true;
@@ -1727,7 +1727,7 @@ test('first visitor ordering, whole-party exception, once per wipe roll and one 
   s.party.forEach(p=>p.hp=0);
   Opening.health(s,()=>.9);
   Opening.health(s,()=>{throw Error('reroll');});
-  assert.equal(s.opening.nurse,null);
+  assert.equal(s.opening.nurse,'rescue');
   s.party[0].hp=5;Opening.health(s);
   s.party[0].hp=0;Opening.health(s,()=>.1);
   assert.equal(s.opening.nurse,'rescue');

@@ -101,7 +101,6 @@ img.ball-sheet { object-fit:cover; object-position:50% 0%; image-rendering:pixel
 #pokenav-idle-list .idle-lesson{grid-column:1/-1;font-size:16px;line-height:1.2}
 #pokenav-idle-list .idle-lesson button{min-height:42px;width:100%;margin-top:6px;background:#12675f;color:white}
 #pokenav-idle-list.mode-grid small{font-size:14px}
-.ditto-reveal{display:block;image-rendering:pixelated;width:84px;margin:auto}
 #bag-summary .item-details{grid-column:1/-1}
 #weather-palette-shader.pal-fog {opacity:1;background:none}
 #map-window.misty::after {
@@ -158,10 +157,6 @@ img.ball-sheet { object-fit:cover; object-position:50% 0%; image-rendering:pixel
   0%,100% {rotate:calc(-.42 * var(--wind-lean,3deg))}
   40% {rotate:var(--wind-lean,3deg)}
   76% {rotate:0deg}
-}
-@media(prefers-reduced-motion:no-preference){
-  .ditto-reveal{animation:ditto-in .55s steps(6)}
-  @keyframes ditto-in{0%{scale:.3;filter:brightness(6)}65%{scale:1.15}100%{scale:1;filter:none}}
 }
 /* One visual cue for unread mail and ready rewards. */
 @keyframes nav-notice {
@@ -295,3 +290,50 @@ img.visitor-sign{top:1px}
 .badge-details div {display:flex;justify-content:center;gap:4px;flex-wrap:wrap}
 .badge-details span {display:grid;justify-items:center}
 #badge-case img {object-fit:contain;image-rendering:pixelated}
+
+/* Keep the name in the same grid cell across both encounter modes. */
+#encounter-box:not(.guided-catch) #enc-stage .enc-top-bar {
+  display:grid; grid-template-columns:minmax(0,min(262px,100% - 110px)) minmax(0,1fr);
+  align-items:start;gap:6px;
+}
+#encounter-box #enc-stage .enc-wild-hud.pogo-hud {
+  grid-area:1/1; align-self:start; width:100%;max-width:100%;box-sizing:border-box;text-align:left;padding:6px 12px;line-height:1.1;
+}
+#encounter-box #enc-stage .enc-hud-top {align-items:center;flex-wrap:wrap;gap:2px 6px}
+.enc-name-group {display:inline-flex;align-items:center;gap:4px;min-width:0}
+#enc-hud-owned {flex:none;width:18px;height:18px;image-rendering:pixelated}
+#enc-hud-owned[hidden],#mission-update[hidden] {display:none!important}
+#enc-stage #bat-foe-hp-wrap {min-width:0}
+#enc-stage #battle-top-controls {
+  grid-area:1/2;justify-content:flex-start;align-items:start;padding:0;min-width:0;
+}
+#enc-stage #battle-top-controls > * {max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+#enc-stage #battle-top-controls .bat-mini-pill {padding:6px 7px!important}
+#enc-stage #btn-enc-flee,#enc-stage #btn-toggle-enc-details {grid-area:1/2;justify-self:end}
+#enc-stage #btn-toggle-enc-details {margin-top:46px}
+body:has(#btn-global-back-to-play:not([hidden])) #enc-stage #battle-top-controls {margin-right:48px}
+@media(max-width:520px){
+  #encounter-box:not(.guided-catch) #enc-stage .enc-top-bar {grid-template-columns:minmax(0,min(262px,100% - 148px)) minmax(0,1fr)}
+  #enc-stage #battle-top-controls {flex-flow:column;align-items:stretch;gap:4px}
+  #enc-stage #battle-header-badge {order:1;font-size:13px;padding:4px 5px;text-align:center}
+  body.dev-mode:has(#btn-global-back-to-play:not([hidden])) #enc-stage #battle-top-controls {margin:44px 0 0}
+  #encounter-box #enc-stage .enc-wild-hud.pogo-hud {padding:6px 8px}
+}
+#mission-update {
+  position:fixed;top:calc(env(safe-area-inset-top,0px) + 82px);left:50%;transform:translateX(-50%);
+  z-index:100100;pointer-events:none;width:min(305px,88vw);box-sizing:border-box;
+  background:#fffaeb;color:#173b46;border:2px solid #173b46;box-shadow:0 3px #173b4650;
+  padding:8px 12px;border-radius:10px;font-size:17px;line-height:1.1;
+}
+body:has(#encounter-box:not([hidden])) #mission-update {top:calc(env(safe-area-inset-top,0px) + 142px)}
+#mission-update strong {color:#116445}
+#mission-update div {display:flex;gap:6px;justify-content:space-between;margin-top:3px}
+#mission-update span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#trainer-rescue[open] {
+  position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;
+  display:grid;place-content:center;gap:12px;border:none;margin:0;box-sizing:border-box;
+  text-align:center;background:#000;color:white;font:inherit;font-size:22px;
+}
+#trainer-rescue::backdrop {background:#000}
+#trainer-rescue p {margin:0}
+#trainer-rescue p:first-child {font-weight:bold;font-size:1.2em}

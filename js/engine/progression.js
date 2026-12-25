@@ -29,12 +29,9 @@
   const transferValue=mon=>Data.ITEMS.poke_ball.price+Math.max(0,(mon.level||1)-5)*2;
   function fieldAid(s){
     if(!s?.started||s.opening?.stage!=='free'||!s.party.length||s.party.some(m=>m.hp>0))return false;
-    if(s.pokedollars>=Data.ITEMS.poke_ball.price || Object.keys(s.bag).some(id=>s.bag[id]>0&&Data.ITEMS[id]?.category==='ball'))return false;
-    let changed=false;
-    if(!s.opening.nurse&&!Object.keys(s.bag).some(id=>s.bag[id]>0&&Data.ITEMS[id]?.revive)){
-      s.opening.nurse=s.contacts?.nurse_joy?'rescue':'intro';
-      changed=true;
-    }
+    // Also recover when restoring a save that was already wiped.
+    let changed=global.PokeEco.Opening.health(s);
+    if(s.pokedollars>=Data.ITEMS.poke_ball.price || Object.keys(s.bag).some(id=>s.bag[id]>0&&Data.ITEMS[id]?.category==='ball'))return changed;
     if(!s.emergencyBalls){
       s.emergencyBalls=true;
       addStock(s,'poke_ball',3);
@@ -350,7 +347,41 @@
     const progress = type + ' species ' + Math.min(count, need) + '/' + need +
       (total ? ' · Pokédex ' + Math.min(registered, total) + '/' + total : '')+
       (chapter[0]?' · Hook Pokémon '+Math.min(log.landed,chapter[0])+'/'+chapter[0]+' · Great or better casts '+Math.min(log.casts,chapter[1])+'/'+chapter[1]:'');
-    return { id, type, need, total, count, registered, reward, ready, progress };
+    return { id, type, need, total, count, registered, reward, ready, progress, chapter };
+  }
+  // UI-only snapshots. Never carry a counter across a stage, save or new request.
+  function missionCounters(s){
+    const rows=new Map();
+    const add=(key,label,n,target)=>{
+      if(target>0)rows.set(key,{label,value:Math.min(n||0,target),target});
+    };
+    if(!s?.started||PokeEco.Opening?.guided(s))return rows;
+    PokeEco.Journey?.counters(s,add);
+    const rod=mission(s,'fisherman');
+    if(s.opening)add('dex_main','Pokédex',rod?.registered??caught(s),Data.SPECIES_LIST.length);
+    if(rod&&!waiting(s,rod.id)){
+      const log=s.rodLog?.[rod.id];
+      add(rod.id+'_water','Water species',rod.count,rod.need);
+      add(rod.id+'_dex',rod.reward+' · Species',rod.registered,rod.total);
+      add(rod.id+'_hook','Hook Pokémon',log?.landed,rod.chapter[0]);
+      add(rod.id+'_cast','Great or better casts',log?.casts,rod.chapter[1]);
+    }
+    for(const job of Object.values(s.fieldJobs||{})){
+      if(job&&(!s.opening||job.role==='fossil_maniac')&&!waiting(s,job.id))add(job.id,job.title||job.detail,job.count,job.need);
+    }
+    for(const m of s.missions?.active||[]){
+      if(waiting(s,m.id))continue;
+      const stage=PokeEco.Missions.stageOf(m);
+      const steps=stage?[stage.step]:PokeEco.Missions.getDefinition(m.id)?.steps||[];
+      for(const t of steps)add(m.id+'_'+t.id,t.label,m.progress?.[t.id],t.target||1);
+    }
+    return rows;
+  }
+  function missionGains(previous,current){
+    return [...current].filter(([id,row])=>{
+      const old=previous?.get(id);
+      return old&&old.target===row.target&&row.value>old.value;
+    });
   }
   function claimRod(save, id) {
     const m = mission(save, 'fisherman');
@@ -380,6 +411,16 @@
     let changed = save.opening ? PokeEco.Opening.certificates(save) : false;
     if(repairFishing(save))changed=true;
     save.dexGifts ||= {};
+    if(save.opening&&!save.opening.legacy&&registered>=5&&!save.dexGifts.fifthPack){
+      save.dexGifts.fifthPack=true;
+      if(registered===5||save.opening.lessonPack){
+        addStock(save,'poke_ball',5);
+        addMessage(save,'five_species_pack','Professor Oak','Five species!',
+          'Five different Pokémon already! Here are five more Poké Balls for your next walk.',
+          {contact:'oak',attachments:[{item:'poke_ball',qty:5,gift:true}]});
+      }
+      changed=true;
+    }
     const gifts=[];
     for (const [id, n] of milestones()) {
       if (n > registered || save.dexGifts[id]) continue;
@@ -421,13 +462,64 @@
   function rodPractice(s,landed,quality){
     const id=nextRod(s);if(!id||(!s.opening&&waiting(s,id))||id==="old_rod")return;
     const log=((s.rodLog??={})[id]??={landed:0,casts:0});
-    if(landed)log.landed++;
+    if(landed){
+      log.landed++;
+      if(log.landed%10===0 && log.landed<=(id==='good_rod'?25:50)){
+        addStock(s,'fishing_lure',4);
+        addMessage(s,'practice_'+id+'_'+log.landed,s.contacts?.fisherman||'Fisherman',
+          'A good haul!',log.landed+' hooked! Have four more lures for your next cast.',
+          {contact:'fisherman',attachments:[{item:'fishing_lure',qty:4,gift:true}]});
+      }
+    }
     if(quality>=.4/.84)log.casts++;
   }
   function nurseFee(save){
     const badges=Math.max(0,save.journey?.count||0);
     return 2000+500*Math.min(4,Math.floor(badges/2));
   }
-  global.PokeEco.Progression = { nurseFee, transferValue, fieldAid, repairFishing, waiting, openMission, BOND_BATTLE, friendshipNews, rodPractice, completeEvolution, pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
+  // Evolution research is separate from Mart stock. Use a permanent receipt,
+  // never the amount in the bag or the presence of a message.
+  const materials=['linking_cord','leaf_stone','water_stone','fire_stone','thunder_stone','moon_stone','sun_stone','kings_rock','metal_coat','dragon_scale','up_grade','prism_scale','deep_sea_scale','deep_sea_tooth'];
+  function researchBalance(s){
+    return s.journey?.count>=1 ? Math.max(0,Math.floor(caught(s)/10)+Math.floor((s.journey.favorsPaid||0)/3)-(s.materialClaims||0)) : 0;
+  }
+  function materialCost(s,source){
+    if(!source)return researchBalance(s)>0 ? {qty:0,cash:0}:null;
+    if(!(s.journey?.count>=1)||!materials.includes(source))return null;
+    const owned=s.bag[source]||0;
+    if(owned>=3)return {qty:2,cash:0};
+    if(owned>=2&&s.journey.count>=4)return {qty:1,cash:3000};
+    return null;
+  }
+  function exchangeMaterial(s,target,source,quote){
+    if(!s?.started||!materials.includes(target)||source===target||s.opening?.stage!=='free')return false;
+    const cost=materialCost(s,source);
+    if(!cost||quote?.qty!==cost.qty||quote.cash!==cost.cash||s.pokedollars<cost.cash)return false;
+    if(source)s.bag[source]-=cost.qty;
+    else s.materialClaims=(s.materialClaims||0)+1;
+    s.pokedollars-=cost.cash;
+    addStock(s,target,1);
+    return true;
+  }
+  function nurseryOffer(s,stay){
+    if(!stay.returned||!stay.eggEligible||stay.eggOffered||!stay.mon)return false;
+    const key='nursery_'+stay.startedAt+'_'+stay.mon.uid;
+    stay.eggOffered=true;
+    return addMessage(s,key,s.contacts?.caretaker||'Traveling Caretaker',
+      'A little surprise','I found an egg while looking after '+(stay.mon.nickname||Data.SPECIES_BY_ID[stay.mon.speciesId].name)+'. Could you look after it?',
+      {contact:'caretaker',nurseryEgg:true});
+  }
+  const intensiveFee=3000,carePassPrice=30000;
+  function buyCarePass(s){
+    if(!s?.started||!(s.journey?.count>=8)||s.carePass||!(s.pokedollars>=carePassPrice))return false;
+    s.pokedollars-=carePassPrice;
+    s.carePass=true;
+    return true;
+  }
+  function carePrice(s,m,intensive=false){
+    if(intensive&&!(s.journey?.count>=5))return Infinity;
+    return Math.min(1000,500+Math.floor((m.level||5)/10)*100)+(intensive&&!s.carePass?intensiveFee:0);
+  }
+  global.PokeEco.Progression = {missionCounters,missionGains,carePrice,intensiveFee,buyCarePass,carePassPrice,nurseryOffer,materials,materialCost,researchBalance,exchangeMaterial, nurseFee, transferValue, fieldAid, repairFishing, waiting, openMission, BOND_BATTLE, friendshipNews, rodPractice, completeEvolution, pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
     trainers, questRoles, waterGoals, roles, finishBattle, meet, queueContact, deliverContacts, CONTACT_DELAY_MS, mission, claimSurvey, nextUnlock, sync, addMessage, levelNews, reviewTarget, reportLevel, reportEvolutions, moneyAdvice, moneyTip };
 })(window);

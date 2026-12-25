@@ -2104,15 +2104,27 @@
       const itemId = foundItemId(itemPool[Math.floor(Math.random() * itemPool.length)]);
       return { type: 'item', coins: 0, item: PokeEco.Data.ITEMS[itemId], qty: 1, text: 'Unearthed 1× ' + PokeEco.Data.ITEMS[itemId].name + '!' };
     }
-    const speciesId = pickWeightedId([[50,15],[27,14],[74,14],[46,12],[95,7],[104,8],
-      [206,5],[220,env.tempC<10 ? 18:3],[231,7],[246,1],[290,env.humidity>=70 ? 14:6],[328,biome==='desert'?18:4],[343,4]]);
+    const speciesId = fieldPick(env,[[50,15],[27,14],[74,14],[46,12],[95,7],[104,8],
+      [206,5],[220,env.tempC<10 ? 18:3],[231,7],[246,1],[328,biome==='desert'?18:4],[343,4]]);
     return { type: 'encounter', coins: 0, encounter: createSpecialEncounter(speciesId, env, 'Unearthed via Dig!') };
   }
 
   // --- Special Field Moves Engine (Headbutt, Cut, Rock Smash, Fishing Rods, Ground Item Balls, Itemfinder, Sweet Scent) ---
-  function createSpecialEncounter(speciesId, env, reasonText) {
+  // Resolve the same badge fallback before drawing, so egg-only, paused
+  // or otherwise illegal targets never take a share of a field move roll.
+  function fieldPick(env,entries) {
+    return pickWeightedId(entries.filter(([id])=>{
+      const sp=PokeEco.Data.SPECIES_BY_ID[fieldSpecies(id,env)];
+      return sp && eligibleWild(sp,env) && !sp.evolutionOnly &&
+        !hasTrait(sp,'fossil_revival_only') && !PokeEco.FieldRules.blockedInWild(sp.id);
+    }));
+  }
+  function fieldSpecies(speciesId,env) {
     while(incoming.has(speciesId)&&!eligibleWild(PokeEco.Data.SPECIES_BY_ID[speciesId],env))speciesId=incoming.get(speciesId).parent.id;
-    const sp = PokeEco.Data.SPECIES_BY_ID[speciesId];
+    return speciesId;
+  }
+  function createSpecialEncounter(speciesId,env,reasonText) {
+    const sp = PokeEco.Data.SPECIES_BY_ID[fieldSpecies(speciesId,env)];
     if (!sp) return null;
     const fakeTable = {
       totalWeight: 1,
@@ -2151,9 +2163,9 @@
     const pool = [
       [10, 18], [13, 18], [16, 16], [21, 14], [11, 8], [14, 8],
       [23, 10], [56, 10], [69, 10], [102, 12], [25, 8], [123, 3], [127, 3], [163,env.time==='night'?15:3], [165,6], [167,6], [190,5],
-      [204,env.windGustKmh>=35?16:7], [214,env.tempC>20?5:2], [265,8], [273,7], [287,3], [290,5]
+      [204,env.windGustKmh>=35?16:7], [214,env.tempC>20?5:2], [265,8], [273,7], [287,3]
     ];
-    const sid = pickWeightedId(pool);
+    const sid = fieldPick(env,pool);
     return { type: 'encounter', encounter: createSpecialEncounter(sid, env, 'Dropped from Headbutt Tree!') };
   }
 
@@ -2178,7 +2190,7 @@
       [43, 18], [69, 18], [10, 14], [13, 14], [46, 12], [102, 10],
       [114, 7], [1, 5], [123, 4], [127, 4], [185,env.weather==='rain'?12:5], [191,9], [265,10], [273,7], [285,7]
     ];
-    const sid = pickWeightedId(pool);
+    const sid = fieldPick(env,pool);
     return { type: 'encounter', encounter: createSpecialEncounter(sid, env, 'Flushed out by Cut!') };
   }
 
@@ -2206,7 +2218,7 @@
       ? [[98, 28], [74, 20], [27, 10], [95, 7], [66, 8], [99, 4]]
       : [[74, 30], [27, 16], [50, 14], [66, 12], [104, 10], [95, 8], [111, 7], [75, 4]];
     pool.push([206,6],[213,7],[218,5],[246,1],[299,5],[302,3],[304,6],[324,3],[374,1]);
-    const sid = pickWeightedId(pool);
+    const sid = fieldPick(env,pool);
     return { type: 'encounter', encounter: createSpecialEncounter(sid, env, 'Startled by Rock Smash!') };
   }
 

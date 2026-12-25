@@ -431,6 +431,18 @@
             heldItem: null,
             note: 'Caught hands-free in Auto-Catch Mode!'
           };
+          const prior=state.party.map(m=>m.level);
+          const earned=Ecology.awardSharedCatchXp(state.party,enc,null,{
+            save:state,partnerUid:state.partnerUid,catchCombo:state.catchCombo,
+            isNew:!state.pokedex?.[sp.id]?.caught
+          });
+          totalXp+=earned.awards.reduce((sum,a)=>sum+a.xp,0);
+          state.party.forEach((m,i)=>{
+            if(m.level>prior[i]){
+              PokeEco.Combat.ensureCombatState(m);
+              PokeEco.Progression.reportLevel(state,m,prior[i]);
+            }
+          });
           Storage.addCaughtPokemon(state, mon);
           global.PokeEco.Missions?.recordWildCatch(state, enc, sp, enc.routeEnv || envNow, mon.shiny);
           Storage.recordDex(state, sp.id, { caught: true, wild:true, sizeCode:mon.sizeCode, gender:mon.gender, shiny: mon.shiny, heightMeters: mon.heightMeters, fieldStamps: fieldStamps });

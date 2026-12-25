@@ -38,7 +38,7 @@
   }
   function assign(s,phase,step=-1){
     const j=init(s);
-    Object.assign(j,{phase,step,stats:{},seen:[],alerted:false});
+    Object.assign(j,{phase,step,stats:{},seen:[],practice:0,roadSpecies:[],alerted:false});
     if(phase==='visit'){s.opening.leaderAt=s.opening.field;return}
     if(phase==='done')return;
     const entry=task(j),lines=(entry.team?'Look for '+entry.opponent+' on the map. Win the battle to continue.':entry.message||entry.text||'').replaceAll('[Name]',s.trainerName||'Trainer').split('\n');
@@ -51,7 +51,15 @@
   function migrate(s){
     if(!s?.started||!s.opening)return;
     const j=init(s);
-    if(j.version===6)return;
+    if(j.version===6){
+      if(j.count>=gyms.length&&j.phase==='done'&&!j.masterAward){
+        j.masterAward=true;
+        const gift={item:'master_ball',qty:1};
+        reward(s,{cash:0,items:[gift]});
+        message(s,'league_master','PokéNav Reports','Kanto League reward','Your eight Badges earned you a Master Ball!',{contact:'reports',attachments:[{...gift,gift:true}]});
+      }
+      return;
+    }
     Object.assign(j,{version:6,stats:j.stats||{},history:j.history||[],seconds:0,sideClock:0,rollClock:0,requests:{},serial:0,unlocks:{}});
     s.contacts??={};
     for(let i=0;i<j.count;i++)s.contacts['leader_'+i]??=gyms[i].name;
@@ -112,9 +120,12 @@
       s.contacts[role]=g.name;
       j.history.push({collection:'kanto',name:g.name,badge:g.badge,date:P.Storage.getTodayKey(),team:s.party.map(m=>({id:m.speciesId,level:m.level}))});
       pay(s,j,g.badge+' Badge earned! Wild Pokémon can now reach Lv. '+g.cap+'.');
+      if(j.count===0)message(s,'oak_materials','Professor Oak','Evolution research',
+        'Every ten species you register or three side quests you finish earn you an evolution supply of your choice. Ask me about evolution supplies here. I can exchange spare materials, too!',{contact:'oak'});
       j.count++;j.seconds=0;
       message(s,'badge_'+g.badge,g.name,g.badge+' Badge',entry.done.split('\n').at(-1),{contact:role});
       if(j.count===gyms.length){
+        j.masterAward=true;
         assign(s,'done');
         message(s,'kanto_complete',sender,title,finish.replaceAll('[Name]',s.trainerName||'Trainer'),{contact:'reports',assignment:id});
       }else assign(s,'road');
@@ -128,12 +139,33 @@
     const g=gyms[j.count],match=currentMatch(s);
     if(j.phase==='visit')return {...card,detail:'Meet '+g.name+' on the map to begin your Gym challenge.',match};
     const entry=task(j);
-    if(entry.goal?.type==='hook'&&!s.bag.old_rod&&!s.bag.good_rod&&!s.bag.super_rod)card.detail='Meet the Fisherman after catching a wild Water type. Defeat him for your first rod.';
+    if(entry.goal?.type==='hook'&&!s.bag.old_rod&&!s.bag.good_rod&&!s.bag.super_rod)card.detail='Feed wild Pokémon berries, or defeat the Fisherman for a rod and fish at ripples.';
     if(j.phase==='task')card.title+=' · '+g.badge+' '+(j.step+1)+'/6';
     card.detail??=entry.title;
     if(waiting(s))return card;
     if(match)return {...card,match,progress:'Look for '+match.name+' on the map.'};
     card.progress=goals(j).map(t=>(t.type==='dex'&&j.useDistinct?'Different catches':describe(t))+' '+Math.min(t.count,total(s,j,t))+'/'+t.count).join('\n');
+    if(entry.goal?.alternative){
+      const alt=entry.goal.alternative;
+      const other=alt.label+' '+(j.practice||0)+'/'+alt.count;
+      if(j.practice<alt.count&&total(s,j,entry.goal)<entry.goal.count){
+        card.choice={routes:[card.progress,other]};
+        card.progress+='\nOr '+other;
+      }else if(j.practice>=alt.count)card.progress=other;
+    }
+    if(j.phase==='road'&&!j.useDistinct){
+      const count=j.roadSpecies?.length||0;
+      const different='Catch different species '+count+'/'+roadTarget(j);
+      const index=goals(j).findIndex(t=>t.type==='dex');
+      const rows=card.progress.split('\n');
+      if(count>=roadTarget(j)){
+        rows[index]=different;
+        card.progress=rows.join('\n');
+      }else if(total(s,j,goals(j)[index])<goals(j)[index].count){
+        card.choice={routes:[rows[index],different],index,hintRow:rows.length};
+        card.progress+='\nInstead of new species, '+different.toLowerCase();
+      }
+    }
     card.ready=ready(s,j);
     if(card.ready)card.label='Next';
     else if(task(j).goal?.type==='quiz')card.quiz=true;
@@ -200,18 +232,82 @@
     }
     if(type===event)add(p.amount||1);
   }
+  function roadTarget(j){
+    return goals(j).find(t=>t.type==='dex').count+2;
+  }
+  function alternatives(j,event,p){
+    if(j.phase==='road'&&!j.useDistinct&&event==='catch'&&p.id){
+      const distinct=j.roadSpecies??=[];
+      if(distinct.length<roadTarget(j)&&!distinct.includes(p.id))distinct.push(p.id);
+      if(distinct.length>=roadTarget(j))j.stats.dex=goals(j).find(t=>t.type==='dex').count;
+    }
+    const goal=task(j)?.goal,alt=goal?.alternative;
+    if(!alt)return;
+    if(event===alt.event || (alt.event==='accurate'&&event==='throw'&&p.grade>=2) ||
+      (alt.event==='peaceful'&&event==='catch'&&!p.battled)){
+      j.practice=Math.min(alt.count,(j.practice||0)+1);
+      if(j.practice>=alt.count)j.stats[goal.type]=goal.count;
+    }
+  }
+  // Only ordinary unforced encounters during an opened exercise are eligible.
+  // No alterations to the regional ecology table, scripted spawns or migrations.
+  function trainingEncounter(s,env,rng=Math.random){
+    const j=s.journey;
+    if(j?.phase!=='task'||j.alerted||waiting(s)||env.onWater||
+        ['freshwater','saltwater'].includes(env.biome))return null;
+    const goal=task(j)?.goal;
+    if(!goal)return null;
+    const guest={Rock:74,Water:54,Grass:43,Poison:23,Electric:81,Psychic:96,Fire:58,Ground:27}[goal.condition];
+    if(!guest||rng()>=.22)return null;
+    return P.Ecology.createSpecialEncounter(guest,env,'Kanto Gym practice');
+  }
+  // Read actual progress. Finishing an alternative also fills the primary
+  // counter internally, but only the route actually taken should get credit.
+  function counters(s,add){
+    const j=s.journey;
+    if(j?.version!==6)return;
+    add('badges','Kanto Badges',j.count,gyms.length);
+    if(j.phase==='task'){
+      const gym=gyms[j.count], trainers=gym.steps.filter(t=>t.kind==='trainer');
+      // Trainee wins move straight to another step, before that step is read.
+      add('trainees_'+j.count,gym.name+' · Gym Trainers',
+        trainers.filter(t=>gym.steps.indexOf(t)<j.step).length,trainers.length);
+    }
+    if(isGoal(j)&&!waiting(s)){
+      const prefix=key(j)+'_';
+      for(const t of goals(j)){
+        const value=total(s,j,t);
+        if(t.alternative){
+          const a=t.alternative;
+          if(value<t.count||j.practice>=a.count)add(prefix+'alt',a.label,j.practice,a.count);
+          if(j.practice>=a.count)continue;
+        }
+        if(t.type==='dex'&&!j.useDistinct&&j.phase==='road'){
+          const distinct=j.roadSpecies?.length||0;
+          if(value<t.count||distinct>=roadTarget(j))add(prefix+'different','Catch different species',distinct,roadTarget(j));
+          if(distinct>=roadTarget(j))continue;
+        }
+        add(prefix+t.type,t.type==='dex'&&j.useDistinct?'Different catches':describe(t),value,t.count);
+      }
+    }
+    for(const q of Object.values(j.requests||{})){
+      if(!waiting(s,q.id))add(q.id,describe(q.goal),q.stats[q.goal.type],q.goal.count);
+    }
+  }
   function record(s,event,p={}){
     const j=s?.journey;
     if(!s?.started||j?.version!==6||P.Opening.guided(s))return;
     if(event==='harvest'&&j.count>=4&&!s.contacts.chef)j.chef=true;
     if(isGoal(j)&&!j.alerted&&!waiting(s)){
       for(const t of goals(j))apply(t,j,event,p);
+      alternatives(j,event,p);
       if(ready(s,j)){
         if(task(j).goal?.type==='trained')j.stats.trained=task(j).goal.count;
         j.alerted=true;
         message(s,'league_ready_'+key(j),sender,title,'Objective complete! Tap Next to collect your reward and continue.',{contact:'reports',assignment:id});
       }
     }
+    P.onMissionEvent?.(s);
     for(const [role,q] of Object.entries(j.requests)){
       if(waiting(s,q.id)||q.done)continue;
       apply(q.goal,q,event,p);
@@ -241,13 +337,15 @@
     const pool=pools[roles.indexOf(role)],last=j.last??={};
     const first=role==='bug_catcher'&&!s.bugSurveyPage&&!last[role];
     const choices=pool.tasks.filter(t=>t.type!==last[role]);
-    const goal=first?pool.tasks[0]:pick(choices.length?choices:pool.tasks,'weight',rng);
+    const roadPractice=j.phase==='road'&&!j.stats.side&&role.startsWith('leader_')&&!last[role];
+    const goal=roadPractice?{type:'wild',count:3+j.count,condition:''}:first?pool.tasks[0]:pick(choices.length?choices:pool.tasks,'weight',rng);
     last[role]=goal.type;
     const gift=pick(pool.rewards,'chance',rng);
     const items=first?{poke_ball:7}:{[gift.item]:gift.qty};
-    if(['typed','species','source','size','different','night'].includes(goal.type))
+    if(['typed','species','source','size','different','night','peaceful'].includes(goal.type))
       items.poke_ball=Math.max(items.poke_ball||0,goal.count*scheduler.bonusPerCatch+scheduler.baseBalls);
     const cash=pool.cashMin+Math.floor(rng()*(pool.cashMax-pool.cashMin+1));
+    if(role==='leader_1')items.fishing_lure=(items.fishing_lure||0)+5;
     const reward={cash,items:Object.entries(items).map(([item,qty])=>({item,qty}))};
     const q=j.requests[role]={id:'favor_'+(++j.serial),goal,stats:{},seen:[],reward,thanks:pool.thanks};
     j.sideClock=j.rollClock=0;
@@ -265,6 +363,7 @@
       const log=(s.fieldJobHistory??={})[role]??=[];
       log.unshift({id:token,title:'Sidequest',detail:describe(q.goal)+' × '+q.goal.count,reward:prize});
       if(log.length>30)log.pop();
+      j.favorsPaid=(j.favorsPaid||0)+1;
       if(role==='bug_catcher') s.bugSurveyPage=(s.bugSurveyPage||0)+1;
     }
     return true;
@@ -323,5 +422,5 @@
     })}));
   }
 
-  P.Journey={collections,honors,migrate,onRead,currentMatch,greet,fieldWin,bands,leaders,init,tick,record,view,win,advance,question,answer,offer,canRequest,resolve,describe,sideRoles};
+  P.Journey={counters,trainingEncounter,collections,honors,migrate,onRead,currentMatch,greet,fieldWin,bands,leaders,init,tick,record,view,win,advance,question,answer,offer,canRequest,resolve,describe,sideRoles};
 })(window.PokeEco);

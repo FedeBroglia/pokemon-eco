@@ -51,7 +51,7 @@
 
     const maxHp = mon.speciesId === 292 ? 1 : Math.floor(((2 * base.hp + baseline) * lv) / 100) + lv + 10;
     return {
-      maxHp: mon.gymTrained && maxHp>1 ? Math.ceil(maxHp*1.35) : maxHp,
+      maxHp: mon.gymTrained && maxHp>1 ? Math.ceil(maxHp*(mon.gymHpFactor||1.35)) : maxHp,
       atk: Math.max(5, Math.floor((Math.floor(((2 * base.atk + baseline) * lv) / 100) + 5) * natMult('atk'))),
       def: Math.max(5, Math.floor((Math.floor(((2 * base.def + baseline) * lv) / 100) + 5) * natMult('def'))),
       spa: Math.max(5, Math.floor((Math.floor(((2 * base.spa + baseline) * lv) / 100) + 5) * natMult('spa'))),
@@ -240,12 +240,24 @@
   // A balanced party should have room to exploit weaknesses. A single
   // overleveled lead should not pull the Leader down to the bench average.
   function gymOpponent(party,index,bonus,speciesId,leader){
-    const level=trainerLevel(party,'gym',index,bonus);
+    // The workshop bonus identifies the match. Balance each team's moves,
+    // typing and bulk separately at the cap available before earning its badge.
+    const gym=PokeEco.Kanto?.gyms.find(g=>g.steps[5].bonus===bonus);
+    const tuning=leader&&gym?.steps[5].training;
     const top=Math.max(1,...party.map(m=>m?.level||1));
-    const mon=createWildBattleMon({speciesId,level:leader?Math.min(100,Math.max(level+1,top+index)):level});
+    const base=Math.max(top-4,trainerLevel(party,'gym',0,0));
+    const offset=tuning?tuning.offset+(index?tuning.aceStep:0):Math.min(index,1)-1+Math.floor(bonus/4);
+    const level=Math.max(2,Math.min(100,base+offset));
+    const mon=createWildBattleMon({speciesId,level});
     if(leader){
       mon.gymTrained=true;
+      mon.gymHpFactor=tuning?.hp||1.18;
       ensureCombatState(mon);
+      const plan=gym?.steps[5].team[index];
+      if(plan?.species===speciesId && plan.moves?.length){
+        mon.moveBook={};
+        mon.moves=plan.moves.map(id=>slotFromBook(mon,id));
+      }
     }
     return mon;
   }
@@ -607,7 +619,9 @@
     const sp = PokeEco.Data.SPECIES_BY_ID[defeatedMon.speciesId];
     const baseExp = sp?.baseXp || sp?.baseExp || 64;
     const lv = defeatedMon.level || 5;
-    const wild = Math.max(12, Math.round(baseExp * lv / 9.5));
+    // Gradual relief as the level curve steepens. Unchanged through level 12.
+    const training=1+Math.min(1,Math.max(0,lv-12)/40);
+    const wild = Math.max(12, Math.round(baseExp * lv * training / 9.5));
     return isTrainerBattle ? Math.round(wild * 1.5) : wild;
   }
 
@@ -647,9 +661,15 @@
     return Math.min(Math.floor(trainerPrize(battle.foeTeam).coins*rate),
       Math.floor(Math.max(0,save.pokedollars||0)/10));
   }
-  function settleTrainerLoss(save,battle){
+  function wipePenalty(save,battle){
+    const cash=Math.max(0,save.pokedollars||0);
+    const prize=trainerPrize(battle.foeTeam?.length?battle.foeTeam:[battle.foeUnit?.mon||{level:5}]).coins;
+    const base=battle.trainerNpc?.gym?.final?prize:prize/2;
+    return Math.min(Math.ceil(base*1.5),Math.ceil(cash*.15),cash);
+  }
+  function settleTrainerLoss(save,battle,wiped=false){
     if(battle.lossPaid===undefined){
-      battle.lossPaid=trainerPenalty(save,battle);
+      battle.lossPaid=wiped?wipePenalty(save,battle):trainerPenalty(save,battle);
       if(battle.lossPaid)save.pokedollars-=battle.lossPaid;
     }
     return battle.lossPaid;
@@ -662,7 +682,7 @@
     healPokemonFull: healPokemonFull,
     healPartyFull: healPartyFull,
     applyPassiveHpRegen: applyPassiveHpRegen,
-    getTypeEffectiveness: getTypeEffectiveness, trainerLevel, trainerDifficulty, trainerPrize, trainerPenalty, settleTrainerLoss,
+    getTypeEffectiveness: getTypeEffectiveness, trainerLevel, trainerDifficulty, trainerPrize, trainerPenalty, wipePenalty, settleTrainerLoss,
     ringPause, computeWildCatchBonus: computeWildCatchBonus,
     createBattleUnit: createBattleUnit,
     createWildBattleMon: createWildBattleMon,

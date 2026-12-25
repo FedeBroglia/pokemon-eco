@@ -1113,3 +1113,66 @@ button.primary-btn.evolution-ready:not(:disabled) {
   #enc-stage.in-battle-mode #enc-wild-sprite.swimming-hover, #enc-partner-back.swimming-hover { animation:swim-back 2.4s ease-in-out infinite alternate; }
   @keyframes swim-back { from { translate:0 -16px; } to { translate:0 -23px; } }
 }
+
+/* Oak's research rewards and spare-material exchange. */
+.oak-materials {
+  margin: auto; width: min(92vw, 450px); max-height: 83dvh;
+  overflow-y:auto; overscroll-behavior: contain; padding: 16px;
+  color: #183844; background: #fffaf0; border: 3px solid #244c60;
+  border-radius: 12px; font: inherit;
+}
+.oak-materials::backdrop { background: rgb(12 32 40 / 55%); }
+.oak-materials .supply-top { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+.oak-materials .supply-top span { white-space:nowrap; margin-left:auto; color:#106758; }
+.oak-materials .supply-close { min-width:40px; min-height:40px; font-size:22px; }
+.oak-materials p { margin: 12px 0; }
+.oak-materials .primary-btn { width: 100%; }
+.oak-materials .shop-grid { grid-template-columns: repeat(auto-fit,minmax(min(103px,45%),1fr)); }
+
+/* League identity stays on the title. Blue still indicates a pending action. */
+.review-mission[data-mission="kanto"] .mission-heading {
+  display:grid;grid-template-columns:minmax(0,1fr) 36%;align-items:stretch;
+  background:#a42939!important;gap:0;padding:0;overflow:hidden;
+}
+.review-mission[data-mission="kanto"] .mission-heading :is(strong,small) {
+  display:flex;align-items:center;padding:9px 10px;color:white;line-height:1.1;
+}
+.review-mission[data-mission="kanto"] .mission-heading small {
+  background:#116445;justify-content:center;text-align:center;
+}
+.review-mission .mission-choice{color:#173b46;margin-top:4px}
+.review-mission .route-option{padding:8px 10px;border:1px solid #a6c7bd;background:#edf7f3;border-radius:7px;color:#174539}
+.review-mission .route-or{font-weight:bold;align-self:center;color:#36575a;font-size:14px;line-height:1}
+.shop-item.unaffordable,.care-pass:disabled,
+:is(#mart-confirm,#btn-qb-confirm,#chef-cook):disabled {
+  filter:grayscale(1); background:#e4e7e9!important; color:#51575b!important;
+  border-color:#8c9397!important; box-shadow:none; opacity:1;
+}
+.shop-item.unaffordable img { opacity:.65 }
+.shop-item.unaffordable span { color:#40484a;background:#cbd1d4 }
+.care-pass { grid-column:1/-1;white-space:normal;padding:10px;line-height:1.3 }
+body:has(#enc-stage:is(.catch-absorbing,.catch-focus,.catch-result)) #btn-global-back-to-play,
+#enc-stage:is(.catch-absorbing,.catch-focus,.catch-result) :is(.enc-top-bar,#btn-enc-flee,#btn-toggle-enc-details) {
+  display:none!important;
+}
+.caught-disguise{position:absolute;inset:0;display:grid;place-items:center;align-content:center;
+  gap:16px;background:rgb(14 31 52 / 38%);z-index:500;pointer-events:auto}
+.caught-disguise img{width:clamp(138px,46vmin,245px);height:clamp(138px,46vmin,245px);
+  object-fit:contain;image-rendering:pixelated}
+.caught-disguise strong{font-size:25px;padding:10px 20px;background:#fffbee;color:#163c48;
+  border:3px solid #255267;border-radius:9px;box-shadow:0 4px #163c4844}
+#enc-stage:has(.caught-disguise) #enc-battle-deck{visibility:hidden;pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+  .caught-disguise:not(.still) img{animation:disguise-fold .48s ease-in forwards}
+  .caught-disguise.revealed:not(.still) img{animation:ditto-unfold .56s ease-out both}
+}
+@keyframes disguise-fold{
+  45%{transform:scale(1.08,.92);filter:brightness(1.4)}
+  100%{transform:scale(.34,.13);filter:brightness(5)}
+}
+@keyframes ditto-unfold{
+  from{transform:scale(.34,.13);filter:brightness(5)}
+  50%{transform:scale(.94,1.14);filter:brightness(1.3)}
+  75%{transform:scale(1.07,.94)}
+  to{transform:scale(1)}
+}

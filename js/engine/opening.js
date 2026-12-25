@@ -27,7 +27,14 @@
     P.Journey?.migrate(s);
   }
   function guided(s){return !!s?.opening&&s.opening.stage!=='free';}
-  function stage(s,key){s.opening.stage=key;s.opening.seconds=0;}
+  function stage(s,key){
+    const o=s.opening;
+    if(key==='free'&&o.stage==='farewell'&&!o.lessonPack){
+      o.lessonPack=true;
+      s.bag.poke_ball=(s.bag.poke_ball||0)+5;
+    }
+    o.stage=key;o.seconds=0;
+  }
   function read(s,m){
     if(m.id!=='oak_assignment'||s.opening?.stage!=='mail')return;
     s.bag.poke_ball+=15;
@@ -56,13 +63,13 @@
     if(o.stage==='sent'&&o.seconds>=5){stage(s,'pidgey');return true;}
     return false;
   }
-  function health(s,roll=Math.random){
+  function health(s){
     const o=s.opening;
     if(!o||guided(s)||!s.party.length)return false;
     const before=o.nurse, was=o.wiped;
     const wipe=s.party.every(m=>m.hp<=0);
     if(!s.contacts?.nurse_joy && s.party.some(m=>m.hp<=0))o.nurse='intro';
-    else if(wipe&&!was&&!o.nurse&&roll()<.5)o.nurse='rescue';
+    else if(wipe&&!o.nurse)o.nurse='rescue';
     o.wiped=wipe;
     return before!==o.nurse||was!==wipe;
   }
@@ -97,6 +104,16 @@
     }
     return {first,kit};
   }
+  function rescueTrainer(s,battle,name){
+    if(battle.mode!=='trainer'||battle.rescued||!s.party.length||s.party.some(m=>m.hp!==0))return;
+    const paid=P.Combat.settleTrainerLoss(s,battle,true);
+    battle.rescued=true;
+    P.Combat.healPartyFull(s.party);
+    const welcome=healed(s,name);
+    s.opening.nurse_joyName=name;
+    s.opening.nextStory=s.opening.field+4;
+    return {...welcome,paid,name};
+  }
   function certificates(s){
     let changed=false;
     for(const [name,lo,hi] of [['Kanto',1,151],['Johto',152,251],['Hoenn',252,386]]){
@@ -117,5 +134,5 @@
     // Ease persistent visitors out over the last 25 metres before relocation.
     return Math.max(0,Math.min(1,(storyRange-meters)/25));
   }
-  P.Opening={storyRange,storyOpacity,attach,guided,stage,read,tick,health,visitor,healed,certificates};
+  P.Opening={storyRange,storyOpacity,attach,guided,stage,read,tick,health,visitor,healed,rescueTrainer,certificates};
 })(window.PokeEco);

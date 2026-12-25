@@ -87,7 +87,7 @@ window.PokeEco.Kanto = {
         {
           "kind": "task",
           "title": "Rock collector",
-          "text": "Brock wants you to get to know Rock types. Dual types and repeat catches count.",
+          "text": "Brock has sent some Geodude out to train. Catch seven Rock types. Repeat catches count.",
           "goal": {
             "type": "typed",
             "count": 7,
@@ -163,10 +163,20 @@ window.PokeEco.Kanto = {
           "bonus": 3,
           "team": [
             {
-              "species": 74
+              "species": 74,
+              "moves": [
+                "rock_throw",
+                "tackle",
+                "harden"
+              ]
             },
             {
-              "species": 95
+              "species": 95,
+              "moves": [
+                "tackle",
+                "rock_throw",
+                "leer"
+              ]
             }
           ],
           "reward": {
@@ -181,8 +191,17 @@ window.PokeEco.Kanto = {
                 "item": "revive",
                 "qty": 2,
                 "chance": 100
+              },
+              {
+                "item": "linking_cord",
+                "qty": 1
               }
             ]
+          },
+          "training": {
+            "offset": 4,
+            "hp": 1.1,
+            "aceStep": 3
           }
         }
       ],
@@ -197,7 +216,7 @@ window.PokeEco.Kanto = {
       "intro": "I’m Misty, the Cerulean Gym Leader. One Badge already?\nYou’ll need to think on your feet to win the Cascade Badge. Let’s find out how quickly you can change tactics!",
       "road": {
         "title": "On the road to Cerulean",
-        "text": "The Cerulean Gym is next. Finish your checklist, then tap Next to meet Misty.",
+        "text": "The Cerulean Gym is next. Finish your checklist, then tap Next to meet Misty. A wider variety of repeat catches also counts for the species goal.",
         "goals": [
           {
             "type": "catch",
@@ -287,6 +306,10 @@ window.PokeEco.Kanto = {
                 "item": "potion",
                 "qty": 2,
                 "chance": 100
+              },
+              {
+                "item": "fishing_lure",
+                "qty": 10
               }
             ]
           }
@@ -294,11 +317,16 @@ window.PokeEco.Kanto = {
         {
           "kind": "task",
           "title": "Something’s biting",
-          "text": "Use any rod and reel in a Pokémon. The bite counts when the Pokémon appears, even if it escapes afterward.",
+          "text": "No water nearby? Give wild Pokémon 16 berries instead. If you fish, each Pokémon you reel in counts even if it escapes.",
           "goal": {
             "type": "hook",
             "count": 10,
-            "condition": ""
+            "condition": "",
+            "alternative": {
+              "event": "feed",
+              "count": 16,
+              "label": "Offer berries to wild Pokémon"
+            }
           },
           "reward": {
             "cash": 275,
@@ -335,6 +363,10 @@ window.PokeEco.Kanto = {
                 "item": "potion",
                 "qty": 3,
                 "chance": 100
+              },
+              {
+                "item": "fishing_lure",
+                "qty": 10
               }
             ]
           }
@@ -342,11 +374,16 @@ window.PokeEco.Kanto = {
         {
           "kind": "task",
           "title": "Perfect timing",
-          "text": "Cast when the fishing circle is at its smallest. Excellent casts count even if you reel in an item.",
+          "text": "Aim for the smallest circle. An Excellent cast counts even if you reel in an item. On land, make 25 Great or Excellent throws instead.",
           "goal": {
             "type": "excellentCast",
             "count": 6,
-            "condition": ""
+            "condition": "",
+            "alternative": {
+              "event": "accurate",
+              "count": 25,
+              "label": "Land Great or better throws"
+            }
           },
           "reward": {
             "cash": 325,
@@ -370,13 +407,27 @@ window.PokeEco.Kanto = {
           "bonus": 4,
           "team": [
             {
-              "species": 120
+              "species": 120,
+              "moves": [
+                "tackle",
+                "water_gun"
+              ]
             },
             {
-              "species": 54
+              "species": 54,
+              "moves": [
+                "scratch",
+                "water_gun",
+                "tail_whip"
+              ]
             },
             {
-              "species": 121
+              "species": 121,
+              "moves": [
+                "water_gun",
+                "confusion",
+                "quick_attack"
+              ]
             }
           ],
           "reward": {
@@ -391,8 +442,17 @@ window.PokeEco.Kanto = {
                 "item": "revive",
                 "qty": 2,
                 "chance": 100
+              },
+              {
+                "item": "water_stone",
+                "qty": 1
               }
             ]
+          },
+          "training": {
+            "offset": -1,
+            "hp": 1.16,
+            "aceStep": 1
           }
         }
       ],
@@ -407,7 +467,7 @@ window.PokeEco.Kanto = {
       "intro": "Lt. Surge, Vermilion Gym Leader! You’ve earned two Badges, Trainer.\nNow show me how you’ve been raising that team of yours!",
       "road": {
         "title": "On the road to Vermilion",
-        "text": "The Vermilion Gym is next. Finish your checklist, then tap Next to meet Lt. Surge.",
+        "text": "The Vermilion Gym is next. Finish your checklist, then tap Next to meet Lt. Surge. A wider variety of repeat catches also counts for the species goal.",
         "goals": [
           {
             "type": "catch",
@@ -456,7 +516,7 @@ window.PokeEco.Kanto = {
         {
           "kind": "task",
           "title": "Live wires",
-          "text": "Lt. Surge wants to see some sparks. Land Electric attacks in battle.",
+          "text": "Lt. Surge wants to see some sparks. Land Electric attacks in battle. Watch for the Electric Pokémon training nearby.",
           "goal": {
             "type": "useMove",
             "count": 10,
@@ -504,11 +564,16 @@ window.PokeEco.Kanto = {
         {
           "kind": "task",
           "title": "Training drill",
-          "text": "Raise your squad. Each level gained by any party member counts toward your total.",
+          "text": "Raise your squad. Each level gained by any party member counts toward your total. Or win 20 wild battles.",
           "goal": {
             "type": "level",
             "count": 12,
-            "condition": ""
+            "condition": "",
+            "alternative": {
+              "event": "wild",
+              "count": 20,
+              "label": "Win wild battles"
+            }
           },
           "reward": {
             "cash": 350,
@@ -545,6 +610,10 @@ window.PokeEco.Kanto = {
                 "item": "potion",
                 "qty": 3,
                 "chance": 100
+              },
+              {
+                "item": "linking_cord",
+                "qty": 1
               }
             ]
           }
@@ -555,7 +624,7 @@ window.PokeEco.Kanto = {
           "text": "Finish battles with an evolved Pokémon. A teammate you evolved earlier counts.",
           "goal": {
             "type": "evolvedWin",
-            "count": 14,
+            "count": 8,
             "condition": ""
           },
           "reward": {
@@ -580,13 +649,27 @@ window.PokeEco.Kanto = {
           "bonus": 5,
           "team": [
             {
-              "species": 100
+              "species": 100,
+              "moves": [
+                "tackle",
+                "thunder_shock"
+              ]
             },
             {
-              "species": 25
+              "species": 25,
+              "moves": [
+                "quick_attack",
+                "thunder_wave",
+                "thunder_shock"
+              ]
             },
             {
-              "species": 26
+              "species": 26,
+              "moves": [
+                "spark",
+                "quick_attack",
+                "tail_whip"
+              ]
             }
           ],
           "reward": {
@@ -601,8 +684,17 @@ window.PokeEco.Kanto = {
                 "item": "revive",
                 "qty": 2,
                 "chance": 100
+              },
+              {
+                "item": "thunder_stone",
+                "qty": 1
               }
             ]
+          },
+          "training": {
+            "offset": 3,
+            "hp": 1.2,
+            "aceStep": 1
           }
         }
       ],
@@ -617,7 +709,7 @@ window.PokeEco.Kanto = {
       "intro": "Welcome. I’m Erika of Celadon Gym.\nA Trainer who takes the time to know each Pokémon can bring out its best. Shall we begin?",
       "road": {
         "title": "On the road to Celadon",
-        "text": "The Celadon Gym is next. Finish your checklist, then tap Next to meet Erika.",
+        "text": "The Celadon Gym is next. Finish your checklist, then tap Next to meet Erika. A wider variety of repeat catches also counts for the species goal.",
         "goals": [
           {
             "type": "catch",
@@ -646,11 +738,11 @@ window.PokeEco.Kanto = {
           }
         ],
         "reward": {
-          "cash": 750,
+          "cash": 700,
           "items": [
             {
               "item": "poke_ball",
-              "qty": 17,
+              "qty": 15,
               "chance": 100
             },
             {
@@ -666,18 +758,23 @@ window.PokeEco.Kanto = {
         {
           "kind": "task",
           "title": "Berry harvest",
-          "text": "Erika needs berries for the Celadon Gym. Each harvest counts once, however many berries you pick.",
+          "text": "Erika needs berries for the Celadon Gym. Each harvest counts once, however many berries you pick. Or give wild Pokémon 18 berries.",
           "goal": {
             "type": "harvest",
             "count": 12,
-            "condition": ""
+            "condition": "",
+            "alternative": {
+              "event": "feed",
+              "count": 18,
+              "label": "Give berries to wild Pokémon"
+            }
           },
           "reward": {
-            "cash": 375,
+            "cash": 350,
             "items": [
               {
                 "item": "poke_ball",
-                "qty": 8,
+                "qty": 7,
                 "chance": 100
               }
             ]
@@ -701,7 +798,7 @@ window.PokeEco.Kanto = {
             }
           ],
           "reward": {
-            "cash": 660,
+            "cash": 600,
             "items": [
               {
                 "item": "super_potion",
@@ -721,7 +818,7 @@ window.PokeEco.Kanto = {
             "condition": "Grass"
           },
           "reward": {
-            "cash": 425,
+            "cash": 400,
             "items": [
               {
                 "item": "super_potion",
@@ -749,7 +846,7 @@ window.PokeEco.Kanto = {
             }
           ],
           "reward": {
-            "cash": 720,
+            "cash": 675,
             "items": [
               {
                 "item": "super_potion",
@@ -762,18 +859,23 @@ window.PokeEco.Kanto = {
         {
           "kind": "task",
           "title": "Hidden in the grass",
-          "text": "Save some berries for the tall grass. Throw a berry into a fresh nest to start it rustling.",
+          "text": "Save some berries for the tall grass. Throw a berry into a fresh nest to start it rustling. Or catch 16 Pokémon without battling.",
           "goal": {
             "type": "nest",
             "count": 4,
-            "condition": ""
+            "condition": "",
+            "alternative": {
+              "event": "peaceful",
+              "count": 16,
+              "label": "Catch without fighting"
+            }
           },
           "reward": {
-            "cash": 475,
+            "cash": 450,
             "items": [
               {
                 "item": "poke_ball",
-                "qty": 10,
+                "qty": 9,
                 "chance": 100
               }
             ]
@@ -790,29 +892,51 @@ window.PokeEco.Kanto = {
           "bonus": 6,
           "team": [
             {
-              "species": 71
+              "species": 71,
+              "moves": [
+                "vine_whip",
+                "acid"
+              ]
             },
             {
-              "species": 114
+              "species": 114,
+              "moves": [
+                "mega_drain",
+                "growl"
+              ]
             },
             {
-              "species": 45
+              "species": 45,
+              "moves": [
+                "razor_leaf",
+                "acid",
+                "sleep_powder"
+              ]
             }
           ],
           "reward": {
-            "cash": 2500,
+            "cash": 2325,
             "items": [
               {
                 "item": "great_ball",
-                "qty": 11,
+                "qty": 10,
                 "chance": 100
               },
               {
                 "item": "revive",
                 "qty": 3,
                 "chance": 100
+              },
+              {
+                "item": "leaf_stone",
+                "qty": 1
               }
             ]
+          },
+          "training": {
+            "offset": 2,
+            "hp": 1.12,
+            "aceStep": 1
           }
         }
       ],
@@ -827,7 +951,7 @@ window.PokeEco.Kanto = {
       "intro": "I am Koga, Leader of Fuchsia Gym.\nA single well-timed move can decide a battle. Let me see how you choose yours.",
       "road": {
         "title": "On the road to Fuchsia",
-        "text": "The Fuchsia Gym is next. Finish your checklist, then tap Next to meet Koga.",
+        "text": "The Fuchsia Gym is next. Finish your checklist, then tap Next to meet Koga. A wider variety of repeat catches also counts for the species goal.",
         "goals": [
           {
             "type": "catch",
@@ -856,11 +980,11 @@ window.PokeEco.Kanto = {
           }
         ],
         "reward": {
-          "cash": 900,
+          "cash": 775,
           "items": [
             {
               "item": "poke_ball",
-              "qty": 20,
+              "qty": 16,
               "chance": 100
             },
             {
@@ -883,11 +1007,11 @@ window.PokeEco.Kanto = {
             "condition": "Poison"
           },
           "reward": {
-            "cash": 450,
+            "cash": 375,
             "items": [
               {
                 "item": "poke_ball",
-                "qty": 9,
+                "qty": 7,
                 "chance": 100
               }
             ]
@@ -911,7 +1035,7 @@ window.PokeEco.Kanto = {
             }
           ],
           "reward": {
-            "cash": 780,
+            "cash": 675,
             "items": [
               {
                 "item": "super_potion",
@@ -924,18 +1048,23 @@ window.PokeEco.Kanto = {
         {
           "kind": "task",
           "title": "A well-timed move",
-          "text": "Inflict poison, paralysis, sleep, a burn or a freeze. Each battle counts once.",
+          "text": "Inflict poison, paralysis, sleep, a burn or a freeze. Each battle counts once. Or land 30 super effective hits.",
           "goal": {
             "type": "status",
             "count": 15,
-            "condition": ""
+            "condition": "",
+            "alternative": {
+              "event": "effective",
+              "count": 30,
+              "label": "Land super effective hits"
+            }
           },
           "reward": {
-            "cash": 500,
+            "cash": 425,
             "items": [
               {
                 "item": "super_potion",
-                "qty": 5,
+                "qty": 4,
                 "chance": 100
               }
             ]
@@ -959,12 +1088,16 @@ window.PokeEco.Kanto = {
             }
           ],
           "reward": {
-            "cash": 840,
+            "cash": 725,
             "items": [
               {
                 "item": "super_potion",
-                "qty": 3,
+                "qty": 2,
                 "chance": 100
+              },
+              {
+                "item": "linking_cord",
+                "qty": 1
               }
             ]
           }
@@ -979,11 +1112,11 @@ window.PokeEco.Kanto = {
             "condition": ""
           },
           "reward": {
-            "cash": 550,
+            "cash": 475,
             "items": [
               {
                 "item": "poke_ball",
-                "qty": 11,
+                "qty": 9,
                 "chance": 100
               }
             ]
@@ -1000,29 +1133,51 @@ window.PokeEco.Kanto = {
           "bonus": 7,
           "team": [
             {
-              "species": 109
+              "species": 109,
+              "moves": [
+                "sludge",
+                "tackle"
+              ]
             },
             {
-              "species": 89
+              "species": 89,
+              "moves": [
+                "sludge",
+                "pound"
+              ]
             },
             {
-              "species": 110
+              "species": 110,
+              "moves": [
+                "sludge_bomb",
+                "tackle",
+                "poison_powder"
+              ]
             }
           ],
           "reward": {
-            "cash": 3000,
+            "cash": 2550,
             "items": [
               {
                 "item": "great_ball",
-                "qty": 12,
+                "qty": 10,
                 "chance": 100
               },
               {
                 "item": "revive",
-                "qty": 3,
+                "qty": 2,
                 "chance": 100
+              },
+              {
+                "item": "kings_rock",
+                "qty": 1
               }
             ]
+          },
+          "training": {
+            "offset": 4,
+            "hp": 1.18,
+            "aceStep": 1
           }
         }
       ],
@@ -1037,7 +1192,7 @@ window.PokeEco.Kanto = {
       "intro": "I’m Sabrina, the Saffron Gym Leader.\nI can see your first move. I wonder what you’ll do when it fails.",
       "road": {
         "title": "On the road to Saffron",
-        "text": "The Saffron Gym is next. Finish your checklist, then tap Next to meet Sabrina.",
+        "text": "The Saffron Gym is next. Finish your checklist, then tap Next to meet Sabrina. A wider variety of repeat catches also counts for the species goal.",
         "goals": [
           {
             "type": "catch",
@@ -1066,16 +1221,16 @@ window.PokeEco.Kanto = {
           }
         ],
         "reward": {
-          "cash": 1050,
+          "cash": 825,
           "items": [
             {
               "item": "poke_ball",
-              "qty": 23,
+              "qty": 16,
               "chance": 100
             },
             {
               "item": "revive",
-              "qty": 2,
+              "qty": 1,
               "chance": 100
             }
           ]
@@ -1093,11 +1248,11 @@ window.PokeEco.Kanto = {
             "condition": "Psychic"
           },
           "reward": {
-            "cash": 525,
+            "cash": 400,
             "items": [
               {
                 "item": "poke_ball",
-                "qty": 10,
+                "qty": 7,
                 "chance": 100
               }
             ]
@@ -1121,11 +1276,11 @@ window.PokeEco.Kanto = {
             }
           ],
           "reward": {
-            "cash": 900,
+            "cash": 700,
             "items": [
               {
                 "item": "super_potion",
-                "qty": 2,
+                "qty": 1,
                 "chance": 100
               }
             ]
@@ -1134,18 +1289,23 @@ window.PokeEco.Kanto = {
         {
           "kind": "task",
           "title": "Perfect focus",
-          "text": "Land consecutive Great or Excellent throws. A miss or lower grade resets the streak. It carries across encounters.",
+          "text": "Land five Great or Excellent throws in a row, or twenty in total. A miss resets only the streak.",
           "goal": {
             "type": "streak",
             "count": 5,
-            "condition": "Great or better"
+            "condition": "Great or better",
+            "alternative": {
+              "event": "accurate",
+              "count": 20,
+              "label": "Land Great or better throws in total"
+            }
           },
           "reward": {
-            "cash": 575,
+            "cash": 450,
             "items": [
               {
                 "item": "super_potion",
-                "qty": 5,
+                "qty": 4,
                 "chance": 100
               }
             ]
@@ -1169,11 +1329,11 @@ window.PokeEco.Kanto = {
             }
           ],
           "reward": {
-            "cash": 960,
+            "cash": 750,
             "items": [
               {
                 "item": "super_potion",
-                "qty": 3,
+                "qty": 2,
                 "chance": 100
               }
             ]
@@ -1189,11 +1349,11 @@ window.PokeEco.Kanto = {
             "condition": "Psychic"
           },
           "reward": {
-            "cash": 625,
+            "cash": 475,
             "items": [
               {
                 "item": "poke_ball",
-                "qty": 12,
+                "qty": 8,
                 "chance": 100
               }
             ]
@@ -1210,29 +1370,51 @@ window.PokeEco.Kanto = {
           "bonus": 8,
           "team": [
             {
-              "species": 64
+              "species": 64,
+              "moves": [
+                "confusion",
+                "hypnosis"
+              ]
             },
             {
-              "species": 122
+              "species": 122,
+              "moves": [
+                "headbutt",
+                "confusion"
+              ]
             },
             {
-              "species": 65
+              "species": 65,
+              "moves": [
+                "psybeam",
+                "recover",
+                "confusion"
+              ]
             }
           ],
           "reward": {
-            "cash": 3500,
+            "cash": 2725,
             "items": [
               {
                 "item": "ultra_ball",
-                "qty": 13,
+                "qty": 9,
                 "chance": 100
               },
               {
                 "item": "revive",
-                "qty": 3,
+                "qty": 2,
                 "chance": 100
+              },
+              {
+                "item": "moon_stone",
+                "qty": 1
               }
             ]
+          },
+          "training": {
+            "offset": 3,
+            "hp": 1.22,
+            "aceStep": 1
           }
         }
       ],
@@ -1247,7 +1429,7 @@ window.PokeEco.Kanto = {
       "intro": "Blaine’s the name! Welcome to the Cinnabar Gym challenge.\nMy first question for you is simple. Can your team stand the heat?",
       "road": {
         "title": "On the road to Cinnabar",
-        "text": "The Cinnabar Gym is next. Finish your checklist, then tap Next to meet Blaine.",
+        "text": "The Cinnabar Gym is next. Finish your checklist, then tap Next to meet Blaine. A wider variety of repeat catches also counts for the species goal.",
         "goals": [
           {
             "type": "catch",
@@ -1276,16 +1458,16 @@ window.PokeEco.Kanto = {
           }
         ],
         "reward": {
-          "cash": 1200,
+          "cash": 850,
           "items": [
             {
               "item": "poke_ball",
-              "qty": 26,
+              "qty": 16,
               "chance": 100
             },
             {
               "item": "revive",
-              "qty": 3,
+              "qty": 2,
               "chance": 100
             }
           ]
@@ -1303,11 +1485,11 @@ window.PokeEco.Kanto = {
             "condition": "Fire"
           },
           "reward": {
-            "cash": 600,
+            "cash": 425,
             "items": [
               {
                 "item": "poke_ball",
-                "qty": 11,
+                "qty": 7,
                 "chance": 100
               }
             ]
@@ -1331,11 +1513,11 @@ window.PokeEco.Kanto = {
             }
           ],
           "reward": {
-            "cash": 1020,
+            "cash": 725,
             "items": [
               {
                 "item": "super_potion",
-                "qty": 2,
+                "qty": 1,
                 "chance": 100
               }
             ]
@@ -1344,18 +1526,23 @@ window.PokeEco.Kanto = {
         {
           "kind": "task",
           "title": "Unusual specimens",
-          "text": "Study the extremes. Catch extra-small or extra-large Pokémon of any species.",
+          "text": "Study the extremes. Catch extra-small or extra-large Pokémon of any species. Or catch 40 Pokémon of any size.",
           "goal": {
             "type": "size",
             "count": 12,
-            "condition": "XS or XL"
+            "condition": "XS or XL",
+            "alternative": {
+              "event": "catch",
+              "count": 40,
+              "label": "Catch Pokémon of any size"
+            }
           },
           "reward": {
-            "cash": 650,
+            "cash": 450,
             "items": [
               {
                 "item": "super_potion",
-                "qty": 6,
+                "qty": 4,
                 "chance": 100
               }
             ]
@@ -1379,12 +1566,16 @@ window.PokeEco.Kanto = {
             }
           ],
           "reward": {
-            "cash": 1080,
+            "cash": 750,
             "items": [
               {
                 "item": "super_potion",
-                "qty": 3,
+                "qty": 2,
                 "chance": 100
+              },
+              {
+                "item": "linking_cord",
+                "qty": 1
               }
             ]
           }
@@ -1399,11 +1590,11 @@ window.PokeEco.Kanto = {
             "condition": "Kanto League chat"
           },
           "reward": {
-            "cash": 700,
+            "cash": 500,
             "items": [
               {
                 "item": "poke_ball",
-                "qty": 13,
+                "qty": 8,
                 "chance": 100
               }
             ]
@@ -1420,32 +1611,57 @@ window.PokeEco.Kanto = {
           "bonus": 9,
           "team": [
             {
-              "species": 58
+              "species": 58,
+              "moves": [
+                "bite",
+                "flame_wheel"
+              ]
             },
             {
-              "species": 78
+              "species": 78,
+              "moves": [
+                "flame_wheel",
+                "quick_attack"
+              ]
             },
             {
-              "species": 126
+              "species": 126,
+              "moves": [
+                "flamethrower",
+                "leer"
+              ]
             },
             {
-              "species": 59
+              "species": 59,
+              "moves": [
+                "flamethrower",
+                "bite"
+              ]
             }
           ],
           "reward": {
-            "cash": 4000,
+            "cash": 2800,
             "items": [
               {
                 "item": "ultra_ball",
-                "qty": 14,
+                "qty": 8,
                 "chance": 100
               },
               {
                 "item": "revive",
-                "qty": 4,
+                "qty": 2,
                 "chance": 100
+              },
+              {
+                "item": "fire_stone",
+                "qty": 1
               }
             ]
+          },
+          "training": {
+            "offset": 5,
+            "hp": 1.28,
+            "aceStep": 1
           }
         }
       ],
@@ -1460,7 +1676,7 @@ window.PokeEco.Kanto = {
       "intro": "I’m Giovanni, Leader of Viridian Gym. You’ve earned seven Badges.\nHere, every member of your team must pull their weight. Show me how far you’ve come.",
       "road": {
         "title": "On the road to Viridian",
-        "text": "The Viridian Gym is next. Finish your checklist, then tap Next to meet Giovanni.",
+        "text": "The Viridian Gym is next. Finish your checklist, then tap Next to meet Giovanni. A wider variety of repeat catches also counts for the species goal.",
         "goals": [
           {
             "type": "catch",
@@ -1489,16 +1705,16 @@ window.PokeEco.Kanto = {
           }
         ],
         "reward": {
-          "cash": 1350,
+          "cash": 850,
           "items": [
             {
               "item": "poke_ball",
-              "qty": 29,
+              "qty": 15,
               "chance": 100
             },
             {
               "item": "revive",
-              "qty": 3,
+              "qty": 2,
               "chance": 100
             }
           ]
@@ -1516,11 +1732,11 @@ window.PokeEco.Kanto = {
             "condition": "Level 35 or higher"
           },
           "reward": {
-            "cash": 675,
+            "cash": 425,
             "items": [
               {
                 "item": "poke_ball",
-                "qty": 12,
+                "qty": 6,
                 "chance": 100
               }
             ]
@@ -1544,11 +1760,11 @@ window.PokeEco.Kanto = {
             }
           ],
           "reward": {
-            "cash": 1140,
+            "cash": 725,
             "items": [
               {
                 "item": "super_potion",
-                "qty": 2,
+                "qty": 1,
                 "chance": 100
               }
             ]
@@ -1557,18 +1773,18 @@ window.PokeEco.Kanto = {
         {
           "kind": "task",
           "title": "Stand your ground",
-          "text": "Win battles by landing the final blow with a Ground-type move. Any teammate can use it.",
+          "text": "Win battles by landing the final blow with a Ground-type move. Any teammate can use it. Look for the Sandshrew training nearby.",
           "goal": {
             "type": "moveWin",
             "count": 21,
             "condition": "Ground"
           },
           "reward": {
-            "cash": 725,
+            "cash": 450,
             "items": [
               {
                 "item": "super_potion",
-                "qty": 6,
+                "qty": 3,
                 "chance": 100
               }
             ]
@@ -1592,11 +1808,11 @@ window.PokeEco.Kanto = {
             }
           ],
           "reward": {
-            "cash": 1200,
+            "cash": 750,
             "items": [
               {
                 "item": "super_potion",
-                "qty": 3,
+                "qty": 2,
                 "chance": 100
               }
             ]
@@ -1605,18 +1821,23 @@ window.PokeEco.Kanto = {
         {
           "kind": "task",
           "title": "Superior strength",
-          "text": "Defeat opponents whose level exceeds that of the Pokémon landing the final blow. Wild and Trainer opponents both count.",
+          "text": "Defeat opponents whose level exceeds that of the Pokémon landing the final blow. Wild and Trainer opponents both count. Or land 50 super effective hits.",
           "goal": {
             "type": "stronger",
             "count": 20,
-            "condition": ""
+            "condition": "",
+            "alternative": {
+              "event": "effective",
+              "count": 50,
+              "label": "Land super effective hits"
+            }
           },
           "reward": {
-            "cash": 775,
+            "cash": 475,
             "items": [
               {
                 "item": "poke_ball",
-                "qty": 14,
+                "qty": 7,
                 "chance": 100
               }
             ]
@@ -1633,35 +1854,64 @@ window.PokeEco.Kanto = {
           "bonus": 10,
           "team": [
             {
-              "species": 51
+              "species": 51,
+              "moves": [
+                "mud_slap",
+                "slash"
+              ]
             },
             {
-              "species": 31
+              "species": 31,
+              "moves": [
+                "dig_move",
+                "poison_sting"
+              ]
             },
             {
-              "species": 34
+              "species": 34,
+              "moves": [
+                "dig_move",
+                "sludge"
+              ]
             },
             {
-              "species": 112
+              "species": 112,
+              "moves": [
+                "rock_slide",
+                "tackle"
+              ]
             },
             {
-              "species": 115
+              "species": 115,
+              "moves": [
+                "body_slam",
+                "bite"
+              ]
             }
           ],
           "reward": {
-            "cash": 4500,
+            "cash": 2825,
             "items": [
               {
                 "item": "ultra_ball",
-                "qty": 15,
+                "qty": 8,
                 "chance": 100
               },
               {
                 "item": "revive",
-                "qty": 4,
+                "qty": 2,
                 "chance": 100
+              },
+              {
+                "item": "master_ball",
+                "qty": 1
               }
             ]
+          },
+          "training": {
+            "offset": 4,
+            "hp": 1.18,
+            "aceStep": 1
           }
         }
       ],
@@ -1857,6 +2107,24 @@ window.PokeEco.Kanto = {
           "count": 1,
           "condition": "XL Rock",
           "weight": 1
+        },
+        {
+          "type": "wild",
+          "count": 6,
+          "condition": "",
+          "weight": 0.45
+        },
+        {
+          "type": "typed",
+          "count": 7,
+          "condition": "Rock",
+          "weight": 0.45
+        },
+        {
+          "type": "effective",
+          "count": 8,
+          "condition": "",
+          "weight": 0.45
         }
       ],
       "cashMin": 150,
@@ -1922,6 +2190,24 @@ window.PokeEco.Kanto = {
           "count": 1,
           "condition": "Goldeen, Magikarp, Tentacool",
           "weight": 1
+        },
+        {
+          "type": "typed",
+          "count": 8,
+          "condition": "Water",
+          "weight": 0.45
+        },
+        {
+          "type": "hook",
+          "count": 10,
+          "condition": "",
+          "weight": 0.45
+        },
+        {
+          "type": "excellentCast",
+          "count": 6,
+          "condition": "",
+          "weight": 0.45
         }
       ],
       "cashMin": 180,
@@ -1981,6 +2267,24 @@ window.PokeEco.Kanto = {
           "count": 5,
           "condition": "Electric",
           "weight": 1
+        },
+        {
+          "type": "useMove",
+          "count": 10,
+          "condition": "Electric",
+          "weight": 0.45
+        },
+        {
+          "type": "level",
+          "count": 12,
+          "condition": "",
+          "weight": 0.45
+        },
+        {
+          "type": "evolvedWin",
+          "count": 14,
+          "condition": "",
+          "weight": 0.45
         }
       ],
       "cashMin": 205,
@@ -2040,6 +2344,24 @@ window.PokeEco.Kanto = {
           "count": 1,
           "condition": "Oddish, Bellsprout, Hoppip",
           "weight": 1
+        },
+        {
+          "type": "harvest",
+          "count": 12,
+          "condition": "",
+          "weight": 0.45
+        },
+        {
+          "type": "typed",
+          "count": 13,
+          "condition": "Grass",
+          "weight": 0.45
+        },
+        {
+          "type": "nest",
+          "count": 4,
+          "condition": "",
+          "weight": 0.45
         }
       ],
       "cashMin": 220,
@@ -2108,6 +2430,24 @@ window.PokeEco.Kanto = {
           "count": 4,
           "condition": "",
           "weight": 1
+        },
+        {
+          "type": "typed",
+          "count": 14,
+          "condition": "Poison",
+          "weight": 0.45
+        },
+        {
+          "type": "status",
+          "count": 15,
+          "condition": "",
+          "weight": 0.45
+        },
+        {
+          "type": "peaceful",
+          "count": 16,
+          "condition": "",
+          "weight": 0.45
         }
       ],
       "cashMin": 240,
@@ -2161,6 +2501,24 @@ window.PokeEco.Kanto = {
           "count": 3,
           "condition": "",
           "weight": 1
+        },
+        {
+          "type": "useMove",
+          "count": 16,
+          "condition": "Psychic",
+          "weight": 0.45
+        },
+        {
+          "type": "streak",
+          "count": 5,
+          "condition": "Great or better",
+          "weight": 0.45
+        },
+        {
+          "type": "typedWin",
+          "count": 18,
+          "condition": "Psychic",
+          "weight": 0.45
         }
       ],
       "cashMin": 260,
@@ -2214,6 +2572,18 @@ window.PokeEco.Kanto = {
           "count": 6,
           "condition": "",
           "weight": 1
+        },
+        {
+          "type": "useMove",
+          "count": 18,
+          "condition": "Fire",
+          "weight": 0.45
+        },
+        {
+          "type": "size",
+          "count": 12,
+          "condition": "XS or XL",
+          "weight": 0.45
         }
       ],
       "cashMin": 290,
@@ -2273,6 +2643,18 @@ window.PokeEco.Kanto = {
           "count": 8,
           "condition": "",
           "weight": 1
+        },
+        {
+          "type": "moveWin",
+          "count": 21,
+          "condition": "Ground",
+          "weight": 0.45
+        },
+        {
+          "type": "stronger",
+          "count": 20,
+          "condition": "",
+          "weight": 0.45
         }
       ],
       "cashMin": 310,

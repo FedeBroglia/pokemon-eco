@@ -17,6 +17,31 @@
   function rippleRoll(sea,random=Math.random) {
     return random() < (sea ? .80:.78);
   }
+  // Map tiles sometimes label a swimming pool simply as water. Check the
+  // area of each separate polygon in local metres. Never combine neighbours.
+  function fishableWater(feature,rings){
+    const props=feature.properties||{};
+    const tags=[props.class,props.subclass,props.leisure,props.water,props.type];
+    if(tags.some(t=>/^(swimming[ _-]?pool|pool|paddling_pool|fountain|hot_tub)$/i.test(t)))return false;
+    if(tags.some(t=>['ocean','sea','river','canal','stream'].includes(t)))return true;
+    const g=feature.geometry;
+    if(!rings){
+      if(g.type==='MultiPolygon')return g.coordinates.some(p=>fishableWater(feature,p));
+      if(g.type!=='Polygon')return ['LineString','MultiLineString'].includes(g.type);
+      rings=g.coordinates;
+    }
+    if(!rings[0]?.length)return false;
+    const [x,y]=rings[0][0],scale=111320*111320*Math.cos(y*Math.PI/180)/2;
+    let area=0;
+    for(const [i,ring] of rings.entries()){
+      let twice=0;
+      for(let a=0,b=ring.length-1;a<ring.length;b=a++){
+        twice+=(ring[b][0]-x)*(ring[a][1]-y)-(ring[a][0]-x)*(ring[b][1]-y);
+      }
+      area+=(i?-1:1)*Math.abs(twice)*scale;
+    }
+    return area>=400;
+  }
   // Sample spans of actual water in metres. A location near a pond can
   // still be classified as city or park. Scan clipped rows including holes.
   function fishingCandidates(features,lat,lon,radius=90,random=Math.random){
@@ -31,6 +56,7 @@
       const {type,coordinates}=f.geometry;
       const water=['ocean','sea'].includes(f.properties?.class)?'saltwater':'freshwater';
       if(type==='LineString'||type==='MultiLineString'){
+        if(!fishableWater(f))continue;
         for(const line of type==='LineString'?[coordinates]:coordinates){
           for(let i=1;i<line.length && points.length<160;i++){
             const [a,b]=line[i-1],x=(a-lon)*sx,y=(b-lat)*sy;
@@ -48,7 +74,7 @@
       }
       if(type!=='Polygon'&&type!=='MultiPolygon')continue;
       for(const rings of type==='Polygon'?[coordinates]:coordinates){
-        if(!rings[0]?.length || points.length>=160)continue;
+        if(!rings[0]?.length || points.length>=160 || !fishableWater(f,rings))continue;
         let low=radius,high=-radius;
         for(const [,v] of rings[0]){
           const y=(v-lat)*sy;
@@ -140,5 +166,5 @@
     return !!(enc.shiny || enc.size?.isUltraRare || tier==='ultra_rare' ||
       (natural && tier==='rare' && enc.spawnPercent>0 && enc.spawnPercent<=.3));
   }
-  P.FieldReturn={fishingCandidates,interval,eligible,nextRipple,rippleRoll,population,avoidance,rareSignal};
+  P.FieldReturn={fishableWater,fishingCandidates,interval,eligible,nextRipple,rippleRoll,population,avoidance,rareSignal};
 })(window.PokeEco);

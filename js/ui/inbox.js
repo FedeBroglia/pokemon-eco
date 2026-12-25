@@ -633,6 +633,65 @@
       'Ancient Pokémon':'What are ancient Pokémon?', 'Ask more':'Could you tell me about another ancient Pokémon?',
       'Fossil research':'What can you tell me about fossil research here?'
     };
+    function openMaterials(){
+      if(pending||current!=='oak'||P.Opening.guided(getState()))return;
+      const s=getState(), panel=element('dialog','oak-materials');
+      panel.setAttribute('aria-label','Evolution supplies');
+      panel.onclose=()=>{panel.remove();renderActions()};
+      document.body.append(panel);
+      function draw(source=null,target=null){
+        const count=Progression.researchBalance(s);
+        const cost=Progression.materialCost(s,source);
+        const top=element('div','supply-top');
+        const exit=button('×',()=>panel.close(),'supply-close');
+        exit.setAttribute('aria-label','Close');
+        top.append(element('strong','','Evolution supplies'),element('span','','₽'+s.pokedollars.toLocaleString()),exit);
+        panel.replaceChildren(top);
+        const name=id=>Data.ITEMS[id].name;
+        function tile(id,action){
+          const el=button('',action,'shop-item');
+          el.innerHTML=itemIconImg(id,36);
+          el.append(element('strong','',name(id)),element('small','','Owned ×'+(s.bag[id]||0)));
+          return el;
+        }
+        if(source===null){
+          panel.append(element('p','','Choose a supply for every 10 species registered or 3 side quests turned in.'));
+          const claim=button('Choose a reward · '+count+' available',()=>draw(''),'primary-btn');
+          claim.disabled=!count;
+          panel.append(claim,element('p','',s.journey.count>=4?
+            'Trade two spares for one item. If you have just one spare, I can exchange it for ₽3,000. You always keep your last copy.':
+            'Trade two spares for one item. You always keep your last copy.'));
+          const list=element('div','shop-grid');
+          for(const id of Progression.materials)if(Progression.materialCost(s,id))list.append(tile(id,()=>draw(id)));
+          if(list.childElementCount)panel.append(list);
+          else panel.append(element('p','help-text','No spare materials to exchange yet.'));
+        }else if(cost){
+          const back=button('← Back',()=>target?draw(source):draw());
+          const payment=source?cost.qty+' × '+name(source)+(cost.cash?' + ₽'+cost.cash.toLocaleString():''):'1 research reward';
+          panel.append(back,element('p','','Use '+payment+' for one item.'));
+          if(!target){
+            const list=element('div','shop-grid');
+            for(const id of Progression.materials)if(id!==source)list.append(tile(id,()=>draw(source,id)));
+            panel.append(list);
+          }else{
+            const pic=element('div','');
+            pic.innerHTML=itemIconImg(target,44);
+            const confirm=button('Receive '+name(target),()=>{
+              if(!panel.open||s!==getState())return;
+              if(!Progression.exchangeMaterial(s,target,source,cost))return draw();
+              save();refreshProfile();panel.close();
+              showToast('Received 1 × '+name(target)+'!');
+            },'primary-btn');
+            confirm.disabled=s.pokedollars<cost.cash;
+            panel.append(pic,element('p','',Data.ITEMS[target].desc),confirm);
+          }
+        }else return draw();
+        panel.scrollTop=0;
+        exit.focus({preventScroll:true});
+      }
+      draw();
+      panel.showModal();
+    }
     function renderActions() {
       const lookup = view === 'species';
       const choices = $('thread-actions');
@@ -687,6 +746,12 @@
           },'contact-action');
           option.disabled=!!pending;choices.append(option);
         });return;
+      }
+      if(current==='oak'&&!P.Opening.guided(getState())&&getState().journey?.count>=1){
+        const count=Progression.researchBalance(getState());
+        const supplies=button('Evolution supplies'+(count?' · '+count:''),openMaterials,'contact-action');
+        supplies.disabled=!!pending;
+        choices.append(supplies);
       }
       if(P.Journey.canRequest(getState(),current)){
         const request=button('Ask for a sidequest',()=>{
@@ -790,7 +855,7 @@
       renderThread();
     }
     // Both PokéNav entry points use the same cards. Only the contact filter differs.
-    function missionCard(list, {id, giver, title, detail, progress, label, action, completed}) {
+    function missionCard(list, {id, giver, title, detail, progress, choice, label, action, completed}) {
       const state=getState();
       if(!completed && Progression.waiting(state,id)){
         const mail=state.pokenavInbox.find(m=>m.id===state.missionMail[id]);
@@ -812,7 +877,22 @@
       const heading = element('span','mission-heading');
       heading.append(element('strong','',title),element('small','',giver));
       card.append(heading, P.TypeIcons.inText(element('span','',detail)));
-      if (progress) card.appendChild(P.TypeIcons.inText(element('span','mission-progress',progress)));
+      if(progress){
+        const addLine=(text,cls='')=>card.appendChild(P.TypeIcons.inText(element('span','mission-progress '+cls,text)));
+        if(choice){
+          const showRoutes=()=>{
+            card.append(element('strong','mission-choice',choice.index==null?'Complete either objective':'Choose either for this step'));
+            addLine(choice.routes[0],'route-option');
+            card.append(element('span','route-or','OR'));
+            addLine(choice.routes[1],'route-option');
+          };
+          if(choice.index==null)showRoutes();
+          else progress.split('\n').forEach((line,i)=>{
+            if(i===choice.index)showRoutes();
+            else if(i!==choice.hintRow)addLine(line);
+          });
+        }else addLine(progress);
+      }
       if (label || completed) card.appendChild(element('strong',ready?'mission-cta new-content':'mission-cta',completed ? 'Completed' : label));
       list.appendChild(card);
     }

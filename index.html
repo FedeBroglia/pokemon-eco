@@ -13,9 +13,9 @@
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="styles/main.css?v=banks42" />
-  <link rel="stylesheet" href="styles/mobile.css?v=field54" />
+  <link rel="stylesheet" href="styles/mobile.css?v=field57" />
   <link rel="stylesheet" href="styles/journey.css?v=field51" />
-  <link rel="stylesheet" href="styles/recovery.css?v=field52" />
+  <link rel="stylesheet" href="styles/recovery.css?v=field57" />
   <link rel="preload" href="assets/ball-fx/poke.png" as="image" />
   <link rel="preload" href="assets/ball-fx/light.png" as="image" />
   <link rel="preload" href="assets/ball-fx/gold.png" as="image" />
@@ -29,6 +29,7 @@
     <div id="return-copy"></div>
     <button type="button" id="return-close" class="primary-btn">Continue</button>
   </dialog>
+  <aside id="mission-update" role="status" aria-live="polite" aria-atomic="true" hidden></aside>
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
   <!-- UNIVERSAL TOP-RIGHT GO-BACK X BUTTON (Replaces all duplicate modal/page X buttons!) -->
@@ -1176,14 +1177,9 @@
               <div id="lesson-line"></div>
             </aside>
           <button type="button" id="btn-toggle-enc-details" data-dev-only="1" class="enc-top-pill enc-capture-only" title="Inspect Wild Pokémon Details &amp; Modifiers">Info</button>
-          <div id="battle-top-controls" class="battle-top-controls" hidden>
-            <span id="battle-header-badge" class="battle-header-badge">Wild Battle</span>
-            <button type="button" id="btn-battle-auto" class="enc-top-pill bat-mini-pill" title="Toggle full AI Auto-Battle">Auto: OFF</button>
-            <button type="button" id="btn-battle-ai-heal" class="enc-top-pill bat-mini-pill" title="Allow Auto-Battle AI to use healing items from your Bag">AI Heal: OFF</button>
-          </div>
           <div class="enc-wild-hud pogo-hud">
             <div class="enc-hud-top">
-              <strong id="enc-hud-name">Wild Pokémon</strong>
+              <span class="enc-name-group"><strong id="enc-hud-name">Wild Pokémon</strong><img id="enc-hud-owned" alt="Registered in the Pokédex" width="19" height="19" hidden></span>
               <span id="bat-foe-status" class="status-badge" hidden></span>
               <span id="enc-hud-level" class="mono">Lv.5</span>
             </div>
@@ -1193,6 +1189,11 @@
               <div class="battle-hp-track"><div id="bat-foe-hp-bar" class="battle-hp-fill"></div></div>
               <div id="bat-foe-meta" class="battle-hp-nums" style="color:#e2e8f0;"></div>
             </div>
+          </div>
+          <div id="battle-top-controls" class="battle-top-controls" hidden>
+            <span id="battle-header-badge" class="battle-header-badge">Wild Battle</span>
+            <button type="button" id="btn-battle-auto" class="enc-top-pill bat-mini-pill" title="Toggle full AI Auto-Battle">Auto: OFF</button>
+            <button type="button" id="btn-battle-ai-heal" class="enc-top-pill bat-mini-pill" title="Allow Auto-Battle AI to use healing items from your Bag">AI Heal: OFF</button>
           </div>
           <button type="button" id="btn-enc-flee" class="enc-top-pill enc-flee-corner enc-capture-only" title="Escape">Run</button>
           <span id="enc-title" hidden>Wild Encounter</span>
@@ -1469,7 +1470,7 @@
   <script defer src="js/data/combatData.js?v=recovery1"></script>
   <script defer src="js/engine/gameClock.js?v=training1"></script>
   <script defer src="js/engine/storage.js?v=field54"></script>
-  <script defer src="js/engine/combat.js?v=field54"></script>
+  <script defer src="js/engine/combat.js?v=field57"></script>
   <script defer src="js/engine/missions.js?v=kanto53"></script>
   <script defer src="js/engine/distanceService.js?v=recovery1"></script>
   <script defer src="js/data/skyCalendar.js?v=recovery1"></script>
@@ -1487,14 +1488,14 @@
   <script defer src="js/engine/bgmManager.js?v=field54"></script>
   <script defer src="js/engine/soundFx.js?v=training1"></script>
   <script defer src="js/engine/fieldRules.js?v=recovery1"></script>
-  <script defer src="js/data/kanto.js?v=kanto53"></script>
-  <script defer src="js/engine/journey.js?v=field54"></script>
-  <script defer src="js/engine/ecology.js?v=field54"></script>
-  <script defer src="js/engine/idleModes.js?v=field54"></script>
+  <script defer src="js/data/kanto.js?v=field57"></script>
+  <script defer src="js/engine/journey.js?v=field57"></script>
+  <script defer src="js/engine/ecology.js?v=field57"></script>
+  <script defer src="js/engine/idleModes.js?v=field57"></script>
   <script defer src="js/engine/oak.js?v=care40"></script>
   <script defer src="js/engine/fieldJobs.js?v=kanto53"></script>
-  <script defer src="js/engine/opening.js?v=field54"></script>
-  <script defer src="js/engine/progression.js?v=field54"></script>
+  <script defer src="js/engine/opening.js?v=field57"></script>
+  <script defer src="js/engine/progression.js?v=field57"></script>
   <script defer src="js/engine/landscape.js?v=training1"></script>
   <script defer src="js/vendor/earcut/dist/earcut.min.js"></script>
   <script defer src="js/engine/fieldScenery.js?v=field51"></script>
@@ -1502,14 +1503,14 @@
   <script defer src="js/ui/ballFx.js?v=ballfx"></script>
   <script defer src="js/ui/typeIcons.js?v=recovery1"></script>
   <script defer src="js/ui/moveEditor.js?v=recovery1"></script>
-  <script defer src="js/ui/inbox.js?v=field54"></script>
+  <script defer src="js/ui/inbox.js?v=field57"></script>
   <script defer src="js/data/encounterTerrain.js?v=recovery1"></script>
   <script defer src="js/ui/encounterScene.js?v=field54"></script>
   <script defer src="js/ui/fieldMoves.js?v=firstjourney"></script>
-  <script defer src="js/engine/fieldReturn.js?v=field52"></script>
-  <script defer src="js/engine/nests.js?v=firstjourney"></script>
+  <script defer src="js/engine/fieldReturn.js?v=field57"></script>
+  <script defer src="js/engine/nests.js?v=field57"></script>
   <script defer src="js/ui/nestScene.js?v=field52"></script>
-  <script defer src="js/ui/app.js?v=field54"></script>
+  <script defer src="js/ui/app.js?v=field57"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {
