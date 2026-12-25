@@ -976,6 +976,10 @@
     }
   }
 
+  function resolveDisguise(enc){
+    if(enc.disguise===undefined)enc.disguise=enc.lesson?null:rollCatchDisguise(enc.species);
+    return enc.disguise;
+  }
   function rollCatchDisguise(species) {
     if (!species || !species.canBeDitto) return null;
     if (Math.floor(Math.random() * DITTO_DISGUISE_DENOMINATOR) === 0) {
@@ -1638,6 +1642,7 @@
   }
 
   function eligibleWild(sp,env){
+    if(sp?.id===143 && env?.badges!=null && env.badges<3)return false;
     if(sp.id===363&&!['beach','saltwater'].includes(env?.biome))return false;
     return env?.badges==null||evolutionFloor(sp.id)<=PokeEco.Journey.bands[env.badges][2];
   }
@@ -1963,6 +1968,9 @@
     const baseGained = Math.max(8, Math.round(rawXp * berryMult * comboSoft));
 
     const events = [], awards = [];
+    const members=party.filter(m=>m.level<100 && m.hp!==0);
+    const share=o.save?.battleExpShare!==false;
+    const lead=members.find(m=>m.uid===partnerUid)||members[0];
     party.forEach(function (mon) {
       const isPartner = mon.uid === partnerUid;
       // Global Friendship Rule: catch Friendship goes STRICTLY to the Following Partner (never full party outside Café Mode!)
@@ -1972,10 +1980,8 @@
         if (mon.heldItem === 'soothe_bell') friendGain = Math.round(friendGain * 1.5);
         gainFriendship(o.save,mon,friendGain);
       }
-      if (mon.level >= 100) return;
-
-      // Partner earns 75% catch XP; bench party members earn gentle 18% passive XP Share (+ Lucky Egg ×1.5 if held!)
-      let monXp = Math.max(3, Math.round(baseGained * (isPartner ? 0.75 : 0.18)));
+      if(!members.includes(mon)||(!share&&mon!==lead))return;
+      let monXp=Math.max(1,Math.round(baseGained/(share?members.length:1)));
       if (mon.heldItem === 'lucky_egg') monXp = Math.round(monXp * 1.5);
       mon.xp = (mon.xp || 0) + monXp;
       awards.push({ name:mon.nickname || PokeEco.Data.SPECIES_BY_ID[mon.speciesId].name, xp:monXp });
@@ -2628,7 +2634,7 @@
     rollGender: rollGender,
     formatGenderRatio: formatGenderRatio,
     rollAbility: rollAbility,
-    rollCatchDisguise: rollCatchDisguise,
+    resolveDisguise, rollCatchDisguise: rollCatchDisguise,
     buildEncounterArrivalText: buildEncounterArrivalText,
     computeWildFleeChance: computeWildFleeChance,
     describeSpeciesEvolutions: describeSpeciesEvolutions,

@@ -364,7 +364,7 @@
       let totalXp = 0;
     const escaped=[];
       for (let i = 0; i < sim.encounters.length; i++) {
-        const enc = sim.encounters[i];
+        let enc = sim.encounters[i];
         if (enc.speciesId === 143 || enc.speciesId === 352) continue; // Require a flute or a manual reveal.
         const bid = pickNextAutoCatchBall(state, session.config, spent);
         if (!bid) {
@@ -390,7 +390,12 @@
         if (Math.random() < chance) {
           if (!state.speciesPity) state.speciesPity = {};
           state.speciesPity[enc.speciesId] = 0;
-          const sp = enc.species;
+          const disguise=Ecology.resolveDisguise(enc);
+          const sp=disguise?global.PokeEco.Data.SPECIES_BY_ID[132]:enc.species;
+          if(disguise){
+            enc={...enc,species:sp,speciesId:sp.id,ability:'Imposter',gender:Ecology.rollGender(sp.genderRate),size:Ecology.rollSizeVariation(sp.heightDm)};
+            state.stats.dittoCatches=(state.stats.dittoCatches||0)+1;
+          }
           const fieldStamps = Ecology.computeEcologicalFieldStamps(enc, enc.routeEnv || envNow);
           const mon = {
             uid: Storage.makeUid(),
@@ -569,9 +574,12 @@
       });
       result.xpSummary.push('Your party shared the meal! +'+elapsedMin+' XP each.');
         if(state.friendshipIntroduced!==false) result.friendshipNote = 'Your team grew closer over a warm meal.';
-      result.spawnChefNpc = true;
-      result.highlights.push('A Traveling Chef noticed your meal and set up nearby on the map!');
-      const foodVisId = CAFE_VISITORS[Math.floor(Math.random() * CAFE_VISITORS.length)];
+      if(!state.opening||state.contacts?.chef){
+        result.spawnChefNpc = true;
+        result.highlights.push('A Traveling Chef noticed your meal and set up nearby on the map!');
+      }
+      const visitors=state.opening&&state.journey?.count<3?CAFE_VISITORS.filter(id=>id!==143):CAFE_VISITORS;
+      const foodVisId = visitors[Math.floor(Math.random() * visitors.length)];
       const foodEnc = Ecology.createSpecialEncounter(foodVisId, envNow, 'Lured by the aroma of your Café & Meal session');
       if (foodEnc) {
         foodEnc.wildBehavior = 'drawn in by the smell of food';

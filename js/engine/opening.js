@@ -19,7 +19,8 @@
   }
   function upgrade(s){
     const o=s.opening;
-    if(o.version>=2)return;
+    P.Progression?.repairFishing(s);
+    if(o.version>=2)return P.Journey?.migrate(s);
     o.version=2;
     if(!s.friendshipIntroduced){delete s.bondIntro;s.walkFriendMeters=0;}
     if(s.bag.old_rod||s.bag.good_rod||s.bag.super_rod)o.careAt=o.field+30;
@@ -39,7 +40,7 @@
     if(o.stage==='free'){
       o.field+=dt;
       if(s.fisherIntroPending)o.fishTime=(o.fishTime||0)+dt;
-      return false;
+      return P.Journey?.tick(s,dt)||false;
     }
     o.seconds+=dt;
     if(o.stage==='waiting'&&o.seconds>=5){
@@ -70,16 +71,18 @@
     if(!o||guided(s))return;
     if(o.nurse&&(o.wiped||o.nurse==='paid'))return 'nurse_joy';
     const match=P.Journey?.currentMatch(s);
-    const brock=match?.intro||match?.final;
+    const leader=(match?.intro||match?.final)?'leader_'+match.index:null;
     const bond=!!s.bondIntro&&!s.friendshipIntroduced;
-    if(o.current==='leader_0'&&brock)return 'leader_0';
+    if(leader&&o.current===leader)return leader;
     if(o.current==='caretaker'&&bond)return 'caretaker';
     if(o.current==='nurse_joy'&&o.nurse)return 'nurse_joy';
     if(s.fisherIntroPending&&o.fishTime>=10)return 'fisherman';
     if(o.nurse)return 'nurse_joy';
     if(o.field<(o.nextStory||0))return;
-    if(brock && (!bond || (match.intro && o.brockAt<=s.bondIntro.at)))return 'leader_0';
+    if(leader && (!bond || (match.intro && o.leaderAt<=s.bondIntro.at)))return leader;
     if(bond)return 'caretaker';
+    if(s.journey?.unlocks?.fossil&&!s.contacts?.fossil_maniac)return 'fossil_maniac';
+    if(s.journey?.chef&&!s.contacts?.chef)return 'chef';
   }
   function healed(s,name){
     const o=s.opening;

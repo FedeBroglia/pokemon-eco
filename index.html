@@ -13,7 +13,7 @@
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="styles/main.css?v=banks42" />
-  <link rel="stylesheet" href="styles/mobile.css?v=field52" />
+  <link rel="stylesheet" href="styles/mobile.css?v=field54" />
   <link rel="stylesheet" href="styles/journey.css?v=field51" />
   <link rel="stylesheet" href="styles/recovery.css?v=field52" />
   <link rel="preload" href="assets/ball-fx/poke.png" as="image" />
@@ -820,7 +820,7 @@
     <section class="panel fr-window" id="party-drop-panel">
       <div class="party-heading">
         <h2>Active Party (<span id="storage-party-count">0</span> / 6)</h2>
-        <button type="button" id="party-exp-share" aria-pressed="true" title="Other conscious party members earn half the battle XP">Exp. Share ON</button>
+        <button type="button" id="party-exp-share" aria-pressed="true" title="Split battle and capture XP equally among conscious party members below Lv. 100">Exp. Share ON</button>
       </div>
       <div id="party-grid" class="storage-grid storage-party-grid" data-drop-zone="party"></div>
     </section>
@@ -1160,7 +1160,7 @@
     <canvas id="fishing-player" width="72" height="80" aria-hidden="true"></canvas>
     <div class="fishing-controls">
       <div id="fishing-status-text" role="status"></div>
-      <button type="button" class="enc-drawer-fab" id="btn-fishing-reel">Cast</button>
+      <button type="button" id="btn-fishing-reel">Cast</button>
     </div>
   </section>
 
@@ -1468,32 +1468,33 @@
   <script defer src="js/data/gen1.js?v=care40"></script>
   <script defer src="js/data/combatData.js?v=recovery1"></script>
   <script defer src="js/engine/gameClock.js?v=training1"></script>
-  <script defer src="js/engine/storage.js?v=care40"></script>
-  <script defer src="js/engine/combat.js?v=waves43"></script>
-  <script defer src="js/engine/missions.js?v=firstjourney"></script>
+  <script defer src="js/engine/storage.js?v=field54"></script>
+  <script defer src="js/engine/combat.js?v=field54"></script>
+  <script defer src="js/engine/missions.js?v=kanto53"></script>
   <script defer src="js/engine/distanceService.js?v=recovery1"></script>
   <script defer src="js/data/skyCalendar.js?v=recovery1"></script>
   <script defer src="js/engine/worldApi.js?v=ground45"></script>
   <script defer src="js/engine/walker.js?v=training1"></script>
   <script defer src="js/engine/grass.js?v=shore44"></script>
   <script defer src="js/data/desertAreas.js?v=ground45"></script>
-  <script defer src="js/engine/gbaAssets.js?v=field52"></script>
+  <script defer src="js/engine/gbaAssets.js?v=field54"></script>
   <script defer src="js/engine/weatherFx.js?v=field46"></script>
   <script defer src="js/engine/partnerMotion.js?v=firstjourney"></script>
   <script defer src="js/engine/pmdSprites.js?v=recovery1"></script>
   <script defer src="js/data/localEffects.js?v=recovery1"></script>
   <script defer src="js/data/musicMap.js?v=recovery1"></script>
   <script defer src="js/engine/bgm.js?v=recovery1"></script>
-  <script defer src="js/engine/bgmManager.js?v=shore44"></script>
+  <script defer src="js/engine/bgmManager.js?v=field54"></script>
   <script defer src="js/engine/soundFx.js?v=training1"></script>
   <script defer src="js/engine/fieldRules.js?v=recovery1"></script>
-  <script defer src="js/engine/journey.js?v=care40"></script>
-  <script defer src="js/engine/ecology.js?v=terrain41"></script>
-  <script defer src="js/engine/idleModes.js?v=care40"></script>
+  <script defer src="js/data/kanto.js?v=kanto53"></script>
+  <script defer src="js/engine/journey.js?v=field54"></script>
+  <script defer src="js/engine/ecology.js?v=field54"></script>
+  <script defer src="js/engine/idleModes.js?v=field54"></script>
   <script defer src="js/engine/oak.js?v=care40"></script>
-  <script defer src="js/engine/fieldJobs.js?v=firstjourney"></script>
-  <script defer src="js/engine/opening.js?v=care40"></script>
-  <script defer src="js/engine/progression.js?v=waves43"></script>
+  <script defer src="js/engine/fieldJobs.js?v=kanto53"></script>
+  <script defer src="js/engine/opening.js?v=field54"></script>
+  <script defer src="js/engine/progression.js?v=field54"></script>
   <script defer src="js/engine/landscape.js?v=training1"></script>
   <script defer src="js/vendor/earcut/dist/earcut.min.js"></script>
   <script defer src="js/engine/fieldScenery.js?v=field51"></script>
@@ -1501,14 +1502,14 @@
   <script defer src="js/ui/ballFx.js?v=ballfx"></script>
   <script defer src="js/ui/typeIcons.js?v=recovery1"></script>
   <script defer src="js/ui/moveEditor.js?v=recovery1"></script>
-  <script defer src="js/ui/inbox.js?v=field51"></script>
+  <script defer src="js/ui/inbox.js?v=field54"></script>
   <script defer src="js/data/encounterTerrain.js?v=recovery1"></script>
-  <script defer src="js/ui/encounterScene.js?v=field52"></script>
+  <script defer src="js/ui/encounterScene.js?v=field54"></script>
   <script defer src="js/ui/fieldMoves.js?v=firstjourney"></script>
   <script defer src="js/engine/fieldReturn.js?v=field52"></script>
   <script defer src="js/engine/nests.js?v=firstjourney"></script>
   <script defer src="js/ui/nestScene.js?v=field52"></script>
-  <script defer src="js/ui/app.js?v=field52"></script>
+  <script defer src="js/ui/app.js?v=field54"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

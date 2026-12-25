@@ -24,6 +24,55 @@
     if (stock[id] === 'rod') return Object.keys(rods).some(key => save.bag[key] > 0);
     return !!save.dexGifts?.[id] || caught(save) >= stock[id];
   }
+  // A single transfer always covers the next basic ball. Higher levels
+  // still matter, and bundles retain their existing bonuses.
+  const transferValue=mon=>Data.ITEMS.poke_ball.price+Math.max(0,(mon.level||1)-5)*2;
+  function fieldAid(s){
+    if(!s?.started||s.opening?.stage!=='free'||!s.party.length||s.party.some(m=>m.hp>0))return false;
+    if(s.pokedollars>=Data.ITEMS.poke_ball.price || Object.keys(s.bag).some(id=>s.bag[id]>0&&Data.ITEMS[id]?.category==='ball'))return false;
+    let changed=false;
+    if(!s.opening.nurse&&!Object.keys(s.bag).some(id=>s.bag[id]>0&&Data.ITEMS[id]?.revive)){
+      s.opening.nurse=s.contacts?.nurse_joy?'rescue':'intro';
+      changed=true;
+    }
+    if(!s.emergencyBalls){
+      s.emergencyBalls=true;
+      addStock(s,'poke_ball',3);
+      addMessage(s,'oak_spare_balls','Professor Oak','A fresh start',
+        'I’ve put three spare Poké Balls in your Bag. Send me a Pokémon for research and I’ll cover at least one more ball.',{contact:'oak',attachments:[{item:'poke_ball',qty:3,gift:true}]});
+      changed=true;
+    }
+    return changed;
+  }
+  function repairFishing(s){
+    if(!s?.started||s.opening?.stage!=='free')return false;
+    if(!Object.keys(rods).some(id=>s.bag[id]>0)){
+      const id=s.firstWaterCatch||Data.SPECIES_LIST.find(sp=>s.pokedex?.[sp.id]?.wildCaught&&sp.types.includes('Water'))?.id;
+      if(id&&!s.fisherIntroPending){
+        s.firstWaterCatch=id;s.fisherIntroPending=true;s.opening.fishTime=0;
+        return true;
+      }
+      return false;
+    }
+    let changed=false;
+    if(s.fisherIntroPending){s.fisherIntroPending=false;changed=true}
+    if(!s.contacts?.fisherman)return changed;
+    const id=nextRod(s);
+    if(!id||id==='old_rod')return changed;
+    const token=s.missionMail?.[id];
+    if(token){
+      const mail=s.pokenavInbox.find(m=>m.id===token);
+      if(mail&&!mail.read)return changed;
+      if(s.pendingContacts?.some(m=>m.id===token))return changed;
+      delete s.missionMail[id];changed=true;
+    }
+    if(!s.pokenavInbox.some(m=>m.starts===id)&&!s.rodLog?.[id]&&!s.rodNotified?.[id]){
+      (s.rodNotified??={})[id]=true;
+      addMessage(s,'resume_'+id,s.contacts.fisherman,'Back to the water','Let’s get you ready for the '+Data.ITEMS[id].name+'! Check your fishing survey here.',{contact:'fisherman',assignment:id,starts:id});
+      changed=true;
+    }
+    return changed;
+  }
   const moneyAdvice = 'Short on money? Transfer Pokémon to me, win trainer battles or sell treasures at the Mart.';
   function moneyTip(save) {
     if(save.moneyAdviceSent || save.pokenavInbox?.some(m=>m.id?.startsWith('oak_money_'))) {
@@ -54,7 +103,7 @@
   }
   function reportLevel(save, mon, before) {
     if (!mon || !(mon.level > before) || mon.lastLevelNotice===mon.uid+'_'+mon.level) return false;
-    global.PokeEco.Journey?.record(save,'level');
+    global.PokeEco.Journey?.record(save,'level',{amount:mon.level-before});
     if (!mon.moves?.length) mon.moves=global.PokeEco.CombatData.getLevelUpMoves(Data.SPECIES_BY_ID[mon.speciesId],before);
     global.PokeEco.Combat.ensureCombatState(mon);
     const ids=movesUnlocked(mon,before);
@@ -207,9 +256,12 @@
   }
   function openMission(save,m){
     PokeEco.Opening?.read(save,m);
+    if(m.starts==='good_rod'||m.starts==='super_rod')(save.rodNotified??={})[m.starts]=true;
+    if(m.leagueIdle)save.idleUnlocks=PokeEco.IdleModes.getModeList().map(mode=>mode.id);
     const id=m.starts;
     if(!id || save.missionMail?.[id]!==m.id)return;
     delete save.missionMail[id];
+    if(id==='kanto')PokeEco.Journey.onRead(save);
     const job=Object.values(save.fieldJobs||{}).find(j=>j?.id===id);
     const research=save.missions?.active?.find(inst=>inst.id===id);
     const goal=job||research;
@@ -249,7 +301,7 @@
   function deliverContacts(save,now=Date.now()) {
     let changed=false;
     save.pendingContacts=(save.pendingContacts||[]).filter(m=>{
-      if(m.afterFarewell || m.due>now) return true;
+      if((m.afterFarewell && m.id!=='first_rod') || m.due>now) return true;
       addMessage(save,m.id,m.sender,m.title,m.body,m.extra);
       changed=true;
       return false;
@@ -306,6 +358,7 @@
     const first = !canBuy(save, 'fishing_lure');
     save.bag[id] = 1;
     addStock(save, 'fishing_lure', 5);
+    if(id==='old_rod'&&save.opening){save.fisherIntroPending=false;save.opening.careAt??=save.opening.field+30;}
     if (first&&!save.opening) addMessage(save, 'oak_rod_stock', 'Professor Oak', 'Fishing Lures unlocked',
       'Your first rod! The Mart now sells Fishing Lures individually and in packs of five. Use one lure per cast at ripples.',{attachment:{item:'fishing_lure'}});
     return true;
@@ -325,6 +378,7 @@
     if (!save?.started||PokeEco.Opening?.guided(save)) return false;
     const registered = caught(save);
     let changed = save.opening ? PokeEco.Opening.certificates(save) : false;
+    if(repairFishing(save))changed=true;
     save.dexGifts ||= {};
     const gifts=[];
     for (const [id, n] of milestones()) {
@@ -374,6 +428,6 @@
     const badges=Math.max(0,save.journey?.count||0);
     return 2000+500*Math.min(4,Math.floor(badges/2));
   }
-  global.PokeEco.Progression = { nurseFee, waiting, openMission, BOND_BATTLE, friendshipNews, rodPractice, completeEvolution, pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
+  global.PokeEco.Progression = { nurseFee, transferValue, fieldAid, repairFishing, waiting, openMission, BOND_BATTLE, friendshipNews, rodPractice, completeEvolution, pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
     trainers, questRoles, waterGoals, roles, finishBattle, meet, queueContact, deliverContacts, CONTACT_DELAY_MS, mission, claimSurvey, nextUnlock, sync, addMessage, levelNews, reviewTarget, reportLevel, reportEvolutions, moneyAdvice, moneyTip };
 })(window);

@@ -37,6 +37,7 @@
         : { sky: '#38bdf8', horizon: '#bae6fd', fog: '#bae6fd' };
 
     const sources = {
+      'near-water':{type:'geojson',maxzoom:17,tolerance:.25,data:{type:'FeatureCollection',features:[]}},
       openmaptiles: {
         type: 'vector',
         url: 'https://tiles.openfreemap.org/planet'
@@ -224,7 +225,7 @@
           river:['in','class','river','canal'],
           pond:['in','class','pond','basin']
         }).map(([kind,filter])=>({
-          id:'fr-waves-'+kind,type:'fill',source:'openmaptiles','source-layer':'water',
+          id:'fr-waves-'+kind,type:'fill',source:'near-water',
           filter,paint:{'fill-antialias':false,'fill-opacity':0.98}
         })),
         {id:'fr-water-shore',type:'line',source:'openmaptiles','source-layer':'water',
@@ -1208,6 +1209,46 @@
     return .60*crest*Math.max(0,1-distance/36);
   }
 
+  // The deep water fill stays on the original vector source. Clip just the
+  // animated layer to a local octagon, including lakes larger than the viewport.
+  const waveRange=165;
+  function localWater(features,{lat,lon}){
+    const sx=111320*Math.max(.01,Math.cos(lat*Math.PI/180));
+    const planes=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
+    function clip(ring){
+      let pts=ring.map(([x,y])=>[(x-lon-360*Math.round((x-lon)/360))*sx,(y-lat)*111320]);
+      for(const [a,b] of planes){
+        if(pts.length<3)return [];
+        const limit=waveRange*(a&&b?Math.SQRT2:1);
+        const distance=p=>a*p[0]+b*p[1]-limit;
+        let prev=pts.at(-1),d=distance(prev);
+        const next=[];
+        for(const pt of pts){
+          const e=distance(pt);
+          if((e>0)!==(d>0)){
+            const t=d/(d-e);
+            next.push([prev[0]+(pt[0]-prev[0])*t,prev[1]+(pt[1]-prev[1])*t]);
+          }
+          if(e<=0)next.push(pt);
+          prev=pt;d=e;
+        }
+        pts=next;
+      }
+      if(pts.length<3)return [];
+      const out=pts.map(([x,y])=>[lon+x/sx,lat+y/111320]);
+      if(out[0][0]!==out.at(-1)[0]||out[0][1]!==out.at(-1)[1])out.push(out[0]);
+      return out.length>=4?out:[];
+    }
+    const clipped=[];
+    for(const {geometry:g,properties} of features){
+      for(const rings of g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[]){
+        const outer=clip(rings[0]);
+        if(outer.length)clipped.push({type:'Feature',properties:{class:properties?.class||'lake'},
+          geometry:{type:'Polygon',coordinates:[outer,...rings.slice(1).map(clip).filter(r=>r.length)]}});
+      }
+    }
+    return {type:'FeatureCollection',features:clipped};
+  }
   const shoreMaps=new WeakMap();
   function installShallows(map){
     if(shoreMaps.has(map))return shoreMaps.get(map).refresh();
@@ -1215,7 +1256,12 @@
     // as opaque black on some GPUs when the canvas is 512 x 512.
     const size=766,half=size/2,metres=2,id='fr-shallows';
     let canvas,mask,last,timer,dirty=true;
-    let water,nextFrame=0,phase=0;
+    let water,nextFrame=0,phase=0,waveCenter,anchor;
+    function locate(player){
+      if(!Number.isFinite(player?.lat)||!Number.isFinite(player?.lon))return;
+      anchor=player;
+      if(!waveCenter||Math.hypot(player.lat-waveCenter.lat,(player.lon-waveCenter.lon)*Math.cos(player.lat*Math.PI/180))*111320>32)schedule();
+    }
     function tintRipple(all){
       const {frame,bands,alpha,shallow}=water;
       const d=frame.data;
@@ -1231,8 +1277,24 @@
         }
       }
     }
+    // Reuse the distance field between tile updates. Only rebuild the short
+    // lists of shore pixels that can move as the player crosses the map.
+    function selectBands(cx,cy){
+      const {frame,bands,allBands,alpha,shallow}=water;
+      for(const row of bands)for(const k of row){
+        frame.data[k]=shallow[0];frame.data[k+1]=shallow[1];frame.data[k+2]=shallow[2];
+        frame.data[k+3]=alpha[k/4];
+      }
+      const limit=(waveRange/metres)**2;
+      water.bands=allBands.map(row=>row.filter(k=>{
+        const pixel=k/4,x=pixel%size-cx,y=Math.floor(pixel/size)-cy;
+        return x*x+y*y<=limit;
+      }));
+      water.active=water.bands.some(row=>row.length);
+      tintRipple(true);
+    }
     function ripple(now){
-      if(!water || now<nextFrame)return;
+      if(!water?.active || now<nextFrame)return;
       const source=map.getSource(id);
       if(!source)return;
       nextFrame=now+185;
@@ -1249,13 +1311,28 @@
       const center=map.getCenter();
       // Keep the distance grid stationary while nearby tiles change LOD.
       const shifted=!last || center.distanceTo(last)>180;
-      if(!dirty && !shifted)return;
+      const player=anchor||{lat:center.lat,lon:center.lng};
+      const moved=!waveCenter||Math.hypot(player.lat-waveCenter.lat,(player.lon-waveCenter.lon)*Math.cos(player.lat*Math.PI/180))*111320>32;
+      if(!dirty&&!shifted&&!moved)return;
+      const wavesOnly=!dirty&&!shifted;
       if(shifted)last=center;
       dirty=false;
       const {lng,lat}=last;
       const scale=40075017*Math.cos(lat*Math.PI/180)/360/metres;
       const features=map.querySourceFeatures('openmaptiles',{sourceLayer:'water'});
+      waveCenter={lat:player.lat,lon:player.lon};
+      map.getSource('near-water')?.setData(localWater(features,waveCenter));
       const existing=map.getSource(id);
+      const cx=half+(waveCenter.lon-lng)*scale,cy=half+(lat-waveCenter.lat)*111320/metres;
+      if(wavesOnly){
+        if(water&&existing){
+          selectBands(cx,cy);
+          water.ctx.putImageData(water.frame,0,0);
+          existing.play();
+          map.once('render',()=>existing.pause());
+        }
+        return;
+      }
       if(!features.length && !existing)return;
       if(!canvas){
         canvas=document.createElement('canvas');
@@ -1293,8 +1370,8 @@
       if(bands.some(row=>row.length)){
         const alpha=new Uint8Array(size*size);
         for(const row of bands)for(const k of row)alpha[k/4]=frame.data[k+3];
-        water={frame,ctx:canvas.getContext('2d'),shallow,bands,alpha};
-        tintRipple(true);
+        water={frame,ctx:canvas.getContext('2d'),shallow,allBands:bands,bands:[],alpha};
+        selectBands(cx,cy);
       }
       canvas.getContext('2d').putImageData(frame,0,0);
       const dx=half/scale,dy=half*metres/111320;
@@ -1321,7 +1398,7 @@
     map.on('zoomend',refresh);
     map.on('moveend',schedule);
     map.on('remove',()=>clearTimeout(timer));
-    shoreMaps.set(map,{refresh,ripple});
+    shoreMaps.set(map,{refresh,ripple,locate});
     schedule();
   }
 
@@ -1379,14 +1456,15 @@
     waterMaps.set(map,anim);
   }
 
-  function tickWater(map,visible,reduce,env,now=Date.now()){
+  function tickWater(map,visible,reduce,env,now=Date.now(),player){
+    if(visible)shoreMaps.get(map)?.locate(player);
     const anim=waterMaps.get(map);
     if(!visible || reduce || !anim || !map.getLayer('fr-waves-lake') || !map.hasImage('fr-tex-water'))return;
     if(now>=anim.check){
       anim.check=now+950;
       const layers=['fr-water','fr-waves-lake','fr-waves-ocean','fr-waves-pond','fr-waves-river','fr-waterway','fr-water-shore'];
       const ids=new Set(map.queryRenderedFeatures({layers}).map(f=>f.layer.id));
-      anim.nearShore=ids.has('fr-water-shore')||ids.has('fr-water');
+      anim.nearShore=ids.has('fr-water-shore')&&[...ids].some(id=>id.startsWith('fr-waves-'));
       anim.visible=Object.keys(waves).filter(kind=>ids.has(kind==='stream'?'fr-waterway':'fr-waves-'+kind));
     }
     if(anim.nearShore)shoreMaps.get(map)?.ripple(now);
@@ -1893,7 +1971,7 @@
   }
 
   PokeEco.GbaAssets = {
-    shadeShallows, rippleStrength, groundSignals, updateGround,
+    shadeShallows, rippleStrength, localWater, groundSignals, updateGround,
     nearbyVolcano:map=>!!terrainMaps.get(map)?.volcano,
     buildingHeight,
     createFireRedMapStyle: createFireRedMapStyle,

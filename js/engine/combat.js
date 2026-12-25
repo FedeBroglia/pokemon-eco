@@ -51,7 +51,7 @@
 
     const maxHp = mon.speciesId === 292 ? 1 : Math.floor(((2 * base.hp + baseline) * lv) / 100) + lv + 10;
     return {
-      maxHp: maxHp,
+      maxHp: mon.gymTrained && maxHp>1 ? Math.ceil(maxHp*1.35) : maxHp,
       atk: Math.max(5, Math.floor((Math.floor(((2 * base.atk + baseline) * lv) / 100) + 5) * natMult('atk'))),
       def: Math.max(5, Math.floor((Math.floor(((2 * base.def + baseline) * lv) / 100) + 5) * natMult('def'))),
       spa: Math.max(5, Math.floor((Math.floor(((2 * base.spa + baseline) * lv) / 100) + 5) * natMult('spa'))),
@@ -226,6 +226,30 @@
     };
   }
 
+  // Imposter lives on the battle unit. HP, PP history and the saved Pokémon
+  // always belong to Ditto. Switching discards the borrowed form.
+  const battleMoves = u => u.copiedMoves || u.mon.moves || [];
+  function imposter(unit,target){
+    if(unit.mon.speciesId!==132 || unit.copiedMoves || target.mon.speciesId===132 || target.copiedMoves)return false;
+    unit.species=target.species;
+    unit.stats={...target.stats,maxHp:unit.mon.maxHp};
+    unit.stages={...target.stages};
+    unit.copiedMoves=battleMoves(target).filter(Boolean).map(({id})=>({id,pp:5,maxPp:5}));
+    return true;
+  }
+  // A balanced party should have room to exploit weaknesses. A single
+  // overleveled lead should not pull the Leader down to the bench average.
+  function gymOpponent(party,index,bonus,speciesId,leader){
+    const level=trainerLevel(party,'gym',index,bonus);
+    const top=Math.max(1,...party.map(m=>m?.level||1));
+    const mon=createWildBattleMon({speciesId,level:leader?Math.min(100,Math.max(level+1,top+index)):level});
+    if(leader){
+      mon.gymTrained=true;
+      ensureCombatState(mon);
+    }
+    return mon;
+  }
+
   function createWildBattleMon(enc) {
     if (enc.combatState) {
       ensureCombatState(enc.combatState);
@@ -308,7 +332,7 @@
 
   function attackEffect(type, defender) {
     const effect = getTypeEffectiveness(type,defender.species.types);
-    return defender.mon.speciesId===292 && effect<=1 ? 0 : effect;
+    return defender.species.id===292 && effect<=1 ? 0 : effect;
   }
 
   function executeSingleAction(attacker, defender, moveSlot, fx={}) {
@@ -416,7 +440,7 @@
     // Damaging Move (Official Gen 3/4 Damage Formula!)
     const eff = attackEffect(mv.type, defender);
     if (eff === 0) {
-      logs.push(defender.mon.speciesId===292 ? 'Wonder Guard protected ' + defender.name + '!' : 'It doesn’t affect ' + defender.name + '...');
+      logs.push(defender.species.id===292 ? 'Wonder Guard protected ' + defender.name + '!' : 'It doesn’t affect ' + defender.name + '...');
       return logs;
     }
 
@@ -485,7 +509,7 @@
 
   function chooseAiMove(attacker, defender) {
     const CData = PokeEco.CombatData;
-    const slots = (attacker.mon.moves || []).filter(function (s) { return s && s.pp > 0; });
+    const slots = battleMoves(attacker).filter(function (s) { return s && s.pp > 0; });
     if (!slots.length) return { id: 'tackle', pp: 1, maxPp: 35 };
 
     let best = slots[0];
@@ -514,7 +538,7 @@
   // Compare available attacks without consuming PP or rolling combat outcomes.
   function likelyHit(a, d) {
     let hit = 0;
-    for (const slot of a.mon.moves || []) {
+    for (const slot of battleMoves(a)) {
       const mv = PokeEco.CombatData.MOVES[slot.id];
       if (!slot.pp || !mv?.power) continue;
       const physical = mv.cat === 'physical';
@@ -547,20 +571,18 @@
     party.forEach((mon,i) => {
       if (!mon || mon === active.mon || mon.hp === 0) return;
       const candidate = createBattleUnit(mon,true);
+      imposter(candidate,foe);
       const score = matchup(candidate,!forced);
       if (score > threshold) { threshold = score; best = i; }
     });
     return best;
   }
 
-  function victoryAwards(party, winner, defeated, trainer, share) {
-    const amount = calculateVictoryXp(defeated, trainer);
-    const awards = [{mon:winner, xp:amount}];
-    if (share) for (const mon of party) {
-      if (mon && mon !== winner && mon.hp > 0 && mon.level < 100)
-        awards.push({mon, xp:Math.floor(amount/2)});
-    }
-    return awards;
+  function victoryAwards(party, winner, defeated, trainer, share, field = false) {
+    const amount = Math.floor(calculateVictoryXp(defeated, trainer) / (field ? 2 : 1));
+    const eligible=(share?party:[winner]).filter(m=>m && m.hp>0 && m.level<100);
+    const each=Math.max(1,Math.round(amount/Math.max(1,eligible.length)));
+    return eligible.map(mon=>({mon,xp:each}));
   }
 
   function chooseAiHealingItem(mon, bag) {
@@ -649,7 +671,7 @@
     getEffectiveSpeed: getEffectiveSpeed,
     executeSingleAction: executeSingleAction,
     applyEndOfTurnStatus: applyEndOfTurnStatus,
-    chooseAiSwitch, victoryAwards,
+    chooseAiSwitch, victoryAwards, imposter, battleMoves, gymOpponent,
     chooseAiMove: chooseAiMove,
     attackEffect,
     chooseAiHealingItem: chooseAiHealingItem,

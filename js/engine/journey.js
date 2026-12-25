@@ -1,191 +1,307 @@
 (function(P){
   'use strict';
-  // Authored chapters and the wild level bands are indexed by earned badges.
+  const {gyms,start,pools,scheduler,unlocks,questions,name:title,sender,finish}=P.Kanto;
   const bands=[[2,6,8],[5,10,12],[8,14,16],[11,18,21],[15,23,26],[19,28,31],[23,33,36],[27,38,42],[32,45,50]];
-  const leaders=[
-    ['Brock','Boulder','I’m Brock, the Pewter Gym Leader. Professor Oak asked me to help you and your partner find your feet.',
-      [['wild',3,'Defeat three wild Pokémon'],['team',3,'Win three battles with at least two different Pokémon'],['effective',5,'Land five super effective hits']],
-      [['Cam',[[19,3],[10,3]]],['Leah',[[27,4],[74,4]]]],[[74,5],[95,6]]],
-    ['Misty','Cascade','You can’t win every race with the same stroke. Switch partners during a battle. I’ll be watching your timing!',
-      [['switch',1,'Switch in battle'],['wild',2,'Win wild battles']],
-      [['Finn',[[118,9],[60,9]]],['Marina',[[120,10],[54,10]]]],[[120,11],[54,11],[121,13]]],
-    ['Lt. Surge','Thunder','Evolution drill! Some partners grow with training. Others need a stone. Check your team for an evolution or show me one you’ve raised.',
-      [['evolve',1,'Evolve a Pokémon or bring one you evolved'],['level',2,'Gain levels']],
-      [['Mack',[[100,13],[25,13]]],['Rae',[[81,14],[100,14]]]],[[100,14],[25,15],[26,16]]],
-    ['Erika','Rainbow','Take your time in the garden. A friend who trusts you will show you where to look.',
-      [['gather',2,'Gather berries or use field moves'],['catch',3,'Catch Pokémon']],
-      [['Ivy',[[43,17],[69,17]]],['Rose',[[114,18],[102,18]]]],[[71,19],[114,19],[45,20]]],
-    ['Koga','Soul','A hidden foe leaves clues. Look under cover. Strike where the defense is weakest.',
-      [['field',2,'Explore different field objects'],['effective',3,'Land super effective hits']],
-      [['Jin',[[41,21],[88,21]]],['Kai',[[109,22],[23,22]]],['Aya',[[48,23],[24,23]]]],[[109,24],[89,25],[110,26]]],
-    ['Sabrina','Marsh','I can see your opening move. What comes after it? Show me you have another plan.',
-      [['switch',3,'Switch in three battles'],['wild',4,'Win wild battles']],
-      [['Lin',[[96,25],[64,26]]],['Ty',[[79,27],[122,27]]],['Una',[[202,28],[64,28]]]],[[64,29],[122,30],[65,31]]],
-    ['Blaine','Volcano','Pop quiz! What puts out a fire? Show me your answer in battle. Extra credit for a hot streak!',
-      [['effective',5,'Land super effective hits'],['level',3,'Gain levels']],
-      [['Ashby',[[37,30],[58,30]]],['Sol',[[77,31],[218,31]]],['Ember',[[126,32],[219,32]]]],[[58,33],[78,34],[126,34],[59,36]]],
-    ['Giovanni','Earth','Your badges tell me where you’ve been. Your team will tell me what you learned.',
-      [['wild',5,'Win wild battles'],['switch',2,'Switch in two battles'],['effective',5,'Land super effective hits']],
-      [['Ace',[[28,35],[51,35]]],['Rex',[[105,36],[111,36]]],['Gia',[[31,37],[34,37]]]],[[51,38],[31,39],[34,39],[112,41],[115,42]]]
-  ];
-  const travel=[['catch',5,'catches'],['wild',3,'wild wins'],['quest',1,'new sidequest'],['field',2,'field objects'],['dex',2,'new entries']];
-  function init(s) {
-    return s.journey ||= {count:0,seconds:0,active:false,stats:{},fields:[],trainee:0};
+  const leaders=gyms.map(g=>[g.name,g.badge,g.intro,g.steps.filter(s=>s.goal).map(s=>s.goal),
+    g.steps.filter(s=>s.kind==='trainer').map(s=>[s.opponent,s.team]),g.steps.at(-1).team.map(t=>[t.species])]);
+  const roles=pools.map(p=>p.id.replace('gym','leader_'));
+  const id='kanto', sideRoles=roles;
+  const message=(s,key,who,subject,body,extra)=>P.Progression.addMessage(s,key,who,subject,body,extra);
+  const waiting=(s,key=id)=>P.Progression.waiting(s,key);
+  const taskText={
+    win:'Win a wild or Trainer battle',wild:'Defeat wild Pokémon',typed:'Catch {c} Pokémon',effective:'Land super effective hits',
+    hook:'Reel in Pokémon',excellentCast:'Make Excellent casts',useMove:'Land {c} attacks',level:'Gain levels across your party',
+    evolvedWin:'Win with an evolved Pokémon',harvest:'Harvest berry trees',nest:'Activate grass nests',status:'Inflict a status in separate battles',
+    peaceful:'Catch without battling',streak:'Throw {c} in a row',typedWin:'Win with a {c} Pokémon',size:'Catch {c} Pokémon',
+    quiz:'Answer Blaine’s questions correctly',trained:'Own Pokémon at Lv. 35 or higher',moveWin:'Win with a {c} move',
+    stronger:'Defeat higher-level opponents',catch:'Catches',field:'Different field objects',dex:'New species',side:'Sidequests',
+    species:'Catch any of these Pokémon · {c}',different:'Catch different {c} species',source:'Catch a {c}',smash:'Break rocks',
+    great:'Make Great or Excellent casts',feed:'Feed berries to wild Pokémon',night:'Catch at night',finish:'Win with different finishers'
+  };
+  const describe=t=>taskText[t.type].replace('{c}',t.condition);
+  function init(s){
+    return s.journey??={count:0,seconds:0,history:[],stats:{}};
   }
-  function progress(j,tasks){
-    return tasks.map(([key,n,label])=>({label,n,value:Math.min(n,j.stats[key]||0)}));
-  }
-  const met=rows=>rows.filter(x=>x.value===x.n).length;
-  function record(s,event,id){
-    if(s?.opening && s.journey?.count)return;
-    if(!s?.started) return;
-    const j=init(s);
-    if(j.count>=8)return;
-    if(!j.count){
-      if(!j.active || !j.met || P.Progression.waiting(s,'gym_0'))return;
-      if(j.step===0 && event==='wild')j.stats.wild=(j.stats.wild||0)+1;
-      else if(j.step===2 && (event==='wild'||event==='trainer') && id){
-        j.stats.wins=(j.stats.wins||0)+1;
-        if(!(j.winners||=[]).includes(id))j.winners.push(id);
-      }else if(j.step===4 && event==='effective')j.stats.effective=(j.stats.effective||0)+1;
-      else return;
-      if(j.stats.wild>=3 || (j.stats.wins>=3 && j.winners?.length>=2) || j.stats.effective>=5)
-        assign(s,j.step+1);
-      return;
+  const key=j=>j.phase+'_'+j.count+'_'+j.step;
+  const task=j=>j.phase==='start'?start:j.phase==='road'?gyms[j.count].road:gyms[j.count]?.steps[j.step];
+  const goals=j=>task(j)?.goals||[task(j)?.goal].filter(Boolean);
+  const isGoal=j=>['start','road','task'].includes(j.phase);
+  function total(s,j,t){
+    if(t.type==='trained'){
+      const eligible=[...s.party,...s.box,...(s.careStays||[]).map(c=>c.mon)].filter(m=>m?.level>=35);
+      return Math.max(j.stats.trained||0,new Set(eligible.map(m=>m.uid||m)).size);
     }
-    if(P.Progression.waiting?.(s,'gym_'+j.count))return;
-    if(event==='field'){
-      if(!id||j.fields.includes(id)||j.fields.length>=8)return;
-      j.fields.push(id);
-      record(s,'gather');
+    return j.stats[t.type]||0;
+  }
+  function ready(s,j){
+    return isGoal(j)&&!waiting(s)&&goals(j).length>0&&goals(j).every(t=>total(s,j,t)>=t.count);
+  }
+  function assign(s,phase,step=-1){
+    const j=init(s);
+    Object.assign(j,{phase,step,stats:{},seen:[],alerted:false});
+    if(phase==='visit'){s.opening.leaderAt=s.opening.field;return}
+    if(phase==='done')return;
+    const entry=task(j),lines=(entry.team?'Look for '+entry.opponent+' on the map. Win the battle to continue.':entry.message||entry.text||'').replaceAll('[Name]',s.trainerName||'Trainer').split('\n');
+    if(phase==='road'){
+      const left=P.Data.SPECIES_LIST.filter(sp=>!s.pokedex[sp.id]?.caught&&!P.FieldRules.reserved(sp.id)&&!P.FieldRules.paused(sp.id));
+      j.useDistinct=left.length<entry.goals.find(t=>t.type==='dex').count;
     }
-    if(j.active&&!j.met&&event!=='evolve')return;
-    if(event==='evolve')s.raisedEvolution=true;
-    j.stats[event]=Math.min(99,(j.stats[event]||0)+1);
-  }
-  function tick(s,seconds){
-    const j=init(s);
-    if(P.Progression.waiting?.(s,'gym_'+j.count))return false;
-    // Later leagues remain dormant on the current opening path.
-    if(!j.count || s.opening)return false;
-    if(j.active||j.count>=8||s.activeIdleSession||!s.started)return false;
-    j.seconds+=Math.min(2,Math.max(0,seconds));
-    if(j.seconds<3600||met(progress(j,travel))<2)return false;
-    j.active=true;j.met=false;
-    j.stats={};j.fields=[];
-    if(j.count===2 && (s.raisedEvolution||s.pokenavInbox?.some(m=>m.completedEvolution)))j.stats.evolve=1;
-    const [name,badge,body]=leaders[j.count];
-    P.Progression.addMessage(s,'gym_intro_'+j.count,'PokéNav Reports',badge+' Badge',name+' wants to meet you! Look nearby or open Missions for a meeting.',{contact:'reports'});
-    return true;
-  }
-  const lessons=[
-    ['Defeat three wild Pokémon','Let’s start with a few wild battles. Watch both HP bars and win three fights. Catching a Pokémon is a different skill!'],
-    ['Defeat Cam','Three victories! Cam is out looking for you. Keep something in reserve for his second Pokémon.'],
-    ['Win three battles with at least two different Pokémon','Cam tells me you’ve got a good team. Give someone else a chance to shine! Win three battles and have at least two different Pokémon land the finishing blows.'],
-    ['Defeat Leah','You’re learning to trust your whole team. Leah has a Sandshrew and a Geodude. Try Water or Grass moves against them.'],
-    ['Land five super effective hits','Leah was impressed. Now look at the type of each move. Try Water against Rock, or Fire against Grass. Show me five super effective hits!'],
-    ['Defeat Brock','You’ve learned to read a matchup. Now let’s see how you handle my rock-hard defense. I’ll meet you outside!']
-  ];
-  function begin(s){
-    if(!s.started || !s.contacts?.fisherman || !(s.bag.old_rod||s.bag.good_rod||s.bag.super_rod))return false;
-    const j=init(s);
-    if(j.active||j.count)return false;
-    Object.assign(j,{active:true,met:false,stats:{},trainee:0,step:-1});
-    if(s.opening)s.opening.brockAt=s.opening.field;
-    return true;
-  }
-  function assign(s,step){
-    const j=init(s);
-    j.step=step;j.stats={};j.winners=[];j.search=0;
-    const [objective,body]=lessons[step];
-    P.Progression.addMessage(s,'boulder_lesson_'+step,'Brock',objective,body,
-      {contact:'leader_0',starts:'gym_0',assignment:'gym_0',gymStep:step});
+    message(s,'league_'+key(j),sender,title+' · '+entry.title,lines.pop(),{contact:'reports',leadReplies:lines,assignment:id,starts:id});
   }
   function migrate(s){
-    const j=s.journey;
-    if(!j || j.count || !j.active || j.step!=null)return;
-    s.pokenavInbox=s.pokenavInbox.filter(m=>!m.brockInvite);
-    if(s.missionMail)delete s.missionMail.gym_0;
-    if(!j.met){j.step=-1;s.opening.brockAt=s.opening.field;return;}
-    const stage=Math.min(2,j.trainee||0);
-    const ready=[j.stats.wild>0,j.stats.level>(j.levelAtCam||0),j.stats.effective>0][stage];
-    assign(s,stage*2+Number(ready));
-  }
-  function boulderLesson(j,card,students,team){
-    const step=j.step,round=Math.floor(step/2);
-    const progress=[
-      (j.stats.wild||0)+'/3 wild victories','Look for Cam on the map.',
-      Math.min(3,j.stats.wins||0)+'/3 wins · '+Math.min(2,j.winners?.length||0)+'/2 finishers',
-      'Look for Leah on the map.',(j.stats.effective||0)+'/5 hits','Brock is waiting on the map.'
-    ][step];
-    const lesson={...card,title:'Boulder Badge · '+(step+1)+'/6',detail:lessons[step][0],progress};
-    if(step%2===0)return lesson;
-    const [name,roster]=students[round]||['Brock',team];
-    const story=[
-      'So you’re the Trainer Brock told me about! I’ve got two Pokémon, and they’re both itching for a battle!',
-      'Cam told me all about you! Let’s see how you handle a team with a little more defense.',
-      'Cam and Leah both spoke highly of you. Now it’s my turn. Think you can break through my rock-hard defense?'
-    ][round];
-    return {...lesson,match:{id:'0-'+round,name,leader:'Brock',roster,final:round===2,story}};
-  }
-  function currentMatch(s){
-    if(s.journey?.active && !s.journey.count)return view(s).match;
-  }
-  function view(s){
+    if(!s?.started||!s.opening)return;
     const j=init(s);
-    if(j.count>=8)return {id:'kanto',title:'Kanto · 8/8 badges',giver:'Gym League',detail:'You earned every Kanto badge!',completed:true};
-    const [name,badge,story,tasks,students,team]=leaders[j.count];
-    const card={id:'gym_'+j.count,giver:name+' · Main mission',title:badge+' Badge · '+j.count+'/8'};
-    const list=progress(j,j.active?tasks:travel);
-    const details=list.map(r=>r.label+' '+r.value+'/'+r.n).join(' · ');
-    if(!j.active&&!j.count)return {...card,detail:'Defeat a Trainer after receiving the Old Rod.'};
-    if(!j.active)return {...card,detail:j.count?'Explore for an hour and complete any two goals.':'Complete a battle and register five species to meet Brock.',
-      progress:Math.min(j.count?60:10,Math.floor(j.seconds/60))+'/'+(j.count?60:10)+' min of play · '+(j.count?details:P.Progression.caught(s)+'/5 species · '+(s.battleKit?'Battle complete':'Battle needed'))};
-    if(P.Progression.waiting?.(s,card.id))return {...card,detail:'Read your training notes on PokéNav.'};
-    if(!j.met)return {...card,detail:'Meet '+name+' to start training for the '+badge+' Badge.',match:{intro:true,id:j.count+'-intro',name,leader:name,story,roster:team}};
-    if(!j.count)return boulderLesson(j,card,students,team);
-    const ready=met(list)===list.length;
-    const student=students[j.trainee];
-    const opponent=student?.[0]||name;
-    const roster=student?.[1]||team;
-    // Trainees also provide a way to practise the chapter’s lesson.
-    const canMeet=student||ready;
-    return {...card,detail:story,progress:details+'\nGym trainers '+j.trainee+'/'+students.length+(canMeet?' · '+opponent+' · '+roster.map(([id,l])=>P.Data.SPECIES_BY_ID[id].name+' Lv.'+l).join(', '):''),
-      ...(canMeet?{label:'Meet '+opponent,match:{id:j.count+'-'+j.trainee,name:opponent,leader:name,roster,final:!student,story}}:{})};
+    if(j.version===6)return;
+    Object.assign(j,{version:6,stats:j.stats||{},history:j.history||[],seconds:0,sideClock:0,rollClock:0,requests:{},serial:0,unlocks:{}});
+    s.contacts??={};
+    for(let i=0;i<j.count;i++)s.contacts['leader_'+i]??=gyms[i].name;
+    for(const k of Object.keys(s.missionMail||{}))if(k.startsWith('gym_'))delete s.missionMail[k];
+    for(const m of s.pokenavInbox||[])if(m.brockInvite||m.assignment?.startsWith('gym_')){m.read=true;delete m.assignment;delete m.starts;}
+    if(j.count>=gyms.length)assign(s,'done');
+    else if(j.active){
+      const old=j.stats,step=j.step??Math.min(4,2*(j.trainee||0));
+      if(!j.met||step<0)assign(s,'visit');
+      else {
+        assign(s,'task',step);
+        if(step===0||step===4)j.stats={...old};
+      }
+    }else if(j.count)assign(s,'road');
+    else j.phase='waiting';
   }
-  function greet(s,match){
+  function reward(s,r){
+    s.pokedollars=(s.pokedollars||0)+r.cash;
+    for(const g of r.items)s.bag[g.item]=(s.bag[g.item]||0)+g.qty;
+    return '₽'+r.cash+r.items.map(g=>' · '+g.qty+' × '+P.Data.ITEMS[g.item].name).join('');
+  }
+  function pay(s,j,body){
+    const entry=task(j),items=entry.reward.items;
+    const prize=reward(s,entry.reward);
+    message(s,'league_paid_'+key(j),sender,entry.title,body+'\nReceived '+prize+'.',
+      {contact:'reports',attachments:items.map(x=>({...x,gift:true}))});
+    return prize;
+  }
+  function advance(s,expected){
     const j=init(s);
-    if(!match.intro||view(s).match?.id!==match.id)return false;
-    j.met=true;
-    const role='leader_'+j.count;
-    (s.contacts||={})[role]=match.name;
-    if(!j.count)assign(s,0);
-    else P.Progression.addMessage(s,role+'_plan',match.name,'Gym training',j.count?match.story:view(s).detail,{contact:role,starts:'gym_'+j.count,assignment:'gym_'+j.count});
+    if(key(j)!==expected||!ready(s,j))return false;
+    pay(s,j,task(j).done||'Your field checklist is complete. Look for '+gyms[j.count].name+' nearby.');
+    if(j.phase==='task')assign(s,'task',j.step+1);
+    else assign(s,'visit');
     return true;
   }
+  function currentMatch(s){
+    const j=s.journey;
+    if(!j||j.count>=gyms.length||waiting(s)||!['visit','task'].includes(j.phase))return;
+    const g=gyms[j.count],intro=j.phase==='visit',entry=intro?g.steps.at(-1):task(j);
+    if(!entry?.team)return;
+    return {id:key(j),index:j.count,intro,leader:g.name,name:entry.opponent,final:!intro&&entry.kind==='leader',
+      story:intro?g.intro:entry.text,bonus:entry.bonus,retry:entry.retry,roster:entry.team.map(t=>[t.species,5])};
+  }
+  function greet(s,match){
+    if(!match?.intro||currentMatch(s)?.id!==match.id)return false;
+    assign(s,'task',0);return true;
+  }
   function win(s,match){
-    const j=init(s), challenge=view(s).match;
-    if(!challenge||challenge.intro||challenge.id!==match.id)return '';
-    const [name,badge]=leaders[j.count];
-    if(!challenge.final){
-      j.trainee++;
-      if(!j.count){
-        assign(s,j.trainee*2);
-        return j.trainee===1?'Aw, man! I thought I had you there! I’ll tell Brock how well you did.':
-          'Wow! You really know how to find a weakness. I think you’re just about ready for Brock!';
-      }
-      return 'I’ll tell '+name+' how you battled. Check Missions for your next step!';
+    const j=init(s),actual=currentMatch(s);
+    if(!actual||actual.intro||actual.id!==match?.id)return '';
+    const g=gyms[j.count],entry=task(j);
+    if(!actual.final){
+      pay(s,j,'You beat '+actual.name+'!');
+      assign(s,'task',j.step+1);
+    }else{
+      const role='leader_'+j.count;
+      s.contacts[role]=g.name;
+      j.history.push({collection:'kanto',name:g.name,badge:g.badge,date:P.Storage.getTodayKey(),team:s.party.map(m=>({id:m.speciesId,level:m.level}))});
+      pay(s,j,g.badge+' Badge earned! Wild Pokémon can now reach Lv. '+g.cap+'.');
+      j.count++;j.seconds=0;
+      message(s,'badge_'+g.badge,g.name,g.badge+' Badge',entry.done.split('\n').at(-1),{contact:role});
+      if(j.count===gyms.length){
+        assign(s,'done');
+        message(s,'kanto_complete',sender,title,finish.replaceAll('[Name]',s.trainerName||'Trainer'),{contact:'reports',assignment:id});
+      }else assign(s,'road');
     }
-    (j.history||=[]).push({collection:'kanto',name,badge,date:P.Storage.getTodayKey(),team:s.party.map(m=>({id:m.speciesId,level:m.level}))});
-    j.count++;j.active=false;j.seconds=0;j.stats={};j.trainee=0;j.fields=[];
-    const msg='You earned the '+badge+' Badge! You can now meet wild Pokémon up to level '+bands[j.count][2]+'.';
-    P.Progression.addMessage(s,'badge_'+badge,name,badge+' Badge',msg,{contact:'leader_'+(j.count-1)});
-    return msg;
+    return entry.done;
+  }
+  function view(s){
+    const j=init(s), card={id,giver:sender+' · Main mission',title,key:key(j)};
+    if(!j.phase||j.phase==='waiting')return null;
+    if(j.phase==='done')return {...card,detail:'All eight Kanto Badges earned!',completed:true};
+    const g=gyms[j.count],match=currentMatch(s);
+    if(j.phase==='visit')return {...card,detail:'Meet '+g.name+' on the map to begin your Gym challenge.',match};
+    const entry=task(j);
+    if(entry.goal?.type==='hook'&&!s.bag.old_rod&&!s.bag.good_rod&&!s.bag.super_rod)card.detail='Meet the Fisherman after catching a wild Water type. Defeat him for your first rod.';
+    if(j.phase==='task')card.title+=' · '+g.badge+' '+(j.step+1)+'/6';
+    card.detail??=entry.title;
+    if(waiting(s))return card;
+    if(match)return {...card,match,progress:'Look for '+match.name+' on the map.'};
+    card.progress=goals(j).map(t=>(t.type==='dex'&&j.useDistinct?'Different catches':describe(t))+' '+Math.min(t.count,total(s,j,t))+'/'+t.count).join('\n');
+    card.ready=ready(s,j);
+    if(card.ready)card.label='Next';
+    else if(task(j).goal?.type==='quiz')card.quiz=true;
+    return card;
+  }
+  function onRead(s){
+    const j=s.journey;
+    if(j?.phase==='task'&&task(j).goal?.type==='trained'&&ready(s,j))j.stats.trained=task(j).goal.count;
+  }
+  function question(s){
+    const j=s.journey;
+    if(j?.phase!=='task'||task(j)?.goal?.type!=='quiz'||waiting(s)||ready(s,j))return;
+    const q=(j.deck??=questions.map((_,i)=>i))[0];
+    return {index:q,text:questions[q][0],choices:questions[q][1]};
+  }
+  function answer(s,index,n){
+    const j=s.journey,q=question(s);
+    if(!q||q.index!==index||!q.choices[n])return;
+    const row=questions[j.deck.shift()],correct=q.choices[n]===row[2];
+    if(correct)record(s,'quiz');else j.deck.push(index);
+    return (correct?'Correct! ':'Try that one again later. ')+row[3];
+  }
+
+  // The active task and accepted requests share event filters, never counters.
+  function apply(t,tracker,event,p){
+    const {type,condition:c,count}=t,stats=tracker.stats;
+    if(stats[type]>=count)return;
+    const add=amount=>stats[type]=Math.min(count,(stats[type]||0)+amount);
+    function unique(value){
+      if(value==null||tracker.seen.includes(type+':'+value))return;
+      tracker.seen.push(type+':'+value);add(1);
+    }
+    if(type==='win'&&(event==='wild'||event==='trainer'))return add(1);
+    if(type==='field'&&event==='field')return unique(p.id);
+    if(type==='dex'&&tracker.useDistinct){
+      if(event==='catch')unique(p.id);
+      return;
+    }
+    if(type==='streak'&&event==='throw'){
+      if(p.grade>=(c==='Nice or better'?1:2))add(1);
+      else stats.streak=0;
+      return;
+    }
+    if(event==='catch'){
+      const sp=P.Data.SPECIES_BY_ID[p.id];
+      if(type==='typed'&&sp.types.some(x=>c.split(' or ').includes(x)))add(1);
+      if(type==='species'&&c.split(', ').includes(sp.name))add(1);
+      if(type==='different'&&sp.types.includes(c))unique(p.id);
+      if(type==='night'&&p.night)add(1);
+      if(type==='source'&&sp.types.includes('Bug')&&['cut','headbutt'].includes(p.source))add(1);
+      if(type==='peaceful'&&!p.battled)add(1);
+      if(type==='size'){
+        const big=['XL','XXL','HUGE ★'].includes(p.size),small=['XS','XXS','TINY ★'].includes(p.size);
+        const required=c.split(' ').at(-1);
+        if((big||small&&c.includes('XS'))&&(required==='XL'||sp.types.includes(required)))add(1);
+      }
+    }
+    if(type==='useMove'&&event==='hit'&&p.move===c)add(1);
+    if(event==='victory'){
+      if(type==='finish')unique(p.uid);
+      if(type==='typedWin'&&P.Data.SPECIES_BY_ID[p.id]?.types.includes(c))add(1);
+      if(type==='evolvedWin'&&P.Ecology.evolutionFloor(p.id)>1)add(1);
+      if(type==='moveWin'&&p.move===c)add(1);
+    }
+    if(type===event)add(p.amount||1);
+  }
+  function record(s,event,p={}){
+    const j=s?.journey;
+    if(!s?.started||j?.version!==6||P.Opening.guided(s))return;
+    if(event==='harvest'&&j.count>=4&&!s.contacts.chef)j.chef=true;
+    if(isGoal(j)&&!j.alerted&&!waiting(s)){
+      for(const t of goals(j))apply(t,j,event,p);
+      if(ready(s,j)){
+        if(task(j).goal?.type==='trained')j.stats.trained=task(j).goal.count;
+        j.alerted=true;
+        message(s,'league_ready_'+key(j),sender,title,'Objective complete! Tap Next to collect your reward and continue.',{contact:'reports',assignment:id});
+      }
+    }
+    for(const [role,q] of Object.entries(j.requests)){
+      if(waiting(s,q.id)||q.done)continue;
+      apply(q.goal,q,event,p);
+      if(q.stats[q.goal.type]>=q.goal.count){
+        q.done=true;
+        message(s,q.id+'_done',s.contacts[role],'Request complete',q.thanks,{contact:role,assignment:q.id});
+        record(s,'side');
+      }
+    }
+  }
+  function pick(list,weight,rng){
+    let n=rng()*list.reduce((a,t)=>a+t[weight],0);
+    return list.find(t=>(n-=t[weight])<0)||list.at(-1);
+  }
+  const slots=j=>Object.keys(j.requests).length;
+  function eligible(s,role){
+    const j=s.journey,i=roles.indexOf(role);
+    return j?.version===6&&i>=0&&pools[i].enabled&&!!s.contacts[role]&&(!i||j.count>=i)&&!j.requests[role]&&slots(j)<scheduler.limit;
+  }
+  function canRequest(s,role){
+    const j=s.journey;
+    return j?.phase==='road'&&!waiting(s)&&!j.stats.side&&!slots(j)&&j.sideClock>=scheduler.minimum*60&&role.startsWith('leader_')&&eligible(s,role);
+  }
+  function offer(s,role,rng=Math.random){
+    const j=s.journey;
+    if(P.Opening.guided(s)||!eligible(s,role)||j.sideClock<scheduler.minimum*60)return false;
+    const pool=pools[roles.indexOf(role)],last=j.last??={};
+    const first=role==='bug_catcher'&&!s.bugSurveyPage&&!last[role];
+    const choices=pool.tasks.filter(t=>t.type!==last[role]);
+    const goal=first?pool.tasks[0]:pick(choices.length?choices:pool.tasks,'weight',rng);
+    last[role]=goal.type;
+    const gift=pick(pool.rewards,'chance',rng);
+    const items=first?{poke_ball:7}:{[gift.item]:gift.qty};
+    if(['typed','species','source','size','different','night'].includes(goal.type))
+      items.poke_ball=Math.max(items.poke_ball||0,goal.count*scheduler.bonusPerCatch+scheduler.baseBalls);
+    const cash=pool.cashMin+Math.floor(rng()*(pool.cashMax-pool.cashMin+1));
+    const reward={cash,items:Object.entries(items).map(([item,qty])=>({item,qty}))};
+    const q=j.requests[role]={id:'favor_'+(++j.serial),goal,stats:{},seen:[],reward,thanks:pool.thanks};
+    j.sideClock=j.rollClock=0;
+    message(s,q.id,s.contacts[role],'A request',pool.message,{contact:role,assignment:q.id,starts:q.id});
+    return true;
+  }
+  function resolve(s,role,token,discard=false){
+    const j=s.journey,q=j.requests[role];
+    if(!q||token!==q.id||waiting(s,q.id)||(discard?q.done:!q.done))return false;
+    delete j.requests[role];
+    if(s.missionMail)delete s.missionMail[token];
+    if(!discard){
+      const prize=reward(s,q.reward);
+      message(s,token+'_paid',s.contacts[role],'Thank you!',q.thanks+'\nReceived '+prize+'.',{contact:role,attachments:q.reward.items,completed:token});
+      const log=(s.fieldJobHistory??={})[role]??=[];
+      log.unshift({id:token,title:'Sidequest',detail:describe(q.goal)+' × '+q.goal.count,reward:prize});
+      if(log.length>30)log.pop();
+      if(role==='bug_catcher') s.bugSurveyPage=(s.bugSurveyPage||0)+1;
+    }
+    return true;
+  }
+  function tick(s,seconds,rng=Math.random){
+    if(!s?.started||!s.opening||P.Opening.guided(s)||s.activeIdleSession)return false;
+    migrate(s);
+    const j=s.journey,dt=Math.min(2,Math.max(0,seconds));
+    j.seconds+=dt;
+    if(j.phase==='waiting'&&j.seconds>=start.minutes*60){assign(s,'start');return true}
+    j.rollClock+=dt;j.sideClock+=dt;
+    const u=j.unlocks;
+    if(j.count>=2&&!u.fossil){
+      u.fossilTime=(u.fossilTime||0)+dt;
+      if(u.fossilTime>=unlocks[1].minutes*60)u.fossil=true;
+    }
+    if(j.count>=1&&!u.idle){
+      u.idleTime=(u.idleTime||0)+dt;
+      if(u.idleTime>=unlocks[0].minutes*60){
+        u.idle=true;
+        const lines=unlocks[0].text.replaceAll('[Name]',s.trainerName||'Trainer').split('\n');
+        message(s,'league_idle','Professor Oak','A PokéNav upgrade',lines.pop(),{contact:'oak',leadReplies:lines,leagueIdle:true});
+        return true;
+      }
+    }
+    if(j.rollClock<scheduler.minimum*60||currentMatch(s)||P.Opening.visitor(s)||slots(j)>=scheduler.limit)return false;
+    j.rollClock=0;
+    const candidates=roles.filter(r=>eligible(s,r));
+    if(!candidates.length||rng()*100>=scheduler.chances[slots(j)])return false;
+    return offer(s,candidates[Math.floor(rng()*candidates.length)],rng);
   }
   // Simulate on copies. Only a decisive win may remove the live target.
   function fieldWin(mon,enc){
     const C=P.Combat;
     const a=C.createBattleUnit(structuredClone(mon),true),b=C.createBattleUnit(C.createWildBattleMon(structuredClone(enc)),false);
+    C.imposter(a,b);
+    C.imposter(b,a);
     if(C.getEffectiveSpeed(a)<C.getEffectiveSpeed(b))return false;
     for(let i=0;i<2;i++){
       const move=C.chooseAiMove(a,b);
@@ -206,5 +322,6 @@
       return {...slot,award,earned:!!award || (c.id==='kanto' && i<j.count)};
     })}));
   }
-  P.Journey={collections,honors,begin,migrate,currentMatch,greet,fieldWin,bands,leaders,init,tick,record,view,win};
+
+  P.Journey={collections,honors,migrate,onRead,currentMatch,greet,fieldWin,bands,leaders,init,tick,record,view,win,advance,question,answer,offer,canRequest,resolve,describe,sideRoles};
 })(window.PokeEco);

@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 global.window = global;
 for (const moduleName of [
   'data/pokeapi_bundle', 'data/regions','data/gen1', 'data/combatData', 'data/skyCalendar',
-  'engine/storage', 'engine/partnerMotion', 'engine/missions', 'engine/combat', 'engine/worldApi', 'engine/fieldRules', 'engine/ecology', 'engine/distanceService', 'engine/journey', 'engine/idleModes', 'engine/oak', 'engine/fieldJobs','engine/progression', 'engine/landscape', 'ui/inbox'
+  'engine/storage', 'engine/partnerMotion', 'engine/missions', 'engine/combat', 'engine/worldApi', 'engine/fieldRules', 'engine/ecology', 'engine/distanceService', 'data/kanto', 'engine/journey', 'engine/idleModes', 'engine/oak', 'engine/fieldJobs','engine/progression', 'engine/landscape', 'ui/inbox'
 ]) require('../js/' + moduleName + '.js');
 
 const { Ecology, Combat, WorldApi, Data, DistanceService } = PokeEco;
@@ -1098,8 +1098,10 @@ test('Exp. Share preserves battle XP, excludes fainted and capped reserves and r
   const party=[bench,lead,{level:21,hp:0},{level:100,hp:12}];
   for (const trainer of [false,true]) {
     const xp=Combat.calculateVictoryXp(foe,trainer);
-    assert.deepEqual(Combat.victoryAwards(party,lead,foe,trainer,true),[{mon:lead,xp},{mon:bench,xp:Math.floor(xp/2)}]);
+    assert.deepEqual(Combat.victoryAwards(party,lead,foe,trainer,true),[{mon:bench,xp:Math.round(xp/2)},{mon:lead,xp:Math.round(xp/2)}]);
     assert.deepEqual(Combat.victoryAwards(party,lead,foe,trainer,false),[{mon:lead,xp}]);
+    const half=Math.round(Math.floor(xp/2)/2);
+    assert.deepEqual(Combat.victoryAwards(party,lead,foe,trainer,true,true),[{mon:bench,xp:half},{mon:lead,xp:half}]);
   }
 });
 
@@ -1294,7 +1296,8 @@ test('catch accounting retains the actual XP earned by each eligible Pokémon, r
     {uid:'c',speciesId:4,level:100,xp:0}];
   const reward=Ecology.awardSharedCatchXp(members,{level:12},null,{partnerUid:'a',firstThrow:true});
   assert.deepEqual(reward.awards,[{name:'Bulbasaur',xp:members[0].xp},{name:'Spark',xp:members[1].xp}]);
-  assert.equal(members[1].xp,Math.round(Math.round(reward.gained*.18)*1.5));
+  assert.equal(members[0].xp,Math.round(reward.gained/2));
+  assert.equal(members[1].xp,Math.round(members[0].xp*1.5));
   assert.equal(members[2].xp,0);
 });
 

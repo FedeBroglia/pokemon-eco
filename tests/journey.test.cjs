@@ -2,6 +2,8 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 global.window=global;for(const name of ['data/pokeapi_bundle','data/regions','data/gen1','data/combatData','data/skyCalendar','engine/storage','engine/missions','engine/combat','engine/worldApi','engine/fieldRules','engine/ecology','engine/oak','engine/fieldJobs','engine/progression']) require('../js/'+name);
 const {Data,Ecology:E,Combat}=PokeEco;
+require('../js/data/kanto.js');
+require('../js/engine/idleModes.js');
 require('../js/engine/journey.js');
 require('../js/engine/nests.js');
 require('../js/engine/opening.js');
@@ -16,47 +18,137 @@ function trainer(){
   return s;
 }
   function receive(s){for(const m of s.pokenavInbox)if(m.starts)P.openMission(s,m);}
-test('Eight gyms require active minutes, fresh travel goals, training and unique wins',()=>{
-  const s=trainer(),j=J.init(s);
-  s.activeIdleSession={};J.tick(s,4000);assert.equal(j.seconds,0);
-  delete s.activeIdleSession;
-  for(let n=0;n<8;n++){
-    if(!n){
-      s.contacts={fisherman:'Jon'};
-      s.bag.old_rod=1;
-      assert(J.begin(s));
-    }else{
-      j.seconds=3598;
-      assert.equal(J.tick(s,1),false);
-      for(let i=0;i<3;i++)J.record(s,'wild');
-      J.record(s,'field','same');J.record(s,'field','same');
-      assert(!J.tick(s,1));
-      J.record(s,'field','other');
-      assert(J.tick(s,1));
-    }
-    assert.equal(J.view(s).match.intro,true);
-    assert(J.greet(s,J.view(s).match));
-    receive(s);
-    for(const student of J.leaders[n][4]){
-      if(!n){
-        assert.equal(J.view(s).match,undefined);
-      for(let i=0;i<3;i++)J.record(s,'wild',i+1);
-      assert.equal(J.view(s).match,undefined);
+const O=PokeEco.Opening;
+function minutes(s,n){ for(let i=0;i<n*30;i++)J.tick(s,2,()=>.999); }
+function invitation(){
+  const s=trainer();O.attach(s);
+  s.activeIdleSession={};minutes(s,5);assert.equal(s.journey.seconds,0);delete s.activeIdleSession;
+  minutes(s,2);J.record(s,'wild');assert.deepEqual(s.journey.stats,{});
+  receive(s);J.record(s,'trainer');return s;
+}
+function next(s){
+  const card=J.view(s);assert.ok(card.ready,JSON.stringify(card));
+  const money=s.pokedollars;assert(J.advance(s,card.key));assert(s.pokedollars>money);
+  const paid=s.pokedollars;assert(!J.advance(s,card.key));assert.equal(s.pokedollars,paid);
+}
+test('Full Kanto League, 8 badges, 16 trainees, 7 fresh checklists, read gates and single payouts',()=>{
+  let s=invitation();next(s);
+  const k=PokeEco.Kanto;
+  for(const [idx,gym] of k.gyms.entries()){
+    const role='leader_'+idx;
+    if(idx){
+      assert.equal(s.journey.phase,'road');assert.deepEqual(s.journey.stats,{});
       receive(s);
+      for(const t of gym.road.goals){
+        for(let i=0;i<t.count;i++){
+          J.record(s,t.type,{id:t.type==='catch'?1:i});
+          if(t.type==='field')J.record(s,t.type,{id:i});
+        }
       }
-      const match=J.view(s).match;
-      assert.equal(match.name,student[0]);
-      assert(J.win(s,match));assert(!J.win(s,match));
-      receive(s);
+      next(s);
     }
-    for(const [key,num] of J.leaders[n][3])for(let k=0;k<num;k++)J.record(s,key,k+1);
-    if(!n)receive(s);
-    const lead=J.view(s).match;assert(lead.final);
-    for(const [speciesId,level] of lead.roster)assert(Combat.createWildBattleMon({speciesId,level}).hp>0);
-    assert(J.win(s,lead));assert(!J.win(s,lead));assert.equal(j.count,n+1);
-    assert.deepEqual(j.stats,{});assert.equal(j.seconds,0);
+    assert.equal(O.visitor(s),role);
+    const intro=J.currentMatch(s);
+    assert(!J.win(s,intro));assert(J.greet(s,intro));assert(!J.greet(s,intro));
+    for(const [i,step] of gym.steps.entries()){
+      assert(!s.contacts[role]);assert(P.waiting(s,'kanto'));assert(!J.currentMatch(s));
+      receive(s);
+      if(step.team){
+        const match=J.currentMatch(s);assert.equal(match.name,step.opponent);
+        assert.equal(match.final,i===5);assert(!J.advance(s,J.view(s).key));
+        for(const [n,m] of match.roster.entries()){
+          assert(Data.SPECIES_BY_ID[m[0]]);
+          assert.equal(Combat.trainerLevel([{level:10},{level:20}],role,n,match.bonus),17+idx+(i===1?0:i===3?1:3)+Math.min(n,2));
+        }
+        assert(J.win(s,match));assert(!J.win(s,match));continue;
+      }
+      const {type,count,condition}=step.goal;
+      if(type==='quiz'){
+        const q=J.question(s);assert.match(J.answer(s,q.index,q.choices.findIndex(c=>c!==k.questions[q.index][2])),/Try/);
+        assert.equal(s.journey.stats.quiz,undefined);assert.notEqual(J.question(s).index,q.index);
+      }
+      if(type==='streak'){J.record(s,'throw',{grade:3});J.record(s,'throw',{grade:1});assert.equal(s.journey.stats.streak,0);}
+      if(type==='peaceful')J.record(s,'catch',{id:1,battled:true});
+      if(type==='trained'){s.box=Array.from({length:5},(_,i)=>({level:35,uid:String(i)}));s.careStays=[{mon:s.box[0]}];assert(!J.view(s).ready);s.party[0].level=36;}
+      else for(let n=0;n<count;n++){
+        assert(!J.view(s).ready);
+        switch(type){
+          case 'typed':J.record(s,'catch',{id:({Water:7,Rock:74,Grass:1,Poison:1})[condition]});break;
+          case 'size':case 'peaceful':J.record(s,'catch',{id:1,size:'XL'});break;
+          case 'useMove':J.record(s,'hit',{move:condition});break;
+          case 'typedWin':case 'evolvedWin':case 'moveWin':J.record(s,'victory',{id:type==='typedWin'?63:2,move:condition});break;
+          case 'streak':J.record(s,'throw',{grade:2});break;
+          case 'quiz':{
+            const q=J.question(s);
+            assert.match(J.answer(s,q.index,q.choices.indexOf(k.questions[q.index][2])),/^Correct/);
+            s=JSON.parse(JSON.stringify(s));break;
+          }
+          default:J.record(s,type);
+        }
+      }
+      next(s);
+    }
+    assert.equal(s.contacts[role],gym.name);
+    assert.equal(s.journey.count,idx+1);
   }
-  assert.equal(j.history.length,8);assert(J.view(s).completed);
+  assert(J.view(s).completed);assert(!J.currentMatch(s));assert(!J.question(s));
+  const [kanto]=J.honors(s);
+  assert.equal(kanto.slots.filter(x=>x.earned).length,8);
+  assert.equal(kanto.slots[0].award.team[0].id,1);
+});
+test('Tutorial is excluded and pre-League badges, old training and history survive migration',()=>{
+  const s=trainer();O.attach(s,true);minutes(s,10);J.record(s,'wild');assert(!J.view(s));
+  O.stage(s,'free');minutes(s,1);assert(!J.view(s));minutes(s,1);assert(P.waiting(s,'kanto'));
+  const old=trainer();old.journey={count:1,history:[{name:'Brock',badge:'Boulder',date:'old'}]};O.attach(old);
+  assert.equal(J.honors(old)[0].slots[0].award.date,'old');assert.equal(old.contacts.leader_0,'Brock');
+  assert.equal(old.journey.phase,'road');minutes(old,3);const mail=old.pokenavInbox.find(m=>m.leagueIdle);
+  assert(mail);P.openMission(old,mail);assert(old.idleUnlocks.length);
+  const active=trainer();active.journey={count:0,active:true,met:true,step:4,stats:{effective:3}};
+  O.attach(active);receive(active);assert.match(J.view(active).progress,/3\/8/);
+});
+test('Requests share a clock, use three slots, respect mail and pay once',()=>{
+  const s=trainer();s.journey={count:3};O.attach(s);receive(s);s.contacts.bug_catcher='Cal';
+  const j=s.journey;
+  for(const pool of PokeEco.Kanto.pools)for(const r of pool.rewards)assert(Data.ITEMS[r.item],r.item);
+  assert(!J.offer(s,'leader_0'));minutes(s,5);assert(J.canRequest(s,'leader_0'));
+  assert(J.offer(s,'bug_catcher',()=>0));assert(!J.offer(s,'leader_0'));
+  const q=j.requests.bug_catcher;J.record(s,'catch',{id:10});assert.deepEqual(q.stats,{});
+  receive(s);for(let n=0;n<q.goal.count;n++)J.record(s,'catch',{id:10});assert(q.done);
+  assert.equal(j.stats.side,1);
+  for(const i of [0,1,2]){minutes(s,5);assert.equal(J.offer(s,'leader_'+i,()=>0),i<2);}
+  const money=s.pokedollars;assert(J.resolve(s,'bug_catcher',q.id));assert(!J.resolve(s,'bug_catcher',q.id));
+  assert.equal(s.pokedollars,money+q.reward.cash);
+  assert(!J.resolve(s,'leader_0',j.requests.leader_0.id,true));receive(s);
+  assert(J.resolve(s,'leader_0',j.requests.leader_0.id,true));assert.equal(s.pokedollars,money+q.reward.cash);
+});
+test('Road objectives count distinct field objects, late saves can substitute catches, offers roll only during free play',()=>{
+  const s=trainer();s.journey={count:1};
+  for(const sp of Data.SPECIES_LIST)if(!PokeEco.FieldRules.reserved(sp.id))s.pokedex[sp.id]={caught:true};
+  O.attach(s);receive(s);
+  assert.match(J.view(s).progress,/Different catches/);
+  for(const id of [1,1,2]){J.record(s,'catch',{id});J.record(s,'field',{id});}
+  assert.deepEqual(s.journey.stats,{catch:3,field:2,dex:2});
+  const q=s.journey.requests;
+  for(let i=0;i<149;i++)J.tick(s,2,()=>0);
+  assert.equal(Object.keys(q).length,0);J.tick(s,2,()=>0);assert(q.leader_0);
+  assert(!J.resolve(s,'leader_0',q.leader_0.id,true));
+  receive(s);assert(J.resolve(s,'leader_0',q.leader_0.id,true));J.tick(s,2,()=>0);
+  assert.equal(Object.keys(q).length,0);assert(!J.canRequest(s,'leader_0'));
+});
+test('Unlocks keep the Chef and Snorlax out of early café visits, expose fossil research, then open sleep research',()=>{
+  const s=trainer();s.journey={count:2};O.attach(s);receive(s);
+  const role='fossil_maniac';
+  minutes(s,14);assert(!O.visitor(s));minutes(s,1);assert.equal(O.visitor(s),role);
+  s.contacts[role]='Lee';assert(F.start(s,role));receive(s);
+  for(let i=0;i<3;i++)F.record(s,'catch',{id:7});
+  const job=F.current(s,role);assert(job.ready);assert(F.claim(s,role,job.id));
+  assert.equal(F.current(s,role).key,'rock');
+  assert(!E.createSpecialEncounter(143,{badges:2}));
+  const cafe=PokeEco.IdleModes.resolveSession({modeId:'cafe_meal',claimedMs:900000},null,{},s);
+  assert(!cafe.spawnChefNpc);assert(!cafe.manualEncounters.some(e=>e.speciesId===143));
+  s.journey.count=3;assert.equal(E.createSpecialEncounter(143,{badges:3}).speciesId,143);
+  const study=M.startMission(s,M.sleepStudy);M.recordEvent(s,'catch',{vocal:true});assert.equal(study.progress.research,1);
+  J.record(s,'harvest');assert(!O.visitor(s));s.journey.count=4;J.record(s,'harvest');assert.equal(O.visitor(s),'chef');
 });
 test('wild ceiling and evolved floors hold across levels, habitats and rods',()=>{
   for(const [badges,[,,max]] of J.bands.entries()){
@@ -174,44 +266,6 @@ test('meteor visibility uses local sky and verified calendar years only',()=>{
   assert.match(sky.report(env,Date.parse('2026-08-12')),/solar eclipse/);
 });
 
-test('Brock starts after the Fisherman and a trainer victory, with six distinct read-gated steps',()=>{
-  const s=trainer(), j=J.init(s),O=PokeEco.Opening;
-  O.attach(s);
-  j.seconds=99999;
-  assert(!J.tick(s,1));assert(!J.begin(s));
-  s.contacts={fisherman:'Jon'};s.bag.old_rod=1;
-  assert(J.begin(s));assert(!J.begin(s));
-  assert.equal(O.visitor(s),'leader_0');
-  const intro=J.currentMatch(s);
-  assert.match(intro.story,/Oak/);assert(J.greet(s,intro));
-  assert.equal(s.contacts.leader_0,'Brock');
-  assert(!s.pokenavInbox.some(m=>m.brockInvite));
-  J.record(s,'wild');assert.deepEqual(j.stats,{});
-  receive(s);
-  for(let i=0;i<3;i++)J.record(s,'wild','one');
-  assert(!J.currentMatch(s));receive(s);
-  const cam=J.currentMatch(s);
-  assert.equal(cam.name,'Cam');assert(!O.visitor(s));
-  assert(J.win(s,cam));assert(!J.win(s,cam));
-  receive(s);
-  for(let i=0;i<3;i++)J.record(s,'wild','one');
-  assert(!J.currentMatch(s));assert.equal(j.step,2);
-  J.record(s,'trainer','other');receive(s);
-  const leah=J.currentMatch(s);assert.equal(leah.name,'Leah');
-  assert(J.win(s,leah));J.record(s,'effective');receive(s);
-  for(let i=0;i<4;i++)J.record(s,'effective');
-  assert.equal(j.step,4);J.record(s,'effective');assert(!J.currentMatch(s));receive(s);
-  assert.equal(O.visitor(s),'leader_0');
-  const leader=J.currentMatch(s);
-  assert(leader.final);assert(J.win(s,leader));assert(!J.win(s,leader));
-  assert.equal(s.pokenavInbox.filter(m=>m.gymStep!=null).length,6);
-  assert(!J.tick(s,5000));assert(!J.currentMatch(s));
-  const [k]=J.honors(JSON.parse(JSON.stringify(s)));
-  assert.equal(k.slots.length,8);assert.equal(k.slots.filter(x=>x.earned).length,1);
-  assert.equal(k.slots[0].award.team[0].id,1);assert.equal(k.slots[0].badge,'Boulder');
-  const old={journey:{count:1,history:[{name:'Brock',badge:'Boulder',date:'old'}]}};
-  assert.equal(J.honors(old)[0].slots[0].award.date,'old');
-});
 test('badge curves retain early levels, raise the mean and keep ceiling levels uncommon',()=>{
   let last=0;
   for(const [badges,[,,max]] of J.bands.entries()){
@@ -601,4 +655,90 @@ test('close flowers fade smoothly between 30 and 45 metres',()=>{
   const {bloomVisibility}=PokeEco.GbaAssets;
   assert.deepEqual([0,30,37.5,45,90].map(bloomVisibility),[0,0,.5,1,1]);
   for(let m=30;m<45;m+=.25)assert(bloomVisibility(m)<bloomVisibility(m+.25));
+});
+
+test('A stranded party has a guaranteed rescue, plus one emergency pack per save',()=>{
+  const s=trainer();O.attach(s);
+  s.contacts={nurse_joy:'Nurse Joy'};
+  s.bag={};s.pokedollars=0;s.party[0].hp=0;
+  O.health(s,()=>.99);
+  assert.equal(P.fieldAid(s),true);
+  assert.equal(s.bag.poke_ball,3);
+  assert.equal(O.visitor(s),'nurse_joy');
+  s.bag.poke_ball=0;s.opening.nurse=null;
+  assert.equal(P.fieldAid(s),true);
+  assert.equal(O.visitor(s),'nurse_joy');
+  assert.equal(s.bag.poke_ball,0);
+  assert.equal(P.transferValue({level:1}),Data.ITEMS.poke_ball.price);
+});
+
+test('Water catches and the first rod invitation survive interrupted departures and reloads',()=>{
+  const s=trainer();O.attach(s);
+  s.pokedex[7].starterOnly=true;
+  assert.equal(P.repairFishing(s),false);
+  s.pokedex[129]={caught:true,wildCaught:true};
+  assert.ok(P.repairFishing(s));
+  O.tick(s,10);
+  assert.equal(O.visitor(s),'fisherman');
+  assert.ok(P.meet(s,{kind:'fisherman',name:'Rob'},true));
+  assert.ok(P.claimRod(s,'old_rod'));
+  P.queueContact(s,'first_rod','Rob','Survey','Try it!',{contact:'fisherman',starts:'good_rod'});
+  s.pendingContacts[0].afterFarewell='gone';
+  P.repairFishing(s);
+  assert.ok(P.deliverContacts(s,Date.now()+31000));
+  assert.equal(s.pokenavInbox.filter(m=>m.starts==='good_rod').length,1);
+  assert.ok(P.waiting(s,'good_rod'));
+  s.pokenavInbox.find(m=>m.id==='first_rod').read=true;
+  P.repairFishing(s);
+  assert.ok(!P.waiting(s,'good_rod'));
+  assert.equal(P.mission(s,'fisherman').id,'good_rod');
+});
+
+test('Ditto borrows moves and stats only for the current battle unit',()=>{
+  const mon=id=>Combat.createWildBattleMon({speciesId:id,level:13});
+  const ditto=Combat.createBattleUnit(mon(132),true),foe=Combat.createBattleUnit(mon(25),false);
+  const before=JSON.stringify(ditto.mon);
+  const moves=JSON.stringify(foe.mon.moves);
+  assert.ok(Combat.imposter(ditto,foe));
+  assert.equal(ditto.species.id,25);
+  assert.equal(ditto.stats.maxHp,ditto.mon.maxHp);
+  assert.equal(ditto.stats.spa,foe.stats.spa);
+  assert.equal(Combat.battleMoves(ditto)[0].pp,5);
+  Combat.battleMoves(ditto)[0].pp--;
+  assert.equal(JSON.stringify(foe.mon.moves),moves);
+  assert.equal(JSON.stringify(ditto.mon),before);
+  assert.equal(Combat.createBattleUnit(ditto.mon,true).species.id,132);
+  const enc={species:Data.SPECIES_BY_ID[60],disguise:undefined};
+  const random=Math.random;
+  try{Math.random=()=>0;assert.equal(E.resolveDisguise(enc).actualSpeciesId,132);}
+  finally{Math.random=random;}
+  assert.equal(E.resolveDisguise(enc).actualSpeciesId,132);
+});
+
+test('Leader training lets Onix take a normal Water Gun from Mudkip without losing type weaknesses',()=>{
+  const random=Math.random;
+  try{
+    Math.random=()=>.7;
+    const lead=Combat.createWildBattleMon({speciesId:258,level:9});
+    const leader=PokeEco.Kanto.gyms[0].steps.at(-1);
+    const mon=Combat.gymOpponent([lead],1,leader.bonus,leader.team[1].species,true);
+    assert.ok(mon.maxHp>Combat.gymOpponent([lead],1,leader.bonus,95,false).maxHp);
+    const fx={};
+    Combat.executeSingleAction(Combat.createBattleUnit(lead,true),Combat.createBattleUnit(mon,false),{id:'water_gun',pp:5},fx);
+    assert.equal(fx.effect,4);
+    assert.ok(mon.hp>0&&mon.hp<mon.maxHp/2);
+  }finally{Math.random=random;}
+});
+
+test('Water animation clips to the player, retains islands and excludes distant polygons',()=>{
+  const square=(r,x=0)=>[[x-r,-r],[x+r,-r],[x+r,r],[x-r,r],[x-r,-r]];
+  const lake={geometry:{type:'MultiPolygon',coordinates:[[square(.1),square(.0001)],[square(.005,.02)]]},properties:{class:'lake'}};
+  const {features}=PokeEco.GbaAssets.localWater([lake],{lat:0,lon:0});
+  assert.equal(features.length,1);
+  const [outer,island]=features[0].geometry.coordinates;
+  const hole=square(.0001);
+  assert.equal(island.length,hole.length);
+  assert.ok(island.every(([x,y],i)=>Math.hypot(x-hole[i][0],y-hole[i][1])<1e-10));
+  assert.ok(outer.every(([x,y])=>Math.hypot(x,y)*111320<180));
+  assert.deepEqual(outer[0],outer.at(-1));
 });

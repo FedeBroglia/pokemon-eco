@@ -96,7 +96,7 @@
       if ((s.fishing && !s.projectLine) || reduced() || document.hidden || s.focus || s.leaving) return;
       s.arc = setTimeout(() => {
         if (s !== current || s.leaving || reduced() || document.hidden || s.focus) return;
-        if(s.map.isMoving())return scheduleArc(s,160);
+        if(s.map.isMoving()||s.landing||s.handoffPending)return scheduleArc(s,160);
         s.side = -(s.side || (Math.random() < .5 ? 1 : -1));
         frame(s, 5100 + Math.random()*2600, true);
       }, delay);
@@ -223,9 +223,27 @@
       const arc = drift ? s.side * (.65 + Math.random()*1.45) : 0;
       const zoom = Math.max(20.05,s.home.zoom+1.9) + (drift ? (Math.random()-.5)*.09 : 0);
       s.drifting=drift;
-      map.easeTo({center:s.point, zoom, padding,
-        pitch:s.home.pitch === 0 ? 0 : Math.max(s.home.pitch,battle ? 77 : 75),
-        bearing:s.home.bearing + arc, duration:reduced()?0:duration,
+      const destination={center:s.point,zoom:Math.min(zoom,map.getMaxZoom()),padding,
+        pitch:s.home.pitch===0?0:Math.min(map.getMaxPitch?.()??85,Math.max(s.home.pitch,battle?77:75)),
+        bearing:s.home.bearing+arc};
+      if(!drift&&!s.action&&!s.fishing){
+        // A stopped ease can emit moveend halfway to the target. Never let
+        // the long idle drift or a size close-up finish that movement.
+        const landing=s.landing={destination}, deadline=performance.now()+duration+350;
+        function settle(){
+          if(current!==s||s.leaving||s.landing!==landing)return;
+          if(document.hidden||(map.isMoving()&&performance.now()<deadline))return requestAnimationFrame(settle);
+          if(map.isMoving())map.stop();
+          const c=map.getCenter(),target=destination.center;
+          if(Math.abs(map.getZoom()-destination.zoom)>.01||Math.abs(map.getPitch()-destination.pitch)>.1||
+             Math.abs(c.lat-target[1])>1e-6||Math.abs(c.lng-target[0])>1e-6)map.jumpTo(destination);
+          requestAnimationFrame(()=>{
+            if(current===s&&s.landing===landing&&!s.leaving)s.landing=null;
+          });
+        }
+        requestAnimationFrame(settle);
+      }
+      map.easeTo({...destination,duration:reduced()?0:duration,
         ...(drift ? {easing:t => (1-Math.cos(Math.PI*t))/2} : {})});
       scheduleArc(s, duration + 320);
     }
@@ -348,6 +366,7 @@
       if (current?.fishing && !current.leaving && !fishing &&
           current.point[0] === target.lon && current.point[1] === target.lat) {
         current.detach?.();
+        clearTimeout(current.arc);
         current.fishing = false;
         current.overlay = box;
         current.marker = null;
@@ -434,8 +453,9 @@
     function whenFramed(run){
       const s=current;
       function check(){
-        if(!s || current!==s || s.leaving){run();return}
-        if(s.overlay.classList.contains('enc-arriving') || (!s.drifting && s.map.isMoving())){
+        if(!s){run();return}
+        if(current!==s||s.leaving)return;
+        if(s.landing||s.handoffPending||s.overlay.classList.contains('enc-arriving') || (!s.drifting && s.map.isMoving())){
           requestAnimationFrame(check);
           return;
         }
@@ -460,7 +480,7 @@
         if(!s?.action||s.leaving)return false;
         const fieldUI=s.action;
         const tree=fromTree && fieldUI.querySelector('#move-object')?.getBoundingClientRect();
-        s.action=null;s.overlay=box;s.battle=false;
+        s.action=null;s.overlay=box;s.battle=false;s.handoffPending=true;
         if(!tree){s.detach?.();s.detach=null;}
         // Keep the original tree on its geographic anchor while the camera
         // settles. The real encounter sprite makes the drop exactly once.
@@ -492,6 +512,7 @@
               {translate:'0 0'}
             ],{duration:650,easing:'ease-in-out'});
           }
+          s.handoffPending=false;
           frame(s,tree?620:260);
         });
         return true;
@@ -499,7 +520,7 @@
       get approachingNest(){return !!current?.approaching;},
       action: (target,biome,overlay,battle=true) => enter(target,biome,battle,false,overlay),
       endAction: () => { if (current?.action) leave(); },
-      fish: target => enter(target,'freshwater',false,true), get fishing(){return !!current?.fishing;}, get active(){return !!current;}};
+      fish: target => enter(target,'freshwater',false,true), get leaving(){return !!current?.leaving;}, get fishing(){return !!current?.fishing;}, get active(){return !!current;}};
   }
   P.EncounterScene = {create,terrainAt};
 })(window.PokeEco);

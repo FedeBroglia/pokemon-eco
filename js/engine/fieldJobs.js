@@ -113,7 +113,7 @@
     }
   }
   function start(s,role,notify=true) {
-    if(s?.opening)return false;
+    if(s?.opening&&(role!=='fossil_maniac'||!(s.journey?.unlocks?.fossil||s.fieldJobs?.fossil_maniac)))return false;
     if(!roles.includes(role)||!s.started||(role!=='oak'&&!s.contacts?.[role])) return false;
     if(role==='oak'&&(!s.battleKit||P.Progression.caught(s)<5))return false;
     if(role==='oak')(s.contacts||={}).oak='Professor Oak';
@@ -137,7 +137,7 @@
     return true;
   }
   function current(s,role) {
-    if(s?.opening)return false;
+    if(s?.opening&&(role!=='fossil_maniac'||!(s.journey?.unlocks?.fossil||s.fieldJobs?.fossil_maniac)))return false;
     const j=s.fieldJobs?.[role];
     if(!j) return null;
     const detail=j.key==='baby'?j.detail.replace('Catch or hatch','Hatch'):j.detail;
@@ -145,10 +145,11 @@
       blocked:j.egg && (s.eggs?.length||0)>=6};
   }
   function record(s,event,o={}) {
-    if(s?.opening)return false;
+    if(s?.opening&&!s.fieldJobs?.fossil_maniac)return;
     const sp=Data.SPECIES_BY_ID[o.id], bug=sp?.types.includes('Bug');
     const caught=event==='catch';
     for(const j of Object.values(s.fieldJobs||{})) {
+      if(s.opening&&j?.role!=='fossil_maniac')continue;
       if(!j || P.Progression.waiting(s,j.id) || j.count>=j.need) continue;
       const key=j.key;
       if(key==='study'){
@@ -206,7 +207,7 @@
     return true;
   }
   function claim(s,role,id) {
-    if(s?.opening)return false;
+    if(s?.opening&&(role!=='fossil_maniac'||!(s.journey?.unlocks?.fossil||s.fieldJobs?.fossil_maniac)))return false;
     const j=current(s,role);
     if(!s.started || !j?.ready || j.id!==id || (j.egg && !giveEgg(s))) return false;
     if(role!=='fossil_maniac'&&j.acceptedBadge===s.journey?.count)P.Journey?.record(s,'quest');

@@ -194,7 +194,7 @@
       const s=getState();
       if(!s?.started)return;
       const tab=document.querySelector('[data-pnav="missions"]');
-      const ready=new Set(Progression.questRoles.filter(kind=>tasks(kind).ready));
+      const ready=new Set([...Progression.questRoles,'reports',...P.Journey.sideRoles].filter(kind=>tasks(kind).ready));
       const badge=$('pokenav-mission-dot');
       badge.hidden=!ready.size;
       tab?.classList.toggle('new-content',ready.size>0);
@@ -215,8 +215,12 @@
         return {active,ready:active.some(e=>e.readyToClaim || (e.inst && Missions.stageOf(e.inst)?.done))};
       }
 
-      if(kind==='leader_0' && state.journey?.active && !state.journey.count && state.journey.met)
-        return {active:[P.Journey.view(state)],ready:false};
+      if(kind==='reports'){
+        const card=P.Journey.view(state);
+        return {active:card&&!card.completed?[card]:[],ready:!!card?.ready};
+      }
+      const request=state.journey?.requests?.[kind];
+      if(request)return {active:[request],ready:!!request.done};
       const m = Progression.mission(state, kind);
       return { active: m ? [m] : [], ready: m?.ready&&!m.blocked };
     }
@@ -418,9 +422,10 @@
         m.contact && !m.exchange ? String(m.body || '')
         .replace('Give me a call for your reward.', 'Check Missions for your reward.')
         .replace('Call me and show me your Pokédex.', 'Show me your Pokédex under Missions.')
-        .replace('Call me if you’d like to help', 'Message me if you’d like to help') : current==='caretaker' ? String(m.body||'').replace(' Meeting me is free.', '').replace('come over for free?', 'come over?') : m.body;
+        .replace('Call me if you’d like to help', 'Message me if you’d like to help') : m.body;
       heading.append(element('strong','',staleRod ? 'Fishing survey' : title), element('small','',m.date));
-      card.append(heading, P.TypeIcons.inText(element('div', '', body)));
+      const displayBody=current==='caretaker'?String(body||'').replace(/Meeting me is free\.| for free(?=[?.!])|\s*\(free\)/gi,'').trim():body;
+      card.append(heading, P.TypeIcons.inText(element('div', '', displayBody)));
       if(m.offerHealing){
         const text=card.lastElementChild;
         const intro='Your whole team has fainted.';
@@ -471,7 +476,7 @@
         else line.append(branches);
         card.append(line,button('View evolution',()=>openEvolution(m.monUid),'primary-btn evolution-ready'));
       }
-      if (!getState().opening&&(m.missionId || m.id==='sleep_ready') && !pending) {
+      if ((!getState().opening||m.missionId===Missions.sleepStudy)&&(m.missionId || m.id==='sleep_ready') && !pending) {
         const inst = getState().missions?.active?.find(a=>a.id===(m.missionId || Missions.sleepStudy));
         const stage = Missions.stageOf(inst);
         if (stage?.done && (stage.index === m.stage || (m.id==='sleep_ready' && stage.last))) card.appendChild(button(stage.last ? 'Finish research' : 'Next stage →', () => {
@@ -658,16 +663,37 @@
         })[current]]);
         if(extra)options.push(extra);
       }
-      const study = !getState().opening&&current==='oak' && getState().missions?.active?.find(m=>m.id===Missions.sleepStudy);
+      const study = current==='oak' && getState().missions?.active?.find(m=>m.id===Missions.sleepStudy);
       if (study) options.splice(1,0,['Research tip',()=>Missions.stageOf(study)]);
       $('thread-back').setAttribute('aria-label', view !== 'messages' ? 'Back to chat' : inDex() ? 'Back to entry' : 'Back to contacts');
-      $('thread-missions').hidden = view !== 'messages' || !['oak','fisherman','leader_0'].includes(current)||P.Opening?.guided(getState());
+      $('thread-missions').hidden = view !== 'messages' || !['oak','fisherman','reports','fossil_maniac',...P.Journey.sideRoles].includes(current)||P.Opening?.guided(getState());
       $('thread-missions').disabled = !!pending;
       $('thread-composer').hidden = view === 'missions' || !options.length;
       $('thread-topics').hidden = lookup;
       $('oak-species').hidden = !lookup;
       if (lookup) return;
       choices.replaceChildren();
+      const q=current==='reports'&&P.Journey.question(getState());
+      const quiz=q&&view==='messages';
+      $('thread-composer').classList.toggle('league-quiz',!!quiz);
+      $('thread-topics').querySelector('.topic-question').textContent=quiz?'Blaine · '+q.text:'What would you like to talk about?';
+      if(quiz){
+        $('thread-composer').hidden=false;
+        q.choices.forEach((choice,i)=>{
+          const option=button(choice,()=>{
+            if(pending)return;
+            const reply=P.Journey.answer(getState(),q.index,i);
+            if(reply)exchange(choice,'Blaine · '+reply,{assignment:'kanto'});
+          },'contact-action');
+          option.disabled=!!pending;choices.append(option);
+        });return;
+      }
+      if(P.Journey.canRequest(getState(),current)){
+        const request=button('Ask for a sidequest',()=>{
+          if(!pending&&P.Journey.canRequest(getState(),current)&&P.Journey.offer(getState(),current)){save();open(current)}
+        },'contact-action');
+        request.disabled=!!pending;choices.append(request);
+      }
       if(P.meetContact && (current==='caretaker' || current==='nurse_joy')){
         const visit=button(current==='caretaker'?'Meet nearby':'Call Nurse',askVisit,'contact-action');
         visit.disabled=!!pending;choices.append(visit);
@@ -776,7 +802,7 @@
         : element(completed ? 'button' : 'article', 'review-mission');
       card.dataset.mission = id;
       if(giver?.endsWith(' · Main mission'))card.classList.add('main-mission');
-      const ready=action && /^(claim|finish research|collect|receive|unlock |accept |next stage|start next stage)/i.test(label||'');
+      const ready=action && /^(next$|claim|finish research|collect|receive|unlock |accept |next stage|start next stage)/i.test(label||'');
       if(ready)card.classList.add('reward-ready');
       if (completed) {
         card.type = 'button';
@@ -789,6 +815,24 @@
       if (progress) card.appendChild(P.TypeIcons.inText(element('span','mission-progress',progress)));
       if (label || completed) card.appendChild(element('strong',ready?'mission-cta new-content':'mission-cta',completed ? 'Completed' : label));
       list.appendChild(card);
+    }
+    function leagueCard(list,refresh,kind){
+      const s=getState(),card=P.Journey.view(s);
+      if(!card)return;
+      if(card.ready)card.action=()=>{
+        if(pending||!P.Journey.advance(s,card.key))return;
+        save();refreshProfile();refresh();
+        if(kind==='reports'&&view==='messages'&&!pending)open('reports');
+      };
+      if(card.quiz){card.label='Answer in chat';card.action=()=>{if(!pending){openInbox();open('reports')}}}
+      if(s.journey.phase==='road'&&!s.journey.stats.side&&!Progression.waiting(s,card.id)&&!Object.keys(s.journey.requests).length){
+        const sender=P.Journey.sideRoles.find(role=>P.Journey.canRequest(s,role));
+        if(sender){
+          card.label='Ask '+nameOf(sender)+' for a sidequest';
+          card.action=()=>{if(!pending&&P.Journey.canRequest(s,sender)&&P.Journey.offer(s,sender)){save();openInbox();open(sender)}};
+        }else card.progress+='\nA request will be available after '+Math.ceil((300-s.journey.sideClock)/60)+' more min on the map.';
+      }
+      missionCard(list,card);
     }
     function missionList(list, kind = null, inline = false) {
       const state = getState();
@@ -811,8 +855,24 @@
             }
           }:null});
       }
-      if(state.journey?.active && state.journey.met && !state.journey.count && (!kind||kind==='leader_0')){
-        missionCard(list,P.Journey.view(state));
+      if(!kind||kind==='reports')leagueCard(list,refresh,kind);
+      for(const role of P.Journey.sideRoles){
+        if(kind&&kind!==role)continue;
+        const q=state.journey?.requests?.[role];if(!q)continue;
+        const gift=q.reward.items.map(t=>t.qty+' × '+Data.ITEMS[t.item].name).join(' · ');
+        missionCard(list,{id:q.id,title:'Sidequest',giver:nameOf(role),detail:P.Journey.describe(q.goal),
+          progress:(q.stats[q.goal.type]||0)+'/'+q.goal.count+' · ₽'+q.reward.cash+' · '+gift,
+          label:q.done?'Collect rewards':kind&&!inline?'':'View sidequest',action:kind&&!inline&&!q.done?null:()=>{
+            if(pending)return;
+            if(!q.done){openInbox();open(role,null,true);return}
+            if(P.Journey.resolve(state,role,q.id)){save();refreshProfile();refresh();showToast('Received ₽'+q.reward.cash+' · '+gift)}
+          }});
+        if(!inline&&!q.done&&!Progression.waiting(state,q.id)){
+          const remove=button('Delete sidequest',()=>{
+            if(remove.textContent!=='Confirm deletion'){remove.textContent='Confirm deletion';return}
+            if(P.Journey.resolve(state,role,q.id,true)){save();refresh()}
+          },'thread-option');list.append(remove);
+        }
       }
       const rodTitle = id => Data.ITEMS[id].name + ' + 5 lures';
       for (const role of roles) {
@@ -870,7 +930,9 @@
       }
 
       const completed = [];
-      if(!kind||kind==='oak')for(const id of state.idleUnlocks||[]){
+      if((!kind||kind==='oak')&&state.journey?.unlocks?.idle&&state.idleUnlocks?.length){
+        completed.push({id:'league_idle',title:'PokéNav upgrade',giver:names.oak,detail:'Idle Modes unlocked.'});
+      }else if(!kind||kind==='oak')for(const id of state.idleUnlocks||[]){
         const mode=P.IdleModes.MODE_META[id];
         if(mode)completed.push({id:'idle_'+id,title:'Field lesson · '+mode.name,giver:names.oak,
           detail:mode.desc+' '+P.IdleModes.frequency(id)+'.'});
@@ -888,7 +950,7 @@
           if (state.bag[id]) completed.push({id,giver:nameOf('fisherman'),title:rodTitle(id),detail:requests[id]});
         }
       }
-      for(const role of P.FieldJobs.roles) if(!kind || role===kind) {
+      for(const role of new Set([...P.FieldJobs.roles,...P.Journey.sideRoles])) if(!kind || role===kind) {
         for(const task of state.fieldJobHistory?.[role] || [])
           completed.push({...task,giver:nameOf(role),progress:task.reward});
       }

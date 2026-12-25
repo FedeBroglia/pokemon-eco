@@ -18,6 +18,8 @@ Start with a short record in the change description. Include the stable ID, name
 
 ## NPCs and missions
 
+- [ ] For the Kanto League, check `js/data/kanto.js` against the approved workshop. Keep the future pool separate. For each new goal wire its actual event in `js/engine/journey.js`, test the read gate, missed attempts, reload, one-time payout, and a route for players with a full Pokédex. Recheck new contacts against the shared sidequest timer and three-slot limit.
+
 - [ ] Give the NPC a stable kind. Decide whether the contact is a named individual or a trainer class. Define spawn eligibility, terrain, cooldowns, cleanup, a decline path and what grants the contact. Test both natural and developer spawns.
 - [ ] Verify feet overlap correctly while moving and rotating the map. Check the sight cone, alert expiry, dialogue, party, loss, victory, farewell and despawn where applicable.
 - [ ] Wire `js/engine/progression.js` for permanent surveys or `js/engine/missions.js` for event-driven objectives. For staged research show the current step only. Test duplicate taps, stage notices, resuming and claiming once.

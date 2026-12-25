@@ -160,7 +160,6 @@
    * and advance any matching active mission steps. Returns array of newly completed mission IDs.
    */
   function recordEvent(state, eventType, payload) {
-    if(state?.opening)return;
     if (!state || !eventType) return [];
     const ms = ensureMissionState(state);
     if (!ms.active.length) return [];
@@ -168,6 +167,7 @@
     const newlyCompleted = [];
 
     ms.active.forEach(function (inst) {
+      if(state.opening&&inst.id!==sleepStudy)return;
       const def = REGISTRY[inst.id];
       if (global.PokeEco.Progression?.waiting?.(state,inst.id)||!def || !Array.isArray(def.steps)) return;
       const wasComplete = isMissionComplete(inst);
@@ -234,7 +234,7 @@
   function getOverview(state) {
     const ms = ensureMissionState(state);
     return {
-      active: (state.opening?[]:ms.active).map(function (inst) {
+      active: ms.active.filter(inst=>!state.opening||inst.id===sleepStudy).map(function (inst) {
         const def = REGISTRY[inst.id] || null;
         return {
           inst: inst,

@@ -34,7 +34,7 @@
     const cache = new Map(), cursors = new Map(), remainingSongs = new WeakMap();
     let stack = [], cues = [], voice, playing, pending, timer, deadline, enabled = false;
     let failed;
-    const immediate = new Set(['oak_intro','evolution','bug_intro','fish_intro','nurse_joy','fossil_maniac','chef','caretaker','oak_field']);
+    const immediate = new Set(['oak_intro','evolution','bug_intro','fish_intro','nurse_joy','fossil_maniac','chef','caretaker','oak_field','gym_workout','wild_win','trainer_win']);
     const warming = new Map();
     function rememberAudio(url,data) {
       cache.delete(url);

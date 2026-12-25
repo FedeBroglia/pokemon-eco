@@ -243,6 +243,7 @@ body.has-universal-back .maplibregl-ctrl-top-right,
 #mart-owned, #mart-note { color: #33596b; font-size: 18px; }
 .shop-quantity { display: grid; grid-template-columns: 1fr 1.2fr 1fr 1fr; gap: 8px; margin: 15px auto; }
 .shop-quantity input { width: 100%; min-width: 0; text-align: center; font-size: 22px; border: 1px solid var(--rim); border-radius: 10px; }
+#mart-confirm:disabled,#btn-qb-confirm:disabled { background:#d5dadd!important; color:#52606b!important; border-color:#8897a1!important; opacity:1; box-shadow:none; cursor:not-allowed; }
 #mart-confirm { font-size: 22px; background: var(--teal); color: white; width: 100%; margin: 10px auto; }
 .shop-sheet button:disabled { opacity: .48; }
 #oak-dialogue-text {
@@ -328,6 +329,7 @@ body.has-universal-back .maplibregl-ctrl-top-right,
 #nav-thread { display:flex; flex-direction:column; gap:8px; color:var(--ink); }
 .thread-head, #thread-actions { display:flex; align-items:center; gap:6px; }
 .thread-head strong { flex:1; font-size:19px; text-align:center; line-height:1.05; overflow-wrap:anywhere; }
+#nav-thread button.contact-action:not(:disabled) {background:#167649!important;color:white!important;border-color:#105338!important;box-shadow:0 2px #105338}
 #nav-thread button {
   min-height:42px; border:1px solid #93bfbc; background:#f9fffd; border-radius:12px;
   padding:6px 9px; font-size:17px; line-height:1.1; white-space:normal; color:#155852; max-width:100%;
@@ -390,6 +392,10 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
 #thread-actions button { min-width:0; padding:5px 4px; overflow-wrap:anywhere; }
 #thread-actions .thanks { background:#fff5d3; border-color:#d6ae60; color:#6d451c; }
 #thread-actions button:disabled { opacity:.6; }
+#thread-composer.league-quiz { flex:0 1 auto; max-height:55%; overflow-y:auto; }
+.league-quiz .topic-question { font-weight:bold; }
+.league-quiz #thread-actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(90px,100%),1fr)); }
+.league-quiz #thread-actions button { min-height:44px; }
 #oak-search { box-sizing:border-box; }
 #oak-results {
   position:absolute; z-index:2; bottom:100%; left:0; right:0;
@@ -757,7 +763,8 @@ body:not(.field-encounter) #fishing-minigame { background-color:#358cc2; }
   border:1px solid var(--rim);box-shadow:0 2px var(--rim);border-radius:12px; }
 #fishing-minigame #add-bait[aria-pressed=true] {background:var(--teal);color:white}
 #fishing-minigame #add-bait:disabled {opacity:.67}
-#enc-wild-center .hook-splash {bottom:var(--foot-offset,20px);scale:1.65;z-index:12}
+#enc-wild-center .hook-splash {bottom:var(--foot-offset,20px);scale:2.3;z-index:12;overflow:visible}
+#enc-wild-center .hook-splash .is-water {border:1px solid white;background:#69d7ff;box-shadow:0 1px 0 #287ea0}
 .hook-splash img {position:absolute;width:84px;max-width:none;opacity:0;image-rendering:pixelated}
 #fishing-status-text:empty{display:none}
 body.dev-mode .fishing-top{left:58px;max-width:calc(100vw - 126px)}
@@ -801,11 +808,15 @@ body.dev-mode .fishing-top{left:58px;max-width:calc(100vw - 126px)}
 @media(prefers-reduced-motion:reduce){.cast-line{animation:none;}}
 #fishing-player { position:absolute; width:var(--angler); height:auto; bottom:26%; left:50%; transform:translateX(-50%); }
 .fishing-controls { bottom:max(4%,env(safe-area-inset-bottom)); flex-direction:column; width:95%; }
-#btn-fishing-reel {
+#fishing-minigame .fishing-top { border:2px solid var(--rim); border-radius:12px; box-shadow:0 3px var(--rim); }
+#fishing-minigame #btn-fishing-reel {
+  background:#fff; color:var(--ink); border:2px solid var(--rim); box-shadow:0 4px var(--rim); font-family:inherit;
   width:clamp(78px,11dvh,98px);aspect-ratio:1;padding:4px;font-size:22px!important;font-weight:bold;
   text-transform:uppercase;line-height:1.06;white-space:normal;margin:0;border-radius:14px;
 }
-#btn-fishing-reel.wide-action {width:auto;aspect-ratio:auto;padding:10px 16px}
+#fishing-minigame #btn-fishing-reel:active:not(:disabled) {transform:translateY(3px);box-shadow:0 1px var(--rim)}
+#fishing-minigame[data-phase="bite"] #btn-fishing-reel {background:var(--teal);color:white}
+#fishing-minigame #btn-fishing-reel.wide-action {width:auto;aspect-ratio:auto;padding:10px 16px}
 #btn-fishing-reel:disabled {opacity:.7;pointer-events:none}
 [data-phase=ready] #fishing-float { display:none; }
 [data-phase=nibble] #fishing-float { animation:little-tug .42s; }
