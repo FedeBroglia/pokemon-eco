@@ -472,9 +472,10 @@
     });
   }
 
+  let badgePreview=null, eventPreview=null, eventClock=0, eventCheck=0;
   const env = {
     get partyLevel() { return Ecology.partyLevel(state.party); },
-    get badges() {return state?.journey?.count||0;},
+    get badges() {return (state?.devMode?badgePreview:null)??state?.journey?.count??0;},
     sourceMode: 'Manual Override',
     lat: null,
     lon: null,
@@ -1081,6 +1082,34 @@
   }
   let simulation=null,localForecast=null;
   const weatherSnapshot=o=>Object.fromEntries(['weather','weatherLabel','weatherSource','wmoCode','tempC','rainMm','cloudCoverPct','thunderstorm','snowDepthM','humidity','windKmh','windGustKmh'].map(k=>[k,o[k]]));
+  function resetFieldPreview(){
+    badgePreview=eventPreview=null;
+    $('dev-badges').value=$('dev-event').value='';
+    recomputeAndRender();
+  }
+  function localEvent(now){
+    const current=state?.devMode&&eventPreview||state?.localPhenomenon;
+    return Ecology.eventActive(current,env,now)?current:null;
+  }
+  function tickEcology(dt){
+    if(!lastTableResult||!fieldReady||!Number.isFinite(env.lat)||!Number.isFinite(env.lon))return;
+    eventCheck+=dt;eventClock+=dt;
+    if(eventCheck<1)return;
+    eventCheck=0;
+    const now=Date.now();
+    if(eventPreview?.until<=now)eventPreview=null;
+    if(env.fieldEvent!==localEvent(now))recomputeAndRender();
+    if(eventClock<60)return;
+    eventClock=0;
+    if(env.fieldEvent||eventPreview||badgePreview!=null||simulation||!$('ctrl-auto-spawn-map').checked)return;
+    const next=Ecology.nextEvent(env,lastTableResult.rows,now,state.lastPhenomenonAt);
+    if(next){
+      state.localPhenomenon=next;
+      state.lastPhenomenonAt=now;
+      Storage.save(state);
+      recomputeAndRender();
+    }
+  }
   function applySimulation(){
     if(!simulation)return;
     if(!state.devMode)return resetSimulation();
@@ -1152,6 +1181,23 @@
       applySimulation();syncControlsFromEnv();recomputeAndRender();
     };
     $('dev-weather-reset').onclick=resetSimulation;
+    const badgeSelect=$('dev-badges'), eventSelect=$('dev-event');
+    for(let i=0;i<=8;i++)badgeSelect.add(new Option(i+' badge'+(i===1?'':'s'),i));
+    for(const [key,v] of Object.entries(Ecology.phenomena))eventSelect.add(new Option(v.name,key));
+    $('dev-ecology-apply').onclick=()=>{
+      if(!state.devMode)return;
+      badgePreview=badgeSelect.value===''?null:Number(badgeSelect.value);
+      eventPreview=null;
+      recomputeAndRender();
+      if(eventSelect.value){
+        const sim={...env,fieldEvent:null};
+        eventPreview=Ecology.rollEvent(sim,Ecology.computeSpawnTable(sim).rows,Date.now(),Math.random,eventSelect.value);
+        if(!eventPreview)return showToast(eventSelect.value==='dragons'?'Simulate eight badges to preview dragons.':'No local outbreak candidates.');
+        recomputeAndRender();
+      }
+      showToast('Wild encounters now use '+env.badges+' badges. League progress is unchanged.');
+    };
+    $('dev-ecology-reset').onclick=resetFieldPreview;
     resetGrass=PokeEco.Grass.bind(()=>{
       if(map && fieldReady && $('ctrl-map-tiles').value==='firered_osm'){
         GbaAssets.applyFireRedTexturesToMap(map,true);
@@ -2231,7 +2277,7 @@
         state.devMode = !state.devMode;
         if (!state.devMode) state.allowMapTeleport = false;
       if(!state.devMode&&simulation)resetSimulation();
-      if(!state.devMode)resetGrass();
+      if(!state.devMode){resetGrass();resetFieldPreview();}
         Storage.save(state);
         applyDevModeUi();
         showToast(state.devMode ? 'Developer Mode enabled — Dev tools & Joystick unlocked.' : 'Returned to clean Player Mode!', 'partner');
@@ -4892,12 +4938,12 @@
   function rippleLimit() {
     if(state.opening&&!equippedRod()&&!state.devMode)return 0;
     const cap=worldAssetRates?.water_ripple_max ?? 2;
-    return Math.min(10,Math.max(0,Math.floor(cap))+(openSea() && cap>0 ? 1 : 0));
+    return Math.min(10,Math.max(0,Math.floor(cap))+(openSea() && cap>0 ? 1 : 0)+(env.fieldEvent?.kind==='upwelling' && cap>0 ? 2 : 0));
   }
   function startDynamicRippleLoop() {
     if (waterRippleTimerId) clearTimeout(waterRippleTimerId);
     function tickRipple() {
-      const delayMs = PokeEco.FieldReturn.nextRipple(openSea());
+      const delayMs = PokeEco.FieldReturn.nextRipple(openSea())*(env.fieldEvent?.kind==='upwelling'?.55:1);
       waterRippleTimerId = setTimeout(function () {
         const now = Date.now();
         // Always prune expired dynamic ripples (and enforce strict cap if any extras ever exist)
@@ -5249,7 +5295,7 @@
     if(state.nestHistory?.dev&&(!state.devMode||state.nestHistory.dev.expires<=now))delete state.nestHistory.dev;
     if(now>=firstWildAt && (!nestCenter||distance(nestCenter)>25||now>nestCheck||day!==nestDay)){
       nestCenter={lat:walker.lat,lon:walker.lon};nestDay=day;nestCheck=now+20000;
-      const candidates=N.sites(nestCenter,day,nestEligibility()).filter(visible);
+      const candidates=N.sites(nestCenter,day,nestEligibility(),env.badges).filter(visible);
       dirty=N.discover(state,candidates,day,now);
     }
     const history=state.nestHistory||{};
@@ -5311,9 +5357,10 @@
     const dt=now-lastOpeningTick>1000?0:Math.max(0,(now-lastOpeningTick)/1000);
     lastOpeningTick=now;
     if(!state?.started)return true;
-    if(!o)return false;
     if(careScene||!fieldReady||!walker||!map||!maySimulateField()||isAnyUiOverlayOpen()||
-        PokeEco.clock.paused||document.hidden||getTopOpenBackModalId())return Opening.guided(state);
+        PokeEco.clock.paused||document.hidden||getTopOpenBackModalId())return !!o&&Opening.guided(state);
+    if(!o||!Opening.guided(state))tickEcology(dt);
+    if(!o)return false;
     if(Opening.tick(state,dt)){
       Storage.save(state);
       syncPokenavUnreadBadge();
@@ -6249,6 +6296,7 @@
       sleepProb = 0.025;
     }
 
+    if(env.fieldEvent?.kind==='spores'&&!opts)sleepProb=Math.min(1,sleepProb+.08);
     const idleProb = isBridgeSnorlax ? 0.01 : isOutOfHoursSleeper ? 0.03 : isSnorlaxSleeper ? 0.16 : isSleepy ? 0.42 : isQuick ? 0.22 : 0.37;
     const initRoll = Math.random();
     const startState = enc.speciesId === 143 ? 'sleeping' : (opts && opts.forcedState)
@@ -6630,7 +6678,7 @@
     if (enc.speciesId === 143 && !awake) return wakeSnorlax(spawnObj);
     const wasSleeping = spawnObj.moveState === 'sleeping';
     if (wasSleeping && enc.speciesId !== 143) Combat.createWildBattleMon(enc).status = 'SLP';
-    enc.wildBehavior = enc.speciesId === 143 ? 'woken by the Poké Flute' : enc.fieldMove ? 'attacking' : Ecology.rollWildBehavior(env, spawnObj.moveState);
+    enc.wildBehavior = enc.speciesId === 143 ? 'woken by the Poké Flute' : enc.fieldMove && !wasSleeping ? 'attacking' : Ecology.rollWildBehavior(env, spawnObj.moveState);
     if (Date.now()<state.repelUntil && enc.wildBehavior==='attacking') enc.wildBehavior='idling';
     if(enc.lesson){
       spawnObj.marker?.getElement()?.querySelector('.visitor-sign')?.remove();
@@ -6789,7 +6837,7 @@
       enc.leadUid=partner.uid;
     }
     return spawnWildOnMap(false, null, { encounter: enc, fieldMove: true, lat: pt.lat, lon: pt.lon,
-      forcedState: 'chasing', isOverheadFlock: false });
+      forcedState: enc.treeAsleep?'sleeping':'chasing', isOverheadFlock: false });
   }
 
   function startSpecialEncounter(enc, reasonText, abilityPartner, source) {
@@ -6809,6 +6857,7 @@
       return;
     }
     if (!enc || activeEncounter || encounterLocked) return;
+    if(enc.treeAsleep)Combat.createWildBattleMon(enc).status='SLP';
     if (enc.speciesId===351) enc.species=Data.weatherSpecies(351,env);
     activeEncounter = enc;
     activeBerry = null;
@@ -9637,16 +9686,20 @@
     if (!candidates.length) {
       return { speciesId: 16, evoId: 17, title: 'Overhead Pidgey Flock Flying Over You!', count: 5, wantWater: false, overhead: true };
     }
-    const regional = Ecology.migrationCandidates(lastTableResult?.rows || [],env);
-    if (regional.length && Math.random()<.55) return regional[Math.floor(Math.random()*regional.length)];
+    const rows=lastTableResult?.rows||[];
+    const unusual=Ecology.migrationGroup(env,rows);
+    if(unusual)return unusual;
+    const regional = Ecology.migrationCandidates(rows,env);
+    if (regional.length && Math.random()<.55) return Ecology.migrationPick(regional,env);
     const birds = env.time === 'dawn' && candidates.filter(m=>m.overhead);
-    if (birds?.length && Math.random()<.7) return birds[Math.floor(Math.random()*birds.length)];
-    return candidates[Math.floor(Math.random() * candidates.length)];
+    if (birds?.length && Math.random()<.7) return Ecology.migrationPick(birds,env);
+    return Ecology.migrationPick(candidates,env)||Ecology.migrationPick(regional,env);
   }
 
   function triggerWeatherMigration(userTriggered) {
     if (!walker || !map) return;
     const mig = pickMigrationForEnv();
+    if(!mig)return;
     const leadSp = Data.SPECIES_BY_ID[mig.speciesId];
     const migCanFly = isFlyingOrLevitatingSpecies(leadSp);
     // Strict 30% Rule for Migratory Groups:
@@ -9654,7 +9707,7 @@
     // - Walking groups (Tauros, Ponyta, Rattata, Doduo, etc.): NEVER overhead; 30% chance to be a fast Passing Stampede!
     const isPassingOverhead = migCanFly && Math.random() < (env.time === 'dawn' ? .65 : .30);
     const isWalkingStampede = !migCanFly && !mig.wantWater && Math.random() < 0.30;
-    const displayTitle = isPassingOverhead
+    const displayTitle = mig.front!=null ? mig.title : isPassingOverhead
       ? ('Passing Overhead ' + (leadSp ? leadSp.name : 'Flying') + ' Migration!')
       : isWalkingStampede
         ? ((leadSp ? leadSp.name : 'Wild') + ' Stampede Running Through the Area!')
@@ -9677,14 +9730,14 @@
       else if (mig.speciesId>151 && !env.onWater) { activeMigration=null; return; }
     }
     const migGroup = 'mig_' + Date.now();
-    // 18% chance that one member of the migrating group is the EVOLVED leader (e.g. Pidgeotto, Gyarados, Poliwhirl, Kingler)!
-    const hasEvoLeader = !!(mig.evoId && Math.random() < 0.18);
+    const leaderChance=env.badges>=8?.40:env.badges>=7?.28:.18;
+    const hasEvoLeader = mig.front==null && mig.evoId && Ecology.eligibleWild(Data.SPECIES_BY_ID[mig.evoId],env) &&
+      !PokeEco.FieldRules.blockedInWild(mig.evoId) && Math.random()<leaderChance;
     const migCryIds = [];
     for (let i = 0; i < mig.count; i++) {
       const off = randomPointAround(baseLat, baseLon, 4, 18);
-      const useId = (i === 0 && hasEvoLeader) ? mig.evoId : mig.speciesId;
-      migCryIds.push(useId);
-      spawnWildOnMap(false, null, {
+      const useId = (i<(mig.front||0) || i===0 && hasEvoLeader) ? mig.evoId : mig.speciesId;
+      const member=spawnWildOnMap(false, null, {
         speciesId: useId,
         lat: off.lat,
         lon: off.lon,
@@ -9698,7 +9751,9 @@
         headingRad: travelHeading + (Math.random() - 0.5) * 0.14,
         reason: displayTitle
       });
+      if(member)migCryIds.push(useId);
     }
+    if(!migCryIds.length){activeMigration=null;return;}
     if (SoundFx && activeTab === 'play' && !isCatchScreenActive()) SoundFx.playHerdSpawnChimes(migCryIds.length, 0.90);
     showToast('★ ' + displayTitle + (hasEvoLeader ? ' (Led by an evolved Pokémon!)' : '') + ' Click them as they pass!', 'migration');
     setTimeout(function () {
@@ -11382,7 +11437,7 @@
           populateTileWildPokemon(here.lat, here.lon, true);
         }
       }
-      // Rare Weather-Triggered Common Migration / Overhead Bird Flock (1.2% chance + 45-min natural cooldown!)
+      // Natural migrations retain a one-hour cooldown and higher dawn odds.
       const nowMig = Date.now();
       if (isGameStarted() && !isAnyUiOverlayOpen() && !activeMigration && (nowMig - lastAutoMigrationAt > 60 * 60000) && Math.random() < (env.time === 'dawn' ? 0.024 : 0.008) && $('ctrl-auto-spawn-map').checked) {
         lastAutoMigrationAt = nowMig;
@@ -11474,6 +11529,7 @@
     }
     env.activeAttraction = (state && state.activeAttraction && Date.now() < state.activeAttraction.expiresAt) ? state.activeAttraction : null;
     updateWeatherPaletteShader();
+    env.fieldEvent=localEvent(Date.now());
     lastTableResult = Ecology.computeSpawnTable(env);
     $('osm-count').textContent = String(env.osmTags.length);
     const mw = $('map-window');
@@ -11617,6 +11673,11 @@
     $('radar-local').textContent=conditions.filter(Boolean).join(' · ');
     const brief=$('radar-brief');
     brief.textContent=PokeEco.Oak.briefing(env,fieldReady);
+    const event=localEvent(Date.now());
+    if(event){
+      const subject=event.id?' · '+Data.SPECIES_BY_ID[event.id].name:'';
+      brief.textContent=Ecology.phenomena[event.kind].name+subject+' · '+Math.ceil((event.until-Date.now())/60000)+' min left. '+brief.textContent;
+    }
     TypeIcons.inText(brief);
     const localRows = lastTableResult.rows;
     const topRows = localRows.slice(0, 9);

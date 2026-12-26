@@ -38,7 +38,7 @@
     const near=(edges,meters)=>edges.some(edge=>P.WorldApi.pointToSegmentMeters(point.lat,point.lon,...edge)<=meters);
     return near(paths.trails,22) && (lawn||near(paths.rivers,45));
   }
-  function sites(center,day,eligible){
+  function sites(center,day,eligible,badges){
     const y=Math.floor(center.lat*1113.2),sites=[];
     for(let row=y-5;row<=y+5;row++){
       const scale=Math.cos((row+.5)/1113.2*Math.PI/180)*1113.2;
@@ -62,7 +62,7 @@
         }
         const roll=r(),tier=roll<.70?'familiar':roll<.98?'distinctive':'rare';
         const pool=pools[tier];
-        site.species=pool[Math.floor(r()*pool.length)];
+        site.species=badges==null?pool[Math.floor(r()*pool.length)]:P.Ecology.nestPick(pool,badges,r);
         site.tier=tier;
         site.left=16+Math.floor(r()*7);
         sites.push(site);

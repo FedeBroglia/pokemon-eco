@@ -303,3 +303,11 @@ Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `g
 - [ ] Check the daily briefing in Radar before and after GPS is ready. Verify the local conditions, boosted type icons and absence of duplicate daily mail from Oak.
 - [ ] Verify each new trainer has a working dialogue theme. Check XP in the party and battle displays. Keep friendship details in the individual summary and give each new ability a personal Caretaker message.
 - [ ] Run a full nest without catching anything. Check initial visitors, skipped catches, shiny protection, blocked releases, pauses and depletion. Check that held loot indicators stay on the map and fishing spray appears on both sides of the sprite.
+
+## Regional progression and local phenomena
+
+- [ ] Assign the adult's normal badge stage and check legitimate exceptions in `js/engine/ecology.js`. Adding a baby must preserve its adult's early wild availability. Check both the adult's wild minimum and every descendant, and keep the baby egg-only. Confirm Pikachu, Clefairy, Jigglypuff and Marill at 5, 8, 5 and 6 respectively.
+- [ ] Check ordinary spawn tables before Brock, after Blaine and after Giovanni. Verify habitat, local weather, maximum wild level, evolved forms, the 28% species limit and the 20% Delibird holiday exception. Check excluded species, migration leaders, paired encounters, nests, fishing, Cut and Headbutt separately.
+- [ ] Test the Radar and Oak fact for each phenomenon. Test local arrival, weather changes, leaving the radius, returning, 10–20 minute expiry, reload and the 90-minute cooldown. Verify that a developer preview resets without changing the earned Badges or overwriting a natural event.
+- [ ] Keep electrical activity possible away from power sites and check enhanced Electric encounters within 150 m of mapped power infrastructure. Verify natural dragon sightings only after Giovanni. Do not add congregations or mass evolution.
+- [ ] Run `node --test tests/regional-spawns.test.cjs` and rerun matched ecological and campaign simulations when changing weights. Compare the starting pool, early Gym completion, late diversity and recovery from resource shortages.

@@ -68,7 +68,7 @@
     { id: 'aquarium',        osm: 'tourism=aquarium',                     desc: 'Aquariums (Lapras, Seel, Horsea, Staryu, Dratini)' },
     { id: 'library',         osm: 'amenity=library / shop=books / university', desc: 'Libraries, bookstores & campuses (Abra, Drowzee, Porygon)' },
     { id: 'school',          osm: 'amenity=school / college',             desc: 'Schools & colleges (Pidgey, Pikachu, Eevee, Abra)' },
-    { id: 'power',           osm: 'power=substation / tower / plant',     desc: 'Power stations (Magnemite, Voltorb, Electabuzz)' },
+    { id: 'power',           osm: 'power=substation / plant / line / tower / generator / transformer',     desc: 'Power stations (Magnemite, Voltorb, Electabuzz)' },
     { id: 'industrial',      osm: 'landuse=industrial',                   desc: 'Industrial areas (Grimer, Koffing, Voltorb)' },
     { id: 'electronics',     osm: 'shop=electronics / amenity=charging_station', desc: 'Electronics shops & EV chargers (Porygon, Magnemite, Pikachu)' },
     { id: 'pitch',           osm: 'leisure=pitch / fitness_centre',       desc: 'Sports fields & gyms (Machop, Mankey, Hitmons)' },
@@ -308,6 +308,234 @@
     return [[names[i],1-mix],[names[(i+1)%4],mix]];
   }
 
+  // One badge track for all three journeys. A stage sets normal abundance, not eligibility.
+  const regionalStages = [
+    [1,4,7,10,11,13,14,16,19,21,25,29,32,41,56,69,74,92,152,155,158,161,163,165,167,206,252,255,258,261,263,265,266,268,270,273,276,278,280,283,285,287],
+    [23,27,35,39,43,46,60,63,72,79,95,98,118,129,156,162,179,187,194,201,267,269,293,296,300,302,303,304],
+    [2,5,8,12,15,50,52,64,96,102,122,153,159,166,183,184,190,204,214,253,256,259,262,288,309,311,312,313,314,315,316],
+    [17,20,37,48,58,66,88,100,109,123,126,127,133,134,135,136,137,143,164,185,191,193,218,227,228,234,237,271,274,281,299,322,324,325,327,333,335,336,337,338],
+    [22,30,33,42,44,45,47,51,54,61,70,71,81,83,84,90,91,93,103,104,111,113,115,116,120,121,128,130,131,147,170,176,177,182,192,195,209,210,211,213,222,226,241,272,275,284,286,301,317,328,331,343],
+    [24,28,36,40,49,62,67,73,75,82,86,94,99,101,105,106,107,108,168,169,171,186,188,189,198,200,202,203,205,212,246,264,277,279,310,318,320,339,341,342,349,351,357,359],
+    [3,9,18,55,65,77,85,87,97,110,117,119,154,160,178,180,181,196,197,199,231,254,260,282,307,319,323,326,329,332,334,353,355,358,361,363,364,374,375],
+    [6,26,38,53,59,78,80,89,114,124,125,148,157,215,219,220,221,223,224,225,229,230,247,257,354,356,362,366,367,368,369,370],
+    [31,34,57,68,76,112,207,208,216,217,232,242,289,294,295,297,305,306,308,321,330,340,344,350,365,371,372,373,376],
+    [149,248]
+  ];
+  const arrival = new Map(regionalStages.flatMap((ids,n)=>ids.map(id=>[id,n])));
+  const weightsByGap = [1,.5,.25,.12,.06,.03,.015,.0075,.0035];
+  const familiar = new Set([16,19,263,261,52,88,129,54,118,194,72,278,98,161,187,43,10,13,265,285,74,41,27,220,163,167,92,179]);
+  const earlyAdults = {25:5,35:8,39:5,183:6};
+  const phenomena = {
+    outbreak:{name:'Local outbreak',ids:[]},
+    bloom:{name:'Mass pollination',ids:[12,15,267,166,315,182,192,187,189]},
+    fireflies:{name:'Firefly gathering',ids:[313,314,166,168]},
+    upwelling:{name:'Marine upwelling',ids:[170,171,366,369,226,320,319]},
+    electric:{name:'Electrical activity',ids:[25,26,81,82,125,100,101,309,310]},
+    spores:{name:'Spore release',ids:[46,47,285,286,43,44,45]},
+    dragons:{name:'Dragon sightings',ids:[147,148,371,372,333,334,328,329,330]}
+  };
+  function activeIds(event){
+    if(!event)return [];
+    if(event.kind!=='outbreak')return phenomena[event.kind]?.ids||[];
+    const species=PokeEco.Data.SPECIES_BY_ID[event.id];
+    return species?[event.id,...normalizeEvoRules(species).map(rule=>rule.to)]:[];
+  }
+  function localBonus(sp,e){
+    const bio=e.biome,tags=e.osmTags||[],hab=sp.biomes;
+    if(sp.id===359 && bio==='mountain' && e.thunderstorm)return 3;
+    if(!hab.includes(bio))return 0;
+    if((['desert','volcanic','glacier'].includes(bio)&&hab.length<=2)||
+      (bio==='mountain'&&e.snowDepthM>0&&sp.types.includes('Ice'))||
+      (bio==='freshwater'&&sp.id===147&&tags.includes('waterfall'))||
+      (bio==='mountain'&&sp.id===371&&tags.includes('viewpoint')))return 2;
+    return hab.length===1||sp.osm.some(t=>tags.includes(t))?1:0;
+  }
+  function progressionWeight(sp,e,extra=0){
+    const b=e.badges;
+    if(b==null||!arrival.has(sp.id))return 1;
+    const gap=arrival.get(sp.id)-b;
+    let factor=1;
+    if(gap>0&&!familiar.has(sp.id)){
+      factor=weightsByGap[Math.min(8,Math.max(0,gap-Math.min(3,extra+localBonus(sp,e))))];
+    }else if(gap<=-3&&['common','abundant'].includes(sp.rarityTier)){
+      factor=gap<=-7?.85:gap<=-5?.9:.95;
+    }
+    const parent=incoming.get(sp.id)?.parent;
+    if(b>=7 && parent && arrival.has(parent.id)){
+      const last=arrival.has(incoming.get(parent.id)?.parent.id);
+      factor*=b>=8?(last?2:1.75):(last?1.5:1.35);
+    }
+    return factor;
+  }
+  function weighted(items,score,rng=Math.random){
+    const weights=items.map(score);
+    let total=weights.reduce((s,w)=>s+w,0);
+    if(!total)return null;
+    let n=rng()*total;
+    return items.find((_,i)=>(n-=weights[i])<0)??items[weights.findLastIndex(w=>w>0)];
+  }
+  function nestPick(pool,badges,rng=Math.random){
+    return weighted(pool,id=>progressionWeight(PokeEco.Data.SPECIES_BY_ID[id],{badges},2),rng);
+  }
+  // Clip the leading weights against the smaller, renormalized total. No one-pass drift.
+  function limitSpecies(rows){
+    if(rows.length<4)return;
+    let total=rows.reduce((s,r)=>s+r.weight,0),locked=0;
+    if(!rows.some(r=>r.weight>total*.28))return;
+    const sorted=rows.slice().sort((a,b)=>b.weight-a.weight);
+    while(locked<3&&sorted[locked].weight>.28*total/(1-.28*locked)){
+      total-=sorted[locked++].weight;
+    }
+    const ceiling=.28*total/(1-.28*locked);
+    for(let i=0;i<locked;i++){
+      sorted[i].weight=ceiling;
+      sorted[i].reasons.push('Local diversity limit');
+    }
+  }
+  function fieldEvents(e,date=new Date()){
+    const tags=e.osmTags||[],bio=e.biome,day=['day','dawn'].includes(e.time);
+    const sky=e.thunderstorm||e.weather==='storm'||e.weather==='thunderstorm';
+    const rain=e.weather==='rain'||sky||e.rainMm>0;
+    const options=[['outbreak',1]];
+    const spring=seasonBlend(e,date).some(([s,w])=>s==='Spring'&&w>=.5);
+    if(['park','grassland','forest','farmland'].includes(bio)&&day&&spring&&e.tempC>=16&&['clear','sunny','partly_cloudy'].includes(e.weather))options.push(['bloom',4]);
+    if(e.time==='night'&&e.humidity>=75&&['forest','wetland','park'].includes(bio))options.push(['fireflies',5]);
+    if(['saltwater','beach'].includes(bio)&&(e.windGustKmh>=20||e.weather==='windy'||rain))options.push(['upwelling',4]);
+    if(sky)options.push(['electric',tags.includes('power')?12:4]);
+    if(!rain&&['forest','wetland'].includes(bio)&&e.lastRainAt&&date-e.lastRainAt>=0&&date-e.lastRainAt<=7200000)options.push(['spores',5]);
+    if(e.badges>=8&&(bio==='mountain'||tags.includes('waterfall')||(bio==='freshwater'&&!tags.includes('swimming_pool'))))options.push(['dragons',.09]);
+    return options;
+  }
+  function eventActive(event,e,now=Date.now()){
+    if(!event||!(event.until>now)||!phenomena[event.kind]||event.kind==='dragons'&&!(e.badges>=8))return false;
+    if(event.preview)return true;
+    if(![e.lat,e.lon,event.lat,event.lon].every(Number.isFinite))return false;
+    if(PokeEco.WorldApi.haversineMeters(e.lat,e.lon,event.lat,event.lon)>event.radius)return false;
+    return fieldEvents(e,new Date(now)).some(([k])=>k===event.kind);
+  }
+  function rollEvent(e,rows,now=Date.now(),rng=Math.random,preview){
+    if(e.badges<8&&preview==='dragons')return null;
+    const options=fieldEvents(e,new Date(now)).filter(([k])=>k==='outbreak'||
+      (k==='electric'&&!e.onWater&&!['saltwater','freshwater'].includes(e.biome))||
+      rows.some(r=>phenomena[k].ids.includes(r.species.id)));
+    const kind=preview||weighted(options,p=>p[1],rng)[0];
+    if(!phenomena[kind])return null;
+    const event={kind,lat:e.lat,lon:e.lon,radius:150+Math.floor(rng()*101),until:now+600000+Math.floor(rng()*600001)};
+    if(preview)event.preview=true;
+    if(kind==='outbreak'){
+      const pool=rows.filter(r=>r.species.id!==143&&r.species.id!==225&&!r.noMigration&&
+        r.species.biomes.includes(e.biome)&&r.species.rarityTier!=='ultra_rare'&&r.percent>=.2&&
+        (!incoming.has(r.species.id)||earlyAdults[r.species.id]));
+      const target=weighted(pool.filter(r=>r.percent<12),r=>Math.sqrt(r.weight),rng);
+      if(!target)return null;
+      event.id=target.species.id;
+    }
+    return event;
+  }
+  // A single roll per minute of foreground exploration, independent of map refreshes.
+  function nextEvent(e,rows,now,last,rng=Math.random){
+    if(last&&now-last<90*60000)return null;
+    const storm=e.thunderstorm||e.weather==='storm';
+    const chance=.018+.002*(e.badges||0)+(storm?.032:0)+(storm&&e.osmTags?.includes('power')?.035:0);
+    return rng()<chance?rollEvent(e,rows,now,rng):null;
+  }
+  function balancePower(rows,storm){
+    const electric=rows.filter(r=>r.species.types.includes('Electric'));
+    const mass=electric.reduce((s,r)=>s+r.weight,0);
+    const other=rows.reduce((s,r)=>s+r.weight,0)-mass;
+    const share=storm?.60:.45;
+    if(mass>0&&other>0){
+      const scale=Math.min(1,other*share/((1-share)*mass));
+      for(const row of electric)row.weight*=scale;
+    }
+  }
+  // Regional and rare migrations use the same level, habitat and exclusion checks.
+  const rareGroups=[
+    [333,334,5,'mountain'],[231,232,4,'grassland mountain',2],[320,321,4,'saltwater'],
+    [228,229,4,'industrial grassland volcanic'],[220,221,4,'glacier mountain',2],[234,0,6,'forest mountain'],
+    [329,330,3,'desert mountain'],[226,223,1,'saltwater'],[177,178,5,'mountain desert']
+  ];
+  const exceptionalGroups=[
+    [147,148,3,'freshwater'],[371,372,3,'mountain'],[374,375,3,'mountain industrial'],
+    [246,247,3,'mountain industrial'],[359,0,2,'forest mountain'],[349,350,3,'freshwater'],[369,0,3,'saltwater']
+  ];
+  function migrationGroup(e,rows,rng=Math.random){
+    if(!(e.badges>=7))return null;
+    const roll=rng(),special=e.badges>=8&&roll<.05;
+    if(roll>=(e.badges>=8?.25:.12))return null;
+    const bio=e.biome,tags=e.osmTags||[];
+    const pool=(special?exceptionalGroups:rareGroups).filter(([id,leader,,hab])=>{
+      if(!hab.split(' ').includes(bio)&&!(id===177&&tags.includes('ruins')))return false;
+      if(id===228&&!['night','dusk'].includes(e.time)||id===234&&e.time!=='dawn'||id===359&&!e.thunderstorm||
+        id===220&&!(e.tempC<=3||e.snowDepthM>0)||id===246&&bio==='industrial'&&!tags.includes('quarry'))return false;
+      if(!rows.some(r=>r.species.id===id&&!r.noMigration))return false;
+      return [id,leader].filter(Boolean).every(i=>{
+        const sp=PokeEco.Data.SPECIES_BY_ID[i];
+        return sp&&sp.weightMult!==0&&eligibleWild(sp,e)&&!PokeEco.FieldRules.blockedInWild(i)&&!sp.evolutionOnly;
+      });
+    });
+    const group=weighted(pool,([id])=>progressionWeight(PokeEco.Data.SPECIES_BY_ID[id],e,2),rng);
+    if(!group)return null;
+    const [speciesId,evoId,n,,leaders=1]=group;
+    const front=evoId?leaders:0;
+    return {speciesId,evoId,front,count:n+front,wantWater:['freshwater','saltwater'].includes(bio),
+      title:(special?'Exceptional':'Rare')+' migration · '+PokeEco.Data.SPECIES_BY_ID[speciesId].name};
+  }
+  function migrationPick(pool,e,rng=Math.random){
+    return weighted(pool,m=>{
+      const sp=PokeEco.Data.SPECIES_BY_ID[m.speciesId];
+      if(!sp||!eligibleWild(sp,e)||PokeEco.FieldRules.blockedInWild(sp.id)||sp.weightMult===0)return 0;
+      return progressionWeight(sp,e,2);
+    },rng);
+  }
+
+  // Within each tier legacy weights are retained. New visitors need a suitable local habitat.
+  const treePools={
+    cut:[
+      [43,69,10,13,46,102,191,265,273,285,187,48,167,165],
+      [114,185,283,274,315,331,193,188],
+      [123,127,313,314,168,286,44,71,45],
+      [1,152,252,182,275,332],
+      [357,359]
+    ],
+    headbutt:[
+      [10,13,16,21,11,14,23,56,69,102,163,165,167,265,273,276,266,268,48],
+      [25,190,204,177,198,333,166,164,168,15,12,267,269,274],
+      [123,127,214,287,216,288,205,277,49],
+      [252,358,200,178,275],
+      [212,289,217]
+    ]
+  };
+  function treePick(kind,e,original,rng=Math.random){
+    const odds=[57,28,11,3.5,.5],legacy=new Map(original),choices=[];
+    treePools[kind].forEach((tier,i)=>{
+      const candidates=[];
+      for(const id of tier){
+        const sp=PokeEco.Data.SPECIES_BY_ID[id];
+        if(!sp||sp.weightMult===0||!eligibleWild(sp,e)||sp.evolutionOnly||PokeEco.FieldRules.blockedInWild(id))continue;
+        if(!legacy.has(id)&&e.biome&&!sp.biomes.includes(e.biome))continue;
+        if([313,314,332].includes(id)&&e.time!=='night')continue;
+        let base=legacy.get(id)||[10,6,3,2,1][i];
+        if(!legacy.has(id)&&sp.time===e.time)base*=2;
+        if([187,188,205,275,358].includes(id)&&e.windGustKmh>=30)base*=2;
+        if(id===359&&!e.thunderstorm)base*=.25;
+        if(id===286&&e.lastRainAt&&Date.now()-e.lastRainAt<7200000)base*=2;
+        if([315,152,182].includes(id)&&seasonBlend(e).some(([s,w])=>s==='Spring'&&w>.5))base*=2;
+        candidates.push({id,base,mod:progressionWeight(sp,e,1)});
+      }
+      const sum=candidates.reduce((s,c)=>s+c.base,0);
+      for(const c of candidates)choices.push({id:c.id,w:odds[i]*c.base*c.mod/sum});
+    });
+    return weighted(choices,c=>c.w,rng)?.id;
+  }
+  function treeSleep(sp,e,rng=Math.random){
+    const light=['dawn','day'].includes(e.time);
+    const chance=({287:.8,163:light?.65:0,164:light?.6:0,216:.35,289:.85})[sp.id];
+    const resting=sp.time&&(light===['night','dusk'].includes(sp.time));
+    return rng()<(chance??(resting?.2:0));
+  }
+
+
   function computeSpawnTable(env, date = new Date()) {
     // Use the map's calendar, including trips across the date line.
     const localDate=new Date(+date+1000*PokeEco.WorldApi.getLocalTimeInfo(date,env.utcOffsetSec,env.lon).offsetSec);
@@ -386,6 +614,9 @@
     const highDustSmog = pm10 >= 50 || dust >= 30;
     const benchStillness = movement === 'still' && osmTags.indexOf('bench') !== -1;
 
+    const event=env.fieldEvent?.kind==='dragons'&&!(env.badges>=8)?null:env.fieldEvent;
+    const visitors=activeIds(event);
+    const powered=osmTags.includes('power')&&!onOpenWater;
     const rows = [];
 
     speciesList.forEach(function (sp) {
@@ -454,7 +685,14 @@
       });
       const gentleLandSpillover = isRegularLandBiome && isLandSpecies && sp.stage <= 2 && sp.rarityTier !== 'ultra_rare' && !sp.moon;
 
-      if (!inBiome && !caveResident && !osmHit && !shorelineWaterUnlock && !openWaterAquaticUnlock && !openWaterFlyerUnlock && !openWaterRareStray && !rainAmphibiousUnlock && !coldIceUnlock && !hotFireUnlock && !altitudeUnlock && !incenseUnlock && !chargingUnlock && !birthdayUnlock && !anniversaryUnlock && !gentleLandSpillover) {
+      const electricSite=powered&&sp.types.includes('Electric');
+      const visiting=visitors.includes(sp.id)&&
+        (inBiome||osmHit||(event.kind==='electric'&&!onOpenWater)||
+          (event.kind==='upwelling'&&['beach','saltwater'].includes(biome))||
+          (event.kind==='fireflies'&&['forest','park','wetland'].includes(biome))||
+          (event.kind==='spores'&&['wetland','forest'].includes(biome))||
+          (event.kind==='dragons'&&[147,148].includes(sp.id)&&nearWater));
+      if (!visiting && !electricSite && !inBiome && !caveResident && !osmHit && !shorelineWaterUnlock && !openWaterAquaticUnlock && !openWaterFlyerUnlock && !openWaterRareStray && !rainAmphibiousUnlock && !coldIceUnlock && !hotFireUnlock && !altitudeUnlock && !incenseUnlock && !chargingUnlock && !birthdayUnlock && !anniversaryUnlock && !gentleLandSpillover) {
         return;
       }
 
@@ -848,6 +1086,20 @@
       if (weight > 0.01) {
         // Preserve habitat eligibility even for a very rare evolution.
         if (isSpecialRoute(incoming.get(sp.id)?.rule)) { weight*=.15; reasons.push('Special evolution ×0.15'); }
+        const astro=meteor&&[35,337,338].includes(sp.id)||summer&&sp.id===338||winter&&sp.id===337;
+        const factor=progressionWeight(sp,env,astro?3:visiting||electricSite?2:0);
+        if(factor!==1){weight*=factor;reasons.push('Badge progression ×'+factor.toFixed(3));}
+        if(electricSite){
+          weight*=3;
+          reasons.push('Power infrastructure ×3');
+        }
+        if(visiting){
+          const bonus=event.kind==='outbreak'?(sp.id===event.id?12:3):
+            event.kind==='fireflies'?([313,314].includes(sp.id)?10:1.5):
+            event.kind==='electric'&&powered?1.8:4;
+          weight*=bonus;
+          reasons.push(phenomena[event.kind].name+' ×'+bonus);
+        }
         rows.push({
           species: sp,
           weight: weight,
@@ -891,6 +1143,12 @@
     const birdIndex=rows.findIndex(r=>r.species.id===225);
     const birdRow=rows[birdIndex];
     if(birdRow && (deliveries || !homeClimate)) rows.splice(birdIndex,1);
+    if(event?.kind==='outbreak'){
+      const focus=rows.find(r=>r.species.id===event.id);
+      if(focus)focus.weight=Math.max(focus.weight,rows.reduce((s,r)=>s+(r===focus?0:r.weight),0)*.14);
+    }
+    if(powered)balancePower(rows,env.thunderstorm||event?.kind==='electric');
+    if(env.badges!=null)limitSpecies(rows);
     let totalWeight = 0;
     for (let i = 0; i < rows.length; i++) totalWeight += rows[i].weight;
 
@@ -1624,6 +1882,7 @@
     return !!(rule && (rule.trade || rule.stone || rule.item || rule.held || rule.friendship || rule.time));
   }
   function evolutionFloor(id) {
+    if(earlyAdults[id])return earlyAdults[id];
     const link=incoming.get(id);
     if (!link) return 1;
     const required=Math.max(link.rule.level || 1,evolutionFloor(link.parent.id));
@@ -2114,11 +2373,12 @@
   // Resolve the same badge fallback before drawing, so egg-only, paused
   // or otherwise illegal targets never take a share of a field move roll.
   function fieldPick(env,entries) {
-    return pickWeightedId(entries.filter(([id])=>{
+    const pool=entries.filter(([id])=>{
       const sp=PokeEco.Data.SPECIES_BY_ID[fieldSpecies(id,env)];
       return sp && eligibleWild(sp,env) && !sp.evolutionOnly &&
         !hasTrait(sp,'fossil_revival_only') && !PokeEco.FieldRules.blockedInWild(sp.id);
-    }));
+    });
+    return weighted(pool,([id,w])=>w*progressionWeight(PokeEco.Data.SPECIES_BY_ID[fieldSpecies(id,env)],env,1))?.[0];
   }
   function fieldSpecies(speciesId,env) {
     while(incoming.has(speciesId)&&!eligibleWild(PokeEco.Data.SPECIES_BY_ID[speciesId],env))speciesId=incoming.get(speciesId).parent.id;
@@ -2166,8 +2426,14 @@
       [23, 10], [56, 10], [69, 10], [102, 12], [25, 8], [123, 3], [127, 3], [163,env.time==='night'?15:3], [165,6], [167,6], [190,5],
       [204,env.windGustKmh>=35?16:7], [214,env.tempC>20?5:2], [265,8], [273,7], [287,3]
     ];
-    const sid = fieldPick(env,pool);
-    return { type: 'encounter', encounter: createSpecialEncounter(sid, env, 'Dropped from Headbutt Tree!') };
+    const sid = treePick('headbutt',env,pool);
+    const encounter=createSpecialEncounter(sid,env,'Dropped from Headbutt Tree!');
+    if(!encounter)return {type:'nothing'};
+    if(treeSleep(encounter.species,env)){
+      encounter.treeAsleep=true;
+      encounter.wildBehavior='sleeping';
+    }
+    return {type:'encounter',encounter};
   }
 
   function rollCutOutcome(env) {
@@ -2191,7 +2457,7 @@
       [43, 18], [69, 18], [10, 14], [13, 14], [46, 12], [102, 10],
       [114, 7], [1, 5], [123, 4], [127, 4], [185,env.weather==='rain'?12:5], [191,9], [265,10], [273,7], [285,7]
     ];
-    const sid = fieldPick(env,pool);
+    const sid = treePick('cut',env,pool);
     return { type: 'encounter', encounter: createSpecialEncounter(sid, env, 'Flushed out by Cut!') };
   }
 
@@ -2625,7 +2891,8 @@
   }
 
   PokeEco.Ecology = {
-    companion, evolutionFloor, singsAtDawn,
+    arrival, nextEvent, progressionWeight, nestPick, treePools, treeSleep, phenomena, fieldEvents, rollEvent, eventActive,
+    migrationPick, migrationGroup, companion, evolutionFloor, singsAtDawn,
     migrationCandidates, canCarryBall, evolutionClues, habitatClues,
     describeSpeciesHabitats: describeSpeciesHabitats,
     SHINY_DENOMINATOR: SHINY_DENOMINATOR,

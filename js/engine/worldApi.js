@@ -8,7 +8,7 @@
   'use strict';
 
   const PokeEco = (global.PokeEco = global.PokeEco || {});
-  const OSM_CACHE_KEY = 'pokemon_eco_osm_cache_v9';
+  const OSM_CACHE_KEY = 'pokemon_eco_osm_cache_v10';
   const WEATHER_CACHE_KEY = 'pokemon_eco_weather_cache_v4';
 
   // Live API & Mobile Data Telemetry
@@ -924,7 +924,7 @@
       if (t.tourism === 'aquarium') osmTags.aquarium = true;
       if (t.amenity === 'library' || t.shop === 'books' || t.amenity === 'university') osmTags.library = true;
       if (t.amenity === 'school' || t.amenity === 'college') osmTags.school = true;
-      if (t.power === 'substation' || t.power === 'tower' || t.power === 'plant') osmTags.power = true;
+      if (['substation','tower','plant','generator','transformer','line','minor_line'].includes(t.power) && nearEntrance(el,150)) osmTags.power = true;
       if (t.landuse === 'industrial') osmTags.industrial = true;
       if (t.shop === 'electronics' || t.amenity === 'charging_station') osmTags.electronics = true;
       if (t.leisure === 'pitch' || t.leisure === 'fitness_centre') osmTags.pitch = true;

@@ -22,6 +22,16 @@
 
   // Keep field facts alongside the spawn rules. The topic picker avoids repeats.
   const phenomena = {
+    progress:['You notice things with experience, don’t you? Revisit a familiar path after earning a Badge. You may be surprised by what you spot!'],
+    outbreak:['When lots of one species turn up together, we call it an outbreak. Your Radar will tell you which Pokémon to look for while you’re nearby.'],
+    pollination:['Warm spring sunshine brings flowers into bloom. Keep an eye out for the Pokémon carrying pollen between them!'],
+    fireflies:['On a humid night, watch for little lights in parks and wetlands. Volbeat and Illumise sometimes signal to one another there.'],
+    upwelling:['Coastal winds can bring deeper water to the surface. When your Radar reports an upwelling, watch for more fishing spots!'],
+    electrical:['Electric Pokémon are drawn to power lines and substations. A thunderstorm can stir them up far from those places, too!'],
+    spores:['After rain, spores drift through forests and marshes. You might come across Shroomish or a Pokémon taking a nap.'],
+    dragons:['Some of the most seasoned Trainers have spotted dragons around mountain passes, waterfalls and lakes. Watch your Radar after earning all eight Badges!'],
+    migrations:['After your seventh Badge, look closely at passing herds. You might spot a rare family or an evolved Pokémon leading the way!'],
+    headbutt:['A rustle overhead might be a sleeping Slakoth! Even a good shake with Headbutt doesn’t always wake one up.'],
     chorus:['Up early? Listen just before sunrise. The dawn chorus draws out birds and Pokémon with powerful voices.', 'Watch the sky, too. A whole flock might pass overhead.'],
     golden:['Have you noticed the long shadows at sunrise and sunset?', 'Some Pokémon favor those short golden hours. Visit the same patch of grass twice and compare your notes!'],
     moon:['A full moon gives us more than one night to look for Fairy Pokémon.', 'I count the day and a half on either side of the peak. That gives you a three-day window!'],

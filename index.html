@@ -559,6 +559,13 @@
         <button id="dev-weather-apply" type="button">Simulate weather</button>
         <button id="dev-weather-reset" type="button">Restore local weather</button>
           <fieldset class="grass-sim">
+            <legend>Wild encounters</legend>
+            <select id="dev-badges" aria-label="Simulated badges"><option value="">Earned badges</option></select>
+            <select id="dev-event" aria-label="Local phenomenon"><option value="">Natural conditions</option></select>
+            <button id="dev-ecology-apply" type="button">Simulate encounters</button>
+            <button id="dev-ecology-reset" type="button">Restore local encounters</button>
+          </fieldset>
+          <fieldset class="grass-sim">
             <legend>Seasons &amp; water colors</legend>
             <select id="grass-preset" aria-label="Grass season">
               <option value="auto">Automatic</option><option value="date">Simulate date</option>
@@ -1491,7 +1498,7 @@
   <script defer src="js/engine/missions.js?v=kanto53"></script>
   <script defer src="js/engine/distanceService.js?v=recovery1"></script>
   <script defer src="js/data/skyCalendar.js?v=recovery1"></script>
-  <script defer src="js/engine/worldApi.js?v=ground45"></script>
+  <script defer src="js/engine/worldApi.js?v=regional1"></script>
   <script defer src="js/engine/walker.js?v=training1"></script>
   <script defer src="js/engine/grass.js?v=shore44"></script>
   <script defer src="js/data/desertAreas.js?v=ground45"></script>
@@ -1507,9 +1514,9 @@
   <script defer src="js/engine/fieldRules.js?v=recovery1"></script>
   <script defer src="js/data/kanto.js?v=field58"></script>
   <script defer src="js/engine/journey.js?v=field58"></script>
-  <script defer src="js/engine/ecology.js?v=field58"></script>
+  <script defer src="js/engine/ecology.js?v=regional1"></script>
   <script defer src="js/engine/idleModes.js?v=field58"></script>
-  <script defer src="js/engine/oak.js?v=field58"></script>
+  <script defer src="js/engine/oak.js?v=regional1"></script>
   <script defer src="js/engine/fieldJobs.js?v=kanto53"></script>
   <script defer src="js/engine/opening.js?v=field58"></script>
   <script defer src="js/engine/progression.js?v=field58"></script>
@@ -1525,10 +1532,10 @@
   <script defer src="js/ui/encounterScene.js?v=field58"></script>
   <script defer src="js/ui/fieldMoves.js?v=firstjourney"></script>
   <script defer src="js/engine/fieldReturn.js?v=field58"></script>
-  <script defer src="js/engine/nests.js?v=field58"></script>
+  <script defer src="js/engine/nests.js?v=regional1"></script>
   <script defer src="js/ui/nestScene.js?v=field52"></script>
   <script defer src="js/ui/noticeQueue.js?v=field58"></script>
-  <script defer src="js/ui/app.js?v=interface1"></script>
+  <script defer src="js/ui/app.js?v=regional1"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {
