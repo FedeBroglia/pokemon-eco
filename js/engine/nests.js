@@ -64,7 +64,7 @@
         const pool=pools[tier];
         site.species=pool[Math.floor(r()*pool.length)];
         site.tier=tier;
-        site.left=8+Math.floor(r()*5);
+        site.left=16+Math.floor(r()*7);
         sites.push(site);
       }
     }
@@ -84,14 +84,32 @@
   }
   function feed(save,n,berry,now){
     if(!n||!n.left||now>=n.expires||n.active||!berries.includes(berry)||!(save.bag[berry]>0))return false;
-    save.bag[berry]--;n.active=true;n.delay=1500;
+    save.bag[berry]--;n.active=true;n.delay=1500;n.burst=2;
+    // Give even a newly activated older patch enough time to finish.
+    n.expires=Math.max(n.expires,now+180000);
     return true;
   }
-  function tick(n,now,elapsed,visible,emit){
+  // Six visitors per patch, with shared headroom for overlapping patches.
+  // Rotate only nest visitors and only when a replacement is actually ready.
+  function room(id,spawns,fieldCap,now){
+    const visitors=spawns.filter(s=>s.encounter?.nestId);
+    const own=visitors.filter(s=>s.encounter.nestId===id);
+    if(own.length<6&&spawns.length<fieldCap+8)return {available:true};
+    const candidates=own.length>=6?own:visitors;
+    let oldest;
+    for(const s of candidates){
+      if(s.encounter.shiny||s.cooldownUntil>now||now-s.createdAt<30000)continue;
+      if(!oldest||s.createdAt<oldest.createdAt)oldest=s;
+    }
+    return {available:!!oldest,replace:oldest};
+  }
+  function tick(n,now,elapsed,visible,emit,rng=Math.random){
     if(!visible||!n.active||!n.left||now>=n.expires)return false;
-    n.delay=Math.max(0,Math.min(n.delay,18000)-elapsed);
+    n.delay=Math.max(0,Math.min(n.delay??0,8000)-elapsed);
     if(n.delay||!emit(n))return false;
-    n.left--;n.delay=12000+Math.floor(Math.random()*6001);
+    n.left--;
+    if(n.burst>0){n.burst--;n.delay=1500}
+    else n.delay=5000+Math.floor(rng()*3001);
     return true;
   }
   // Local east/north metres measured from a pursuing Pokémon. Look ahead
@@ -113,5 +131,5 @@
     const tangent=Math.asin(Math.min(1,(clearance+1)/distance));
     return {heading:center+turn*tangent,side:turn};
   }
-  P.Nests={clearance,pursuit,habitat,spacing,tileRoll,berries,pools,sites,discover,feed,tick};
+  P.Nests={room,clearance,pursuit,habitat,spacing,tileRoll,berries,pools,sites,discover,feed,tick};
 })(window.PokeEco);

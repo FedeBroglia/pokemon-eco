@@ -1965,7 +1965,8 @@
     const combo = getCatchComboBonus(o.catchCombo, encounter.speciesId);
     const berryMult = berry && berry.xpMult ? Math.min(1.5, berry.xpMult) : 1.0;
     const comboSoft = combo.xpMult > 1 ? (1 + (combo.xpMult - 1) * 0.45) : 1.0;
-    const baseGained = Math.max(8, Math.round(rawXp * berryMult * comboSoft));
+    const earned = Math.max(8, Math.round(rawXp * berryMult * comboSoft));
+    const baseGained = Math.round(earned * 1.35);
 
     const events = [], awards = [];
     const members=party.filter(m=>m.level<100 && m.hp!==0);
@@ -2650,6 +2651,24 @@
     buildEncounterArrivalText: buildEncounterArrivalText,
     computeWildFleeChance: computeWildFleeChance,
     describeSpeciesEvolutions: describeSpeciesEvolutions,
+    evolutionFamily(sp) {
+      const relatives=new Set([sp.id]);
+      const links=PokeEco.Data.SPECIES_LIST.map(species=>({species,rules:normalizeEvoRules(species)}));
+      let before;
+      do {
+        before=relatives.size;
+        for(const {species,rules} of links)for(const rule of rules){
+          if(relatives.has(species.id)||relatives.has(rule.to)){
+            relatives.add(species.id);relatives.add(rule.to);
+          }
+        }
+      }while(before!==relatives.size);
+      const group=links.filter(v=>relatives.has(v.species.id));
+      const childIds=new Set(group.flatMap(v=>v.rules.map(r=>r.to)));
+      return group.sort((a,b)=>Number(childIds.has(a.species.id))-Number(childIds.has(b.species.id))||
+          Number(!a.rules.length)-Number(!b.rules.length))
+        .map(({species,rules})=>({species,routes:rules.map(describeEvoRule)}));
+    },
     getEvolutionOptions: getEvolutionOptions,
     getEffectiveStatsSpecies: getEffectiveStatsSpecies,
     evolvePokemonInstance: evolvePokemonInstance,

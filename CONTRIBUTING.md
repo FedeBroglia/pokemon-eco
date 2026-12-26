@@ -296,3 +296,10 @@ Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `g
 - [ ] Compare the wild nameplate before and after FIGHT at phone and desktop widths. Show the registration icon only for caught wild species.
 - [ ] On a trainer wipe, check the single penalty, instant heal, rescue message and temporary nurse. Verify forfeits and wild battles separately.
 - [ ] Test nests with full spawn slots, offscreen pauses and older saves. Restart a populated save and verify the tutorial has no old occupants.
+
+## Notifications, encounters and nests
+
+- [ ] Use the shared queue for temporary notices. Check a track change, a place name, field alerts and completed objectives together. Preserve every earned reward independently of notification delivery.
+- [ ] Check the daily briefing in Radar before and after GPS is ready. Verify the local conditions, boosted type icons and absence of duplicate daily mail from Oak.
+- [ ] Verify each new trainer has a working dialogue theme. Check XP in the party and battle displays. Keep friendship details in the individual summary and give each new ability a personal Caretaker message.
+- [ ] Run a full nest without catching anything. Check initial visitors, skipped catches, shiny protection, blocked releases, pauses and depletion. Check that held loot indicators stay on the map and fishing spray appears on both sides of the sprite.

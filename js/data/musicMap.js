@@ -196,6 +196,11 @@ window.PokeEco.musicMap = {
   fish_intro: { "label":"Fisherman challenge","category":"situation", tracks: [
     {"file":"RSE Disc 2 - 06 - Trainers' Eyes Meet (Gentleman).mp3","title":"Trainers' Eyes Meet (Gentleman)","game":"RSE"}
   ] },
+  swimmer_intro: {"label":"Swimmer challenge","category":"situation","tracks":[{"file":"RSE Disc 2 - 30 - Trainers' Eyes Meet (Swimmer♀).mp3","title":"Trainers' Eyes Meet (Swimmer♀)","game":"RSE"}]},
+  hiker_intro: {"label":"Hiker challenge","category":"situation","tracks":[{"file":"RSE Disc 1 - 47 - Trainers' Eyes Meet (Hiker).mp3","title":"Trainers' Eyes Meet (Hiker)","game":"RSE"}]},
+  breeder_intro: {"label":"Breeder challenge","category":"situation","tracks":[{"file":"RSE Disc 1 - 16 - Trainers' Eyes Meet (Lass).mp3","title":"Trainers' Eyes Meet (Lass)","game":"RSE"}]},
+  bird_keeper_intro: {"label":"Bird Keeper challenge","category":"situation","tracks":[{"file":"RSE Disc 1 - 15 - Trainers' Eyes Meet (Youngster).mp3","title":"Trainers' Eyes Meet (Youngster)","game":"RSE"}]},
+  ace_trainer_intro: {"label":"Ace Trainer challenge","category":"situation","tracks":[{"file":"RSE Disc 2 - 43 - Trainers' Eyes Meet (Cooltrainer).mp3","title":"Trainers' Eyes Meet (Cooltrainer)","game":"RSE"}]},
   trainer_battle: { "label":"All ordinary trainer battles","category":"situation","perEncounter":true, tracks: [
     {"file":"FRLG Disc 1 - 09 - Battle! (Trainer).mp3","title":"Battle! (Trainer)","game":"FRLG"},
     {"file":"RSE Disc 1 - 17 - Battle! (Trainer).mp3","title":"Battle! (Trainer)","game":"RSE"},

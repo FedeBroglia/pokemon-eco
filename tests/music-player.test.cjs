@@ -143,7 +143,7 @@ test('welcome, NPC introductions and encounters start without fading in', async 
   const { player, starts } = fixture();
   await player.setScenes([scene('oak_intro','welcome')],true);
   assert.equal(starts.at(-1).fade,0);
-  for (const key of ['nurse_joy','chef','caretaker','fossil_maniac','bug_intro','fish_intro','oak_field']) {
+  for (const key of ['nurse_joy','chef','caretaker','fossil_maniac','bug_intro','fish_intro','swimmer_intro','ace_trainer_intro','hiker_intro','breeder_intro','bird_keeper_intro','oak_field']) {
     await player.setScenes([field,scene(key,key)],true);
     assert.equal(starts.at(-1).fade,0);
   }

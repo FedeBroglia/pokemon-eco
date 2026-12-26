@@ -92,7 +92,6 @@
     const topics = {
       oak: [
         ['Find a Pokémon', null, 'oak-where'],
-        ['Today’s briefing',()=>P.askBriefing()],
         ['Field fact', () => Oak.phenomenon(getState())],
         ['Earning money', Progression.moneyAdvice]
       ],
@@ -103,7 +102,7 @@
       ],
       caretaker: [
         ['Friendship', () => Oak.friendship(getPartner()), 'caretaker-friendship'],
-        ['Building trust', ['Let your partner walk with you. When it looks tired, take a break and share a berry from its summary.']],
+        ['Building trust', ['My favorite part of a walk is the little stop for a snack. I always save a berry for the Pokémon beside me.', 'Try it with your partner! You can share a berry under Partner Care in their summary.']],
         ['A day in care','I can look after three Pokémon at once. Each gets a full day of training, a good meal and a quiet place to rest. You’ll see each fee before you send anyone.']
       ],
       fisherman: [
@@ -196,6 +195,7 @@
       const tab=document.querySelector('[data-pnav="missions"]');
       const ready=new Set([...Progression.questRoles,'reports',...P.Journey.sideRoles].filter(kind=>tasks(kind).ready));
       const badge=$('pokenav-mission-dot');
+      if(Progression.researchBalance(s))ready.add('supply_choice');
       badge.hidden=!ready.size;
       tab?.classList.toggle('new-content',ready.size>0);
       for(const tile of grid.querySelectorAll('[data-contact]')){
@@ -558,7 +558,7 @@
     }
     // Leave unopened mail unread if the player exits before delivery.
     let incoming = [], justArrived = null;
-    function messageTick() { P.SoundFx?.playEffect('message',.22); }
+    function messageTick() { if(getState().alerts?.chime!==false) P.SoundFx?.playEffect('message',.22); }
     function deliverIncoming() {
       clearTimeout(timer);
       if (!incoming.length || pending !== incoming[0]) return;
@@ -633,19 +633,18 @@
       'Ancient Pokémon':'What are ancient Pokémon?', 'Ask more':'Could you tell me about another ancient Pokémon?',
       'Fossil research':'What can you tell me about fossil research here?'
     };
-    function openMaterials(){
-      if(pending||current!=='oak'||P.Opening.guided(getState()))return;
+    function openMaterials(redeem=false,refresh=null){
+      if(pending||P.Opening.guided(getState()))return;
       const s=getState(), panel=element('dialog','oak-materials');
       panel.setAttribute('aria-label','Evolution supplies');
-      panel.onclose=()=>{panel.remove();renderActions()};
+      panel.onclose=()=>{panel.remove();if(refresh){refresh();syncRewards()}else renderActions()};
       document.body.append(panel);
       function draw(source=null,target=null){
-        const count=Progression.researchBalance(s);
         const cost=Progression.materialCost(s,source);
         const top=element('div','supply-top');
         const exit=button('×',()=>panel.close(),'supply-close');
         exit.setAttribute('aria-label','Close');
-        top.append(element('strong','','Evolution supplies'),element('span','','₽'+s.pokedollars.toLocaleString()),exit);
+        top.append(element('strong','',redeem?'Sidequest reward':'Exchange spares'),element('span','','₽'+s.pokedollars.toLocaleString()),exit);
         panel.replaceChildren(top);
         const name=id=>Data.ITEMS[id].name;
         function tile(id,action){
@@ -655,10 +654,7 @@
           return el;
         }
         if(source===null){
-          panel.append(element('p','','Choose a supply for every 10 species registered or 3 side quests turned in.'));
-          const claim=button('Choose a reward · '+count+' available',()=>draw(''),'primary-btn');
-          claim.disabled=!count;
-          panel.append(claim,element('p','',s.journey.count>=4?
+          panel.append(element('p','',s.journey.count>=4?
             'Trade two spares for one item. If you have just one spare, I can exchange it for ₽3,000. You always keep your last copy.':
             'Trade two spares for one item. You always keep your last copy.'));
           const list=element('div','shop-grid');
@@ -666,8 +662,8 @@
           if(list.childElementCount)panel.append(list);
           else panel.append(element('p','help-text','No spare materials to exchange yet.'));
         }else if(cost){
-          const back=button('← Back',()=>target?draw(source):draw());
-          const payment=source?cost.qty+' × '+name(source)+(cost.cash?' + ₽'+cost.cash.toLocaleString():''):'1 research reward';
+          const back=button('← Back',()=>target?draw(source):redeem?panel.close():draw());
+          const payment=source?cost.qty+' × '+name(source)+(cost.cash?' + ₽'+cost.cash.toLocaleString():''):'1 sidequest reward';
           panel.append(back,element('p','','Use '+payment+' for one item.'));
           if(!target){
             const list=element('div','shop-grid');
@@ -685,11 +681,11 @@
             confirm.disabled=s.pokedollars<cost.cash;
             panel.append(pic,element('p','',Data.ITEMS[target].desc),confirm);
           }
-        }else return draw();
+        }else return redeem?panel.close():draw();
         panel.scrollTop=0;
         exit.focus({preventScroll:true});
       }
-      draw();
+      draw(redeem?'':null);
       panel.showModal();
     }
     function renderActions() {
@@ -747,9 +743,8 @@
           option.disabled=!!pending;choices.append(option);
         });return;
       }
-      if(current==='oak'&&!P.Opening.guided(getState())&&getState().journey?.count>=1){
-        const count=Progression.researchBalance(getState());
-        const supplies=button('Evolution supplies'+(count?' · '+count:''),openMaterials,'contact-action');
+      if(current==='oak'&&Progression.materials.some(id=>Progression.materialCost(getState(),id))&&!P.Opening.guided(getState())){
+        const supplies=button('Exchange spare items',()=>openMaterials(),'contact-action');
         supplies.disabled=!!pending;
         choices.append(supplies);
       }
@@ -878,7 +873,14 @@
       heading.append(element('strong','',title),element('small','',giver));
       card.append(heading, P.TypeIcons.inText(element('span','',detail)));
       if(progress){
-        const addLine=(text,cls='')=>card.appendChild(P.TypeIcons.inText(element('span','mission-progress '+cls,text)));
+        const addLine=(text,cls='')=>{
+          card.appendChild(P.TypeIcons.inText(element('span','mission-progress '+cls,text)));
+          const match=cls==='route-option'&&text.match(/(\d+)\s*\/\s*(\d+)/);
+          if(match&&+match[2]){
+            const bar=document.createElement('progress');
+            bar.value=+match[1];bar.max=+match[2];bar.setAttribute('aria-label',text);card.append(bar);
+          }
+        };
         if(choice){
           const showRoutes=()=>{
             card.append(element('strong','mission-choice',choice.index==null?'Complete either objective':'Choose either for this step'));
@@ -936,22 +938,39 @@
           }:null});
       }
       if(!kind||kind==='reports')leagueCard(list,refresh,kind);
+      const vouchers=Progression.researchBalance(state);
+      if(!kind&&vouchers)missionCard(list,{id:'supply_choice',title:'Evolution supplies',giver:'Sidequest reward',
+        detail:'Pick an evolution item for every three sidequests you turn in.',
+        progress:vouchers+' available',label:'Collect reward',action:()=>openMaterials(true,refresh)});
       for(const role of P.Journey.sideRoles){
         if(kind&&kind!==role)continue;
         const q=state.journey?.requests?.[role];if(!q)continue;
         const gift=q.reward.items.map(t=>t.qty+' × '+Data.ITEMS[t.item].name).join(' · ');
+        const bonus=(state.journey.favorsPaid||0)%3===2?' · Next turn-in includes an evolution item':'';
         missionCard(list,{id:q.id,title:'Sidequest',giver:nameOf(role),detail:P.Journey.describe(q.goal),
-          progress:(q.stats[q.goal.type]||0)+'/'+q.goal.count+' · ₽'+q.reward.cash+' · '+gift,
+          progress:(q.stats[q.goal.type]||0)+'/'+q.goal.count+' · ₽'+q.reward.cash+' · '+gift+bonus,
           label:q.done?'Collect rewards':kind&&!inline?'':'View sidequest',action:kind&&!inline&&!q.done?null:()=>{
             if(pending)return;
             if(!q.done){openInbox();open(role,null,true);return}
-            if(P.Journey.resolve(state,role,q.id)){save();refreshProfile();refresh();showToast('Received ₽'+q.reward.cash+' · '+gift)}
+            if(P.Journey.resolve(state,role,q.id)){save();refreshProfile();refresh();showToast('Received ₽'+q.reward.cash+' · '+gift+(bonus?' · Choose an evolution item in Missions':''))}
           }});
-        if(!inline&&!q.done&&!Progression.waiting(state,q.id)){
-          const remove=button('Delete sidequest',()=>{
-            if(remove.textContent!=='Confirm deletion'){remove.textContent='Confirm deletion';return}
-            if(P.Journey.resolve(state,role,q.id,true)){save();refresh()}
-          },'thread-option');list.append(remove);
+        if(!q.done&&!Progression.waiting(state,q.id)){
+          // A sibling control avoids nesting a delete button inside a tappable card.
+          const group=element('div','quest-with-delete');
+          group.append(list.lastElementChild);
+          const remove=button('',()=>{
+            if(remove.getAttribute('aria-pressed')!=='true'){
+              remove.setAttribute('aria-pressed','true');
+              remove.setAttribute('aria-label','Confirm deletion');
+              remove.textContent='Delete?';
+              return;
+            }
+            if(P.Journey.resolve(state,role,q.id,true)){save();refresh();syncRewards()}
+          },'quest-delete');
+          remove.setAttribute('aria-label','Delete sidequest from '+nameOf(role));
+          remove.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>';
+          group.append(remove);
+          list.append(group);
         }
       }
       const rodTitle = id => Data.ITEMS[id].name + ' + 5 lures';
@@ -1034,9 +1053,20 @@
         for(const task of state.fieldJobHistory?.[role] || [])
           completed.push({...task,giver:nameOf(role),progress:task.reward});
       }
-      if (completed.length) {
-        list.appendChild(element('strong','thread-caption','Completed'));
-        for (const card of completed) missionCard(list,{...card,completed:true});
+      // Keep delete and other auxiliary actions with their original sidequest.
+      if(!inline){
+        const first=[...list.children].filter(card=>card.classList.contains('reward-ready'));
+        const league=list.querySelector('[data-mission="kanto"]');
+        if(league&&!first.includes(league))first.push(league);
+        const main=[...list.children].filter(card=>card.classList.contains('main-mission')&&!first.includes(card));
+        list.prepend(...first,...main);
+      }
+      const finished=[...list.children].filter(el=>el.classList.contains('mission-complete'));
+      if (completed.length||finished.length) {
+        const history=element('details','eco-fold mission-history');
+        history.append(element('summary','','Completed · '+(completed.length+finished.length)),...finished);
+        for (const card of completed) missionCard(history,{...card,completed:true});
+        list.append(history);
       }
       if (!list.childElementCount) list.appendChild(element('div','thread-bubble','No missions yet.'));
     }
@@ -1087,7 +1117,9 @@
           const anchor = anchors.get(card.dataset.mission);
           if (!anchor) continue;
           if (pending) card.disabled = true;
-          offers.set(anchor,card);
+          const group=card.closest('.quest-with-delete');
+          if(group&&pending)group.querySelector('.quest-delete').disabled=true;
+          offers.set(anchor,group||card);
         }
       }
       for (const msg of all.slice(0, limit).reverse()) {

@@ -34,7 +34,7 @@
     const cache = new Map(), cursors = new Map(), remainingSongs = new WeakMap();
     let stack = [], cues = [], voice, playing, pending, timer, deadline, enabled = false;
     let failed;
-    const immediate = new Set(['oak_intro','evolution','bug_intro','fish_intro','nurse_joy','fossil_maniac','chef','caretaker','oak_field','gym_workout','wild_win','trainer_win']);
+    const immediate = new Set(['evolution','nurse_joy','fossil_maniac','chef','caretaker','oak_field','gym_workout','wild_win','trainer_win']);
     const warming = new Map();
     function rememberAudio(url,data) {
       cache.delete(url);
@@ -145,7 +145,7 @@
         if (job !== pending || !allowed()) return;
         rememberAudio(track.url,data);
         const fade = voice || frame.heard ? .85 : .18;
-        const attack = frame.perEncounter || frame.oneShot || immediate.has(frame.key) ? 0 : fade;
+        const attack = frame.perEncounter || frame.oneShot || immediate.has(frame.key) || frame.key.endsWith('_intro') ? 0 : fade;
         // The opening beat of a battle is always at full gain. Only the outgoing song fades.
         stop(frame.perEncounter ? .08 : frame.oneShot ? .14 : fade);
         voice = audio.play(context, output, frame.oneShot ? {buffer:data.buffer} : data,

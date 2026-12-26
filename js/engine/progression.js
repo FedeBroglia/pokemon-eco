@@ -7,11 +7,11 @@
   };
   // The same allowlist gates the grid and the in-encounter purchase path.
   const stock = {
-    poke_ball: 0, great_ball: 40, ultra_ball: 120,
+    poke_ball: 0, great_ball: 70, ultra_ball: 160,
     razz_berry: 0, pinap_berry: 0, nanab_berry: 0,
-    potion: 'battle', antidote: 20, awakening: 20, paralyze_heal: 20, super_potion: 30,
-    full_heal: 85, revive: 'battle', hyper_potion: 100, max_potion: 160,
-    fishing_lure: 'rod', fishing_lure_pack: 'rod', repel: 0, super_repel: 60, honey_lure: 70
+    potion: 'battle', antidote: 20, awakening: 20, paralyze_heal: 20, super_potion: 40,
+    full_heal: 115, revive: 'battle', hyper_potion: 135, max_potion: 200,
+    fishing_lure: 'rod', fishing_lure_pack: 'rod', repel: 0, super_repel: 85, honey_lure: 100
   };
   const rods = { old_rod: 1, good_rod: 50, super_rod: 100 };
   function caught(save) {
@@ -231,19 +231,44 @@
     if(level<=last) return false;
     const name=mon.nickname||Data.SPECIES_BY_ID[mon.speciesId]?.name;
     if(!name)return false;
-    const news=[];
-    const extra=Object.entries(PokeEco.Ecology.PARTNER_MO_FRIENDSHIP).filter(([move,n])=>
-      level>=n && last<n && PokeEco.Ecology.getPartnerMoStatus(mon,move).canLearn);
-    if(extra.length)news.push(name+' can help twice a day with '+extra.map(([k])=>k.replace('_',' ')).join(', ')+'.');
-    if(last<BOND_BATTLE && level>=BOND_BATTLE)news.push(name+' trusts you enough for a field battle! '+
-      (save.fieldBattles===false?'Switch on Partner field battles in your partner’s summary. ':'')+
-      'Tap your partner outside and choose Battle to challenge a weaker Pokémon you’ve caught before.');
-    if(last<200 && level>=200)news.push('Look how closely '+name+' watches you! You might get a deflected ball back, and field moves have a third use.');
-    if(last<255 && level>=255)news.push(name+' is your best friend! Watch for help collecting supplies, healing and clearing obstacles.');
+    const moves={
+      cut:['Cut','I think '+name+' has been waiting for you to spot a little tree. What a proud little helper!'],
+      flash:['Flash','You know what I love about '+name+'? Even on the darkest path, you’ve got a little light beside you.'],
+      headbutt:['Headbutt','Next time you pass a rustling tree, watch '+name+'. I think someone’s hoping you’ll ask for a little help!'],
+      dig:['Dig','Oh, I can just picture '+name+' finding a treasure and looking up to see if you noticed!'],
+      rock_smash:['Rock Smash','I bet the best part of breaking a rock for '+name+' is seeing you smile when the path is clear.']
+    };
+    const learned=[],tips=[];
+    let greeting;
+    for(const [move,threshold] of Object.entries(PokeEco.Ecology.PARTNER_MO_FRIENDSHIP)){
+      if(!moves[move]||!PokeEco.Ecology.getPartnerMoStatus(mon,move).canLearn)continue;
+      if(last<threshold&&level>=threshold)learned.push(moves[move]);
+    }
+    if(learned.length&&level<200){
+      greeting=learned[0][1];
+      const names=new Intl.ListFormat('en').format(learned.map(([label])=>label));
+      tips.push(name+' can help you with '+names+' twice a day now. Give that sweet partner of yours a berry for me!');
+    }
+    if(last<BOND_BATTLE&&level>=BOND_BATTLE){
+      greeting='Have you noticed how '+name+' looks back at you before taking a brave little step forward? That’s what trust looks like.';
+      tips.push(name+' is ready for a field battle! '+(save.fieldBattles===false?'You can turn on Partner field battles in the Pokémon summary. ':'')+
+        'Try Interact on the map near a weaker Pokémon you’ve caught before. I’ll be cheering for you both!');
+    }
+    if(last<200&&level>=200){
+      greeting='Oh, '+name+' knows your throwing arm so well by now. I wonder how many Poké Balls you two have thrown together!';
+      tips.push('If a wild Pokémon knocks a ball away, '+name+' might bounce it right back for you.'+
+        (Object.keys(moves).some(move=>PokeEco.Ecology.getPartnerMoStatus(mon,move).canLearn)?
+          ' And you can ask for help with each field move three times a day now!':''));
+    }
+    if(last<255&&level>=255){
+      greeting='Remember that little look '+name+' gave you the day we met? I had a feeling you two would be best friends.';
+      tips.push('You’ve taken such good care of '+name+'. Now it’s your turn to be looked after! Watch for little gifts, help with healing, or a path cleared just for you.');
+    }
     mon.caretakerBond=level;
-    if(!news.length)return false;
+    if(!tips.length)return false;
+    const body=tips.pop();
     return addMessage(save,'bond_'+mon.uid+'_'+level,save.contacts?.caretaker||'Traveling Caretaker',
-      'Growing closer',news.join(' '),{contact:'caretaker',attachment:{species:mon.speciesId}});
+      level>=255?'Best friends':'Growing closer',body,{contact:'caretaker',leadReplies:[greeting,...tips],attachment:{species:mon.speciesId}});
   }
   // Invitations may be in transit, typing or unread. Only their original
   // delivery opens a mission; later progress reports never reset it.
@@ -290,10 +315,10 @@
     return true;
   }
   const CONTACT_DELAY_MS=30000;
-  function queueContact(save,id,sender,title,body,extra) {
+  function queueContact(save,id,sender,title,body,extra,delay=CONTACT_DELAY_MS) {
     const pending=save.pendingContacts ||= [];
     invite(save,extra,id);
-    if(!pending.some(m=>m.id===id)) pending.push({id,sender,title,body,extra,due:Date.now()+CONTACT_DELAY_MS});
+    if(!pending.some(m=>m.id===id)) pending.push({id,sender,title,body,extra,due:Date.now()+delay});
   }
   function deliverContacts(save,now=Date.now()) {
     let changed=false;
@@ -352,28 +377,29 @@
   // UI-only snapshots. Never carry a counter across a stage, save or new request.
   function missionCounters(s){
     const rows=new Map();
-    const add=(key,label,n,target)=>{
-      if(target>0)rows.set(key,{label,value:Math.min(n||0,target),target});
+    const add=(key,label,n,target,finish)=>{
+      if(target>0)rows.set(key,{label,value:Math.min(n||0,target),target,finish});
     };
     if(!s?.started||PokeEco.Opening?.guided(s))return rows;
     PokeEco.Journey?.counters(s,add);
     const rod=mission(s,'fisherman');
-    if(s.opening)add('dex_main','Pokédex',rod?.registered??caught(s),Data.SPECIES_LIST.length);
+    if(s.opening)add('dex_main','Pokédex',rod?.registered??caught(s),Data.SPECIES_LIST.length,'Mission complete');
     if(rod&&!waiting(s,rod.id)){
       const log=s.rodLog?.[rod.id];
-      add(rod.id+'_water','Water species',rod.count,rod.need);
-      add(rod.id+'_dex',rod.reward+' · Species',rod.registered,rod.total);
-      add(rod.id+'_hook','Hook Pokémon',log?.landed,rod.chapter[0]);
-      add(rod.id+'_cast','Great or better casts',log?.casts,rod.chapter[1]);
+      const finish=rod.ready?'Mission complete':undefined;
+      add(rod.id+'_water','Water species',rod.count,rod.need,finish);
+      add(rod.id+'_dex',rod.reward+' · Species',rod.registered,rod.total,finish);
+      add(rod.id+'_hook','Hook Pokémon',log?.landed,rod.chapter[0],finish);
+      add(rod.id+'_cast','Great or better casts',log?.casts,rod.chapter[1],finish);
     }
     for(const job of Object.values(s.fieldJobs||{})){
-      if(job&&(!s.opening||job.role==='fossil_maniac')&&!waiting(s,job.id))add(job.id,job.title||job.detail,job.count,job.need);
+      if(job&&(!s.opening||job.role==='fossil_maniac')&&!waiting(s,job.id))add(job.id,job.title||job.detail,job.count,job.need,'Mission step complete');
     }
     for(const m of s.missions?.active||[]){
       if(waiting(s,m.id))continue;
       const stage=PokeEco.Missions.stageOf(m);
       const steps=stage?[stage.step]:PokeEco.Missions.getDefinition(m.id)?.steps||[];
-      for(const t of steps)add(m.id+'_'+t.id,t.label,m.progress?.[t.id],t.target||1);
+      for(const t of steps)add(m.id+'_'+t.id,t.label,m.progress?.[t.id],t.target||1,stage&&!stage.last?'Mission step complete':'Mission complete');
     }
     return rows;
   }
@@ -481,7 +507,7 @@
   // never the amount in the bag or the presence of a message.
   const materials=['linking_cord','leaf_stone','water_stone','fire_stone','thunder_stone','moon_stone','sun_stone','kings_rock','metal_coat','dragon_scale','up_grade','prism_scale','deep_sea_scale','deep_sea_tooth'];
   function researchBalance(s){
-    return s.journey?.count>=1 ? Math.max(0,Math.floor(caught(s)/10)+Math.floor((s.journey.favorsPaid||0)/3)-(s.materialClaims||0)) : 0;
+    return Math.max(0,s.supplyVouchers||0);
   }
   function materialCost(s,source){
     if(!source)return researchBalance(s)>0 ? {qty:0,cash:0}:null;
@@ -496,7 +522,7 @@
     const cost=materialCost(s,source);
     if(!cost||quote?.qty!==cost.qty||quote.cash!==cost.cash||s.pokedollars<cost.cash)return false;
     if(source)s.bag[source]-=cost.qty;
-    else s.materialClaims=(s.materialClaims||0)+1;
+    else s.supplyVouchers--;
     s.pokedollars-=cost.cash;
     addStock(s,target,1);
     return true;

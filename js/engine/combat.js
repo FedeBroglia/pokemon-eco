@@ -619,9 +619,9 @@
     const sp = PokeEco.Data.SPECIES_BY_ID[defeatedMon.speciesId];
     const baseExp = sp?.baseXp || sp?.baseExp || 64;
     const lv = defeatedMon.level || 5;
-    // Gradual relief as the level curve steepens. Unchanged through level 12.
+    // Boost active training without changing saved XP or the level thresholds.
     const training=1+Math.min(1,Math.max(0,lv-12)/40);
-    const wild = Math.max(12, Math.round(baseExp * lv * training / 9.5));
+    const wild = Math.round(1.35 * Math.max(12, Math.round(baseExp * lv * training / 9.5)));
     return isTrainerBattle ? Math.round(wild * 1.5) : wild;
   }
 
@@ -680,6 +680,11 @@
     calcStats: calcStats,
     ensureCombatState: ensureCombatState,
     healPokemonFull: healPokemonFull,
+    wakeDuringCapture(mon,breakout,rng=Math.random){
+      if(mon?.status!=='SLP'||(!breakout&&rng()>=.05))return false;
+      mon.status=null;
+      return true;
+    },
     healPartyFull: healPartyFull,
     applyPassiveHpRegen: applyPassiveHpRegen,
     getTypeEffectiveness: getTypeEffectiveness, trainerLevel, trainerDifficulty, trainerPrize, trainerPenalty, wipePenalty, settleTrainerLoss,

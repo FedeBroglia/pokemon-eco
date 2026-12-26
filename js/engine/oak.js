@@ -8,8 +8,7 @@
     const lines = [];
     const weather = live && Ecology.WEATHER_BOOSTS[env.weather];
     if (weather && !/offline|fallback/i.test(env.weatherSource || '')) {
-      lines.push(weather.label + ' skies and ' + Math.round(env.tempC) + '°C today. Look for ' +
-        weather.types.join(', ') + ' types.');
+      lines.push('Look for ' + weather.types.join(', ') + ' types.');
     }
     if(live){const sky=PokeEco.Meteors?.report(env,now.getTime());if(sky)lines.push(sky);}
     if (live && env.astroEvent === 'Blood Moon') lines.push('A Blood Moon favors Ghost types tonight.');
@@ -19,25 +18,6 @@
     if (live && env.parkDensity) lines.push('There’s extra activity in this green space.');
     if (!lines.length) lines.push('Visit a familiar spot at dusk. Different types come out as the light changes.');
     return lines.join(' ');
-  }
-
-  function ensureBriefing(state, env, live) {
-    if (!state.started) return false;
-    const date = Storage.getTodayKey();
-    const id = 'oak_briefing_' + date;
-    const inbox = state.pokenavInbox;
-    const existing = inbox.find(m => m.id === id);
-    if (existing && (!live || existing.local)) return false;
-    const body = briefing(env, live);
-    if (existing) {
-      Object.assign(existing, { body, local: true });
-    } else {
-      // Replace only yesterday's advice. Keep gifts and research messages intact.
-      state.pokenavInbox = inbox.filter(m => !String(m.id).startsWith('oak_briefing_'));
-      state.pokenavInbox.unshift({ id, date, sender: 'Professor Oak', title: 'Today’s Briefing',
-        body, local: live, read: false });
-    }
-    return true;
   }
 
   // Keep field facts alongside the spawn rules. The topic picker avoids repeats.
@@ -116,11 +96,11 @@
     const who = mon.nickname || Data.SPECIES_BY_ID[mon.speciesId].name;
     const bond = mon.friendship ?? 70;
     if (bond >= 255) return [who + ' keeps looking back to make sure you’re coming along. You two are best friends!', 'Let your partner take the lead sometimes. You might get a little help gathering things on your walks.'];
-    if (bond >= 200) return [who + ' feels right at home with you. That’s a very strong bond.', 'Keep an eye on your partner when a wild Pokémon bats away a Poké Ball. You might get a helping hand!'];
-    if (bond >= 140) return [who + ' perks up at the sound of your voice. I’d say you’re good friends!', 'When you’re out together, try letting your partner take on a familiar Pokémon.'];
-    if (bond >= 70) return [who + ' is starting to trust you. See how close it stays?', 'Open Pokémon from the menu, tap your partner, then choose a Razz, Nanab or Pinap Berry under Partner Care.'];
+    if (bond >= 200) return [who + ' feels right at home with you. I think you’ve become a favorite part of that little one’s day.', 'Keep an eye on your partner when a wild Pokémon bats away a Poké Ball. You might get a helping hand!'];
+    if (bond >= 140) return [who + ' perks up at the sound of your voice. I’d say you’re good friends!', 'If you spot a familiar Pokémon on your walk, let '+who+' try a little field battle. A few words of encouragement go a long way!'];
+    if (bond >= 70) return [who + ' is starting to trust you. See how close it stays?', 'A little picnic might be nice! Pick a Razz, Nanab or Pinap Berry under Partner Care in '+who+'’s summary.'];
     return [who + ' seems a little distant. That’s all right. Give it time.', 'Start with a quiet walk together. When you stop for a rest, offer your partner a berry.'];
   }
 
-  global.PokeEco.Oak = { briefing, ensureBriefing, phenomena, phenomenon, search, recognition, where, friendship };
+  global.PokeEco.Oak = { briefing, phenomena, phenomenon, search, recognition, where, friendship };
 })(window);

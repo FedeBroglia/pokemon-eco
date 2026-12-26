@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="48" height="48" shape-rendering="crispEdges">
+  <title>League emblems</title>
+  <style>g{display:none;stroke:#193344;stroke-linejoin:round;stroke-width:1.45}g:target{display:inline}path.light{stroke:none;fill:#fff;opacity:.68}</style>
+  <g id="gym0" fill="#7f94ae">
+    <path d="M2 16L6 6L14 3L22 14L19 20H5Z"/>
+    <path fill="#b8cbd4" d="M2 16L6 6L14 3L11 11Z"/>
+    <path fill="#4b6479" d="M11 11L17 15L22 14L19 20H5Z"/>
+    <path class="light" d="M6 8L12 5L8 10H6Z"/>
+  </g>
+  <g id="gym1" fill="#299cdb">
+    <path d="M2 13L6 9L10 4L17 3L21 6L16 7L14 11L18 14H22L19 19L14 21H7L2 17Z"/>
+    <path fill="#93f2fe" d="M2 13L6 9L10 4L17 3L21 6L16 7L13 11L8 10Z"/>
+    <path class="light" d="M5 15H8L11 18H17L14 19H8Z"/>
+  </g>
+  <g id="gym2" fill="#fbac26">
+    <path d="M8 2H20L14 9H21L6 22L10 14H3Z"/>
+    <path class="light" d="M10 4H16L10 10H7Z"/>
+  </g>
+  <g id="gym3" fill="#48b66a">
+    <path d="M3 20L5 15L5 9L11 5L21 2L20 12L15 18L9 19Z"/>
+    <path fill="#bbdb4e" d="M3 20L17 7L13 13H17L13 17Z"/>
+    <path class="light" d="M7 10L12 7L8 12H7Z"/>
+  </g>
+  <g id="gym4" fill="#a864ce">
+    <path d="M2 5L8 9L12 3L16 9L22 5L19 16L12 22L5 16Z"/>
+    <path fill="#e6b1ff" d="M5 11L10 13L8 16ZM19 11L14 13L16 16Z"/>
+    <path fill="#603e86" d="M11 17H13L12 20Z"/>
+  </g>
+  <g id="gym5" fill="#ec619f">
+    <path d="M1 12L6 6L12 4L18 6L23 12L18 18L12 20L6 18Z"/>
+    <path fill="#7b45b0" d="M7 12L12 5L17 12L12 19Z"/>
+    <path class="light" d="M10 11L12 8L14 11L12 14Z"/>
+  </g>
+  <g id="gym6" fill="#ef5536">
+    <path d="M4 17V9L8 12L11 2L16 9L19 7L21 15L17 21H8Z"/>
+    <path fill="#ffd657" d="M8 17L13 10L16 17L14 21H10Z"/>
+  </g>
+  <g id="gym7" fill="#ca8049">
+    <path d="M2 7L12 2L22 7L12 12Z"/>
+    <path fill="#f5bd68" d="M2 7L12 12L22 7V12L12 17L2 12Z"/>
+    <path fill="#ae5940" d="M2 12L12 17L22 12V17L12 22L2 17Z"/>
+    <path class="light" d="M5 7L12 4L14 5L8 8Z"/>
+  </g>
+</svg>

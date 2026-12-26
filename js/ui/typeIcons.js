@@ -8,6 +8,12 @@
   const mention = new RegExp('\\b('+all+')(?=(?:(?:, | and | or | / )(?:'+all+'))*(?:-| )(?:types?|species|Pokémon)\\b)', 'g');
 
   function icon(name) {
+    if(name==='Fairy'){
+      // The supplied type sheet predates Fairy.
+      const tag=document.createElement('span');
+      tag.className='type-fairy-label';tag.textContent=name;
+      return tag;
+    }
     if (!supported.has(name)) return document.createTextNode(name);
     const image = document.createElement('img');
     image.className = 'type-icon';

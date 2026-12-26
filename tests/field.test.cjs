@@ -256,20 +256,12 @@ test('bracelet charges only elapsed time, caps long sessions and rolls over at l
   assert.equal(idle.braceletAttempts({claimedMs:1800000}) + idle.braceletAttempts({braceletPriorMs:1800000, claimedMs:5400000}), 18);
 });
 
-test('Oak keeps one briefing on repeated visits and leaves rewards untouched', () => {
-  const save = PokeEco.Storage.createDefaultSave();
-  save.started = true;
-  save.pokenavInbox.push({id:'gift', reward:true}, {id:'oak_briefing_previous'});
-  const oak = PokeEco.Oak;
-  assert.ok(oak.ensureBriefing(save, {}, false));
-  save.pokenavInbox[0].read = true;
-  const env = {weather:'rain', tempC:14, parkDensity:true};
-  assert.ok(oak.ensureBriefing(save, env, true));
-  assert.ok(!oak.ensureBriefing(save, env, true));
-  assert.equal(save.pokenavInbox.length, 2);
-  assert.ok(save.pokenavInbox[0].read);
-  assert.match(save.pokenavInbox[0].body, /Water/);
-  assert.ok(save.pokenavInbox[1].reward);
+test('Radar can refresh the briefing without any daily mail or changes to rewards', () => {
+  const oak=PokeEco.Oak;
+  assert.equal(oak.ensureBriefing,undefined);
+  const env={weather:'rain',tempC:14,parkDensity:true};
+  assert.match(oak.briefing(env,true),/Water/);
+  assert.match(oak.briefing({...env,weather:'clear'},true),/Fire/);
   for (const sp of Data.SPECIES_LIST) assert.ok(oak.where(sp, []).join(' ').includes(sp.name));
   assert.match(oak.where(Data.SPECIES_BY_ID[129], [{species:{id:129},percent:1}])[0], /good spot/);
 });
@@ -314,7 +306,7 @@ test('Mart milestones use registered species, regardless of duplicates, seen ent
 });
 
 test('Premier Balls are one per ten regular balls per order, with no invalid charges', () => {
-  const save = dexSave(60);
+  const save = dexSave(70);
   for (const qty of [0, 1.5, -1, NaN, 100]) assert.equal(Progression.purchase(save, 'poke_ball', qty), null);
   assert.equal(Progression.purchase(save, 'poke_ball', 9).bonus, 0);
   assert.equal(Progression.purchase(save, 'poke_ball', 21).bonus, 2);
@@ -407,7 +399,7 @@ test('Oak pays once per unlock across repeat catches, catch-up, inbox cleanup an
   register(20, true); register(20, true);
   assert.equal(save.bag.antidote, 1);
   assert.equal(save.pokenavInbox.filter(m => m.id === 'gift_antidote').length, 1);
-  const old = dexSave(160);
+  const old = dexSave(200);
   const lures = old.bag.fishing_lure;
   assert.ok(Progression.sync(old));
   assert.equal(old.bag.fishing_lure, lures);
@@ -772,9 +764,9 @@ test('paralysis rolls one small-ring hold and Ice Beam freezes non-Ice targets',
   } finally {Math.random=rand;}
 });
 
-test('All opens with Field Gear first and Full Heal needs 85 entries',()=>{
+test('All opens with Field Gear first and Full Heal needs 115 entries',()=>{
   assert.deepEqual(Object.keys(PokeEco.Progression.pockets).slice(0,2),['all','field']);
-  for (const n of [10,40,84,85]) assert.equal(PokeEco.Progression.canBuy(dexSave(n),'full_heal'), n>=85);
+  for (const n of [10,40,85,114,115]) assert.equal(PokeEco.Progression.canBuy(dexSave(n),'full_heal'), n>=115);
 });
 test('season peaks switch hemispheres and blend continuously across calendar boundaries',()=>{
   const blend=(lat,day)=>Ecology.seasonBlend({lat,utcOffsetSec:0},new Date(day));
@@ -849,12 +841,12 @@ test('moves never auto-replace a full set, preserve benched PP, and survive relo
   Combat.healPokemonFull(mon);
   assert.equal(mon.moves[3].pp,mon.moves[3].maxPp);
 });
-test('legacy IV fields are inert and Honey Lure unlocks at 70',()=>{
+test('legacy IV fields are inert and Honey Lure unlocks at 100',()=>{
   const mon={speciesId:25,level:80};
   assert.deepEqual(Combat.calcStats(mon),Combat.calcStats({...mon,ivs:{hp:31,atk:1,def:31}}));
   const p=PokeEco.Progression;
-  for(const n of [15,30,39,40,60,69,70,71]) assert.equal(p.canBuy(dexSave(n),'honey_lure'),n>=70);
-  const s=dexSave(70);
+  for(const n of [15,30,39,40,60,69,70,99,100]) assert.equal(p.canBuy(dexSave(n),'honey_lure'),n>=100);
+  const s=dexSave(100);
   p.sync(s);
   p.sync(s);
   assert.equal(s.pokenavInbox.filter(m=>m.attachments?.some(a=>a.item==='honey_lure')).length,1);

@@ -6,7 +6,11 @@
     g.steps.filter(s=>s.kind==='trainer').map(s=>[s.opponent,s.team]),g.steps.at(-1).team.map(t=>[t.species])]);
   const roles=pools.map(p=>p.id.replace('gym','leader_'));
   const id='kanto', sideRoles=roles;
-  const message=(s,key,who,subject,body,extra)=>P.Progression.addMessage(s,key,who,subject,body,extra);
+  const responseDelay=3000;
+  function message(s,key,who,subject,body,extra,delayed=false){
+    if(!delayed)return P.Progression.addMessage(s,key,who,subject,body,extra);
+    P.Progression.queueContact(s,key,who,subject,body,extra,responseDelay);
+  }
   const waiting=(s,key=id)=>P.Progression.waiting(s,key);
   const taskText={
     win:'Win a wild or Trainer battle',wild:'Defeat wild Pokémon',typed:'Catch {c} Pokémon',effective:'Land super effective hits',
@@ -36,7 +40,7 @@
   function ready(s,j){
     return isGoal(j)&&!waiting(s)&&goals(j).length>0&&goals(j).every(t=>total(s,j,t)>=t.count);
   }
-  function assign(s,phase,step=-1){
+  function assign(s,phase,step=-1,delayed=false){
     const j=init(s);
     Object.assign(j,{phase,step,stats:{},seen:[],practice:0,roadSpecies:[],alerted:false});
     if(phase==='visit'){s.opening.leaderAt=s.opening.field;return}
@@ -46,7 +50,7 @@
       const left=P.Data.SPECIES_LIST.filter(sp=>!s.pokedex[sp.id]?.caught&&!P.FieldRules.reserved(sp.id)&&!P.FieldRules.paused(sp.id));
       j.useDistinct=left.length<entry.goals.find(t=>t.type==='dex').count;
     }
-    message(s,'league_'+key(j),sender,title+' · '+entry.title,lines.pop(),{contact:'reports',leadReplies:lines,assignment:id,starts:id});
+    message(s,'league_'+key(j),sender,title+' · '+entry.title,lines.pop(),{contact:'reports',leadReplies:lines,assignment:id,starts:id},delayed);
   }
   function migrate(s){
     if(!s?.started||!s.opening)return;
@@ -81,16 +85,18 @@
     for(const g of r.items)s.bag[g.item]=(s.bag[g.item]||0)+g.qty;
     return '₽'+r.cash+r.items.map(g=>' · '+g.qty+' × '+P.Data.ITEMS[g.item].name).join('');
   }
-  function pay(s,j,body){
+  function pay(s,j,body,delayed=false){
     const entry=task(j),items=entry.reward.items;
     const prize=reward(s,entry.reward);
     message(s,'league_paid_'+key(j),sender,entry.title,body+'\nReceived '+prize+'.',
-      {contact:'reports',attachments:items.map(x=>({...x,gift:true}))});
+      {contact:'reports',attachments:items.map(x=>({...x,gift:true}))},delayed);
     return prize;
   }
   function advance(s,expected){
     const j=init(s);
     if(key(j)!==expected||!ready(s,j))return false;
+    // If the player already pressed Next, don't send a stale prompt.
+    if(s.pendingContacts)s.pendingContacts=s.pendingContacts.filter(m=>m.id!=='league_ready_'+expected);
     pay(s,j,task(j).done||'Your field checklist is complete. Look for '+gyms[j.count].name+' nearby.');
     if(j.phase==='task')assign(s,'task',j.step+1);
     else assign(s,'visit');
@@ -113,24 +119,23 @@
     if(!actual||actual.intro||actual.id!==match?.id)return '';
     const g=gyms[j.count],entry=task(j);
     if(!actual.final){
-      pay(s,j,'You beat '+actual.name+'!');
-      assign(s,'task',j.step+1);
+      pay(s,j,'You beat '+actual.name+'!',true);
+      assign(s,'task',j.step+1,true);
     }else{
       const role='leader_'+j.count;
       s.contacts[role]=g.name;
       j.history.push({collection:'kanto',name:g.name,badge:g.badge,date:P.Storage.getTodayKey(),team:s.party.map(m=>({id:m.speciesId,level:m.level}))});
-      pay(s,j,g.badge+' Badge earned! Wild Pokémon can now reach Lv. '+g.cap+'.');
-      if(j.count===0)message(s,'oak_materials','Professor Oak','Evolution research',
-        'Every ten species you register or three side quests you finish earn you an evolution supply of your choice. Ask me about evolution supplies here. I can exchange spare materials, too!',{contact:'oak'});
+      pay(s,j,g.badge+' Badge earned! Wild Pokémon can now reach Lv. '+g.cap+'.',true);
+      P.Combat.healPartyFull(s.party);
       j.count++;j.seconds=0;
-      message(s,'badge_'+g.badge,g.name,g.badge+' Badge',entry.done.split('\n').at(-1),{contact:role});
+      message(s,'badge_'+g.badge,g.name,g.badge+' Badge',entry.done.split('\n').at(-1),{contact:role},true);
       if(j.count===gyms.length){
         j.masterAward=true;
         assign(s,'done');
-        message(s,'kanto_complete',sender,title,finish.replaceAll('[Name]',s.trainerName||'Trainer'),{contact:'reports',assignment:id});
-      }else assign(s,'road');
+        message(s,'kanto_complete',sender,title,finish.replaceAll('[Name]',s.trainerName||'Trainer'),{contact:'reports',assignment:id},true);
+      }else assign(s,'road',-1,true);
     }
-    return entry.done;
+    return entry.done+(actual.final?'\nI’ve healed your team. You’re ready for the road ahead!':'');
   }
   function view(s){
     const j=init(s), card={id,giver:sender+' · Main mission',title,key:key(j)};
@@ -266,7 +271,7 @@
   function counters(s,add){
     const j=s.journey;
     if(j?.version!==6)return;
-    add('badges','Kanto Badges',j.count,gyms.length);
+    add('badges','Kanto Badges',j.count,gyms.length,'League complete');
     if(j.phase==='task'){
       const gym=gyms[j.count], trainers=gym.steps.filter(t=>t.kind==='trainer');
       // Trainee wins move straight to another step, before that step is read.
@@ -275,23 +280,24 @@
     }
     if(isGoal(j)&&!waiting(s)){
       const prefix=key(j)+'_';
+      const finish=j.alerted?'League step complete':undefined;
       for(const t of goals(j)){
         const value=total(s,j,t);
         if(t.alternative){
           const a=t.alternative;
-          if(value<t.count||j.practice>=a.count)add(prefix+'alt',a.label,j.practice,a.count);
+          if(value<t.count||j.practice>=a.count)add(prefix+'alt',a.label,j.practice,a.count,finish);
           if(j.practice>=a.count)continue;
         }
         if(t.type==='dex'&&!j.useDistinct&&j.phase==='road'){
           const distinct=j.roadSpecies?.length||0;
-          if(value<t.count||distinct>=roadTarget(j))add(prefix+'different','Catch different species',distinct,roadTarget(j));
+          if(value<t.count||distinct>=roadTarget(j))add(prefix+'different','Catch different species',distinct,roadTarget(j),finish);
           if(distinct>=roadTarget(j))continue;
         }
-        add(prefix+t.type,t.type==='dex'&&j.useDistinct?'Different catches':describe(t),value,t.count);
+        add(prefix+t.type,t.type==='dex'&&j.useDistinct?'Different catches':describe(t),value,t.count,finish);
       }
     }
     for(const q of Object.values(j.requests||{})){
-      if(!waiting(s,q.id))add(q.id,describe(q.goal),q.stats[q.goal.type],q.goal.count);
+      if(!waiting(s,q.id))add(q.id,describe(q.goal),q.stats[q.goal.type],q.goal.count,'Sidequest complete');
     }
   }
   function record(s,event,p={}){
@@ -304,7 +310,7 @@
       if(ready(s,j)){
         if(task(j).goal?.type==='trained')j.stats.trained=task(j).goal.count;
         j.alerted=true;
-        message(s,'league_ready_'+key(j),sender,title,'Objective complete! Tap Next to collect your reward and continue.',{contact:'reports',assignment:id});
+        message(s,'league_ready_'+key(j),sender,title,'Objective complete! Tap Next to collect your reward and continue.',{contact:'reports',assignment:id},true);
       }
     }
     P.onMissionEvent?.(s);
@@ -358,12 +364,14 @@
     delete j.requests[role];
     if(s.missionMail)delete s.missionMail[token];
     if(!discard){
-      const prize=reward(s,q.reward);
+      j.favorsPaid=(j.favorsPaid||0)+1;
+      const supply=j.favorsPaid%3===0;
+      if(supply)s.supplyVouchers=(s.supplyVouchers||0)+1;
+      const prize=reward(s,q.reward)+(supply?' · Choose an evolution item in Missions':'');
       message(s,token+'_paid',s.contacts[role],'Thank you!',q.thanks+'\nReceived '+prize+'.',{contact:role,attachments:q.reward.items,completed:token});
       const log=(s.fieldJobHistory??={})[role]??=[];
       log.unshift({id:token,title:'Sidequest',detail:describe(q.goal)+' × '+q.goal.count,reward:prize});
       if(log.length>30)log.pop();
-      j.favorsPaid=(j.favorsPaid||0)+1;
       if(role==='bug_catcher') s.bugSurveyPage=(s.bugSurveyPage||0)+1;
     }
     return true;
@@ -413,7 +421,7 @@
     return false;
   }
   // More regions and Elite Four honors can add a collection without changing Kanto level caps.
-  const collections=[{id:'kanto',label:'Kanto Badges',slots:leaders.map(([leader,badge])=>({leader,badge}))}];
+  const collections=[{id:'kanto',label:'Kanto Badges',slots:leaders.map(([leader,badge],i)=>({leader,badge,icon:'assets/field/league-emblems.svg#gym'+i}))}];
   function honors(s){
     const j=s.journey||{};
     return collections.map(c=>({...c,slots:c.slots.map((slot,i)=>{

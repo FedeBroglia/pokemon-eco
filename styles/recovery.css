@@ -302,7 +302,7 @@ img.visitor-sign{top:1px}
 #encounter-box #enc-stage .enc-hud-top {align-items:center;flex-wrap:wrap;gap:2px 6px}
 .enc-name-group {display:inline-flex;align-items:center;gap:4px;min-width:0}
 #enc-hud-owned {flex:none;width:18px;height:18px;image-rendering:pixelated}
-#enc-hud-owned[hidden],#mission-update[hidden] {display:none!important}
+#enc-hud-owned[hidden] {display:none!important}
 #enc-stage #bat-foe-hp-wrap {min-width:0}
 #enc-stage #battle-top-controls {
   grid-area:1/2;justify-content:flex-start;align-items:start;padding:0;min-width:0;
@@ -315,20 +315,36 @@ body:has(#btn-global-back-to-play:not([hidden])) #enc-stage #battle-top-controls
 @media(max-width:520px){
   #encounter-box:not(.guided-catch) #enc-stage .enc-top-bar {grid-template-columns:minmax(0,min(262px,100% - 148px)) minmax(0,1fr)}
   #enc-stage #battle-top-controls {flex-flow:column;align-items:stretch;gap:4px}
-  #enc-stage #battle-header-badge {order:1;font-size:13px;padding:4px 5px;text-align:center}
   body.dev-mode:has(#btn-global-back-to-play:not([hidden])) #enc-stage #battle-top-controls {margin:44px 0 0}
   #encounter-box #enc-stage .enc-wild-hud.pogo-hud {padding:6px 8px}
 }
-#mission-update {
-  position:fixed;top:calc(env(safe-area-inset-top,0px) + 82px);left:50%;transform:translateX(-50%);
-  z-index:100100;pointer-events:none;width:min(305px,88vw);box-sizing:border-box;
-  background:#fffaeb;color:#173b46;border:2px solid #173b46;box-shadow:0 3px #173b4650;
-  padding:8px 12px;border-radius:10px;font-size:17px;line-height:1.1;
+/* Shared notification lane. Only the active notification accepts taps. */
+#toast-stack {z-index:100100;width:min(324px,calc(100vw - 66px));max-width:90vw}
+#toast-stack .toast-msg {box-sizing:border-box;gap:6px;overflow-wrap:anywhere}
+#toast-stack .toast-body-text {flex:1;min-width:0}
+#toast-stack .toast-msg:is(.toast-progress,.toast-accomplished) {
+  border-image:none;border:2px solid #215478;border-radius:8px;padding:7px 10px;
+  color:#163f64;background:#e5f5ff;box-shadow:0 3px #0c2b4240;
 }
-body:has(#encounter-box:not([hidden])) #mission-update {top:calc(env(safe-area-inset-top,0px) + 142px)}
-#mission-update strong {color:#116445}
-#mission-update div {display:flex;gap:6px;justify-content:space-between;margin-top:3px}
-#mission-update span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#toast-stack .toast-msg.toast-accomplished {background:#156144;color:white;border-color:#0d432f}
+#toast-stack .toast-body-text strong {display:block;font-size:17px;line-height:1.1;margin-bottom:3px}
+#toast-stack .toast-accomplished strong {color:#ffed9f}
+#toast-stack .toast-accomplished .toast-close-btn {color:white;background:transparent}
+#toast-stack .location-signboard {
+  position:static;transform:none;min-width:0;max-width:100%;pointer-events:auto;
+  cursor:pointer;box-sizing:border-box;animation:toastSlideIn .2s ease-out;
+}
+#toast-stack .track-row {min-width:0}
+#toast-stack #song-name {min-width:0;white-space:normal;overflow-wrap:anywhere}
+.xp-track {
+  display:block;width:100%;height:6px;box-sizing:border-box;appearance:none;
+  border:1px solid #163e59;border-radius:4px;overflow:hidden;
+  background:#dee7e8;accent-color:#159bfb;grid-column:1/-1;
+}
+.xp-track::-webkit-progress-bar {background:#dee7e8}
+.xp-track::-webkit-progress-value {background:#159bfb}
+.xp-track::-moz-progress-bar {background:#159bfb}
+#bat-ply-xp {grid-row:4;margin:3px 0}
 #trainer-rescue[open] {
   position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;
   display:grid;place-content:center;gap:12px;border:none;margin:0;box-sizing:border-box;

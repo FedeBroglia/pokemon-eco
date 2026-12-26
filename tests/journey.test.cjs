@@ -17,7 +17,7 @@ function trainer(){
   s.party=[E.createStarterPokemon(1,{})];s.partnerUid=s.party[0].uid;
   return s;
 }
-  function receive(s){for(const m of s.pokenavInbox)if(m.starts)P.openMission(s,m);}
+  function receive(s){P.deliverContacts(s,Date.now()+3100);for(const m of s.pokenavInbox)if(m.starts)P.openMission(s,m);}
 const O=PokeEco.Opening;
 function minutes(s,n){ for(let i=0;i<n*30;i++)J.tick(s,2,()=>.999); }
 function invitation(){
@@ -60,7 +60,16 @@ test('Full Kanto League, 8 badges, 16 trainees, 7 fresh checklists, read gates a
           assert(Data.SPECIES_BY_ID[m[0]]);
           assert.equal(Combat.trainerLevel([{level:10},{level:20}],role,n,match.bonus),17+idx+(i===1?0:i===3?1:3)+Math.min(n,2));
         }
-        assert(J.win(s,match));assert(!J.win(s,match));continue;
+        s.party[0].hp=1;s.party[0].status='PAR';
+        const paidBefore=s.pokedollars;
+        assert(J.win(s,match));assert(!J.win(s,match));
+        if(match.final){
+          assert(s.party[0].hp>1);assert(!s.party[0].status);
+          assert(s.pokedollars>paidBefore);
+        }else assert.equal(s.party[0].hp,1);
+        assert(s.pendingContacts.some(m=>m.id.startsWith('league_paid_')&&m.due>Date.now()+1000));
+        assert(!s.pokenavInbox.some(m=>m.id==='oak_materials'));
+        continue;
       }
       const {type,count,condition}=step.goal;
       if(type==='quiz'){
@@ -232,7 +241,7 @@ test('nest sample is repeatable, spaced and only interrupted by visibility or ex
   const s=trainer();s.bag.razz_berry=1;
   N.discover(s,spots,'2026-12-22',0);
   const n=s.nestHistory[spots[0].id],qty=n.left;
-  assert(qty>=8&&qty<=12);
+  assert(qty>=16&&qty<=22);
   assert(!N.tick(n,1,5000,true,()=>true));assert(N.feed(s,n,'razz_berry',1));assert(!N.feed(s,n,'razz_berry',1));
   assert(!N.tick(n,2,3000,false,()=>true));assert.equal(n.delay,1500);
   assert(!N.tick(n,4000,3000,true,()=>false));assert.equal(n.left,qty);
@@ -756,22 +765,29 @@ test('Farewell supplies are unique and a wiped team with balls still gets medica
   assert(P.fieldAid(s));assert.equal(s.opening.nurse,'intro');assert(!P.fieldAid(s));
   assert.equal(s.bag.poke_ball,18);
 });
-test('Research payouts survive saves, paid trades protect the last specimen and reject stale quotes',()=>{
+test('Sidequest supply choices survive saves, paid trades protect the last specimen and reject stale quotes',()=>{
   let s=invitation();s.bag={leaf_stone:3};s.pokedollars=4000;
   for(let i=1;i<=10;i++)s.pokedex[i]={caught:true};
-  const available=Math.floor(P.caught(s)/10);
-  assert.equal(P.researchBalance(s),0);
-  s.journey.count=1;assert.equal(P.researchBalance(s),available);
+  s.journey.count=1;assert.equal(P.researchBalance(s),0);
+  for(let i=1;i<=3;i++){
+    const q={id:'test_'+i,goal:{type:'wild',count:3},done:true,thanks:'Good job!',reward:{cash:50,items:[]}};
+    s.journey.requests.bug_catcher=q;
+    assert(J.resolve(s,'bug_catcher',q.id));
+    assert(!J.resolve(s,'bug_catcher',q.id));
+    assert.equal(P.researchBalance(s),i===3?1:0);
+  }
+  assert.equal(s.pokedollars,4150);
+  s=JSON.parse(JSON.stringify(s));assert.equal(P.researchBalance(s),1);
   assert(P.exchangeMaterial(s,'linking_cord','',P.materialCost(s,'')));
-  s=JSON.parse(JSON.stringify(s));assert.equal(P.researchBalance(s),available-1);
+  s=JSON.parse(JSON.stringify(s));assert.equal(P.researchBalance(s),0);
   assert(P.exchangeMaterial(s,'fire_stone','leaf_stone',P.materialCost(s,'leaf_stone')));
-  assert.equal(s.bag.leaf_stone,1);assert.equal(s.pokedollars,4000);
+  assert.equal(s.bag.leaf_stone,1);assert.equal(s.pokedollars,4150);
   s.bag.leaf_stone++;assert.equal(P.materialCost(s,'leaf_stone'),null);
   s.journey.count=4;const quote=P.materialCost(s,'leaf_stone');
   assert(P.exchangeMaterial(s,'moon_stone','leaf_stone',quote));
   assert(!P.exchangeMaterial(s,'moon_stone','leaf_stone',quote));
-  assert.equal(s.pokedollars,1000);assert.equal(s.bag.leaf_stone,1);
-  s.journey.favorsPaid=3;assert.equal(P.researchBalance(s),available);
+  assert.equal(s.pokedollars,1150);assert.equal(s.bag.leaf_stone,1);
+  assert.equal(P.researchBalance(s),0);
 });
 test('Three simultaneous Care Centre stays have separate offers and only one offer per stay',()=>{
   const s=invitation();s.journey.count=5;
@@ -931,10 +947,69 @@ test('progress popups count real gains, including alternatives, without creditin
 
 test('nest cadence stays within bounds and failed releases keep the remaining stock',()=>{
   const n={active:true,left:10,delay:40000,expires:7200000};
-  assert(!N.tick(n,17000,17000,true,()=>true));
+  assert(!N.tick(n,7000,7000,true,()=>true));
   assert(!N.tick(n,18000,1000,true,()=>false));
   assert.equal(n.left,10);
   assert(N.tick(n,19000,1000,true,()=>true));
-  assert(n.delay>=12000&&n.delay<=18000);
+  assert(n.delay>=5000&&n.delay<=8000);
   assert.equal(n.left,9);
+});
+
+test('Caretaker celebrates the individual partner before the benefit and keeps one mail per milestone',()=>{
+  const s=trainer(),m=s.party[0];
+  s.friendshipIntroduced=true;s.contacts.caretaker='Mia';m.nickname='Pip';
+  for(const [level,description] of [[80,/Cut/],[140,/field battle/],[200,/bounce/],[255,/gifts/]]){
+    m.friendship=level;
+    assert(P.friendshipNews(s,m));
+    const msg=s.pokenavInbox[0];
+    assert.equal(msg.contact,'caretaker');assert.equal(msg.sender,'Mia');
+    assert(msg.leadReplies[0].includes('Pip'));
+    assert.match(msg.body,description);
+    assert(!P.friendshipNews(s,m));
+  }
+  assert.match(s.pokenavInbox[0].leadReplies[0],/best friends/);
+});
+test('league starts after two minutes of free field time and waits for the invitation to be read',()=>{
+  const s=trainer();O.attach(s,true);
+  s.opening.stage='bird';
+  for(let i=0;i<70;i++)O.tick(s,2);
+  assert.equal(s.journey.seconds,0);
+  s.opening.stage='free';
+  for(let i=0;i<59;i++)O.tick(s,2);
+  assert.equal(s.journey.phase,'waiting');
+  O.tick(s,2);assert.equal(s.journey.phase,'start');
+  J.record(s,'wild');assert(!J.view(s).ready);
+  receive(s);
+  const old=P.missionCounters(s);
+  J.record(s,'wild');assert(J.view(s).ready);
+  assert.equal(P.missionGains(old,P.missionCounters(s))[0][1].finish,'League step complete');
+});
+
+test('a full nest rotates older visitors and runs dry while the player stands still',()=>{
+  for(const rng of [()=>0,()=>.9999]){
+    const n={id:'a',left:22,expires:5000},save=trainer();save.bag.razz_berry=1;
+    assert(N.feed(save,n,'razz_berry',0));
+    const field=Array.from({length:5},()=>({encounter:{},createdAt:0}));
+    let releases=0;
+    for(let now=1500;now<=180000;now+=1500){
+      N.tick(n,now,1500,true,()=>{
+        const slot=N.room(n.id,field,5,now);
+        if(!slot.available)return false;
+        if(slot.replace){
+          assert(now-slot.replace.createdAt>=30000);
+          assert(!slot.replace.encounter.shiny);
+          field.splice(field.indexOf(slot.replace),1);
+        }
+        field.push({encounter:{nestId:n.id,shiny:!releases},createdAt:now});
+        releases++;
+        return true;
+      },rng);
+      if(now===4500)assert.equal(releases,3);
+      assert(field.length<=11);
+    }
+    assert.equal(releases,22);
+    assert.equal(n.left,0);
+    assert.equal(field.filter(s=>!s.encounter.nestId).length,5);
+    assert(field.some(s=>s.encounter.shiny));
+  }
 });

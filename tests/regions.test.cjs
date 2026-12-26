@@ -232,14 +232,14 @@ test('new eggs favor babies without changing the three hatch timers', t => {
 test('species yields, trainer bonus, level bars and catch rewards',()=>{
   for(const sp of Data.SPECIES_LIST) {
     const target={speciesId:sp.id,level:20};
-    const expected=Math.round(sp.baseXp*20/9.5*1.2);
+    const expected=Math.round(1.35*Math.round(sp.baseXp*20/9.5*1.2));
     assert.equal(Combat.calculateVictoryXp(target,false),expected,sp.name);
     assert.equal(Combat.calculateVictoryXp(target,true),Math.round(expected*1.5),sp.name);
   }
   for(let l=1;l<100;l++) assert.equal(Ecology.xpForNextLevel(l),2*((l+1)**3-l**3));
   const gain=(level,options)=>Ecology.awardSharedCatchXp([],{level,speciesId:19},null,options).gained;
-  assert.deepEqual([20,40,60,100].map(l=>gain(l)),[23,32,62,122]);
-  assert.equal(gain(60,{firstThrow:true,isNew:true,throwGrade:'EXCELLENT'}),112);
+  assert.deepEqual([20,40,60,100].map(l=>gain(l)),[31,43,84,165]);
+  assert.equal(gain(60,{firstThrow:true,isNew:true,throwGrade:'EXCELLENT'}),151);
 });
 test('legacy XP moves once, retaining levels, owned Kecleon, daycare and delayed messages',()=>{
   const old=global.localStorage;

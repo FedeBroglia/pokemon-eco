@@ -4566,37 +4566,18 @@ body.has-universal-back .header-top {
   width: 98px;
   height: 108px;
 }
-.wild-carried-ball {
-  z-index: 0;
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  width: 24px;
-  height: auto;
-  pointer-events: auto;
-  cursor: pointer;
-  image-rendering: pixelated;
-  transform-origin: left bottom;
-  transform: scale(calc(var(--map-zoom-scale, 1) * var(--perspective, 1))) translate(calc(-12px + var(--trail-x, 0px)), calc(-8px + var(--trail-y, -9px)));
-
+.wild-loot-bubble {
+  position:absolute;left:50%;bottom:65px;transform:translateX(-50%);
+  display:grid;place-items:center;width:36px;height:32px;pointer-events:none;
+  border:3px solid #24384d;border-radius:10px;background:#fffcef;z-index:7;
 }
-.wild-carried-ball.airborne {
-  transform: scale(calc(var(--map-zoom-scale, 1) * var(--perspective, 1))) translate(-12px,-52px);
+.wild-loot-bubble::after {
+  content:"";position:absolute;bottom:-7px;width:9px;height:9px;background:inherit;
+  border-right:3px solid #24384d;border-bottom:3px solid #24384d;transform:rotate(45deg);
 }
-.enc-guarded-ball {
-  position: absolute;
-  left: calc(50% + 56px);
-  top: calc(56% + 4px);
-  width: 34px;
-  height: 34px;
-  image-rendering: pixelated;
-  pointer-events: none;
-  z-index: 6;
-
-}
-.enc-guarded-ball[hidden] {
-  display: none !important;
-}
+.wild-loot-bubble img {width:25px;height:25px;image-rendering:pixelated}
+.wild-sprite-pin:has(:is(.wild-alert,.wild-zzz):not([hidden])) .wild-loot-bubble {margin-left:-32px}
+.field-encounter .wild-loot-bubble {display:none}
 
 /* Hybrid Storage Grouping, Starter Tag, Favorite Star & Prof. Oak Transfer Bar */
 .box-toolbar {
@@ -4796,15 +4777,7 @@ body.dev-mode .pokenav-nearby-pill {
   gap: 8px;
   z-index: 4;
 }
-.battle-header-badge {
-  background: rgba(15, 23, 42, 0.78);
-  color: #ffffff;
-  border: 2px solid rgba(255, 255, 255, 0.7);
-  border-radius: 999px;
-  padding: 4px 12px;
-  font-size: 14px;
-  font-weight: 700;
-}
+
 .battle-row {
   display: flex;
   align-items: center;

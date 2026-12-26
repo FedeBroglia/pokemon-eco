@@ -423,7 +423,7 @@
           place();
         }
         map.on('resize',s.resize);
-        document.getElementById('toast-stack')?.replaceChildren();
+        window.PokeEco.notices?.pump();
         document.body.classList.add('field-encounter');
         if (!reduced() && !fishing && !s.tufts) {
           const types=target.encounter?.species?.types || [];

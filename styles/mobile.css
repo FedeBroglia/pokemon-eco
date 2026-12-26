@@ -104,7 +104,7 @@ main:not(.play-screen) { padding: 12px; margin: auto; max-width: 1080px; }
 /* Keep touch targets clear of the map and keyboard. */
 body:not(.dev-mode) .maplibregl-ctrl-top-right,
 body.has-universal-back .maplibregl-ctrl-top-right,
-.awaiting-location #play-tools-drawer :is([data-dev-only], .play-menu-stack > :not(#btn-audio-menu), #btn-toggle-area-info) { display: none !important; }
+.awaiting-location #play-tools-drawer :is([data-dev-only],#btn-relock-gps) { display: none !important; }
 #box-grid > .help-text, #party-grid > .help-text { grid-column: 1 / -1; }
 #play-tools-drawer, #area-info-popup, .storage-layout > .panel { border-radius: 20px !important; }
 #area-info-popup .pokenav-tab-btn, #audio-mixer-popover button, #egg-grid button {
@@ -286,8 +286,6 @@ body.has-universal-back .maplibregl-ctrl-top-right,
 #trainer-challenge-sprite { align-self: center; }
 #trainer-challenge-quote { padding: 4px; border: 0; box-shadow: none; }
 #trainer-challenge-sprite[hidden] + #trainer-challenge-quote { grid-column: 1 / -1; }
-#trainer-challenge-meta { align-self: center; }
-#trainer-challenge-meta:empty { display: none; }
 #trainer-challenge-modal .toolbar { grid-column: 1 / -1; justify-content: flex-end; flex-wrap: wrap; }
 #trainer-challenge-modal .toolbar button { min-height: 44px; padding: 6px 12px; }
 #btn-trainer-decline { color:#783e37; background:var(--paper); }
@@ -554,6 +552,12 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
   image-rendering:pixelated;
   animation:field-sweep 880ms cubic-bezier(.33,0,.4,1) both;
 }
+/* A hooked encounter has a transparent card. Split the two sweep bands
+   across it so the far wave passes behind the rising sprite. */
+#encounter-box.enc-hooked .enc-fullscreen-card {z-index:1}
+#encounter-box.enc-hooked .enc-foreground {z-index:auto}
+#encounter-box.enc-hooked .enc-foreground canvas:first-child {z-index:0}
+#encounter-box.enc-hooked .enc-foreground canvas + canvas {z-index:2}
 .enc-foreground canvas + canvas {
   bottom:-10%; animation-name:field-sweep-right;
   filter:brightness(.8);
@@ -682,7 +686,7 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
 }
 :is(#enc-stage,#fishing-minigame) .hit-feedback span { display:inline-block; }
 #enc-stage.catch-result #enc-battle-deck { transform:none; pointer-events:auto; opacity:1; z-index:100; }
-#enc-stage.catch-result :is(.enc-top-bar,.enc-capture-only,#enc-wild-center,#enc-partner-observer,#enc-guarded-ball,#battle-log,#enc-catch-banner,#hit-feedback) { display:none !important; }
+#enc-stage.catch-result :is(.enc-top-bar,.enc-capture-only,#enc-wild-center,#enc-partner-observer,#battle-log,#enc-catch-banner,#hit-feedback) { display:none !important; }
 #battle-summary-body { max-height:30dvh; overflow-y:auto; }
 #oak-identity-card [hidden] { display:none !important; }
 #oak-identity-card .oak-fields-grid { grid-template-columns:1fr; }
@@ -765,6 +769,8 @@ body:not(.field-encounter) #fishing-minigame { background-color:#358cc2; }
 #fishing-minigame #add-bait:disabled {opacity:.67}
 #enc-wild-center .hook-splash {bottom:var(--foot-offset,20px);scale:2.3;z-index:12;overflow:visible}
 #enc-wild-center .hook-splash .is-water {border:1px solid white;background:#69d7ff;box-shadow:0 1px 0 #287ea0}
+#enc-wild-center .hook-splash.splash-back {z-index:1}
+#enc-wild-center:has(.hook-splash) #enc-wild-sprite {position:relative;z-index:2}
 .hook-splash img {position:absolute;width:84px;max-width:none;opacity:0;image-rendering:pixelated}
 #fishing-status-text:empty{display:none}
 body.dev-mode .fishing-top{left:58px;max-width:calc(100vw - 126px)}
