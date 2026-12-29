@@ -1107,13 +1107,20 @@
     npc.visitWalk=0;
     SoundFx?.prepareMusic('trainer_battle');
   }
-  const gymUniforms={Brock:{Cam:'pewter_camper',Leah:'pewter_picnicker'},
-    Misty:{Finn:'camper',Marina:'picnicker'},'Lt. Surge':{Mack:'man_5',Rae:'camper'},
-    Erika:{Ivy:'picnicker',Rose:'pewter_picnicker'},Koga:{Jin:'man_5',Kai:'camper'},
-    Sabrina:{Lin:'picnicker',Ty:'man_5'},Blaine:{Ashby:'camper',Sol:'hiker'},Giovanni:{Ace:'man_5',Rex:'hiker'}};
-  const gymSheets=new Set(Object.values(gymUniforms).flatMap(group=>Object.values(group)));
-  function gymUniform(match){
-    return gymUniforms[match.leader]?.[match.name] || 'hiker';
+  // Resolve the current League art when mounting, including visitors saved before a uniform change.
+  const gymStudents=PokeEco.Kanto.gyms.flatMap(g=>g.steps.filter(t=>t.kind==='trainer'));
+  const gymSheets=new Set(gymStudents.flatMap(t=>[t.fieldSprite,t.waterSprite]).filter(Boolean));
+  function gymUniform(match,point){
+    const gym=PokeEco.Kanto.gyms[match.index];
+    const entry=gym?.steps.find(t=>t.kind==='trainer'&&t.opponent===match.name);
+    if(entry?.waterSprite && point &&
+       (isPointOnRenderedWater(point.lat,point.lon,true)??WorldApi.isPointOnWaterSync(point.lat,point.lon))){
+      return entry.waterSprite;
+    }
+    return entry?.fieldSprite || 'pewter_camper';
+  }
+  function swimmingTrainer(npc){
+    return npc.kind==='swimmer'||npc.kind==='gym_swimmer_m_water';
   }
   function gymStudent(){
     const match=Journey.currentMatch(state);
@@ -9478,7 +9485,7 @@
     const lat=n.lat+Math.cos(angle)*step/111320;
     const lon=n.lon+Math.sin(angle)*step/(111320*cos);
     const water=isPointOnRenderedWater(lat,lon,true)??WorldApi.isPointOnWaterSync(lat,lon);
-    const stop=step<.1 || n.visitWalk>8 || (water!=null && !!water!==(n.kind==='swimmer'));
+    const stop=step<.1 || n.visitWalk>8 || (water!=null && !!water!==swimmingTrainer(n));
     if(!stop){n.lat=lat;n.lon=lon;marker.setLngLat([lon,lat]);}
     n.facingRad=angle;
     if(n.team){
@@ -12005,7 +12012,7 @@
     if (env.astroEvent) notes.push(astroLabel());
     if (env.astroEvent !== 'Blood Moon' && env.moon === 'new' && env.time === 'night') notes.push(state.devMode ? 'New Moon (Ghost ×2.6)' : 'New moon window · Ghost visitors');
     if (d.coldSnap || d.snowOnGround) notes.push('Cold/Snow (Ice Unlocked)');
-    if (d.heatwave) notes.push('Heatwave (Fire Unlocked)');
+    if (d.fireWeight>1) notes.push((d.heatwave?'Heatwave':'Warm weather')+' · Fire ×'+d.fireWeight.toFixed(2));
 
     if (isFlashActiveNow()) notes.push('Flash Active (Radius & Light Spawns)');
     if (Date.now() < (state.repelUntil || 0)) notes.push('Repel Active');
@@ -12125,9 +12132,7 @@
 
     const tempBand = derived.coldSnap
       ? 'Cold Snap (Ice unlocked)'
-      : derived.heatwave
-        ? 'Heatwave (Fire unlocked)'
-        : 'Normal';
+      : (derived.heatwave?'Heatwave · ':'')+'Fire ×'+derived.fireWeight.toFixed(2);
 
     const lunarRule = env.moon === 'full' && env.time === 'night'
       ? 'Full Moon window (Fairy ×2.6, Clefairy line ×4.5)'
@@ -16955,7 +16960,7 @@
 
   function mountTrainer(npc,isManual) {
     if(npc.state==='approaching')npc.state='idle'; // Old saves may contain an interrupted sighting.
-    if(npc.gym && !npc.gym.intro && !npc.gym.final)npc.kind=gymUniform(npc.gym);
+    if(npc.gym && !npc.gym.intro && !npc.gym.final)npc.kind=gymUniform(npc.gym,npc);
     const {kind,facingRad:faceRad}=npc;
     npc.expiresAt ??= Date.now()+600000;
     scheduleSpawnSave();
@@ -17010,7 +17015,7 @@
         }
         if (sprEl) renderTrainerFrame(sprEl, headingRadToDir4(worldHeadingToScreenHeading(npc.lat, npc.lon, npc.facingRad)), npc.stepPhase);
         if (npc.marker) { npc.marker.setLngLat([npc.lon, npc.lat]); updateSpriteDepthSorting(); }
-        if (dist >= fade.fadeEndM || fadeDeparture(npc.marker,npc.retreatTime) || (npc.kind==='swimmer' && !isPointOnRenderedWater(npc.lat,npc.lon,true))) {
+        if (dist >= fade.fadeEndM || fadeDeparture(npc.marker,npc.retreatTime) || (swimmingTrainer(npc) && isPointOnRenderedWater(npc.lat,npc.lon,true)===false)) {
           removeTrainerNpc(npc.id);
         }
         continue;

@@ -33,7 +33,7 @@ window.PokeEco.Kanto = {
       "badge": "Boulder",
       "city": "Pewter",
       "cap": 12,
-      "intro": "I’m Brock, the Pewter Gym Leader. Professor Oak asked me to see how you’re doing. I caught the end of that battle!\nA Badge opens up new challenges. Let’s start with six wins against wild Pokémon. Claim your reward in Missions to challenge Cam.",
+      "intro": "I’m Brock, the Pewter Gym Leader. Professor Oak asked me to see how you’re doing. I caught the end of that battle!\nSee this groove in the rock? Water carved it. My Rock types can shrug off a Normal hit, but a Water move finds the cracks.\nA Badge opens up new challenges. Let’s start with six wins against wild Pokémon. Claim your reward in Missions to challenge Cam.",
       "road": null,
       "steps": [
         {
@@ -82,7 +82,8 @@ window.PokeEco.Kanto = {
                 "chance": 100
               }
             ]
-          }
+          },
+          "fieldSprite": "pewter_camper"
         },
         {
           "kind": "task",
@@ -130,7 +131,8 @@ window.PokeEco.Kanto = {
                 "chance": 100
               }
             ]
-          }
+          },
+          "fieldSprite": "pewter_picnicker"
         },
         {
           "kind": "task",
@@ -224,7 +226,7 @@ window.PokeEco.Kanto = {
       "badge": "Cascade",
       "city": "Cerulean",
       "cap": 16,
-      "intro": "I’m Misty, Leader of the Cerulean Gym. I was going to race you to the far bank, but I’ve got a better idea.\nCatch eight Water types. See how differently they move? Finn will test what you’ve learned.",
+      "intro": "I’m Misty, Leader of the Cerulean Gym. I was going to race you to the far bank, but I’ve got a better idea.\nWater types are my specialty! I love watching a Fire attack fizzle out against them. An Electric move, though? That gets my attention!\nCatch eight Water types. See how differently they move? Finn will test what you’ve learned.",
       "road": {
         "title": "On the road to Cerulean",
         "text": "The Cerulean Gym is next. Finish your checklist, then tap Next to meet Misty. Check your species objective below before you start catching.",
@@ -323,7 +325,9 @@ window.PokeEco.Kanto = {
                 "qty": 10
               }
             ]
-          }
+          },
+          "fieldSprite": "gym_swimmer_m_land",
+          "waterSprite": "gym_swimmer_m_water"
         },
         {
           "kind": "task",
@@ -380,7 +384,8 @@ window.PokeEco.Kanto = {
                 "qty": 10
               }
             ]
-          }
+          },
+          "fieldSprite": "pewter_picnicker"
         },
         {
           "kind": "task",
@@ -486,7 +491,7 @@ window.PokeEco.Kanto = {
       "badge": "Thunder",
       "city": "Vermilion",
       "cap": 21,
-      "intro": "Lt. Surge, Vermilion Gym! First drill, land ten Electric attacks.\nA hit counts even if it doesn’t knock them out. Mack’s up once you’ve got the hang of it.",
+      "intro": "Lt. Surge, Vermilion Gym! First drill, land ten Electric attacks.\nAn Electric attack can bring a Flying type down in a flash. Try that on a Ground type and you won’t even get a spark!\nA hit counts even if it doesn’t knock them out. Mack’s up once you’ve got the hang of it.",
       "road": {
         "title": "On the road to Vermilion",
         "text": "The Vermilion Gym is next. Finish your checklist, then tap Next to meet Lt. Surge. Check your species objective below before you start catching.",
@@ -581,7 +586,8 @@ window.PokeEco.Kanto = {
                 "chance": 100
               }
             ]
-          }
+          },
+          "fieldSprite": "gym_sailor"
         },
         {
           "kind": "task",
@@ -633,7 +639,8 @@ window.PokeEco.Kanto = {
                 "qty": 1
               }
             ]
-          }
+          },
+          "fieldSprite": "gym_gentleman"
         },
         {
           "kind": "task",
@@ -734,7 +741,7 @@ window.PokeEco.Kanto = {
       "badge": "Rainbow",
       "city": "Celadon",
       "cap": 26,
-      "intro": "I’m Erika of the Celadon Gym. Listen… the garden gets very quiet when a stranger arrives.\nOffer wild Pokémon eighteen berries. Give them time to come closer. Ivy will meet you afterward.",
+      "intro": "I’m Erika of the Celadon Gym. Listen… the garden gets very quiet when a stranger arrives.\nA blade of grass can split a stone. That’s what I love about Grass types. Even a little sprout can have the upper hand against Rock.\nOffer wild Pokémon eighteen berries. Give them time to come closer. Ivy will meet you afterward.",
       "road": {
         "title": "On the road to Celadon",
         "text": "The Celadon Gym is next. Finish your checklist, then tap Next to meet Erika. Check your species objective below before you start catching.",
@@ -829,7 +836,8 @@ window.PokeEco.Kanto = {
                 "chance": 100
               }
             ]
-          }
+          },
+          "fieldSprite": "gym_beauty"
         },
         {
           "kind": "task",
@@ -877,7 +885,8 @@ window.PokeEco.Kanto = {
                 "chance": 100
               }
             ]
-          }
+          },
+          "fieldSprite": "gym_cooltrainer_f"
         },
         {
           "kind": "task",
@@ -977,7 +986,7 @@ window.PokeEco.Kanto = {
       "badge": "Soul",
       "city": "Fuchsia",
       "cap": 31,
-      "intro": "I am Koga, Leader of the Fuchsia Gym. A trace of venom can tell you what passed this way.\nCatch fourteen Poison types. Jin will be watching how you approach them.",
+      "intro": "I am Koga, Leader of the Fuchsia Gym. A trace of venom can tell you what passed this way.\nA Poison move is deadly to a Grass type. Against Steel, even the finest venom is useless. Choose your target carefully.\nCatch fourteen Poison types. Jin will be watching how you approach them.",
       "road": {
         "title": "On the road to Fuchsia",
         "text": "The Fuchsia Gym is next. Finish your checklist, then tap Next to meet Koga. Check your species objective below before you start catching.",
@@ -1072,7 +1081,8 @@ window.PokeEco.Kanto = {
                 "chance": 100
               }
             ]
-          }
+          },
+          "fieldSprite": "gym_rocker"
         },
         {
           "kind": "task",
@@ -1124,7 +1134,8 @@ window.PokeEco.Kanto = {
                 "qty": 1
               }
             ]
-          }
+          },
+          "fieldSprite": "gym_man"
         },
         {
           "kind": "task",
@@ -1224,7 +1235,7 @@ window.PokeEco.Kanto = {
       "badge": "Marsh",
       "city": "Saffron",
       "cap": 36,
-      "intro": "I’m Sabrina, the Saffron Gym Leader. I wondered when we’d meet.\nLand sixteen Psychic attacks. By then Lin will be ready for you.",
+      "intro": "I’m Sabrina, the Saffron Gym Leader. I wondered when we’d meet.\nMy Psychic types can turn a fighter’s strength against it. But a Dark type can stop a Psychic attack without lifting a paw.\nLand sixteen Psychic attacks. By then Lin will be ready for you.",
       "road": {
         "title": "On the road to Saffron",
         "text": "The Saffron Gym is next. Finish your checklist, then tap Next to meet Sabrina. Check your species objective below before you start catching.",
@@ -1319,7 +1330,8 @@ window.PokeEco.Kanto = {
                 "chance": 100
               }
             ]
-          }
+          },
+          "fieldSprite": "gym_channeler"
         },
         {
           "kind": "task",
@@ -1372,7 +1384,8 @@ window.PokeEco.Kanto = {
                 "chance": 100
               }
             ]
-          }
+          },
+          "fieldSprite": "gym_cooltrainer_m"
         },
         {
           "kind": "task",
@@ -1472,7 +1485,7 @@ window.PokeEco.Kanto = {
       "badge": "Volcano",
       "city": "Cinnabar",
       "cap": 42,
-      "intro": "I’m Blaine, Cinnabar’s Gym Leader! First question. How many Fire attacks does it take to get Ashby’s attention?\nEighteen! Land them in battle. I promise I won’t give away the other answers.",
+      "intro": "I’m Blaine, Cinnabar’s Gym Leader! Let’s warm up with a question.\nWhat do Grass, Ice, Bug and Steel have in common? My Fire types can turn up the heat on all four!\nLand eighteen Fire attacks in battle. Then it’s Ashby’s turn to put you to the test!",
       "road": {
         "title": "On the road to Cinnabar",
         "text": "The Cinnabar Gym is next. Finish your checklist, then tap Next to meet Blaine. Check your species objective below before you start catching.",
@@ -1567,7 +1580,8 @@ window.PokeEco.Kanto = {
                 "chance": 100
               }
             ]
-          }
+          },
+          "fieldSprite": "gym_poke_maniac"
         },
         {
           "kind": "task",
@@ -1619,7 +1633,8 @@ window.PokeEco.Kanto = {
                 "qty": 1
               }
             ]
-          }
+          },
+          "fieldSprite": "gym_scientist"
         },
         {
           "kind": "task",
@@ -1725,7 +1740,7 @@ window.PokeEco.Kanto = {
       "badge": "Earth",
       "city": "Viridian",
       "cap": 50,
-      "intro": "I’m Giovanni of Viridian Gym. Seven Badges have brought you here. Show me the strength of your whole team.\nRaise six Pokémon to level 35. Those already trained count, even in storage. Then face Ace.",
+      "intro": "I’m Giovanni of Viridian Gym. Seven Badges have brought you here. Show me the strength of your whole team.\nMy Ground types have little to fear from an Electric attack. But the clever Trainer knows a Ground move can’t reach a Flying type.\nRaise six Pokémon to level 35. Those already trained count, even in storage. Then face Ace.",
       "road": {
         "title": "On the road to Viridian",
         "text": "The Viridian Gym is next. Finish your checklist, then tap Next to meet Giovanni. Check your species objective below before you start catching.",
@@ -1820,7 +1835,8 @@ window.PokeEco.Kanto = {
                 "chance": 100
               }
             ]
-          }
+          },
+          "fieldSprite": "gym_cooltrainer_m"
         },
         {
           "kind": "task",
@@ -1868,7 +1884,8 @@ window.PokeEco.Kanto = {
                 "chance": 100
               }
             ]
-          }
+          },
+          "fieldSprite": "gym_black_belt"
         },
         {
           "kind": "task",

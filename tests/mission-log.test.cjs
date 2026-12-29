@@ -265,3 +265,23 @@ test('Every repeatable request can progress via field or battle events and pays 
     assert(L.claim(s,q.id,role));assert(!L.claim(s,q.id,role));
   }
 });
+
+test('Every Gym introduces its specialty and both trainees have supplied nine-frame field art',()=>{
+  const fs=require('node:fs'),path=require('node:path');
+  const types=['Rock','Water','Electric','Grass','Poison','Psychic','Fire','Ground'];
+  for(const [i,g] of K.gyms.entries()){
+    const s=player();
+    Object.assign(s.journey,{phase:'visit',count:i,step:-1});
+    const pages=J.currentMatch(s).story.split('\n');
+    assert(pages[1].includes(types[i]),g.name);
+    const trainers=g.steps.filter(step=>step.kind==='trainer');
+    assert.equal(new Set(trainers.map(step=>step.fieldSprite)).size,2);
+    for(const t of trainers){
+      assert.match(t.fieldSprite,/^(gym_|pewter_)/);
+      for(const sheet of [t.fieldSprite,t.waterSprite].filter(Boolean)){
+        const png=fs.readFileSync(path.join(__dirname,'../assets/field',sheet+'.png'));
+        assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[144,32],sheet);
+      }
+    }
+  }
+});

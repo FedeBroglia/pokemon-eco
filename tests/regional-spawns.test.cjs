@@ -120,3 +120,22 @@ test('calendar visitors cross normal habitat, hours and badge restrictions witho
     assert(!table({astroEvent}).some(r=>r.species.id===338));
   }finally{mon(338).weightMult=old}
 });
+
+test('Fire shares rise through cool, warm and heatwave temperatures without the old 30°C cliff',()=>{
+  const fire=sp=>sp.types.includes('Fire');
+  for(const biome of ['city','park','forest','grassland','mountain','desert','volcanic']){
+    for(const badges of [0,3,8]){
+      let prev=0;
+      for(const tempC of [0,4,5,10,12,13,20,21,22,23,24,25,27,29,30,30.01,31,32,35,40]){
+        const rows=table({biome,badges,tempC});
+        const current=share(rows,fire);
+        assert(current>=prev-1e-6,[biome,badges,tempC,prev,current].join(' '));
+        if(tempC===30.01)assert(current-prev<.1);
+        assert(Math.abs(share(rows,()=>true)-100)<1e-6);
+        prev=current;
+      }
+    }
+  }
+  assert.equal(share(table({biome:'glacier',tempC:38}),fire),0);
+  assert(!table({biome:'city',tempC:40}).some(r=>[146,240,244,250].includes(r.species.id)));
+});

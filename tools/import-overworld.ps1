@@ -32,6 +32,25 @@ try {
     # Match the existing trainer order. Right is mirrored in the renderer.
     Export-FieldFrames pewter_camper 825 @(1,4,7,0,2,3,5,6,8)
     Export-FieldFrames pewter_picnicker 850 @(1,4,7,0,2,3,5,6,8)
+    # FireRed Gym trainers. Only the sheet's down/up/left and walking frames are needed.
+    $gymRows = @{
+        gym_swimmer_m_land = 1209
+        gym_swimmer_m_water = 1234
+        gym_sailor = 1334
+        gym_gentleman = 317
+        gym_beauty = 1309
+        gym_cooltrainer_f = 567
+        gym_rocker = 1535
+        gym_man = 542
+        gym_channeler = 1034
+        gym_cooltrainer_m = 592
+        gym_poke_maniac = 1510
+        gym_scientist = 242
+        gym_black_belt = 900
+    }
+    foreach ($row in $gymRows.GetEnumerator()) {
+        Export-FieldFrames $row.Key $row.Value @(1,4,7,0,2,3,5,6,8)
+    }
     Export-FieldFrames fisherman 1184 @(1,4,7,0,2,3,5,6,8)
     Export-FieldFrames chef 1359 @(1,4,7,10)
     Export-FieldFrames caretaker 775 @(1,4,7,10)

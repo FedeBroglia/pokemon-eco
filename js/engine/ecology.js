@@ -622,9 +622,17 @@
     const onOpenWater = !env.onBridge && !!(env.onWater || biome === 'freshwater' || biome === 'saltwater');
     const coldSnap = tempC < 5 || (tempC < 8 && (isWaterBiome || nearWater));
     const coolDay = !coldSnap && tempC < 13;
-    const warmDay = tempC >= 24 && tempC <= 30;
+    const coolStrength = Math.max(0, Math.min(1, (13 - tempC) / 4));
+    // Blend adjacent temperature bands so the whole pool doesn't jump at 24 or 30°C.
+    const warmth = Math.max(0, Math.min(1, (tempC - 23) / 4, (32 - tempC) / 3));
+    const coldSuppression = .45 * warmth + .75 * Math.min(1, Math.max(0, (tempC - 29) / 3));
     const snowOnGround = snowDepthM >= 0.02;
     const heatwave = tempC > 30;
+    // Ordinary Fire encounters have a neutral weight at 23°C. Ease non-native
+    // visitors into the old heatwave pool instead of opening it all at 30°C.
+    const fireHeat = Math.min(1, Math.max(0, (tempC - 23) / 9));
+    const fireWeight = tempC <= 23 ? Math.max(.4, 1 + (tempC - 23) * .022)
+      : 1 + 1.1 * fireHeat + Math.min(.5, Math.max(0, tempC - 32) * .05);
     const humidAir = humidity >= 75;
     const flashNightActive = !!env.flashActive && time === 'night';
     const highlands = elevationM >= 1000 && elevationM < 2000;
@@ -711,7 +719,8 @@
       const rainAmphibiousUnlock = (weatherId === 'rain' || heavyDownpour) && !onOpenWater && isAmphibiousWater && sp.rarityTier !== 'ultra_rare';
       const coldIceUnlock = (coldSnap || snowOnGround) && (sp.types.indexOf('Ice') !== -1 || sp.temp === 'cold');
       const openWaterRareStray = onOpenWater && !openWaterAquaticUnlock && !openWaterFlyerUnlock && !coldIceUnlock && sp.stage <= 2 && sp.rarityTier !== 'ultra_rare' && !sp.moon;
-      const hotFireUnlock = heatwave && sp.types.indexOf('Fire') !== -1;
+      const fireType = sp.types.includes('Fire');
+      const hotFireUnlock = fireHeat > 0 && fireType;
       const isMtMoonAlpine = hasTrait(sp, 'mt_moon_alpine');
       const altitudeUnlock = highAltitude && (isMtMoonAlpine || sp.types.indexOf('Rock') !== -1 || sp.types.indexOf('Flying') !== -1 || sp.biomes.indexOf('mountain') !== -1 || ((alpine || extremeSummit) && (sp.types.indexOf('Dragon') !== -1 || sp.types.indexOf('Ice') !== -1)));
       const incenseUnlock = incenseActive && sp.behavior === 'incense';
@@ -777,13 +786,15 @@
         const rainWalkMult = heavyDownpour ? 2.1 : 1.55;
         weight *= rainWalkMult;
         reasons.push('Rain Amphibious Water ×' + rainWalkMult);
-      } else if (osmHit || coldIceUnlock || hotFireUnlock || altitudeUnlock || incenseUnlock || chargingUnlock || birthdayUnlock || anniversaryUnlock) {
+      } else if (osmHit || coldIceUnlock || altitudeUnlock || incenseUnlock || chargingUnlock || birthdayUnlock || anniversaryUnlock) {
         weight *= 0.45;
         reasons.push('Non-native unlock ×0.45');
-      } else if (gentleLandSpillover) {
+      } else if (hotFireUnlock || gentleLandSpillover) {
         const spillMult = (sp.stage === 1 && (sp.rarityTier === 'abundant' || sp.rarityTier === 'common')) ? 0.11 : 0.05;
-        weight *= spillMult;
-        reasons.push('Cross-biome wanderer ×' + spillMult);
+        const baseline = gentleLandSpillover ? spillMult : 0;
+        const wander = hotFireUnlock ? baseline + (.45 - baseline) * fireHeat : baseline;
+        weight *= wander;
+        reasons.push((hotFireUnlock ? 'Hot weather visitor ×' : 'Cross-biome wanderer ×') + wander.toFixed(3));
       }
 
       if (inBiome && shorelineWaterUnlock) {
@@ -835,36 +846,31 @@
         weight *= 2.0;
         reasons.push('Snow on Ground (' + snowDepthM + 'm) ×2.0');
       }
-      if (hotFireUnlock) {
-        weight *= 2.1;
-        reasons.push('Heatwave (>30°C) ×2.1');
-      } else if (warmDay) {
-        if (sp.temp === 'hot' || sp.types.indexOf('Fire') !== -1 || sp.types.indexOf('Bug') !== -1 || sp.types.indexOf('Grass') !== -1) {
-          weight *= 1.38;
-          reasons.push('Warm Day (' + tempC + '°C) ×1.38');
-        } else if (sp.types.indexOf('Ice') !== -1 || sp.temp === 'cold') {
-          weight *= 0.55;
-          reasons.push('Warm Day suppresses Cold ×0.55');
+      if (fireType) {
+        weight *= fireWeight;
+        reasons.push('Fire activity (' + tempC + '°C) ×' + fireWeight.toFixed(2));
+      } else if (tempC > 23) {
+        if (sp.types.includes('Ice') || sp.temp === 'cold') {
+          weight *= 1 - coldSuppression;
+          reasons.push('Warm weather suppresses Cold ×' + (1 - coldSuppression).toFixed(2));
+        } else if (warmth && (sp.temp === 'hot' || sp.types.includes('Bug') || sp.types.includes('Grass'))) {
+          weight *= 1 + .38 * warmth;
+          reasons.push('Warm Day (' + tempC + '°C) ×' + (1 + .38 * warmth).toFixed(2));
         }
-      } else if (coolDay) {
-        if (sp.types.indexOf('Ice') !== -1 || sp.temp === 'cold' || sp.types.indexOf('Rock') !== -1 || sp.types.indexOf('Steel') !== -1) {
-          weight *= 1.35;
-          reasons.push('Cool Weather (' + tempC + '°C) ×1.35');
-        } else if (sp.temp === 'hot' || sp.types.indexOf('Fire') !== -1) {
-          weight *= 0.72;
-          reasons.push('Cool Weather softens Heat ×0.72');
+      } else if (coolStrength && !coldIceUnlock) {
+        const coolBonus = sp.types.includes('Ice') || sp.temp === 'cold' || sp.types.includes('Rock') || sp.types.includes('Steel');
+        if (coolBonus || sp.temp === 'hot') {
+          const factor = 1 + (coolBonus ? .35 : -.28) * coolStrength;
+          weight *= factor;
+          reasons.push('Cool weather (' + tempC + '°C) ×' + factor.toFixed(2));
         }
-      }
-      if (heatwave && (sp.types.indexOf('Ice') !== -1 || sp.temp === 'cold')) {
-        weight *= 0.25;
-        reasons.push('Heatwave suppresses Cold ×0.25');
       }
       // Forest & Humid Rainforest Bug-Type Surge!
       if ((biome === 'forest' || (biome === 'wetland' && humidAir)) && sp.types.indexOf('Bug') !== -1) {
         const isRainforest = humidAir || weatherId === 'rain' || tempC >= 22;
-        const bugMult = isRainforest ? 2.25 : 1.85;
+        const bugMult = isRainforest ? 2.25 : 1.85 + .4 * Math.max(0, (tempC - 12) / 10);
         weight *= bugMult;
-        reasons.push((isRainforest ? 'Rainforest / Humid Forest Bug Surge ×' : 'Forest Bug Surge ×') + bugMult);
+        reasons.push((isRainforest ? 'Rainforest / Humid Forest Bug Surge ×' : 'Forest Bug Surge ×') + bugMult.toFixed(2));
       }
       // Nighttime OR Foggy Move Flash Light Attraction!
       if ((flashNightActive || (!!env.flashActive && weatherId === 'fog')) && [12, 25, 35, 43, 46, 48, 49, 63, 81, 92, 100, 120].indexOf(sp.id) !== -1) {
@@ -1287,6 +1293,7 @@
         coldSnap: coldSnap,
         snowOnGround: snowOnGround,
         heatwave: heatwave,
+        fireWeight: fireWeight,
         humidAir: humidAir,
         highAltitude: highAltitude,
         highlands: highlands,
