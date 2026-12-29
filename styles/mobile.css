@@ -142,8 +142,6 @@ body.has-universal-back .maplibregl-ctrl-top-right,
 }
 #enc-stage.in-battle-mode .enc-hud-top { gap: 12px; }
 #enc-stage.in-battle-mode .bat-foe-hp-wrap { min-width: 140px; }
-.battle-items { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 4px; }
-.battle-items .battle-cmd-btn { padding-inline: 2px !important; font-size: 17px !important; }
 .cmd-catch { background: #08726e !important; }
 #battle-menu-main > * { min-width: 0; }
 #battle-bag-list .battle-sub-row { min-height: 44px; }
@@ -627,15 +625,10 @@ body:has(#enc-stage.catch-focus) :is(#btn-global-back-to-play,#toast-stack) {
   display:inline-block; width:1em; height:1em; vertical-align:middle; background:#db365c;
   mask:url('../assets/field/heart.png') center/contain no-repeat; image-rendering:pixelated;
 }
-.type-icon { width:2.15em; height:1.075em; min-width:32px; min-height:16px; image-rendering:pixelated; vertical-align:middle; }
-#enc-hud-meta .type-icon { width:36px; height:18px; }
-.status-badge:has(img) { background:transparent; padding:0; border:0; }
-.status-badge img { display:block; width:36px; height:12px; image-rendering:pixelated; }
 .field-indicator { image-rendering:pixelated; vertical-align:middle; }
 .partner-emote:has(.field-indicator) { padding:0; background:none; border:none; box-shadow:none; }
 
 #bat-ply-types { display:flex; gap:3px; margin:2px 0; }
-#bat-ply-types .type-icon { width:36px; height:18px; }
 #enc-stage.in-battle-mode :is(#enc-wild-center,#enc-partner-observer).knocked-out {
   pointer-events:none;
   animation:enc-faint 260ms ease-out forwards;
@@ -999,11 +992,14 @@ dialog:has(.dialog-dismiss) {padding-top:48px;}
 
 #partner-actions { position:fixed; inset:0; z-index:3550; }
 #partner-actions [role=dialog] {
+  box-sizing:border-box; width:max-content; max-width:calc(100vw - 16px); flex-wrap:wrap;
   position:absolute; display:flex; gap:6px; padding:7px;
   background:#fffef6; border:3px solid #225569; border-radius:14px;
   box-shadow:inset 0 0 0 3px #afd7d9, 0 4px 0 #102f40;
 }
-#partner-actions button { min-height:44px; padding:6px 14px; font-size:18px; }
+#partner-actions #partner-switch { color:white; background:#176b58; }
+#partner-actions #partner-switch:disabled { color:#52646a; background:#dae2e4; }
+#partner-actions button { flex:auto; min-height:44px; padding:6px 14px; font-size:18px; }
 #partner-actions[hidden],#partner-flash[hidden] { display:none!important; }
 .evolution-line,.evolution-branches { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:3px; }
 .evolution-line { background:#e4f2f8; border-radius:8px; margin:8px 0; color:#124875; font-size:25px; }

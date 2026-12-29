@@ -170,6 +170,9 @@
 
   WeatherOverlay.prototype.setEnv = function (env) {
     if (!env) return;
+    this.regional=PokeEco.WorldApi?.regionalWeather?.(env);
+    this.citySky=env.biome==='city'||env.biome==='urban';
+    this.conditionPreview=env.conditionPreview;
     const nextW = env.weather || 'partly_cloudy';
     const nextT = !!env.thunderstorm;
     const changed = nextW !== this.weather || nextT !== this.thunderstorm;
@@ -254,6 +257,20 @@
   };
 
   // Draws crisp pixel-art Sun, Phase-Accurate Moon, Stars & 3D Perspective FBM Noise Clouds!
+  // Project onto the sky canvas so the tint stops at the moving horizon,
+  // underneath clouds, stars and scenery. Keep sunrise and sunset untouched.
+  function tintHorizon(ctx,width,height,time,city){
+    if(height<3||!(time==='day'||(time==='night'&&city)))return;
+    const color=city?'255,217,121':'10,38,80';
+    const opacity=city ? (time==='night' ? .145 : .16) : .18;
+    const band=ctx.createLinearGradient(0,height*(city ? .56 : .4),0,height);
+    band.addColorStop(0,'rgba('+color+',0)');
+    band.addColorStop(.55,'rgba('+color+','+opacity*.27+')');
+    band.addColorStop(1,'rgba('+color+','+opacity+')');
+    ctx.fillStyle=band;
+    ctx.fillRect(0,0,width,height);
+  }
+  WeatherOverlay.tintHorizon=tintHorizon;
   WeatherOverlay.prototype._renderSkyAnd3dClouds = function () {
     if (!this.skyCtx || !this.skyCanvas) return;
     const ctx = this.skyCtx;
@@ -287,12 +304,23 @@
       ? WorldApi.getSolarLunarSkyState(new Date(), this.lat, this.lon, this.utcOffsetSec)
       : { sunAltDeg: 35, sunAzDeg: 180, moonAltDeg: -20, moonAzDeg: 0, moonCycle: 0.5, moonIllum: 100 };
 
+    const preview=this.conditionPreview;
+    if(preview?.time){
+      // Keep the sample sun or moon above the horizon even from the wrong time zone.
+      const dark=this.time==='night';
+      astro.sunAltDeg=dark?-20:this.time==='day'?10:3;
+      astro.sunAzDeg=this.bearingDeg+16;
+      astro.moonAltDeg=dark?7:-20;
+      astro.moonAzDeg=this.bearingDeg-12;
+      if(preview.cycle!=null)astro.moonCycle=preview.cycle;
+    }
+    tintHorizon(ctx,sw,horizonY,this.time,this.citySky||PokeEco.GbaAssets?.inCity?.(this.groundMap));
     // 1. Twinkling Pixel Stars at Night (when not heavily overcast)
     if (this.time === 'night' && this.weather !== 'rain' && this.weather !== 'cloudy') {
       if(PokeEco.Meteors?.active(this)){
         ctx.fillStyle='rgba(67,52,154,.24)';ctx.fillRect(0,0,sw,horizonY);
         if(!global.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
-          const clock=Date.now(),n=Math.floor(clock/17000),p=clock%17000/900;
+          const clock=Date.now(),period=preview?.id==='meteor'?2500:17000,n=Math.floor(clock/period),p=clock%period/900;
           if(p<1)for(let i=0;i<14;i++){
             ctx.fillStyle='rgba(222,240,255,'+((1-i/14)*Math.sin(p*Math.PI))+')';
             ctx.fillRect(Math.floor(sw*(.15+(n*17%49)/100+p*.26)-2*i),Math.floor(horizonY*(.08+p*.7)-i),2,1);
@@ -328,7 +356,7 @@
               ctx.fillStyle = isLow ? 'rgba(251, 146, 60, 0.30)' : 'rgba(254, 240, 138, 0.28)';
               ctx.fillRect(sx + px, sy + py, 1, 1);
             } else if (dist <= r) {
-              ctx.fillStyle = dist <= r * 0.55 ? '#fffbeb' : (isLow ? '#fb923c' : '#fde047');
+              ctx.fillStyle = preview?.id==='solar'&&dist<r-1?'#282943':dist <= r * 0.55 ? '#fffbeb' : (isLow ? '#fb923c' : '#fde047');
               ctx.fillRect(sx + px, sy + py, 1, 1);
             }
           }
@@ -496,6 +524,39 @@
     }
   };
 
+  // Small pixel masks are rasterized once per effect, then reused on the
+  // existing weather canvas. No new animation loop, map layers or requests.
+  const strips={};
+  function tile(name,rows,color){
+    if(strips[name])return strips[name];
+    const c=document.createElement('canvas');
+    c.width=Math.max(...rows.map(s=>s.length)); c.height=rows.length;
+    const ctx=c.getContext('2d');
+    ctx.fillStyle=color;
+    rows.forEach((row,y)=>[...row].forEach((v,x)=>{if(v!==' '){ctx.globalAlpha=+v/9;ctx.fillRect(x,y,1,1);}}));
+    return strips[name]=c;
+  }
+  function regionalLayer(ctx,w,h,t,r){
+    if(!r?.labels.length)return;
+    ctx.save();
+    function sweep(sprite,n,size,speed,dy,alpha,low=false){
+      for(let i=0;i<n;i++){
+        const width=sprite.width*size;
+        const x=(i*137+t*speed)%(w+width)-width;
+        const y=((i*71+t*dy)%(low?h*.29:h))+(low?h*.71:0);
+        ctx.globalAlpha=alpha*(.7+.3*Math.sin(.05*t+i));
+        ctx.drawImage(sprite,Math.round(x),Math.round(y),width,sprite.height*size);
+      }
+    }
+    if(r.fog)sweep(tile('mist',['      2334      12','   23466666544554321','123566777776655443321',' 1233321     22332'],'#c4f3fb'),7,Math.max(3,Math.round(w/40)),.44,0,.23);
+    if(r.dust){
+      ctx.fillStyle='rgba(196,125,50,.11)';ctx.fillRect(0,0,w,h);
+      sweep(tile('sand',['   24    5','1   36789','  3     3  6'],'#eab769'),26,2,3.7,.27,.66);
+    }
+    if(r.monsoon)sweep(tile('sheets',['   3   3','  5    5','  8   6',' 6    9',' 3   6','     3'],'#94ddff'),42,2,1,6,.6);
+    if(r.highWater)sweep(tile('foam',['   4      4','  797    797','85   5885   58','    323333'],'#93e9f5'),8,2,.7,0,.5,true);
+    ctx.restore();
+  }
   WeatherOverlay.prototype._step = function () {
     if (!this.ctx || !this.canvas) return;
     if (this.tick % 25 === 0) this._resize();
@@ -514,6 +575,9 @@
     const h = this.canvas.height;
     ctx.clearRect(0, 0, w, h);
     ctx.imageSmoothingEnabled = false;
+    regionalLayer(ctx,w,h,this.tick,this.regional);
+    const eclipse={solar:'rgba(31,46,93,.32)',lunar:'rgba(115,156,208,.15)',blood:'rgba(180,59,22,.20)'}[this.conditionPreview?.id];
+    if(eclipse){ctx.fillStyle=eclipse;ctx.fillRect(0,0,w,h)}
 
     if (this.weather === 'rain') {
       ctx.fillStyle = this.thunderstorm ? 'rgba(20, 35, 65, 0.16)' : 'rgba(30, 55, 95, 0.09)';
@@ -608,15 +672,25 @@
     }
 
     if (this.weather === 'fog') {
-      // Subtle atmospheric mist (low opacity so map & sprites stay crisp) — clears even more when Partner Flash is active!
-      const flashClear = this.flashActive ? 0.42 : 1.0;
+      // Cache a soft, drifting wisp above the distance-based ground layer.
+      if(!this.mistStamp){
+        const stamp=document.createElement('canvas');
+        stamp.width=stamp.height=64;
+        const brush=stamp.getContext('2d'),falloff=brush.createRadialGradient(32,32,0,32,32,32);
+        falloff.addColorStop(0,'rgba(229,241,249,.19)');
+        falloff.addColorStop(1,'rgba(229,241,249,0)');
+        brush.fillStyle=falloff;brush.fillRect(0,0,64,64);
+        this.mistStamp=stamp;
+      }
+      ctx.save();
+      ctx.globalAlpha=(this.flashActive?.42:1)*(this.time==='night'?.45:1);
       for (let i = 0; i < this.particles.length; i++) {
         const p = this.particles[i];
         p.x += p.vx;
-        if (p.x - p.bw > w) p.x = -p.bw;
-        ctx.fillStyle = 'rgba(241, 246, 252, ' + (0.09 * flashClear).toFixed(3) + ')';
-        ctx.fillRect(Math.round(p.x), Math.round(p.y), Math.round(p.bw), Math.round(p.bh));
+        if (p.x > w) p.x = -p.bw;
+        ctx.drawImage(this.mistStamp,Math.round(p.x),Math.round(p.y-p.bh/2),Math.round(p.bw),Math.round(p.bh*1.6));
       }
+      ctx.restore();
       return;
     }
 

@@ -239,6 +239,16 @@
   }
 
   const chorus = new Set([16,17,18,21,22,39,40,83,84,85,124]);
+  // Ambient calls are scenery, not encounter hints. Only use bird cries.
+  const dawnBirds=[16,17,21,22,83,84,85,163,164,177,178,276,277,278,279,333,334];
+  function dawnCall(nearby,previous,reply=false,rng=Math.random){
+    const local=nearby.filter(id=>id!==previous&&dawnBirds.includes(id));
+    const pool=local.length&&rng()<.4?local:dawnBirds.filter(id=>id!==previous);
+    const id=pool[Math.floor(rng()*pool.length)];
+    const answer=!reply&&rng()<.28;
+    return {id,volume:(reply?.085:.115)+rng()*.045,answer,
+      wait:answer?950+1100*rng():3000+3200*rng()};
+  }
   const singsAtDawn = sp => chorus.has(sp.id) || sp.types.includes('Flying');
   const damp = new Set([10,13,43,46,47,48,50,60,61,69,72,98,114,183,194,195,220,270,271,283,285,290]);
   // Flowering plants, fragrant leaves and pollinators. Normal habitat and level checks still apply.
@@ -295,6 +305,7 @@
     return {polar,seasonStrength:0.25+0.75*Math.sin(Math.PI*polar)};
   }
   function seasonBlend(env, date = new Date()) {
+    if(env.conditionPreview?.season)return [[env.conditionPreview.season,1]];
     if (!Number.isFinite(env.lat) || env.sourceMode === 'Manual Override') return [[env.season || 'Spring',1]];
     const offset = PokeEco.WorldApi.getLocalTimeInfo(date,env.utcOffsetSec,env.lon).offsetSec;
     const local = new Date(date.getTime() + offset * 1000);
@@ -539,7 +550,7 @@
   function computeSpawnTable(env, date = new Date()) {
     // Use the map's calendar, including trips across the date line.
     const localDate=new Date(+date+1000*PokeEco.WorldApi.getLocalTimeInfo(date,env.utcOffsetSec,env.lon).offsetSec);
-    const christmas=localDate.getUTCMonth()===11 && localDate.getUTCDate()>=24 && localDate.getUTCDate()<=25;
+    const christmas=env.conditionPreview?.calendar?env.conditionPreview.id==='christmas':localDate.getUTCMonth()===11 && localDate.getUTCDate()>=24 && localDate.getUTCDate()<=26;
     const speciesList = PokeEco.Data.SPECIES_LIST;
     const weatherId = env.weather || 'partly_cloudy';
     const tempC = typeof env.tempC === 'number' ? env.tempC : 20;
@@ -562,19 +573,42 @@
     const moon = env.moon || 'waxing_gibbous';
     const seasons = seasonBlend(env,date);
     const {polar,seasonStrength} = climateBands(env.lat || 0);
-    const seasonalScale = Number.isFinite(env.lat) && env.sourceMode !== 'Manual Override' ? seasonStrength : 1;
+    const seasonalScale = env.conditionPreview?.season?1:Number.isFinite(env.lat) && env.sourceMode !== 'Manual Override' ? seasonStrength : 1;
     const springShare=seasons.find(([name])=>name==='Spring')?.[1] || 0;
     const latitude=Math.abs(env.lat);
-    const bloomStrength=springShare * (Number.isFinite(latitude) && env.sourceMode!=='Manual Override'
+    const bloomStrength=springShare * (!env.conditionPreview?.season && Number.isFinite(latitude) && env.sourceMode!=='Manual Override'
       ? Math.max(0,Math.min(1,(latitude-20)/15,(70-latitude)/15)) : 1);
     const astroEvent = env.astroEvent || null;
-    const meteor=PokeEco.Meteors?.active(env,date.getTime());
-    const summer = astroEvent === (env.lat<0 ? 'Solstice (December)' : 'Solstice (June)');
-    const winter = astroEvent === (env.lat<0 ? 'Solstice (June)' : 'Solstice (December)');
-    const noon = time==='day' && localDate.getUTCHours()>=11 && localDate.getUTCHours()<14;
+    const localDay=Math.floor(+localDate/86400000);
+    const offsetMs=+localDate-Number(date);
+    // An eclipse can take the sky display while a seasonal visitor window is still active.
+    const seasonEvent=env.conditionPreview?.calendar?(env.conditionPreview.season?astroEvent:null):(/Eclipse|Blood Moon/.test(astroEvent) && env.sourceMode!=='Manual Override'
+      ? PokeEco.skyCalendar?.find(e=>/Solstice|Equinox/.test(e.label) &&
+          Math.abs(Math.floor((e.peak+offsetMs)/86400000)-localDay)<=1)?.label
+      : astroEvent) || null;
+    const calendar=PokeEco.Meteors?.calendar?.(env,+date)||{};
+    const meteor=PokeEco.Meteors?.spawnShower(env,date.getTime());
+    const solarVisitors=calendar.eclipse?.label==='Solar Eclipse'&&time!=='night';
+    const lunarVisitors=calendar.eclipse?.label==='Lunar Eclipse'&&time==='night';
+    const bloodMoon=astroEvent==='Blood Moon'||(!env.conditionPreview?.calendar&&time==='night' && env.sourceMode!=='Manual Override' &&
+      PokeEco.skyCalendar?.some(e=>e.total && Math.abs(localDay-Math.floor((e.peak+offsetMs)/86400000))<=1 &&
+        PokeEco.WorldApi.getAstronomicalEvent(new Date(e.peak),env.lat,env.lon,offsetMs/1000)==='Blood Moon'));
+    const summer = seasonEvent === (env.lat<0 ? 'Solstice (December)' : 'Solstice (June)');
+    const winter = seasonEvent === (env.lat<0 ? 'Solstice (June)' : 'Solstice (December)');
+    const noon = env.conditionPreview?.time?env.conditionPreview.id==='noon':time==='day' && localDate.getUTCHours()>=11 && localDate.getUTCHours()<14;
     const deviceCharging = !!env.deviceCharging;
-    const birthdayActive = !!env.birthdayActive;
-    const anniversaryActive = !!env.anniversaryActive;
+    // Birthdays and anniversaries use the Trainer's calendar, just like the one-time gifts.
+    const personalWindow=(mmdd,year=0)=>{
+      if(!mmdd || env.sourceMode==='Manual Override')return false;
+      const day=new Date(date);
+      for(const delta of [-1,0,1]){
+        day.setFullYear(date.getFullYear(),date.getMonth(),date.getDate()+delta);
+        if(day.getFullYear()>year && PokeEco.WorldApi.isPlayerBirthday(mmdd,day))return true;
+      }
+      return false;
+    };
+    const birthdayActive = !!env.birthdayActive || personalWindow(env.trainerBirthday);
+    const anniversaryActive = !!env.anniversaryActive || personalWindow(env.journeyStart?.slice(5),Number(env.journeyStart?.slice(0,4)));
     const daysPlayed = typeof env.daysPlayed === 'number' ? env.daysPlayed : 0;
     const osmTags = env.osmTags || [];
     const movement = env.movement || 'walking';
@@ -616,7 +650,15 @@
 
     const event=env.fieldEvent?.kind==='dragons'&&!(env.badges>=8)?null:env.fieldEvent;
     const visitors=activeIds(event);
+    const regional=PokeEco.WorldApi.regionalWeather?.(env,date)||{};
     const powered=osmTags.includes('power')&&!onOpenWater;
+    const equinox=seasonEvent==='Equinox (March)' || seasonEvent==='Equinox (September)';
+    const celestialVisit=!onOpenWater && (summer || winter || equinox);
+    const pink=[35,36,39,40,79,80,108,113,137,180,187,199,209,222,241,242,293,300,368,370];
+    const festival=sp=>calendar.halloween?sp.types.includes('Ghost'):
+      calendar.valentine&&(sp.types.includes('Fairy')||pink.includes(sp.id)||[311,312].includes(sp.id));
+    const skyGuest=id=>!onOpenWater&&((meteor&&[35,337,338].includes(id))||
+      (solarVisitors&&[359,228,198,338].includes(id))||(lunarVisitors&&[200,355,92,337].includes(id)));
     const rows = [];
 
     speciesList.forEach(function (sp) {
@@ -627,11 +669,14 @@
       if (hasTrait(sp, 'fossil_revival_only')) return;
 
       if (PokeEco.FieldRules.blockedInWild(sp.id)) return;
-      if(!eligibleWild(sp,env))return;
+      if(!eligibleWild(sp,env,date))return;
 
       // Trait- & Rule-driven Hard Ecological Gates
-      if (!isAllowedInBiome(sp, biome, osmTags, nearWater, coldSnap, snowOnGround, onOpenWater)) return;
-      if (sp.moon === 'full' && time !== 'night') return;
+      const celestial=(celestialVisit && (sp.id===337 || sp.id===338))||skyGuest(sp.id);
+      const festive=festival(sp);
+      const migrating=calendar.migration?.includes(sp.id);
+      if (!celestial && !isAllowedInBiome(sp, biome, osmTags, nearWater, coldSnap, snowOnGround, onOpenWater)) return;
+      if (!festive && sp.moon === 'full' && time !== 'night') return;
       if (sp.id>151) {
         if (hasTrait(sp,'swimming_only')) {
           if (biome==='glacier' && !env.nearWater && !env.onWater && !osmTags.includes('pond_river')) return;
@@ -640,10 +685,8 @@
         }
         if (sp.id===201 && !osmTags.some(t=>t==='ruins'||t==='museum')) return;
         if (sp.id===321 && biome!=='saltwater') return;
-        if ([313,314,337,353,354].includes(sp.id) && time!=='night') return;
+        if (!celestial && !festive && [313,314,337,353,354].includes(sp.id) && time!=='night') return;
       }
-      // Classic Union Cave Friday Rule: Lapras (#131) ONLY appears on Fridays!
-      if (sp.id === 131 && (new Date()).getDay() !== 5) return;
 
       const inBiome = sp.biomes.indexOf(biome) !== -1;
       // Old editor overrides can still contain the former food associations.
@@ -692,7 +735,7 @@
           (event.kind==='fireflies'&&['forest','park','wetland'].includes(biome))||
           (event.kind==='spores'&&['wetland','forest'].includes(biome))||
           (event.kind==='dragons'&&[147,148].includes(sp.id)&&nearWater));
-      if (!visiting && !electricSite && !inBiome && !caveResident && !osmHit && !shorelineWaterUnlock && !openWaterAquaticUnlock && !openWaterFlyerUnlock && !openWaterRareStray && !rainAmphibiousUnlock && !coldIceUnlock && !hotFireUnlock && !altitudeUnlock && !incenseUnlock && !chargingUnlock && !birthdayUnlock && !anniversaryUnlock && !gentleLandSpillover) {
+      if (!celestial && !festive && !visiting && !electricSite && !inBiome && !caveResident && !osmHit && !shorelineWaterUnlock && !openWaterAquaticUnlock && !openWaterFlyerUnlock && !openWaterRareStray && !rainAmphibiousUnlock && !coldIceUnlock && !hotFireUnlock && !altitudeUnlock && !incenseUnlock && !chargingUnlock && !birthdayUnlock && !anniversaryUnlock && !gentleLandSpillover) {
         return;
       }
 
@@ -962,7 +1005,7 @@
         reasons.push('1-Year Veteran Rarity Bonus ×1.15');
       }
 
-      if (sp.time && !(caveResident && sp.time === 'night')) {
+      if (!skyGuest(sp.id) && sp.time && !(caveResident && sp.time === 'night')) {
         if (sp.time === time) {
           const tMult = (time === 'dawn' || time === 'dusk') ? 1.95 : 1.65;
           weight *= tMult;
@@ -978,9 +1021,9 @@
         }
       }
 
-      if (astroEvent === 'Blood Moon' && sp.types.includes('Ghost')) {
+      if (bloodMoon && sp.types.includes('Ghost')) {
         weight *= 4;
-        reasons.push('Local Blood Moon ×4');
+        reasons.push('Local Blood Moon window ×4');
       } else if (moon === 'full' && time === 'night' && sp.types.includes('Fairy') && sp.moon !== 'full') {
         weight *= 2.6;
         reasons.push('Full Moon Fairy ×2.6');
@@ -989,7 +1032,7 @@
         weight *= 4.5;
         reasons.push('Full Moon Night Surge ×4.5');
       }
-      if (astroEvent !== 'Blood Moon' && moon === 'new' && time === 'night' && sp.types.indexOf('Ghost') !== -1) {
+      if (!bloodMoon && moon === 'new' && time === 'night' && sp.types.indexOf('Ghost') !== -1) {
         weight *= 2.6;
         reasons.push('New Moon Ghost Boost ×2.6');
       }
@@ -1045,7 +1088,7 @@
         const boost = (label,n) => {weight *= n;reasons.push(label+' ×'+n);};
         const id=sp.id;
         if(id===270 && !inBiome) boost('Outside lily ponds',.45);
-        if (id===351 && Date.now()-env.weatherChangedAt < 15*60000) boost('Changing weather',5);
+        if (id===351 && +date>=env.weatherChangedAt && +date-env.weatherChangedAt < 15*60000) boost('Changing weather',8);
         if ((id===163 || id===164) && time==='night') {
           const local=new Date(Date.now()+(env.utcOffsetSec || 0)*1000);
           if (id===163 && local.getUTCMinutes()<5 || id===164 && local.getUTCHours()===0) boost('Owl hour',3);
@@ -1083,12 +1126,20 @@
         reasons.push('Abundance Multiplier ×' + sp.weightMult.toFixed(2));
       }
 
-      if (weight > 0.01) {
+      if (weight > 0.01 || (celestial && sp.weightMult!==0)) {
         // Preserve habitat eligibility even for a very rare evolution.
         if (isSpecialRoute(incoming.get(sp.id)?.rule)) { weight*=.15; reasons.push('Special evolution ×0.15'); }
         const astro=meteor&&[35,337,338].includes(sp.id)||summer&&sp.id===338||winter&&sp.id===337;
-        const factor=progressionWeight(sp,env,astro?3:visiting||electricSite?2:0);
+        const normal=progressionWeight(sp,env,astro?3:visiting||electricSite?2:0);
+        const factor=celestial?1:migrating||festive?Math.max(1,normal):normal;
+        if(migrating)reasons.push(calendar.season+' migration');
         if(factor!==1){weight*=factor;reasons.push('Badge progression ×'+factor.toFixed(3));}
+        const boost=(label,n)=>{weight*=n;reasons.push(label+' ×'+n);};
+        const amphibian=[54,55,60,61,62,79,80,183,184,186,194,195,270,271,272,283,284].includes(sp.id);
+        if(regional.fog&&sp.types.some(t=>t==='Ghost'||t==='Water'))boost('Coastal fog',1.9);
+        if(regional.dust&&sp.types.some(t=>t==='Ground'||t==='Rock'))boost('Blowing dust',2.2);
+        if(regional.monsoon&&amphibian)boost('Monsoon rains',2.3);
+        if(regional.highWater&&sp.types.includes('Water')&&!hasTrait(sp,'swimming_only'))boost('High water',regional.monsoon?1.25:2);
         if(electricSite){
           weight*=3;
           reasons.push('Power infrastructure ×3');
@@ -1124,21 +1175,36 @@
       }
       if (adjusted) for(const row of ordinary) row.weight*=mass/adjusted;
     }
-    if(meteor){
-      const force=Math.cos(Math.PI*.5*(date.getTime()-meteor.peak)/(meteor.hours*3600000))**2;
-      const visitors=rows.filter(r=>[35,337,338].includes(r.species.id));
-      const otherMass=rows.reduce((sum,r)=>sum+r.weight,0)-visitors.reduce((sum,r)=>sum+r.weight,0);
-      const original=visitors.reduce((sum,r)=>sum+r.weight,0);
-      const increase=visitors.reduce((sum,r)=>sum+r.weight*(r.species.id===338?1:3),0);
-      const factor=increase>0?Math.max(0,Math.min(force,(otherMass/9-original)/increase)):0;
+    // Share a visitor budget across eligible species. A square root softens
+    // differences within the group so a single common visitor cannot dominate.
+    function feature(filter,target,label){
+      const visitors=rows.filter(r=>filter(r.species)&&r.weight>0);
+      if(!visitors.length)return;
+      const rest=rows.reduce((sum,r)=>sum+(filter(r.species)?0:r.weight),0);
+      const mass=visitors.reduce((sum,r)=>sum+r.weight,0);
+      const extra=Math.max(0,rest*target/(1-target)-mass);
+      const total=visitors.reduce((sum,r)=>sum+Math.sqrt(r.weight),0);
       for(const r of visitors){
-        const mult=1+factor*(r.species.id===338?1:3);
-        r.weight*=mult;r.reasons.push(meteor.name+' ×'+mult.toFixed(2));
+        r.weight+=extra*Math.sqrt(r.weight)/total;
+        r.reasons.push(label);
       }
     }
+    // A preview of the season leaves space for everyday sightings. Preserve
+    // naturally common populations and the warm-climate Delibird limit.
+    const homeClimate=tempC<=8 || weatherId==='snow' || polar===1;
+    if(calendar.migration){
+      const guests=rows.filter(r=>calendar.migration.includes(r.species.id)&&(r.species.id!==225||homeClimate));
+      const mass=guests.reduce((s,r)=>s+r.weight,0);
+      const rest=rows.reduce((s,r)=>s+r.weight,0)-mass;
+      const boost=mass?Math.max(1.12,Math.min(4,rest/3/mass)):1;
+      for(const r of guests)r.weight*=boost;
+    }
+    if(meteor||solarVisitors||lunarVisitors)feature(sp=>skyGuest(sp.id),
+      meteor ? (calendar.shower?.d===0 ? .20 : .15) : .14,
+      [meteor?.name,solarVisitors&&'Solar eclipse window',lunarVisitors&&'Lunar eclipse window'].filter(Boolean).join(' · '));
+    if(calendar.valentine||calendar.halloween)feature(festival,.32,calendar.halloween?'Halloween':'Valentine’s Day');
     // Set the holiday share only after the other species have been balanced.
     const deliveries=christmas && !onOpenWater && !['freshwater','saltwater','cave'].includes(biome);
-    const homeClimate=tempC<=8 || weatherId==='snow' || polar===1;
     const delibird=PokeEco.Data.SPECIES_BY_ID[225];
     const birdIndex=rows.findIndex(r=>r.species.id===225);
     const birdRow=rows[birdIndex];
@@ -1148,6 +1214,17 @@
       if(focus)focus.weight=Math.max(focus.weight,rows.reduce((s,r)=>s+(r===focus?0:r.weight),0)*.14);
     }
     if(powered)balancePower(rows,env.thunderstorm||event?.kind==='electric');
+    // One additional visitor draw shared by the whole group, only during
+    // the opening migration week. Hard habitat and evolution checks ran above.
+    if(calendar.migration&&!onOpenWater&&['city','forest','grassland','park','wetland','mountain','beach','rural','urban','suburban'].includes(biome)){
+      const passing=rows.filter(({species:sp})=>calendar.migration.includes(sp.id)&&!sp.biomes.includes(biome)&&
+        !hasTrait(sp,'swimming_only')&&sp.biomes.some(b=>!['freshwater','saltwater','cave'].includes(b))&&
+        (!sp.types.includes('Water')||nearWater||biome==='beach')&&(sp.id!==225||homeClimate));
+      if(passing.length){
+        const bonus=rows.reduce((a,r)=>a+r.weight,0)*.02/.98/passing.length;
+        for(const r of passing){r.weight+=bonus;r.reasons.push('Passing seasonal visitors · 2% shared');}
+      }
+    }
     if(env.badges!=null)limitSpecies(rows);
     let totalWeight = 0;
     for (let i = 0; i < rows.length; i++) totalWeight += rows[i].weight;
@@ -1168,7 +1245,7 @@
       // A quarter of the other species' weight gives exactly one fifth of the final pool.
       const weight=totalWeight/4;
       rows.push({species:delibird,weight,weatherBoost:hasBoostedType(delibird,weatherId),
-        reasons:['Christmas deliveries · December 24–25 · 20%']});
+        reasons:['Christmas deliveries · December 24–26 · 20%']});
       totalWeight+=weight;
     } else if(!homeClimate && birdRow && totalWeight>0) {
       // Cap warm strays without introducing the species in new habitats.
@@ -1179,6 +1256,22 @@
       totalWeight+=birdRow.weight;
     }
 
+    if(celestialVisit){
+      // Give both visitors a share even in unfamiliar habitats. Keep the normal
+      // noon, moon and terrain bonuses within a narrow band around that share.
+      const others=rows.reduce((sum,r)=>sum+([337,338].includes(r.species.id)?0:r.weight),0);
+      for(const r of rows){
+        const id=r.species.id;
+        if(!others || (id!==337 && id!==338))continue;
+        const favored=id===338 ? summer : winter;
+        const share=equinox ? .05 : favored ? .08 : .02;
+        const base=others*share/.9*(r.species.weightMult??1);
+        const adjusted=Math.max(base,Math.min(base*1.25,r.weight));
+        totalWeight+=adjusted-r.weight;
+        r.weight=adjusted;
+        r.reasons.push(seasonEvent+' · visiting beyond usual habitats and hours');
+      }
+    }
     rows.forEach(function (r) {
       r.percent = totalWeight > 0 ? (r.weight / totalWeight) * 100 : 0;
     });
@@ -1189,6 +1282,7 @@
       rows: rows,
       totalWeight: totalWeight,
       derived: {
+        regionalWeather:regional.labels||[],
         weatherBoostTypes: (WEATHER_BOOSTS[weatherId] || WEATHER_BOOSTS.partly_cloudy).types,
         coldSnap: coldSnap,
         snowOnGround: snowOnGround,
@@ -1596,8 +1690,8 @@
     } else if (env.time === 'day') stamps.push(hour < 11 ? 'Morning' : hour < 14 ? 'Noon' : hour < 17 ? 'Afternoon' : 'Evening');
     else if (env.time === 'dawn' || env.time === 'dusk') stamps.push(title(env.time));
     if (env.onBridge) stamps.push('Bridge Encounter');
-    if (env.time === 'night' && env.moon === 'full') stamps.push('Full Moon Encounter');
-    else if (env.time === 'night' && env.moon === 'new') stamps.push('New Moon Encounter');
+    if (env.time === 'night' && env.moon === 'full') stamps.push('Full Moon Window Encounter');
+    else if (env.time === 'night' && env.moon === 'new') stamps.push('New Moon Window Encounter');
     else if (env.time === 'dawn' || env.time === 'dusk') stamps.push('Golden Hour');
     if ((env.elevationM || 0) >= 2000) stamps.push('Alpine Peak');
     else if ((env.elevationM || 0) >= 1000) stamps.push('Highland Catch');
@@ -1900,7 +1994,14 @@
     return Math.max(1, Math.min(100, (center || 5) + delta + (boosted ? 1 : 0)));
   }
 
-  function eligibleWild(sp,env){
+  function laprasFriday(env,now=Date.now()){
+    if(env?.conditionPreview?.id==='friday')return true;
+    const date=new Date(now);
+    const offset=PokeEco.WorldApi?.getLocalTimeInfo(date,env?.utcOffsetSec,env?.lon).offsetSec??env?.utcOffsetSec??-date.getTimezoneOffset()*60;
+    return new Date(+date+offset*1000).getUTCDay()===5;
+  }
+  function eligibleWild(sp,env,now){
+    if(sp?.id===131&&!laprasFriday(env,now))return false;
     if(sp?.id===143 && env?.badges!=null && env.badges<3)return false;
     if(sp.id===363&&!['beach','saltwater'].includes(env?.biome))return false;
     return env?.badges==null||evolutionFloor(sp.id)<=PokeEco.Journey.bands[env.badges][2];
@@ -1947,11 +2048,11 @@
     }
     return choices;
   }
-  function createEncounterFromTable(tableResult, env, catchCombo, leader) {
+  function createEncounterFromTable(tableResult, env, catchCombo, leader, encounterDate) {
     const hit = rollSampleSpawn(tableResult);
     if (!hit || hit.species.evolutionOnly || hasTrait(hit.species,'fossil_revival_only') || PokeEco.FieldRules.blockedInWild(hit.species.id)) return null;
     const sp = hit.species.id===351 ? PokeEco.Data.weatherSpecies(351,env) : hit.species;
-    if(!eligibleWild(sp,env))return null;
+    if(!eligibleWild(sp,env,encounterDate))return null;
     const level=fieldLevel(sp,env,hit.weatherBoost,leader);
 
     // Apply Exact Let's Go Catch Combo shiny rolls!
@@ -2241,7 +2342,7 @@
         gainFriendship(o.save,mon,friendGain);
       }
       if(!members.includes(mon)||(!share&&mon!==lead))return;
-      let monXp=Math.max(1,Math.round(baseGained/(share?members.length:1)));
+      let monXp=Math.max(1,Math.round(baseGained/(share?Math.sqrt(members.length):1)));
       if (mon.heldItem === 'lucky_egg') monXp = Math.round(monXp * 1.5);
       mon.xp = (mon.xp || 0) + monXp;
       awards.push({ name:mon.nickname || PokeEco.Data.SPECIES_BY_ID[mon.speciesId].name, xp:monXp });
@@ -2524,7 +2625,7 @@
     // Strict water-only pool when physically on open water
     if (onWater) {
       const waterPool = [[147, 18], [79, 22], [54, 18], [131, 10], [120, 14], [116, 12], [55, 8], [148, 4]];
-      const sid = pickWeightedId(waterPool);
+      const sid = pickWeightedId(waterPool.filter(([id])=>id!==131||laprasFriday(e)));
       return createSpecialEncounter(sid, e, 'Emerged during Sustained Stillness on the water!');
     }
 
@@ -2553,7 +2654,7 @@
     const nativePool = biomePools[biome] || biomePools.grassland;
     // 82% native biome stillness pool, 18% gentle cross-biome visitor
     const chosenPool = Math.random() < 0.82 ? nativePool : gentleGeneral;
-    const sid = pickWeightedId(chosenPool);
+    const sid = pickWeightedId(chosenPool.filter(([id])=>id!==131||laprasFriday(e)));
     return createSpecialEncounter(sid, e, 'Curious wild Pokémon approached during Sustained Stillness!');
   }
 
@@ -2602,7 +2703,7 @@
   // rod is equipped automatically, so upgrades retain every earlier catch.
   function fishingPool(rod, env={}, now=Date.now()) {
     const polar=climateBands(env.lat||0).polar;
-    return rawPool(rod,env,now).filter(([id])=>eligibleWild(PokeEco.Data.SPECIES_BY_ID[id],env))
+    return rawPool(rod,env,now).filter(([id])=>eligibleWild(PokeEco.Data.SPECIES_BY_ID[id],env,now))
       .map(([id,w])=>[id,w*(!Number.isFinite(env.lat)||!['saltwater','beach'].includes(env.biome)?1:
         1+(coldSea.has(id)?1:warmSea.has(id)?-1:0)*(polar-.5)*.5)]);
   }
@@ -2635,6 +2736,18 @@
     return deep.concat(good.map(([id,weight])=>[id,id===129?1:weight*.38]));
   }
 
+  function fishingPattern(rod,accuracy,reduce,rng=Math.random){
+    // One float dip for a beginner. A stronger tug can ask for one more tap.
+    const tier=rod==='super_rod'?2:rod==='good_rod'?1:0;
+    const bonus=Math.round(Math.max(0,Math.min(1,accuracy||0))*350);
+    return {double:!reduce&&tier>0&&rng()<(tier===2?.20:.10),
+      windowMs:reduce?4200:[3200,2800,2400][tier]+bonus};
+  }
+  function fishingNibbles(reduced,rng=Math.random){
+    const roll=rng();
+    if(reduced)return roll<.75?0:1;
+    return roll<.50?0:roll<.90?1:2;
+  }
   function rollFishingOutcome(rodId, env, accuracy=0) {
     // Non-zero chance to catch nothing — reduced significantly with better Rods!
     const missChance = rodId === 'super_rod' ? 0.07 : (rodId === 'good_rod' ? 0.16 : 0.28);
@@ -2677,6 +2790,7 @@
 
   function rollGroundContents(save, offshore=false) {
     const tierRoll = Math.random();
+    if(!offshore && tierRoll>=.399 && tierRoll<.4)return {kind:'item',item:PokeEco.Data.ITEMS.rare_candy,qty:1};
     // Keep the existing rare tail. Replace some common offshore pickups
     // with supplies that help on the water, even before the first rod.
     if(offshore && tierRoll<.94) {
@@ -2815,19 +2929,19 @@
     const special = {
       63: 'Abra startles easily. Stand still for about a minute near a park bench. If one appears, approach slowly or it may teleport away.',
       129: 'Look for little splashes in a pond or a slow river. An Old Rod and a lure should do the trick.',
-      131: 'For a wild Lapras, look along the coast on Friday. If you have a Super Rod, try fishing in ripples, too.',
+      131: 'Lapras only visits on Friday. Look along the coast or try fishing with a Super Rod that day.',
       143: 'Snorlax loves a nap on a bridge. Look along the span and near either end.',
       185: 'Some little trees stay perfectly still in the wind. Try Cut, especially after rain!',
       201: 'Look for old writing at ruins and museums after dark.',
       214: 'Try Headbutt on a tree in warm woodland. You might even find Pinsir nearby.',
       226: 'Look for Remoraid beside it out at sea.',
       290: 'Try digging in humid ground. When Nincada evolves in your party, leave a space and carry a spare Poké Ball.',
-      337: 'Try a moonlit walk on a rocky trail. I see more on full moons, especially around the winter solstice.',
-      338: 'Look among sunlit rocks around noon. The summer solstice is a particularly good day to look!',
+      337: 'Try a rocky trail under a full moon. On solstices and equinoxes, Lunatone wanders beyond the rocks even in daylight. Look especially around the winter solstice!',
+      338: 'Look among sunlit rocks around noon. Solrock travels far and wide on solstices and equinoxes, even after dark. Summer solstice is your best chance!',
       349: 'Try your Good Rod or Super Rod along quiet rivers. Its favorite stretches change from week to week.',
       351: 'Watch the sky when the weather changes. Sunshine, rain and snow each give Castform a different shape!',
 
-      225: 'Delibird makes its rounds on December 24 and 25. The rest of the year, try cold weather or the far north and south. A warm-weather sighting is a real treat!',
+      225: 'Delibird makes its rounds on December 24 through 26. The rest of the year, try cold weather or the far north and south. A warm-weather sighting is a real treat!',
       369: 'Try a Super Rod on a cool night along the coast.',
       124: 'On snowy mountain peaks, look for Jynx where the snow stays frozen.',
     };
@@ -2892,7 +3006,7 @@
 
   PokeEco.Ecology = {
     arrival, nextEvent, progressionWeight, nestPick, treePools, treeSleep, phenomena, fieldEvents, rollEvent, eventActive,
-    migrationPick, migrationGroup, companion, evolutionFloor, singsAtDawn,
+    migrationPick, migrationGroup, companion, evolutionFloor, singsAtDawn, dawnCall,
     migrationCandidates, canCarryBall, evolutionClues, habitatClues,
     describeSpeciesHabitats: describeSpeciesHabitats,
     SHINY_DENOMINATOR: SHINY_DENOMINATOR,
@@ -2965,7 +3079,7 @@
     rollHeadbuttOutcome: rollHeadbuttOutcome,
     rollCutOutcome: rollCutOutcome,
     rollRockSmashOutcome: rollRockSmashOutcome,
-    fishingPool, rollFishingOutcome: rollFishingOutcome,
+    fishingPool, fishingPattern, fishingNibbles, rollFishingOutcome: rollFishingOutcome,
     foundItemId,
     rollGroundItemBall: rollGroundItemBall,
     getHiddenItemForCell: getHiddenItemForCell,

@@ -16,7 +16,7 @@ http.createServer((req, res) => {
   catch { return reject(400); }
   if (/[\\:\x00-\x1f]/.test(name) || name.split('/').some(part => part.startsWith('.'))) return reject(403);
   let file;
-  if (/^(?:index\.html|loop-check\.html|sw\.js|manifest\.webmanifest|(?:assets|js|styles)\/.+)$/.test(name))
+  if (/^(?:index\.html|trail\.html|loop-check\.html|sw\.js|manifest\.webmanifest|(?:assets|js|styles)\/.+)$/.test(name))
     file = path.join(root,name);
   else return reject(404);
   fs.stat(file, (error, st) => {

@@ -106,6 +106,7 @@
   // Curated, Balanced FireRed Move Pool (4 Clean Categories: Damage, Status, Stat Boost/Drop, Heal/Drain)
   const MOVES = {
     // Normal
+    struggle:      { id: 'struggle', name: 'Struggle', type: null, cat: 'physical', power: 50, acc: null, pp: 1 },
     tackle:        { id: 'tackle',        name: 'Tackle',        type: 'Normal',   cat: 'physical', power: 40,  acc: 100, pp: 35 },
     scratch:       { id: 'scratch',       name: 'Scratch',       type: 'Normal',   cat: 'physical', power: 40,  acc: 100, pp: 35 },
     pound:         { id: 'pound',         name: 'Pound',         type: 'Normal',   cat: 'physical', power: 40,  acc: 100, pp: 35 },

@@ -13,13 +13,14 @@
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="styles/main.css?v=field58" />
-  <link rel="stylesheet" href="styles/mobile.css?v=field58" />
+  <link rel="stylesheet" href="styles/mobile.css?v=visual71" />
   <link rel="stylesheet" href="styles/journey.css?v=field51" />
-  <link rel="stylesheet" href="styles/recovery.css?v=field58" />
+  <link rel="stylesheet" href="styles/recovery.css?v=mist66" />
   <link rel="preload" href="assets/ball-fx/poke.png" as="image" />
   <link rel="preload" href="assets/ball-fx/light.png" as="image" />
   <link rel="preload" href="assets/ball-fx/gold.png" as="image" />
-  <link rel="stylesheet" href="styles/interface.css?v=1">
+  <link rel="stylesheet" href="styles/interface.css?v=visual71">
+  <link rel="stylesheet" href="styles/missions.css?v=missions70">
 </head>
 <body class="play-mode awaiting-location">
   <div hidden id="dev-freeze"><strong>Paused</strong></div>
@@ -230,6 +231,7 @@
       </div>
     </div>
 
+    <button id="trail-banner" type="button" hidden></button>
     <!-- Phase 5: Strict Full-Screen Active Idle Session Lock Overlay -->
     <div id="idle-lock-overlay" class="idle-lock-overlay" hidden>
       <div class="idle-lock-card fr-window">
@@ -240,9 +242,11 @@
         <div id="idle-lock-timer" class="idle-lock-timer">00:00 elapsed</div>
         <div id="idle-lock-meta" class="idle-lock-meta"></div>
         <div class="idle-lock-actions">
+          <button type="button" id="trail-checkpoint" hidden>Save checkpoint</button>
           <button type="button" id="btn-idle-finish" class="primary-btn" disabled>End &amp; Claim Results</button>
           <button type="button" id="btn-idle-dev-finish" data-dev-only="1">Dev: Simulate Full Session Now</button>
           <button type="button" id="btn-idle-cancel">Cancel Session</button>
+          <button type="button" id="trail-discard" hidden>Discard hike</button>
         </div>
       </div>
     </div>
@@ -347,7 +351,6 @@
             <button type="button" id="thread-back" aria-label="Back to contacts">←</button>
             <span id="chat-avatar"></span>
             <strong id="thread-name"></strong>
-            <button type="button" id="thread-missions">Missions</button>
           </div>
           <div id="thread-log" role="log" aria-label="Messages"></div>
           <div id="thread-composer">
@@ -555,9 +558,19 @@
         <details class="eco-options dev-group" data-dev-only="1">
           <summary>Weather &amp; simulations</summary>
           <div class="play-menu-stack">
-        <select id="dev-climate" aria-label="Simulated weather"></select>
-        <button id="dev-weather-apply" type="button">Simulate weather</button>
-        <button id="dev-weather-reset" type="button">Restore local weather</button>
+          <fieldset class="grass-sim" id="dev-environment">
+            <legend>Field conditions</legend>
+            <select id="dev-climate" aria-label="Weather, time or event"></select>
+            <details><summary>Fine-tune conditions</summary>
+              <label>Temperature °C<input id="dev-temp" type="number" min="-60" max="55" placeholder="Preset"></label>
+              <label>Rain mm<input id="dev-rain" type="number" min="0" max="150" step="any" placeholder="Preset"></label>
+              <label>Humidity %<input id="dev-humidity" type="number" min="0" max="100" placeholder="Preset"></label>
+              <label>Wind km/h<input id="dev-wind" type="number" min="0" max="250" placeholder="Preset"></label>
+            </details>
+            <button id="dev-weather-apply" type="button">Simulate conditions</button>
+            <output id="dev-conditions-state" aria-live="polite">Local conditions</output>
+            <button id="dev-weather-reset" type="button">Restore local conditions</button>
+          </fieldset>
           <fieldset class="grass-sim">
             <legend>Wild encounters</legend>
             <select id="dev-badges" aria-label="Simulated badges"><option value="">Earned badges</option></select>
@@ -843,7 +856,7 @@
     <div id="team-stays" hidden></div><section class="panel fr-window" id="party-drop-panel">
       <div class="party-heading">
         <h2>Active Party (<span id="storage-party-count">0</span> / 6)</h2>
-        <button type="button" id="party-exp-share" aria-pressed="true" title="Split battle and capture XP equally among conscious party members below Lv. 100">Exp. Share ON</button>
+        <button type="button" id="party-exp-share" aria-pressed="true" title="Share battle and capture XP equally among conscious party members below Lv. 100. Larger parties earn more total XP.">Exp. Share ON</button>
       </div>
       <div id="party-grid" class="storage-grid storage-party-grid" data-drop-zone="party"></div>
     </section>
@@ -1176,7 +1189,7 @@
 
       <span><img id="fishing-rod" alt=""><strong id="fishing-rod-name"></strong></span>
       <span><img id="fishing-bait" alt="">Lures ×<b id="fishing-stock"></b></span>
-      <button id="add-bait" type="button"></button>
+
     </div>
     <div class="fishing-target" aria-hidden="true">
           <div id="cast-ring" class="pogo-target-outer"><div id="cast-ring-inner" class="pogo-target-ring"></div></div>
@@ -1187,7 +1200,10 @@
     <canvas id="fishing-player" width="72" height="80" aria-hidden="true"></canvas>
     <div class="fishing-controls">
       <div id="fishing-status-text" role="status"></div>
-      <button type="button" id="btn-fishing-reel">Cast</button>
+      <div class="fishing-actions">
+        <button id="add-bait" type="button" hidden></button>
+        <button type="button" id="btn-fishing-reel">Cast</button>
+      </div>
     </div>
   </section>
 
@@ -1291,12 +1307,10 @@
         <div id="enc-battle-deck" class="battle-command-deck enc-battle-deck fr-window" aria-hidden="true">
           <div id="battle-log" class="battle-log-box">What will your Pokémon do?</div>
 
+          <button type="button" id="btn-bat-catch" class="battle-cmd-btn cmd-catch" hidden>CATCH</button>
           <div id="battle-menu-main" class="battle-grid-2x2">
             <button type="button" id="btn-bat-fight" class="battle-cmd-btn cmd-fight">FIGHT</button>
-            <div class="battle-items">
-              <button type="button" id="btn-bat-bag" class="battle-cmd-btn cmd-bag">BAG</button>
-              <button type="button" id="btn-bat-catch" class="battle-cmd-btn cmd-catch" hidden>CATCH</button>
-            </div>
+            <button type="button" id="btn-bat-bag" class="battle-cmd-btn cmd-bag">BAG</button>
             <button type="button" id="btn-bat-pkmn" class="battle-cmd-btn cmd-pkmn">PKMN</button>
             <button type="button" id="btn-bat-run" class="battle-cmd-btn cmd-run">RUN</button>
           </div>
@@ -1444,6 +1458,7 @@
     <div role="dialog" aria-label="Partner actions" aria-modal="true">
       <button type="button" id="partner-interact">INTERACT</button>
       <button type="button" id="partner-flash" hidden>FLASH</button>
+      <button type="button" id="partner-switch">Switch Partner</button>
     </div>
   </div>
   <div id="trainer-challenge-modal" class="encounter-modal" style="z-index: 3550;" hidden>
@@ -1488,54 +1503,58 @@
   <script defer src="js/data/pmd_anims_bundle.js"></script>
   <script defer src="js/data/red_sprites_bundle.js?v=recovery1"></script>
   <script defer src="js/data/firered_assets_bundle.js"></script>
-  <script defer src="js/data/localItems.js?v=invite1"></script>
+  <script defer src="js/data/localItems.js?v=trail60"></script>
   <script defer src="js/data/regions.js?v=recovery1"></script>
-  <script defer src="js/data/gen1.js?v=care40"></script>
-  <script defer src="js/data/combatData.js?v=recovery1"></script>
+  <script defer src="js/data/gen1.js?v=trail60"></script>
+  <script defer src="js/data/combatData.js?v=calendar2"></script>
   <script defer src="js/engine/gameClock.js?v=training1"></script>
-  <script defer src="js/engine/storage.js?v=field58"></script>
-  <script defer src="js/engine/combat.js?v=field58"></script>
+  <script defer src="js/engine/storage.js?v=trail60"></script>
+  <script defer src="js/engine/combat.js?v=partner67"></script>
   <script defer src="js/engine/missions.js?v=kanto53"></script>
   <script defer src="js/engine/distanceService.js?v=recovery1"></script>
-  <script defer src="js/data/skyCalendar.js?v=recovery1"></script>
-  <script defer src="js/engine/worldApi.js?v=regional1"></script>
+  <script defer src="js/data/skyCalendar.js?v=conditions63"></script>
+  <script defer src="js/engine/conditions.js?v=conditions63"></script>
+  <script defer src="js/engine/worldApi.js?v=conditions63"></script>
   <script defer src="js/engine/walker.js?v=training1"></script>
   <script defer src="js/engine/grass.js?v=shore44"></script>
   <script defer src="js/data/desertAreas.js?v=ground45"></script>
-  <script defer src="js/engine/gbaAssets.js?v=field54"></script>
-  <script defer src="js/engine/weatherFx.js?v=field46"></script>
+  <script defer src="js/engine/gbaAssets.js?v=visual71"></script>
+  <script defer src="js/engine/weatherFx.js?v=visual71"></script>
   <script defer src="js/engine/partnerMotion.js?v=firstjourney"></script>
-  <script defer src="js/engine/pmdSprites.js?v=recovery1"></script>
+  <script defer src="js/engine/pmdSprites.js?v=caretaker68"></script>
   <script defer src="js/data/localEffects.js?v=recovery1"></script>
   <script defer src="js/data/musicMap.js?v=field58"></script>
   <script defer src="js/engine/bgm.js?v=recovery1"></script>
   <script defer src="js/engine/bgmManager.js?v=field58"></script>
   <script defer src="js/engine/soundFx.js?v=training1"></script>
   <script defer src="js/engine/fieldRules.js?v=recovery1"></script>
-  <script defer src="js/data/kanto.js?v=field58"></script>
-  <script defer src="js/engine/journey.js?v=field58"></script>
-  <script defer src="js/engine/ecology.js?v=regional1"></script>
-  <script defer src="js/engine/idleModes.js?v=field58"></script>
-  <script defer src="js/engine/oak.js?v=regional1"></script>
-  <script defer src="js/engine/fieldJobs.js?v=kanto53"></script>
+  <script defer src="js/data/kanto.js?v=npc72"></script>
+  <script defer src="js/engine/journey.js?v=npc72"></script>
+  <script defer src="js/engine/ecology.js?v=mist66"></script>
+  <script defer src="js/engine/trail.js"></script>
+  <script defer src="js/engine/idleModes.js?v=trail62"></script>
+  <script defer src="js/engine/oak.js?v=conditions63"></script>
+  <script defer src="js/engine/fieldJobs.js?v=routes61"></script>
   <script defer src="js/engine/opening.js?v=field58"></script>
-  <script defer src="js/engine/progression.js?v=field58"></script>
-  <script defer src="js/engine/landscape.js?v=training1"></script>
+  <script defer src="js/engine/progression.js?v=npc72"></script>
+  <script defer src="js/engine/landscape.js?v=mist66"></script>
   <script defer src="js/vendor/earcut/dist/earcut.min.js"></script>
   <script defer src="js/engine/fieldScenery.js?v=field51"></script>
   <script defer src="js/ui/battleMotion.js?v=training1"></script>
   <script defer src="js/ui/ballFx.js?v=ballfx"></script>
-  <script defer src="js/ui/typeIcons.js?v=field58"></script>
+  <script defer src="js/ui/typeIcons.js?v=visual71"></script>
   <script defer src="js/ui/moveEditor.js?v=recovery1"></script>
-  <script defer src="js/ui/inbox.js?v=interface1"></script>
+  <script defer src="js/engine/missionLog.js?v=missions70"></script>
+  <script defer src="js/ui/missions.js?v=npc72"></script>
+  <script defer src="js/ui/inbox.js?v=npc72"></script>
   <script defer src="js/data/encounterTerrain.js?v=recovery1"></script>
   <script defer src="js/ui/encounterScene.js?v=field58"></script>
   <script defer src="js/ui/fieldMoves.js?v=firstjourney"></script>
   <script defer src="js/engine/fieldReturn.js?v=field58"></script>
   <script defer src="js/engine/nests.js?v=regional1"></script>
   <script defer src="js/ui/nestScene.js?v=field52"></script>
-  <script defer src="js/ui/noticeQueue.js?v=field58"></script>
-  <script defer src="js/ui/app.js?v=regional1"></script>
+  <script defer src="js/ui/noticeQueue.js?v=trail60"></script>
+  <script defer src="js/ui/app.js?v=npc72"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

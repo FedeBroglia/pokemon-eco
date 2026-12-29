@@ -311,3 +311,27 @@ Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `g
 - [ ] Test the Radar and Oak fact for each phenomenon. Test local arrival, weather changes, leaving the radius, returning, 10–20 minute expiry, reload and the 90-minute cooldown. Verify that a developer preview resets without changing the earned Badges or overwriting a natural event.
 - [ ] Keep electrical activity possible away from power sites and check enhanced Electric encounters within 150 m of mapped power infrastructure. Verify natural dragon sightings only after Giovanni. Do not add congregations or mass evolution.
 - [ ] Run `node --test tests/regional-spawns.test.cjs` and rerun matched ecological and campaign simulations when changing weights. Compare the starting pool, early Gym completion, late diversity and recovery from resource shortages.
+
+## Move recovery, alerts and calendar visitors
+
+- [ ] For PP medicine, test full HP and depleted PP, fainted and full targets, slot caps, a benched move, reload, a transformed Ditto and a no-money team. Keep automatic medicine use opt-in and Elixirs manual. Try an exhausted party against a Ghost in manual and automatic battles. Check field skills separately.
+- [ ] Compare map and dialogue portraits for both Gym trainees. Test mission progress, completion, music and location in the shared upper-left queue on the map, in a menu and during an encounter.
+- [ ] For seasonal exceptions, test both hemispheres and both equinoxes at zero and eight badges, inside and outside normal habitats and hours. Preserve disabled species, water restrictions, normal days and the separate fishing pool. See tests/field.test.cjs and tests/regional-spawns.test.cjs.
+
+- [ ] Check the depleted moveset with a status move left, a forced Struggle against a Ghost, recoil and double knockouts. Manual Fight and automatic battles must agree.
+- [ ] Test seasonal bonuses over three local dates on both sides of the date line. An overlapping eclipse cannot suppress seasonal visitors. Keep sky visuals and one-time birthday rewards on their own clocks.
+- [ ] Check Brock's first follow-up after 195 active seconds, an occupied visitor, a recent assignment and pre-existing contacts. Verify all 12 repeatable tasks through the same read, delete and reward paths.
+
+### Calendar, missions and feedback
+
+- [ ] Compare the briefing and Radar with the local calendar on either side of midnight. Check the day before and after a peak, the full seven-day migration, the southern hemisphere, eclipses overlapping meteor showers and Friday-only Lapras across map, stillness and fishing.
+- [ ] Keep date-based wildlife windows independent from sky rendering. Sample zero and eight badges and local water rules. Verify the seasonal visitors and excluded species.
+- [ ] Retry both Misty choices from Inbox and Missions. Check reload, previous saves with partial counters, stale buttons and no progress until a route is chosen. Leave the two fishing tasks on separate choices.
+- [ ] Test one-time rolled sidequest prizes, off-battle candy at levels 99 and 100 and a trainer wipe through the Nurse farewell. Queue four simultaneous alerts. Verify completion replaces progress and dismissing a row moves the rest up.
+
+- [ ] For a mission offering separate routes, choose once per objective through either chat or Missions. Test old counters, locked choices, impossible registrations and reloads. Keep mandatory goals independent.
+- [ ] Check shared battle and catch XP with 1–6 eligible members, fainted and max-level members, and sharing off. Apply the square-root divisor once.
+- [ ] **Future asset requirement** — source closed-eye sleep art for normal, shiny, front, back and alternate forms. Check alignment and keep the slowed idle fallback where art is unavailable.
+
+- [ ] Test Trail & Hike in a secure browser with a controlling service worker. Confirm Ready offline, pause, resume with a new GPS fix, foreground checkpoints, cold offline launch, offline finish and a single reward claim after reconnection and reload. Check a lost fix and an out-and-back walk. Version the offline shell when its resources change.
+- [ ] For regional weather, verify the latest local sunrise, sunset and UV with three days of hourly history. Check that the event-only migration bonus ends after the seven-day opening window.

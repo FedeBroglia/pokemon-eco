@@ -39,6 +39,7 @@ test('Full Kanto League, 8 badges, 16 trainees, 7 fresh checklists, read gates a
     if(idx){
       assert.equal(s.journey.phase,'road');assert.deepEqual(s.journey.stats,{});
       receive(s);
+      assert(J.chooseRoute(s,J.view(s).key,'primary'));
       for(const t of gym.road.goals){
         for(let i=0;i<t.count;i++){
           J.record(s,t.type,{id:t.type==='catch'?1:i});
@@ -72,6 +73,7 @@ test('Full Kanto League, 8 badges, 16 trainees, 7 fresh checklists, read gates a
         continue;
       }
       const {type,count,condition}=step.goal;
+      if(J.view(s).choice?.select)assert(J.chooseRoute(s,J.view(s).key,'primary'));
       if(type==='quiz'){
         const q=J.question(s);assert.match(J.answer(s,q.index,q.choices.findIndex(c=>c!==k.questions[q.index][2])),/Try/);
         assert.equal(s.journey.stats.quiz,undefined);assert.notEqual(J.question(s).index,q.index);
@@ -143,8 +145,9 @@ test('Road objectives count distinct field objects, late saves can substitute ca
   for(const id of [1,1,2]){J.record(s,'catch',{id});J.record(s,'field',{id});}
   assert.deepEqual(s.journey.stats,{catch:3,field:2,dex:2});
   const q=s.journey.requests;
-  for(let i=0;i<149;i++)J.tick(s,2,()=>0);
-  assert.equal(Object.keys(q).length,0);J.tick(s,2,()=>0);assert(q.leader_0);
+  for(let i=0;i<97;i++)J.tick(s,2,()=>0);
+  assert.equal(Object.keys(q).length,0);J.tick(s,1,()=>.999);assert(q.leader_0);
+  assert.equal(q.leader_0.goal.type,'finish');
   assert(!J.resolve(s,'leader_0',q.leader_0.id,true));
   receive(s);assert(J.resolve(s,'leader_0',q.leader_0.id,true));J.tick(s,2,()=>0);
   assert.equal(Object.keys(q).length,0);assert(!J.canRequest(s,'leader_0'));
@@ -753,7 +756,9 @@ test('Water animation clips to the player, retains islands and excludes distant 
   const hole=square(.0001);
   assert.equal(island.length,hole.length);
   assert.ok(island.every(([x,y],i)=>Math.hypot(x-hole[i][0],y-hole[i][1])<1e-10));
-  assert.ok(outer.every(([x,y])=>Math.hypot(x,y)*111320<180));
+  const {waveRange}=PokeEco.GbaAssets;
+  assert.equal(waveRange,520);
+  assert.ok(outer.every(([x,y])=>Math.hypot(x,y)*111320<=waveRange/Math.cos(Math.PI/8)+1e-6));
   assert.deepEqual(outer[0],outer.at(-1));
 });
 
@@ -805,6 +810,7 @@ test('League guests and cumulative goals respect assignment and completion',()=>
   assert(!J.trainingEncounter(s,{onWater:true},()=>0));
   assert(J.trainingEncounter(s,{biome:'park'},()=>0));
   j.count=5;j.step=2;j.stats={};j.practice=0;
+  assert(J.chooseRoute(s,J.view(s).key,'alternate'));
   for(let i=0;i<19;i++){J.record(s,'throw',{grade:2});J.record(s,'throw',{grade:0});}
   assert(!J.view(s).ready);J.record(s,'throw',{grade:3});assert(J.view(s).ready);
   assert.equal(j.practice,20);
@@ -812,8 +818,10 @@ test('League guests and cumulative goals respect assignment and completion',()=>
 test('Misty is possible inland and duplicate catches count only once on the alternate road',()=>{
   const s=invitation();next(s);J.greet(s,J.currentMatch(s));receive(s);
   const j=s.journey;Object.assign(j,{count:1,step:2,stats:{}});
+  assert(J.chooseRoute(s,J.view(s).key,'land'));
   for(let i=0;i<16;i++)J.record(s,'feed');
-  assert(J.view(s).ready);Object.assign(j,{phase:'road',alerted:false,stats:{},roadSpecies:[]});
+  assert(J.view(s).ready);Object.assign(j,{phase:'road',alerted:false,stats:{},roadSpecies:[],route:null});
+  assert(J.chooseRoute(s,J.view(s).key,'alternate'));
   for(const id of [1,1,4,7,19])J.record(s,'catch',{id});
   assert(!j.stats.dex);J.record(s,'catch',{id:16});assert.equal(j.stats.dex,3);
 });
@@ -929,6 +937,7 @@ test('progress popups count real gains, including alternatives, without creditin
   let before=take();
   assert.deepEqual(P.missionGains(null,before),[]);
   assert.deepEqual(P.missionGains(before,take()),[]);
+  assert(J.chooseRoute(s,J.view(s).key,'land'));
   j.practice=goal.alternative.count-1;
   before=take();
   J.record(s,goal.alternative.event,{grade:3});
@@ -1012,4 +1021,449 @@ test('a full nest rotates older visitors and runs dry while the player stands st
     assert.equal(field.filter(s=>!s.encounter.nestId).length,5);
     assert(field.some(s=>s.encounter.shiny));
   }
+});
+
+test('Brock sends one field guide request after the Idle upgrade with no fast repeats',()=>{
+  let s=trainer();s.journey={count:1};O.attach(s);receive(s);
+  minutes(s,3);
+  assert(s.pokenavInbox.some(m=>m.leagueIdle));
+  assert.equal(J.requestWait(s),15);
+  assert(!J.offer(s,'leader_0'));
+  s.activeIdleSession={};minutes(s,8);delete s.activeIdleSession;
+  s=JSON.parse(JSON.stringify(s));
+  for(let i=0;i<15;i++)J.tick(s,1,()=>.99);
+  const j=s.journey,q=j.requests.leader_0;
+  assert(q);assert.equal(j.serial,1);
+  J.record(s,'victory',{uid:'starter'});assert.deepEqual(q.stats,{});
+  receive(s);
+  for(const uid of ['starter','starter'])J.record(s,'victory',{uid});
+  assert(!q.done);assert.equal(q.stats.finish,1);
+  J.record(s,'victory',{uid:'pidgey'});assert(q.done);
+  assert.equal(j.stats.side,1);
+  assert(J.resolve(s,'leader_0',q.id));assert(!J.resolve(s,'leader_0',q.id));
+  minutes(s,4);assert(!J.offer(s,'leader_0'));
+  minutes(s,1);assert(J.offer(s,'leader_0',()=>0));
+  assert.notEqual(j.requests.leader_0.goal.type,'finish');
+});
+test('Brock respects a recent request and all his repeatable tasks have a working event and message',()=>{
+  const s=trainer();s.journey={count:1};O.attach(s);receive(s);
+  s.journey.serial=1;
+  minutes(s,4);assert(!s.journey.requests.leader_0);
+  minutes(s,1);assert(s.journey.requests.leader_0);
+  const pool=PokeEco.Kanto.pools[1];
+  for(const goal of pool.tasks){
+    const test=structuredClone(s);
+    const q=test.journey.requests.leader_0;
+    q.goal=goal;receive(test);
+    assert(goal.message && goal.thanks && J.describe(goal));
+    for(let i=0;i<goal.count;i++){
+      const ev={size:'catch',typed:'catch',finish:'victory',typedWin:'victory',moveWin:'victory',useMove:'hit'}[goal.type]||goal.type;
+      J.record(test,ev,{id:goal.type==='field'?i:74,size:'XL',uid:'test'+i,move:'Rock'});
+    }
+    assert(q.done,goal.type);
+  }
+});
+
+test('Misty waits for a choice, preserves it across reloads and only credits the chosen route',()=>{
+  for(const step of [2,4])for(const route of ['fish','land']){
+    const s=invitation(),j=s.journey;
+    Object.assign(j,{count:1,phase:'task',step,alerted:false,stats:{},practice:0});
+    const goal=PokeEco.Kanto.gyms[1].steps[step].goal;
+    const land=step===2?'feed':'throw';
+    const card=J.view(s);assert(card.choice.select);
+    J.record(s,goal.type);J.record(s,land,{grade:3});
+    assert.equal(j.practice,0);assert.deepEqual(j.stats,{});
+    assert(!J.chooseRoute(s,'expired',route));
+    assert(J.chooseRoute(s,card.key,route));assert(!J.chooseRoute(s,card.key,'land'));
+    const saved=JSON.parse(JSON.stringify(s));
+    assert(!J.view(saved).choice);
+    J.record(saved,goal.type);J.record(saved,land,{grade:3});
+    assert.equal(saved.journey.practice,route==='land'?1:0);
+    assert.equal(saved.journey.stats[goal.type]||0,route==='fish'?1:0);
+    for(let i=1;i<(route==='fish'?goal.count:goal.alternative.count);i++)J.record(saved,route==='fish'?goal.type:land,{grade:3});
+    assert(J.view(saved).ready);next(saved);
+    assert(!J.chooseRoute(saved,card.key,'fish'));
+  }
+});
+test('Rare Candy is an outside-battle, single-level item, never sold, consumed once',()=>{
+  const s=trainer(),m=s.party[0],item=Data.ITEMS.rare_candy;
+  assert(!P.canBuy(s,item.id));
+  m.level=99;m.xp=90;s.bag.rare_candy=2;
+  assert(!Combat.useMedicine(m,item,s.bag,{mon:m}));
+  assert(Combat.useMedicine(m,item,s.bag));assert.equal(m.level,100);assert.equal(m.xp,0);
+  assert(!Combat.useMedicine(m,item,s.bag));assert.equal(s.bag.rare_candy,1);
+  const old=Math.random;
+  try{Math.random=()=>.3995;assert.equal(E.rollGroundItemBall(s).item.id,item.id);
+    assert.notEqual(E.rollGroundItemBall(s,true).item?.id,item.id);
+  }finally{Math.random=old}
+  const a=invitation();a.journey.count=1;a.journey.seconds=200;a.contacts.leader_0='Brock';
+  assert(J.offer(a,'leader_0',()=>0));const q=a.journey.requests.leader_0;
+  assert(q.reward.items.find(g=>g.item===item.id));receive(a);q.done=true;
+  J.resolve(a,'leader_0',q.id);J.resolve(a,'leader_0',q.id);
+  assert.equal(a.bag.rare_candy,1);
+});
+test('a fast endpoint trip grants no hiking loot or distance',()=>{
+  const s=trainer(),startCoords={lat:0,lon:0};
+  const r=PokeEco.IdleModes.resolveSession({modeId:'trail_hike',startCoords,simulatedMinOverride:30},{lat:1,lon:0},{biome:'park'},s);
+  assert.equal(r.simulatedMeters,0);assert.equal(r.manualEncounters.length+r.itemsEarned.length,0);
+  assert.match(r.highlights[0],/Vehicle/);
+});
+test('migration, astronomy and holiday windows share the local date, but do not simulate a sky event',()=>{
+  const sky=PokeEco.Meteors,env={lat:42,lon:0,utcOffsetSec:0,biome:'park',weather:'clear',time:'day',badges:0,osmTags:[]};
+  const t=Date.parse('2026-03-20T12:00Z');
+  for(let d=-4;d<=4;d++){
+    const date=t+86400000*d;
+    assert.equal(sky.calendar(env,date).season,Math.abs(d)<=3?'spring':undefined);
+    assert.equal(sky.calendar({...env,lat:-42},date).season,Math.abs(d)<=3?'autumn':undefined);
+    if(Math.abs(d)<=1)assert(sky.report(env,date).includes(['tomorrow','today','yesterday'][d+1]));
+  }
+  const rows=(date,time='day')=>E.computeSpawnTable({...env,time},new Date(date)).rows;
+  for(const [day,pattern] of [['2026-02-14',/Valentine/],['2026-10-31',/Halloween/]]){
+    for(let d=-2;d<=2;d++){
+      const r=rows(Date.parse(day)+86400000*d).filter(r=>pattern.test(r.reasons.join()));
+      assert.equal(r.reduce((n,r)=>n+r.percent,0)>25,Math.abs(d)<=1);
+    }
+  }
+  for(const [day,time,id] of [['2026-08-12','day',338],['2026-03-03','night',337],['2027-08-13','night',35]]){
+    const visitors=rows(day,time);assert(visitors.some(r=>r.species.id===id&&/eclipse window|Perseids/.test(r.reasons.join())));
+  }
+  assert.match(sky.report(env,Date.parse('2027-08-12')),/Perseids peak is tomorrow/);
+  assert.match(sky.report(env,Date.parse('2027-08-14')),/Perseids peak was yesterday/);
+  assert.match(sky.report({...env,utcOffsetSec:-36000},Date.parse('2027-08-13T01:00Z')),/Perseids peak is today/);
+});
+
+test('Friday-only Lapras follows the map date for Super Rod catches and natural spawns',()=>{
+  const date=new Date('2026-10-16T01:00Z');
+  for(const [zone,friday] of [[-3,false],[0,true],[10,true]]){
+    const env={biome:'saltwater',onWater:true,osmTags:[],tempC:8,time:'day',utcOffsetSec:zone*3600,badges:8};
+    assert.equal(E.fishingPool('super_rod',env,+date).some(([id])=>id===131),friday);
+    assert.equal(E.computeSpawnTable(env,date).rows.some(r=>r.species.id===131),friday);
+  }
+});
+
+test('Misty and Sabrina two-route exercises wait for a selection and keep old partial progress',()=>{
+  let exercises=0;
+  for(const [count,gym] of PokeEco.Kanto.gyms.entries())for(const [step,entry] of gym.steps.entries()){
+    if(!entry.goal?.alternative)continue;
+    exercises++;
+    const s=invitation(),j=s.journey,t=entry.goal,a=t.alternative;
+    Object.assign(j,{count,step,phase:'task',stats:{[t.type]:1},practice:1,alerted:false,route:null});
+    const event=a.event==='accurate'?'throw':a.event==='peaceful'?'catch':a.event;
+    const params={id:19,grade:3,battled:false};
+    J.record(s,event,params);
+    assert.equal(j.practice,1);assert.equal(j.stats[t.type],1);
+    const card=J.view(s);assert.equal(card.choice.routes.length,2);
+    assert(J.chooseRoute(s,card.key,'alternate'));assert(!J.chooseRoute(s,card.key,'primary'));
+    for(let i=2;i<a.count;i++)J.record(s,event,params);
+    assert.equal(j.stats[t.type],1);assert(!J.view(s).ready);
+    J.record(s,event,params);assert(J.view(s).ready);assert(!J.view(s).choice);
+    next(s);assert.equal(j.route,null);
+  }
+  assert.equal(exercises,3);
+});
+test('Each road leaves the rest of the checklist open, preserves saved routes and handles dex exhaustion',()=>{
+  for(let count=1;count<=7;count++){
+    const s=invitation(),j=s.journey;
+    Object.assign(j,{count,step:-1,phase:'road',stats:{},roadSpecies:[],alerted:false,route:null,useDistinct:false});
+    J.record(s,'dex');J.record(s,'catch',{id:1});
+    assert.equal(j.stats.catch,1);assert(!j.stats.dex);assert.deepEqual(j.roadSpecies,[]);
+    const card=J.view(s);
+    const primary=structuredClone(s);
+    assert(J.chooseRoute(primary,card.key,'primary'));J.record(primary,'catch',{id:4});
+    assert.deepEqual(primary.journey.roadSpecies,[]);J.record(primary,'dex');assert.equal(primary.journey.stats.dex,1);
+    for(const sp of Data.SPECIES_LIST)s.pokedex[sp.id]={caught:true};
+    assert(J.view(s).choice.unavailable);assert(!J.chooseRoute(s,card.key,'primary'));
+    assert(J.chooseRoute(s,card.key,'alternate'));J.record(s,'dex');assert(!j.stats.dex);
+    for(let i=1;i<=count+4;i++)J.record(s,'catch',{id:i});
+    assert.equal(j.stats.dex,count+2);assert(!J.view(s).choice);
+  }
+});
+test('Legacy Study and Café routes keep saved work and never start another job',()=>{
+  for(const [role,key,event,mode,prior] of [['chef','cafe','harvest','cafe_meal','harvests'],['oak','study','catch','study_focus','samples']]){
+    const s=trainer();s.contacts[role]=role;
+    const j={id:role+'_test',key,count:0,need:1,role,detail:'Choose',reward:'Gift',[prior]:1};
+    s.fieldJobs={[role]:j};const primary=structuredClone(s);
+    F.record(s,event,{id:16});assert.equal(j[prior],1);
+    assert(F.chooseRoute(s,role,j.id,1));assert.equal(j.count,1);
+    assert(!F.chooseRoute(s,role,j.id,0));
+    const finish=x=>F.record(x,key==='study'?'idle':'cafe',{mode});
+    finish(s);assert.equal(j.count,1);
+    F.record(s,event,{id:16});F.record(s,event,{id:16});assert(F.current(s,role).ready);
+    assert(F.chooseRoute(primary,role,j.id,0));finish(primary);assert(F.current(primary,role).ready);
+  }
+});
+test('Equal square-root XP across sizes 1 to 6 for wins and catches, with no solo penalty',()=>{
+  const foe={speciesId:19,level:20};
+  for(let n=1;n<=6;n++){
+    const party=Array.from({length:n},(_,i)=>({uid:'p'+i,level:45,hp:1,speciesId:1,xp:0}));
+    const wins=Combat.victoryAwards(party,party[0],foe,false,true);
+    assert.equal(wins.length,n);
+    assert(wins.every(r=>r.xp===Math.round(Combat.calculateVictoryXp(foe,false)/Math.sqrt(n))));
+    const xp=E.awardSharedCatchXp(party,foe,null,{});
+    assert(party.every(m=>m.xp===Math.round(xp.gained/Math.sqrt(n))));
+    const solo=E.awardSharedCatchXp(party,foe,null,{save:{battleExpShare:false}});
+    assert.equal(solo.awards.length,1);assert.equal(solo.awards[0].xp,solo.gained);
+  }
+});
+
+test('Fixed gym exercises keep completion, translate progress and require no route click',()=>{
+  for(const [count,type,n,old,previous,alt] of [[2,'wild',20,'level',12,20],[3,'feed',18,'harvest',12,18],
+    [3,'peaceful',16,'nest',4,16],[4,'status',15,'status',15,30],[6,'size',12,'size',12,40],[7,'stronger',30,'stronger',20,50]]){
+    const step=PokeEco.Kanto.gyms[count].steps.findIndex(e=>e.goal?.type===type);
+    assert(step>=0);
+    const s=invitation(),j=s.journey;
+    Object.assign(j,{count,step,phase:'task',fixedExercise:false,route:'alternate',practice:alt/2,stats:{},alerted:false});
+    J.migrate(s);assert(!J.view(s).choice);assert.equal(j.stats[type],Math.floor(n/2));
+    J.migrate(s);assert.equal(j.stats[type],Math.floor(n/2));
+    while(j.stats[type]<n){
+      const before=j.stats[type];
+      J.record(s,['peaceful','size'].includes(type)?'catch':type,{id:1,battled:false,size:'XS'});
+      assert.equal(j.stats[type],before+1);
+    }
+    assert(J.view(s).ready);
+    Object.assign(j,{stats:{[old]:previous},fixedExercise:false,practice:0,route:'primary'});
+    J.migrate(s);assert(J.view(s).ready);
+  }
+});
+test('Regional conditions distinguish marine fog, dust, sustained wet seasons and high freshwater',()=>{
+  const classify=PokeEco.WorldApi.regionalWeather, date=new Date('2026-07-07T12:00Z');
+  const land={lat:18,lon:73,biome:'park',weather:'fog',humidity:85,tempC:26,badges:3,osmTags:[]};
+  assert(!classify(land,date).fog);
+  const coast={...land,biome:'beach'},dust={...land,weather:'windy',dust:90,windKmh:32,humidity:20,biome:'desert'};
+  assert(classify(coast,date).fog);assert(classify(dust,date).dust);assert(!classify({...dust,humidity:80},date).dust);
+  const wet={...land,biome:'wetland',weather:'rain',rainHistory:[31,22,18],soilMoisture:.4};
+  assert(classify(wet,date).monsoon&&classify(wet,date).highWater);
+  assert(!classify({...wet,rainHistory:[75,0,0]},date).monsoon);
+  assert(!classify(wet,new Date('2026-02-10')).monsoon);
+  assert(!classify({...wet,biome:'city'},date).highWater);
+  for(const e of [wet,coast,dust])for(const label of classify(e,date).labels){
+    assert(E.computeSpawnTable(e,date).rows.some(r=>r.reasons.some(reason=>reason.startsWith(label))),label);
+  }
+});
+test('Passing visitors share a single event-only bonus and respect open water',()=>{
+  const env={lat:41,lon:0,biome:'city',badges:0,weather:'clear',time:'day',osmTags:[]};
+  const guests=(date,e=env)=>E.computeSpawnTable(e,new Date(date+'T12:00Z')).rows.filter(r=>r.reasons.some(v=>v.startsWith('Passing seasonal')));
+  assert(guests('2026-03-20').length>0);
+  assert(!guests('2026-03-26').length);
+  assert(!guests('2026-03-20',{...env,onWater:true,biome:'saltwater'}).length);
+});
+require('../js/engine/trail');
+test('Checkpoint hikes reject jitter and cars, retain loops and exclude pauses',()=>{
+  const T=PokeEco.Trail,point=(lat,min)=>({lat,lon:0,at:min*60000,accuracy:5});
+  let t={phase:'active',since:0,elapsed:0,meters:0,last:point(0,0),revision:0,checkpoints:1};
+  t=T.step(t,'save',point(.00006,1));assert.equal(t.meters,0);
+  t=T.step(t,'save',point(.01,15));assert.equal(t.rawMeters,1112);assert.equal(t.meters,1777);
+  t=T.step(t,'pause',point(0,30),1800000);assert.equal(t.rawMeters,2224);assert.equal(t.meters,3286);
+  t=T.step(t,'resume',point(.2,90),5400000);
+  t=T.step(t,'finish',point(.3,95),5700000);
+  assert.equal(t.rawMeters,2224);assert.equal(t.meters,3286);assert.equal(t.elapsed,2100000);assert.equal(t.phase,'pending');
+  assert.throws(()=>T.step(t,'resume',point(0,100)));
+  const s=trainer(),r=PokeEco.IdleModes.resolveSession({modeId:'trail_hike',startedAt:Date.now()-t.elapsed,startCoords:point(0,0),walk:t,startEnvSnapshot:{biome:'park'}},t.last,{},s);
+  assert.equal(r.simulatedMeters,3286);assert(r.manualEncounters.length<=3);
+});
+
+test('Three days of wet history do not shift current daylight or UV to an earlier date',async()=>{
+  const original=global.fetch;
+  try{
+    global.fetch=async url=>({ok:true,json:async()=>url.includes('air-quality')?{}:{
+      utc_offset_seconds:0,current:{weather_code:61,relative_humidity_2m:85},
+      hourly:{rain:Array(96).fill(1),uv_index:[...Array(72).fill(1),...Array(24).fill(7)]},
+      daily:{sunrise:['old','old','old','today-am'],sunset:['old','old','old','today-pm']}
+    }});
+    const w=await PokeEco.WorldApi.fetchLiveWeather(18.93,72.84);
+    assert.equal(w.uvIndex,7);assert.equal(w.sunrise,'today-am');assert.equal(w.sunset,'today-pm');
+    assert.deepEqual(w.rainHistory,[24,24,24]);
+  }finally{global.fetch=original}
+});
+
+require('../js/engine/conditions');
+test('Every field preset produces an eligible table and leaves source values untouched',()=>{
+  const base={lat:35,lon:140,weather:'rain',biome:'city',badges:4,osmTags:[],time:'day',season:'Winter'};
+  const original=JSON.stringify(base), date=new Date('2026-04-11T06:00Z');
+  const C=PokeEco.Conditions;
+  for(const id of Object.keys(C.choices)){
+    const env={...base,...C.patch(id,base,{},+date)};
+    const table=E.computeSpawnTable(env,date);
+    assert(table.rows.length>0&&table.totalWeight>0,id);
+    assert(!table.rows.some(r=>PokeEco.FieldRules.blockedInWild(r.species.id)),id);
+    if(env.conditionPreview.region)assert.equal(table.derived.regionalWeather.length,1,id);
+    if(id==='chorus')assert(table.rows.some(r=>r.reasons.includes('Dawn chorus ×2')));
+    if(id==='meteor')assert(PokeEco.Meteors.active(env,+date));
+    if(id==='blood')assert.equal(env.astroEvent,'Blood Moon');
+    if(id==='full')assert.equal(env.moonIlluminationPct,100);
+    if(id==='heat')assert(table.derived.heatwave);
+    if(id==='deepFreeze')assert(table.derived.coldSnap);
+    if(id==='Solstice (June)')assert.equal(PokeEco.Meteors.calendar(env,+date).season,'summer');
+  }
+  assert.equal(C.patch('Solstice (June)',{lat:-31}).season,'Winter');
+  assert.equal(C.patch('downpour',base,{tempC:0,rainMm:6}).tempC,0);
+  assert.equal(JSON.stringify(base),original);
+});
+test('Rod difficulty keeps Old Rod and reduced motion accessible and rewards accurate casts',()=>{
+  const roll=(rod,accuracy,n=0,reduce=false)=>E.fishingPattern(rod,accuracy,reduce,()=>n);
+  assert.equal(roll('old_rod',0).double,false);
+  assert.deepEqual(['old_rod','good_rod','super_rod'].map(rod=>roll(rod,0).windowMs),[3200,2800,2400]);
+  assert(roll('good_rod',0,.09).double);assert(!roll('good_rod',0,.10).double);
+  assert(roll('super_rod',0,.19).double);assert(!roll('super_rod',0,.2).double);
+  assert(roll('super_rod',1).windowMs>roll('super_rod',0).windowMs);
+  assert.deepEqual(roll('super_rod',0,0,true),{windowMs:4200,double:false});
+  const original=Math.random;
+  try{
+    for(let i=0;i<100;i++){
+      const rolls=[.99,(i+.5)/100];Math.random=()=>rolls.length?rolls.shift():original();
+      const catchResult=E.rollFishingOutcome('old_rod',{biome:'freshwater',chefBait:true,badges:0},.8);
+      assert.equal(catchResult.type,'encounter');
+    }
+    Math.random=()=>0;
+    assert.equal(E.rollFishingOutcome('old_rod',{chefBait:true},.8).type,'nothing');
+  }finally{Math.random=original}
+});
+
+test('Hike correction follows each accepted GPS chord and carries over long walks',()=>{
+  const T=PokeEco.Trail;
+  assert.deepEqual([50,100,250,500,1000,42000].map(T.curveAllowance),[.065,.105,.18,.18,.185,.32]);
+  const fix=(m,at)=>({lat:m/6371000*180/Math.PI,lon:0,accuracy:6,at});
+  let t={phase:'active',since:0,elapsed:0,meters:0,last:fix(0,0),revision:0,checkpoints:1};
+  for(let i=1;i<=1000;i++)t=T.step(t,'save',fix(i*50,i*60000),i*60000);
+  assert.equal(t.rawMeters,50000);assert.equal(t.meters,53304);
+  t=T.step(t,'finish',fix(51000,61000000),61000000);
+  assert.equal(t.rawMeters,51000);assert.equal(t.meters,54546);
+  const old={phase:'active',since:0,elapsed:0,meters:300,last:fix(0,0),revision:0,checkpoints:2};
+  assert.equal(T.step(old,'save',fix(100,100000)).meters,417);
+  assert.equal(T.step(old,'save',fix(100,30000)).meters,400);
+  assert.throws(()=>T.step({...old,meters:0},'finish',fix(115,900000),900000),/120 m/);
+});
+test('Fishing false dips are limited to two with a quieter reduced motion setting',()=>{
+  const hist=[0,0,0,0];
+  for(let i=0;i<100;i++)hist[E.fishingNibbles(false,()=>(i+.5)/100)]++;
+  assert.deepEqual(hist,[50,40,10,0]);
+  assert.equal(E.fishingNibbles(true,()=>.99),1);
+});
+
+test('Checkpoint density and measured trail length both affect the allowance',()=>{
+  const T=PokeEco.Trail;
+  const at=m=>({lat:0,lon:m/6371000*180/Math.PI,accuracy:7,at:m*1000});
+  const walk=(total,legs)=>{
+    let t={phase:'active',since:0,elapsed:0,meters:0,last:at(0),revision:0,checkpoints:1};
+    for(let i=1;i<=legs;i++){
+      const fix=at(i*total/legs);
+      const next=T.step(JSON.parse(JSON.stringify(t)),'save',fix,fix.at);
+      assert(next.meters>=t.meters);
+      t=next;
+    }
+    return t;
+  };
+  assert.equal(walk(1000,1).meters,1595);
+  assert.equal(walk(4000,4).meters,5560);
+  assert.equal(walk(10000,1).meters,17300);
+  assert(walk(10000,10).meters<walk(10000,2).meters);
+  const stationary=walk(0,1);
+  assert.throws(()=>T.step(stationary,'finish',at(0),3600000),/turning back/);
+});
+
+require('../js/engine/landscape');
+test('Fog limits sight without altering spawns and Flash opens the view',()=>{
+  const {fogRange,visibility}=PokeEco.Landscape;
+  const coast=fogRange('fog',true),plain=fogRange('fog',false);
+  assert.equal(visibility(500,fogRange('clear',false)),1);
+  for(const range of [plain,coast]){
+    assert.equal(visibility(15,range),1);
+    assert.equal(visibility((range.near+range.far)/2,range),.5);
+    assert.equal(visibility(range.far,range),0);
+    assert.equal(visibility(150,range),0);
+  }
+  assert(visibility(60,plain)>visibility(60,coast));
+  assert(visibility(100,fogRange('fog',true,true))>0);
+});
+test('Dawn chorus has local audio for an empty map and varies its call spacing',()=>{
+  const files=require('node:fs'),path=require('node:path');
+  const birds=new Set();
+  let prev=0;
+  for(let i=0;i<100;i++){
+    const c=E.dawnCall([],prev,false,()=>i/100);
+    assert.notEqual(c.id,prev);
+    assert(c.wait>=950&&c.wait<=6200);
+    assert(c.volume>0&&c.volume<.17);
+    assert(files.existsSync(path.join(__dirname,'../assets/cries/legacy',c.id+'.ogg')));
+    birds.add(c.id);prev=c.id;
+  }
+  assert(birds.size>=12);
+  assert.equal(E.dawnCall([16],17,false,()=>0).id,16);
+  assert.equal(E.dawnCall([],16,true,()=>0).answer,false);
+});
+
+test('Breakout poison matches battle poison and cannot damage unrelated statuses',()=>{
+  for(const maxHp of [5,8,17,80,131]){
+    const mon={hp:maxHp,maxHp,status:'PSN'}, battle={...mon};
+    const loss=Combat.applyPoisonTick(mon);
+    Combat.applyEndOfTurnStatus({mon:battle,name:'Wild'});
+    assert.equal(loss,Math.max(1,Math.floor(maxHp/8)));
+    assert.equal(mon.hp,battle.hp);
+    mon.hp=1;
+    assert.equal(Combat.applyPoisonTick(mon),1);
+    assert.equal(Combat.applyPoisonTick(mon),0);
+    assert.equal(mon.hp,0);
+  }
+  for(const status of ['BRN','SLP','FRZ','PAR',null]){
+    const mon={hp:5,maxHp:16,status};
+    assert.equal(Combat.applyPoisonTick(mon),0);
+    assert.equal(mon.hp,5);
+  }
+  assert.equal(Combat.applyPoisonTick(undefined),0);
+});
+
+test('Mega Drain heals from actual HP lost, capped at missing HP',()=>{
+  const attacker=Combat.createBattleUnit(Combat.createWildBattleMon({speciesId:43,level:38}),true);
+  const defender=Combat.createBattleUnit(Combat.createWildBattleMon({speciesId:74,level:10}),false);
+  for(const [left,missing,expected] of [[4,20,2],[1,20,1],[7,20,3],[12,1,1],[12,0,0]]){
+    defender.mon.hp=left;
+    attacker.mon.hp=attacker.mon.maxHp-missing;
+    const before=attacker.mon.hp;
+    const logs=Combat.executeSingleAction(attacker,defender,{id:'mega_drain',pp:5});
+    assert.equal(defender.mon.hp,0);
+    assert.equal(attacker.mon.hp-before,expected);
+    assert.equal(logs.some(l=>l.includes('drained '+expected+' HP')),expected>0);
+    if(!expected)assert.ok(!logs.some(l=>l.includes('drained')));
+  }
+});
+
+test('Animated water blends into deep water without painting land or losing shallow color',()=>{
+  const {shadeShallows,fadeWater,waveOpacity,waveRange}=PokeEco.GbaAssets;
+  assert.equal(waveOpacity(165),1);
+  assert.equal(waveOpacity((170+waveRange)/2),.5);
+  assert.equal(waveOpacity(waveRange),0);
+  for(let x=1;x<=waveRange+10;x++)assert(waveOpacity(x)<=waveOpacity(x-1));
+  const width=620,height=9,data=new Uint8ClampedArray(width*height*4);
+  const coverage=new Uint8Array(width*height),deep=[20,159,198],shallow=[92,209,244];
+  const water={frame:{width,height,data},coverage,deep,shallow};
+  for(let i=3;i<data.length;i+=4)data[i]=255;
+  const pixel=x=>(4*width+x)*4;
+  data[pixel(110)+3]=0;
+  shadeShallows(water.frame,shallow,10,[],coverage);
+  const bank=data.slice(pixel(111),pixel(111)+4);
+  fadeWater(water,0,4,1);
+  assert.equal(data[pixel(110)+3],0);
+  assert.deepEqual(data.slice(pixel(111),pixel(111)+4),bank);
+  assert.equal(data[pixel(160)+3],0);
+  assert.equal(data[pixel(345)+3],128);
+  assert.deepEqual([...data.slice(pixel(520),pixel(520)+4)],[...deep,255]);
+  fadeWater(water,500,4,1);
+  assert.equal(data[pixel(110)+3],0);
+  assert.equal(data[pixel(520)+3],0);
+  assert(data[pixel(111)+3]>bank[3]);
+});
+
+test('Horizon tint follows the visible sky and leaves dawn, dusk and rural nights alone',()=>{
+  require('../js/engine/weatherFx.js');
+  const calls=[],ctx={createLinearGradient(x,y,w,h){
+    return {addColorStop(i,c){if(i===1)calls.push(c)}};
+  },fillRect(x,y,w,h){assert.equal(h,92)}};
+  const tint=PokeEco.WeatherOverlay.tintHorizon;
+  for(const time of ['dawn','dusk','night'])tint(ctx,390,92,time,false);
+  tint(ctx,390,92,'dusk',true);tint(ctx,390,0,'day',false);
+  assert.deepEqual(calls,[]);
+  tint(ctx,390,92,'day',false);tint(ctx,390,92,'day',true);tint(ctx,390,92,'night',true);
+  assert.match(calls[0],/10,38,80/);
+  assert.match(calls[1],/255,217,121/);
+  assert.match(calls[2],/255,217,121/);
 });

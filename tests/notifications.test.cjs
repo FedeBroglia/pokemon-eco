@@ -6,7 +6,7 @@ require('../js/ui/noticeQueue.js');
 function fixture(){
   let time=0,blocked=false,visible;
   const clock={setTimeout(){},clearTimeout(){}};
-  const queue=window.PokeEco.createNoticeQueue({clock,now:()=>time,blocked:()=>blocked,
+  const queue=window.PokeEco.createNoticeQueue({clock,capacity:1,now:()=>time,blocked:()=>blocked,
     show(n,dismiss){
       assert(!visible,'notifications cannot overlap');
       visible={...n,dismiss};
@@ -48,4 +48,19 @@ test('queued goal updates coalesce, and old alerts clear on save changes',()=>{
   for(let i=0;i<9;i++)q.send({key:'goal',msg:i});
   f.block(false);assert.equal(f.visible.msg,8);
   q.reset();f.tick(500);assert(!f.visible);
+});
+
+test('three visible rows, queued overflow, staggered expiry and stale dismissal safety',()=>{
+  let time=0;
+  const visible=new Map();
+  const q=window.PokeEco.createNoticeQueue({clock:{setTimeout(){},clearTimeout(){}},now:()=>time,
+    blocked:()=>false,show(n,dismiss){visible.set(n.key,{n,dismiss});return()=>visible.delete(n.key)}});
+  for(const key of ['a','b','c','d','e'])q.send({key});
+  assert.deepEqual([...visible.keys()],['a','b','c']);
+  time=3000;q.pump();assert.deepEqual([...visible.keys()],['b','c','d']);
+  time=3400;q.pump();assert.deepEqual([...visible.keys()],['c','d','e']);
+  const stale=visible.get('c').dismiss;
+  q.send({key:'c',priority:4,msg:'Done'});stale();
+  assert.equal(visible.get('c').n.msg,'Done');assert.equal(visible.size,3);
+  q.reset();assert.equal(visible.size,0);
 });

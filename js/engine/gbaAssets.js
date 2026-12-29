@@ -1159,7 +1159,7 @@
   }
   // Distance to the closest dry pixel on a merged water mask. Working on the
   // union avoids lines along tile cuts, and preserves islands and narrow inlets.
-  function shadeShallows(frame,rgb,reach,bands){
+  function shadeShallows(frame,rgb,reach,bands,coverage){
     const {width:w,height:h,data}=frame,dist=new Uint8Array(w*h);
     const limit=Math.round(reach*3);
     for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i++){
@@ -1186,6 +1186,7 @@
         if(x<w-1)v=Math.min(v,dist[i+w+1]+4);
       }
       dist[i]=v;
+      if(coverage)coverage[i]=1; // zero is land, one is deep water
       if(v>=limit)continue;
       // Feather the outer fifth of the local overlay before it reaches the horizon.
       const edge=Math.min(1,Math.min(x,y,w-x-1,h-y-1)/(Math.min(w,h)*.18));
@@ -1193,6 +1194,7 @@
       data[k]=rgb[0];data[k+1]=rgb[1];data[k+2]=rgb[2];
       const t=v/limit;
       data[k+3]=Math.round(187*(1-t*t*(3-2*t))*fade);
+      if(coverage)coverage[i]+=data[k+3];
       // Save only near-shore water pixels. The distance field stays fixed as waves advance.
       if(bands && v<bands.length)bands[v].push(k);
       visible=true;
@@ -1211,7 +1213,47 @@
 
   // The deep water fill stays on the original vector source. Clip just the
   // animated layer to a local octagon, including lakes larger than the viewport.
-  const waveRange=165;
+  // 520 m plus the corners and 180 m of recentering fits the 766 m half-mask.
+  const fullWaves=170,waveRange=520;
+  function waveOpacity(distance){
+    if(distance<=fullWaves)return 1;
+    if(distance>=waveRange)return 0;
+    const t=(distance-fullWaves)/(waveRange-fullWaves);
+    return 1-t*t*(3-2*t);
+  }
+  // Composite a flat deep-water tint over the animated pattern, underneath
+  // the shallows. Only update it when the cached water mask or anchor changes.
+  function fadeWater(water,cx,cy,metres){
+    const {frame,coverage,shallow,deep,motion}=water;
+    const {width:w,height:h,data:d}=frame;
+    const start2=(fullWaves/metres)**2,end2=(waveRange/metres)**2;
+    const border2=end2*1.19; // Include the corners of the clipped octagon.
+    const [dr,dg,db]=deep,[sr,sg,sb]=shallow;
+    for(let y=0,i=0;y<h;y++){
+      const dy2=(y-cy)**2;
+      for(let x=0;x<w;x++,i++){
+        if(!coverage[i])continue;
+        const k=i*4,a=coverage[i]-1,r2=(x-cx)**2+dy2;
+        if(r2<=start2||r2>border2){
+          if(motion)motion[i]=r2<=start2?255:0;
+          d[k+3]=a;
+          if(a){d[k]=sr;d[k+1]=sg;d[k+2]=sb}
+          continue;
+        }
+        const wgt=r2>=end2?0:waveOpacity(Math.sqrt(r2)*metres);
+        if(motion)motion[i]=Math.round(wgt*255);
+        if(!a){
+          d[k]=dr;d[k+1]=dg;d[k+2]=db;d[k+3]=255*(1-wgt);
+          continue;
+        }
+        const alpha=255-(255-a)*wgt,mix=a/alpha;
+        d[k]=dr+(sr-dr)*mix;
+        d[k+1]=dg+(sg-dg)*mix;
+        d[k+2]=db+(sb-db)*mix;
+        d[k+3]=alpha;
+      }
+    }
+  }
   function localWater(features,{lat,lon}){
     const sx=111320*Math.max(.01,Math.cos(lat*Math.PI/180));
     const planes=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
@@ -1257,41 +1299,39 @@
     const size=766,half=size/2,metres=2,id='fr-shallows';
     let canvas,mask,last,timer,dirty=true;
     let water,nextFrame=0,phase=0,waveCenter,anchor;
+    function awayFrom(origin,player){
+      const dLon=player.lon-(origin.lng??origin.lon);
+      return Math.hypot(player.lat-origin.lat,(dLon-360*Math.round(dLon/360))*Math.cos(player.lat*Math.PI/180))*111320;
+    }
     function locate(player){
       if(!Number.isFinite(player?.lat)||!Number.isFinite(player?.lon))return;
       anchor=player;
-      if(!waveCenter||Math.hypot(player.lat-waveCenter.lat,(player.lon-waveCenter.lon)*Math.cos(player.lat*Math.PI/180))*111320>32)schedule();
+      if(!waveCenter||awayFrom(waveCenter,player)>22)schedule();
     }
-    function tintRipple(all){
-      const {frame,bands,alpha,shallow}=water;
+    function tintRipple(){
+      const {frame,bands,coverage,shallow,deep,motion}=water;
       const d=frame.data;
       for(let v=3;v<bands.length;v++){
         const strength=rippleStrength(v,phase/18);
-        if(!all && !strength && !rippleStrength(v,(phase+17)%18/18))continue;
-        const r=shallow[0]+(248-shallow[0])*strength;
-        const g=shallow[1]+(254-shallow[1])*strength;
-        const b=shallow[2]+(255-shallow[2])*strength;
+        if(!strength && !rippleStrength(v,(phase+17)%18/18))continue;
         for(const k of bands[v]){
-          d[k]=r;d[k+1]=g;d[k+2]=b;
-          d[k+3]=alpha[k/4]*(1+.35*strength);
+          const i=k/4,w=motion[i]/255,crest=strength*w;
+          const a=(coverage[i]-1)*(1+.35*crest),alpha=255-(255-a)*w;
+          if(!alpha){d[k+3]=0;continue}
+          const mix=a/alpha;
+          d[k]=deep[0]+(shallow[0]+(248-shallow[0])*crest-deep[0])*mix;
+          d[k+1]=deep[1]+(shallow[1]+(254-shallow[1])*crest-deep[1])*mix;
+          d[k+2]=deep[2]+(shallow[2]+(255-shallow[2])*crest-deep[2])*mix;
+          d[k+3]=alpha;
         }
       }
     }
-    // Reuse the distance field between tile updates. Only rebuild the short
-    // lists of shore pixels that can move as the player crosses the map.
     function selectBands(cx,cy){
-      const {frame,bands,allBands,alpha,shallow}=water;
-      for(const row of bands)for(const k of row){
-        frame.data[k]=shallow[0];frame.data[k+1]=shallow[1];frame.data[k+2]=shallow[2];
-        frame.data[k+3]=alpha[k/4];
-      }
-      const limit=(waveRange/metres)**2;
-      water.bands=allBands.map(row=>row.filter(k=>{
-        const pixel=k/4,x=pixel%size-cx,y=Math.floor(pixel/size)-cy;
-        return x*x+y*y<=limit;
-      }));
+      const {allBands,motion}=water;
+      fadeWater(water,cx,cy,metres);
+      water.bands=allBands.map(row=>row.filter(k=>motion[k/4]>0));
       water.active=water.bands.some(row=>row.length);
-      tintRipple(true);
+      tintRipple();
     }
     function ripple(now){
       if(!water?.active || now<nextFrame)return;
@@ -1299,7 +1339,7 @@
       if(!source)return;
       nextFrame=now+185;
       phase=(phase+1)%18;
-      tintRipple(false);
+      tintRipple();
       water.ctx.putImageData(water.frame,0,0);
       source.play();
       map.once('render',()=>source.pause());
@@ -1310,12 +1350,12 @@
       if(!map.isSourceLoaded('openmaptiles'))return;
       const center=map.getCenter();
       // Keep the distance grid stationary while nearby tiles change LOD.
-      const shifted=!last || center.distanceTo(last)>180;
       const player=anchor||{lat:center.lat,lon:center.lng};
-      const moved=!waveCenter||Math.hypot(player.lat-waveCenter.lat,(player.lon-waveCenter.lon)*Math.cos(player.lat*Math.PI/180))*111320>32;
+      const shifted=!last||awayFrom(last,player)>180;
+      const moved=!waveCenter||awayFrom(waveCenter,player)>22;
       if(!dirty&&!shifted&&!moved)return;
       const wavesOnly=!dirty&&!shifted;
-      if(shifted)last=center;
+      if(shifted)last={lat:player.lat,lng:player.lon};
       dirty=false;
       const {lng,lat}=last;
       const scale=40075017*Math.cos(lat*Math.PI/180)/360/metres;
@@ -1323,7 +1363,8 @@
       waveCenter={lat:player.lat,lon:player.lon};
       map.getSource('near-water')?.setData(localWater(features,waveCenter));
       const existing=map.getSource(id);
-      const cx=half+(waveCenter.lon-lng)*scale,cy=half+(lat-waveCenter.lat)*111320/metres;
+      const delta=waveCenter.lon-lng;
+      const cx=half+(delta-360*Math.round(delta/360))*scale,cy=half+(lat-waveCenter.lat)*111320/metres;
       if(wavesOnly){
         if(water&&existing){
           selectBands(cx,cy);
@@ -1359,21 +1400,20 @@
         }
       }
       const frame=ctx.getImageData(0,0,size,size);
-      const {shallow}=PokeEco.Grass.waterColors(PokeEco.Grass.current().lat);
+      const {shallow,deep}=PokeEco.Grass.waterColors(PokeEco.Grass.current().lat);
       const bands=Array.from({length:36},()=>[]);
-      const visible=shadeShallows(frame,shallow,38/metres,bands);
-      water=null;
-      if(!visible){
+      const coverage=new Uint8Array(size*size);
+      shadeShallows(frame,shallow,38/metres,bands,coverage);
+      // The open ocean also needs the fade even when no coast is in view.
+      if(!coverage.some(Boolean)){
+        water=null;
         if(existing)map.setLayoutProperty(id,'visibility','none');
         return;
       }
-      if(bands.some(row=>row.length)){
-        const alpha=new Uint8Array(size*size);
-        for(const row of bands)for(const k of row)alpha[k/4]=frame.data[k+3];
-        water={frame,ctx:canvas.getContext('2d'),shallow,allBands:bands,bands:[],alpha};
-        selectBands(cx,cy);
-      }
-      canvas.getContext('2d').putImageData(frame,0,0);
+      water={frame,ctx:canvas.getContext('2d'),shallow,deep,coverage,allBands:bands,
+        motion:bands.some(row=>row.length)?new Uint8Array(size*size):null};
+      selectBands(cx,cy);
+      water.ctx.putImageData(frame,0,0);
       const dx=half/scale,dy=half*metres/111320;
       const coordinates=[[lng-dx,lat+dy],[lng+dx,lat+dy],[lng+dx,lat-dy],[lng-dx,lat-dy]];
       if(existing){
@@ -1971,7 +2011,8 @@
   }
 
   PokeEco.GbaAssets = {
-    shadeShallows, rippleStrength, localWater, groundSignals, updateGround,
+    shadeShallows, rippleStrength, localWater, waveOpacity, waveRange, fadeWater, groundSignals, updateGround,
+    inCity:map=>!!terrainMaps.get(map)?.city,
     nearbyVolcano:map=>!!terrainMaps.get(map)?.volcano,
     buildingHeight,
     createFireRedMapStyle: createFireRedMapStyle,

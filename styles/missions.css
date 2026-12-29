@@ -1,0 +1,54 @@
+/* PokéNav's single mission log. Keep the League colors independent of chat. */
+#pokenav-missions-list{gap:9px;padding:2px 0 14px;color:#173d48;text-align:left;line-height:1.2;font-size:18px;overflow-wrap:anywhere}
+#pokenav-missions-list :is(.mission-group,.mission-body,.mission-receipt){display:grid;gap:9px;grid-template-columns:minmax(0,1fr);min-width:0}
+.mission-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.mission-tabs button{min-height:40px;border:1px solid #91b4b3;background:#eef7f3;color:#285461;border-radius:9px;font-size:18px;font-weight:bold}
+.mission-tabs button[aria-pressed=true]{background:#24596a;color:white;border-color:#153f52}
+#pokenav-missions-list .mission-label{font-size:18px;line-height:1;color:#275969;margin:5px 1px 0}
+.mission-sheet,.mission-receipt{position:relative;background:var(--surface);border-radius:12px;border:2px solid #8eb7b3;overflow:hidden}
+.mission-sheet header{display:grid;gap:2px;padding:8px 12px;color:white;background:#23587d}
+.mission-sheet header small,.mission-receipt small{font-size:16px;line-height:1.1}
+.mission-sheet header strong,.mission-receipt strong{font-size:21px}
+.mission-sheet[data-mission=kanto]{border-color:#366d5a}
+.mission-sheet[data-mission=kanto] header{background:linear-gradient(116deg,#a73141 0 74%,#fff3bf 74% 75%,#176845 75%);padding-right:32px}
+.mission-sheet:has(.quest-delete) header{padding-right:76px;background:#226b59}
+.mission-body,.mission-receipt{padding:10px 12px}
+#pokenav-missions-list p{margin:0;white-space:pre-line;font-size:17px}
+.mission-goal{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center}
+.mission-goal b{white-space:nowrap;color:#195675;font-size:17px;font-variant-numeric:tabular-nums}
+.mission-goal.met,.mission-goal.met b{color:var(--service)}
+.mission-goal progress{display:block;grid-column:1/-1;width:100%;height:7px;border:0;appearance:none;border-radius:4px;background:#d7e7e3;overflow:hidden;accent-color:var(--service)}
+.mission-goal progress::-webkit-progress-bar{background:#d7e7e3}
+.mission-goal progress::-webkit-progress-value{background:#228260;border-radius:4px}
+.mission-prize{display:flex;align-items:center;gap:3px 10px;flex-wrap:wrap;font-size:16px;color:#1a5e48;border-top:1px dashed #abc4ae;padding-top:7px}
+.mission-prize b{color:#365764}
+.mission-gift{display:inline-flex;align-items:center;gap:3px}
+.mission-gift img{width:22px;height:22px;object-fit:contain;image-rendering:pixelated}
+.mission-note{color:#425f60}
+#pokenav-missions-list .mission-action{font-size:18px;line-height:1.18;white-space:normal;border-radius:8px;min-height:43px;padding:7px 9px}
+#pokenav-missions-list .mission-route{background:#edf6ff;border:2px solid #175da8;color:#164f8b}
+#pokenav-missions-list .mission-route:disabled{filter:grayscale(1);opacity:.6}
+#pokenav-missions-list .quest-delete{position:absolute;top:5px;right:7px;background:#164f41;color:white;border:1px solid #b3dec4;min-width:42px}
+#pokenav-missions-list .quest-delete[aria-pressed=true]{background:#982c40}
+.quest-delete svg{display:block;width:21px;height:21px}
+.mission-feedback{background:#e5f3e6;color:#165c45;border:1px solid #92cbb0;padding:8px}
+.mission-receipt{gap:5px!important;border-color:#95bdac}
+.mission-receipt small{color:#296959}
+#pokenav-missions-list .mission-history p{padding:8px 0;border-top:1px solid #bfd1d0}
+
+#thread-log .mission-preview{border:1px solid #96bdbb;border-left:5px solid #20597c;background:#f4faf9;border-radius:10px;padding:10px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;color:#143d54;font-size:17px;line-height:1.18;overflow-wrap:anywhere}
+.mission-preview strong{color:#20597c}
+#thread-log .mission-preview button{grid-column:2;grid-row:1/3;align-self:center;font-size:16px;min-height:42px;padding:6px 9px}
+.mission-sheet:focus{outline:2px solid #2270b5;outline-offset:-2px}
+.mission-sheet.ready-to-claim{border-color:#218253}
+.mission-completion{box-sizing:border-box;width:min(390px,92vw);max-height:85dvh;padding:14px;border-radius:16px;background:#f8faf6;border:3px solid #26576c;color:#173d48;font-size:19px;overflow-wrap:anywhere}
+.mission-completion::backdrop{background:#102a39a8}
+.mission-completion h3,.mission-completion h4{color:#165744;margin:6px 0 10px}
+.mission-completion h4{margin:14px 0 4px;font-size:16px;text-transform:uppercase}
+.mission-completion .mission-receipt{display:grid;gap:5px;margin-top:6px}
+.mission-completion p{font-size:17px;margin:4px 0;white-space:pre-line}
+.mission-completion button{width:100%;min-height:43px;font-size:19px;margin-top:14px}
+@media(max-width:360px){#thread-log .mission-preview{display:flex;flex-direction:column}#thread-log .mission-preview button{align-self:stretch}}
+
+.mission-completion .mission-goal{margin-top:8px;font-size:17px}
+.mission-completion .mission-action{border-radius:9px}

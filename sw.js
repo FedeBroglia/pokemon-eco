@@ -1,33 +1,36 @@
-/* Pokémon Eco — Lightweight Network-First PWA Service Worker
- * Enables true full-screen Android Chrome "Install app" while always
- * fetching fresh updates immediately when online. */
-const CACHE_NAME = 'pokemon-eco-pwa-v57';
-
-self.addEventListener('install', function (event) {
-  self.skipWaiting();
+// Keep offline hiking independent of map libraries, tiles and media.
+const CACHE_NAME='pokemon-eco-pwa-v65';
+const shell=['./trail.html','./js/engine/trail.js'];
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+  const store=await caches.open(CACHE_NAME);
+  await store.addAll(shell.map(url=>new Request(new URL(url,self.registration.scope),{cache:'reload'})));
+  await self.skipWaiting();
+})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+  for(const name of await caches.keys())if(name.startsWith('pokemon-eco-pwa-v')&&name!==CACHE_NAME)await caches.delete(name);
+  await self.clients.claim();
+})()));
+self.addEventListener('message',event=>{
+  if(event.data==='check-trail')event.waitUntil((async()=>{
+    const store=await caches.open(CACHE_NAME);
+    const ready=(await Promise.all(shell.map(path=>store.match(path)))).every(r=>r?.ok);
+    event.ports[0]?.postMessage(ready);
+  })());
 });
-
-self.addEventListener('activate', function (event) {
-  event.waitUntil(
-    caches.keys().then(function (keys) {
-      return Promise.all(
-        keys.filter(function (k) { return k !== CACHE_NAME; })
-            .map(function (k) { return caches.delete(k); })
-      );
-    }).then(function () {
-      return self.clients.claim();
-    })
-  );
-});
-
-self.addEventListener('fetch', function (event) {
-  if (event.request.method !== 'GET') return;
-  const reqUrl = new URL(event.request.url);
-  const isSameOriginCode = reqUrl.origin === self.location.origin &&
-    (/\/$|(\.(html|css|js|webmanifest)$)/i.test(reqUrl.pathname));
-  event.respondWith(
-    fetch(event.request, isSameOriginCode ? { cache: 'no-cache' } : undefined).catch(function () {
-      return caches.match(event.request);
-    })
-  );
+self.addEventListener('fetch',event=>{
+  const req=event.request;
+  if(req.method!=='GET'||!req.url.startsWith(self.registration.scope))return;
+  const file=req.url.slice(self.registration.scope.length).split('?')[0];
+  if(file==='js/engine/trail.js'||file==='trail.html'){
+    event.respondWith(caches.open(CACHE_NAME).then(async store=>(await store.match('./'+file))||fetch(req)));
+  }else if(req.mode==='navigate'&&(!file||file==='index.html')){
+    event.respondWith((async()=>{
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8500);
+      try{
+        const response=await fetch(req,{cache:'no-cache',signal:controller.signal});
+        if(response.ok)return response;
+      }catch{}finally{clearTimeout(timer)}
+      return (await caches.open(CACHE_NAME)).match('./trail.html');
+    })());
+  }else if(/\.(html|css|js|webmanifest)$/i.test(file))event.respondWith(fetch(req,{cache:'no-cache'}));
 });

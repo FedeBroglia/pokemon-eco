@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PokéNav · Trail &amp; Hike</title>
+<style>
+body{font:16px/1.45 system-ui;color:#17364c;background:#daeada;margin:0;display:grid;min-height:100svh;place-items:center}
+main{width:min(86vw,380px);background:#fffbed;border:3px solid;border-radius:14px;box-shadow:0 5px #18394b44;text-align:center;overflow:hidden}
+header{background:#24546f;color:white;padding:14px;font-weight:bold}section{padding:18px}
+button{background:white;color:inherit;border:2px solid #17364c;border-radius:9px;min-height:46px;width:100%;font:600 16px system-ui;margin:5px 0}
+#checkpoint,#continue{background:#12644f;color:white}button:disabled{opacity:.55}p{min-height:3em}
+</style>
+<main><header>PokéNav · Trail &amp; Hike</header><section><strong id="status">Opening your hike…</strong>
+<p id="msg" role="status"></p>
+<button id="checkpoint">Save checkpoint</button><button id="continue">Continue hike</button>
+<button id="pause">Pause hike</button><button id="finish">Finish &amp; claim later</button>
+<button id="return">Reopen game</button></section></main>
+<script src="./js/engine/trail.js"></script>
+<script>
+const T=PokeEco.Trail,$=id=>document.getElementById(id);
+let t,busy=false;
+function draw(message){
+  try{t=T.read(T.session(T.save())?.trailId)}catch{message='Cannot access local storage.'}
+  const active=t?.phase==='active',paused=t?.phase==='paused';
+  $('status').textContent=t?T.summary(t):'No checkpoint hike found';
+  $('msg').textContent=message||(active?'GPS works offline. Save a checkpoint before turning back or halfway around a loop.':paused?'Paused. Travel during this break won’t count.':t?'Your PokéNav saved this hike. Reopen the game online to claim your rewards.':'Start a hike in the game while online.');
+  $('pause').hidden=$('checkpoint').hidden=!active;$('continue').hidden=!paused;
+  $('finish').hidden=!(active||paused);
+  for(const b of document.querySelectorAll('button'))b.disabled=busy;
+}
+async function run(action){
+  if(busy||!t)return;
+  if(action==='pause'&&!confirm('Pause your hike here? You can continue later.'))return;
+  if(action==='finish'&&!confirm('Finish this hike and save your rewards for later?'))return;
+  busy=true;draw('Checking your location…');
+  let msg;
+  try{t=await T.capture(t,action);if(t.phase==='active')msg=t.notice||'Your PokéNav saved your progress on this device.'}
+  catch(e){msg=e.message}
+  busy=false;draw(msg);
+}
+$('checkpoint').onclick=()=>run('save');$('pause').onclick=()=>run('pause');$('continue').onclick=()=>run('resume');$('finish').onclick=()=>run('finish');
+$('return').onclick=()=>location.replace('./index.html');
+function opened(){draw();if(t?.phase==='active')run('save')}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)opened()});
+window.addEventListener('storage',()=>draw());opened();
+setInterval(async()=>{
+  if(document.hidden||busy||t?.phase!=='active'||Date.now()-t.saved<55000)return;
+  try{
+    const p=await T.fix();
+    if(!busy&&!document.hidden&&T.distance(t.last,p)>Math.max(20,p.accuracy+t.last.accuracy)){
+      t=await T.change(t,'save',p);
+      draw(t.notice||'Your PokéNav saved your progress on this device.');
+    }
+  }catch{/* Keep the previous fix. */}
+},60000);
+</script></html>

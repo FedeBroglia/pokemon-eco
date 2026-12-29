@@ -9,7 +9,7 @@
   const stock = {
     poke_ball: 0, great_ball: 70, ultra_ball: 160,
     razz_berry: 0, pinap_berry: 0, nanab_berry: 0,
-    potion: 'battle', antidote: 20, awakening: 20, paralyze_heal: 20, super_potion: 40,
+    potion: 'battle', elixir: 'battle', antidote: 20, awakening: 20, paralyze_heal: 20, super_potion: 40,
     full_heal: 115, revive: 'battle', hyper_potion: 135, max_potion: 200,
     fishing_lure: 'rod', fishing_lure_pack: 'rod', repel: 0, super_repel: 85, honey_lure: 100
   };
@@ -212,11 +212,51 @@
   }
   const waterGoals = { old_rod: 1, good_rod: 20, super_rod: 35 };
   const trainers = {
-    swimmer: {name:'Swimmer',sheet:'swimmer_m',hello:'I was aiming for one more lap. How about a battle instead?',bye:'You left me in your wake!',note:'Look for ripples just off the beach. I’ll keep an eye out for good swimming spots!'},
-    hiker: {name:'Hiker',sheet:'hiker',hello:'See that ridge? I’ve been climbing since dawn! Got time for a battle?',bye:'Whew! Twice as tough as the climb!',note:'If you hear a hollow sound when you break a rock, take a closer look.'},
-    breeder: {name:'Pokémon Breeder',sheet:'picnicker',hello:'I’ve raised this team since they hatched. Want to see what they’ve learned?',bye:'Your team trusts you. I can tell!',note:'Say hello to the Caretaker for me! She always finds a good home for an egg.'},
-    bird_keeper: {name:'Bird Keeper',sheet:'camper',hello:'That whistle? My flock knows it means battle time!',bye:'What a landing! You really clipped our wings.',note:'I’m watching the sky at first light. Let me know if a flock passes over you!'},
-    ace_trainer: {name:'Ace Trainer',sheet:'man_5',hello:'No warm-up. Pick your lead and let’s see what your team can do.',bye:'Well played. Next time I’ll have a new opening.',note:'I’ve been thinking about our battle. A good switch can turn a whole match around.'}
+    swimmer: {
+      name: "Swimmer",
+      sheet: "swimmer_m",
+      hello: "Race you to that buoy! Oh, you’re here for a battle? Even better.",
+      bye: "Whew! I needed that breather halfway through.",
+      leave: "One last lap, then I’m heading home. See you by the water!",
+      note: "Look for rings on the water. A little twitch is a nibble. Wait for the float to go under before you reel in.",
+      greeting: "I’m drying off between laps. How’s the fishing?"
+    },
+    hiker: {
+      name: "Hiker",
+      sheet: "hiker",
+      hello: "I put my pack down for a minute and a Geodude sat on it. Fancy a battle while I wait?",
+      bye: "Ha! That got the little fellow moving.",
+      leave: "Better grab my pack while I can. Happy trails!",
+      note: "When a rock blocks the path, try Rock Smash. Sometimes the thing hiding inside comes out swinging!",
+      greeting: "Just found a good stone to sit on. What’s up?"
+    },
+    breeder: {
+      name: "Pokémon Breeder",
+      sheet: "picnicker",
+      hello: "I’ve raised this team since they hatched. Want to see the move we practiced this morning?",
+      bye: "Did you see how quickly your partner looked back at you? You two make a fine team.",
+      leave: "Mine are due a snack. We’ll see you on the road!",
+      note: "I carry a few extra berries for my partner. You can give yours a snack from Partner Care in their summary.",
+      greeting: "I’ve got a minute while everyone naps. How’s your partner?"
+    },
+    bird_keeper: {
+      name: "Bird Keeper",
+      sheet: "camper",
+      hello: "Hear that whistle? That’s my flock asking for a battle. Shall we?",
+      bye: "You won! I think they were so busy watching you they missed my whistle.",
+      leave: "I’d better round them up before they fly off. See you!",
+      note: "Watch the sky as well as the path. A whole flock can pass overhead while you’re looking at your feet.",
+      greeting: "I can hear a call I don’t recognize. Got a minute?"
+    },
+    ace_trainer: {
+      name: "Ace Trainer",
+      sheet: "man_5",
+      hello: "I’ve been working on a new opening. Would you mind putting it to the test?",
+      bye: "Well played. I know which turn I’d take back.",
+      leave: "I’ll go try a different lead. Let’s battle again sometime!",
+      note: "Before you send someone out, check their moves. A strong matchup won’t help if the move you need is out of PP.",
+      greeting: "I’ve been thinking about our battle. Want to compare notes?"
+    }
   };
   const roles = { fisherman: 'Fisherman', bug_catcher: 'Bug Catcher',
     ...Object.fromEntries(Object.entries(trainers).map(([k,v])=>[k,v.name])) };
@@ -301,7 +341,8 @@
     save.pokenavInbox ||= [];
     if (save.pokenavInbox.some(m => m.id === id)) return false;
     invite(save,extra,id);
-    save.pokenavInbox.unshift({ id, sender, title, body, date: global.PokeEco.Storage.getTodayKey(), read: false, ...extra });
+    const message={ id, sender, title, body, date: global.PokeEco.Storage.getTodayKey(), read: false, ...extra };
+    if(!PokeEco.MissionLog?.receive(save,message))save.pokenavInbox.unshift(message);
     return true;
   }
   function finishBattle(save, mode, outcome) {
@@ -478,6 +519,15 @@
     }
     return changed;
   }
+  function nextDexGift(save){
+    const n=caught(save);
+    if(n<5&&save.opening&&!save.opening.legacy&&!save.dexGifts?.fifthPack)
+      return {goal:5,items:[{item:'poke_ball',qty:5}]};
+    const future=milestones().filter(([id,goal])=>goal>n&&!save.dexGifts?.[id]);
+    if(!future.length)return null;
+    const goal=future[0][1];
+    return {goal,items:future.filter(row=>row[1]===goal).map(([item])=>({item,qty:1}))};
+  }
   function nextUnlock(save) {
     const n = caught(save);
     const next = milestones().find(([id,goal]) => goal > n && !save.dexGifts?.[id]);
@@ -547,5 +597,5 @@
     return Math.min(1000,500+Math.floor((m.level||5)/10)*100)+(intensive&&!s.carePass?intensiveFee:0);
   }
   global.PokeEco.Progression = {missionCounters,missionGains,carePrice,intensiveFee,buyCarePass,carePassPrice,nurseryOffer,materials,materialCost,researchBalance,exchangeMaterial, nurseFee, transferValue, fieldAid, repairFishing, waiting, openMission, BOND_BATTLE, friendshipNews, rodPractice, completeEvolution, pockets, stock, rods, caught, canBuy, purchase, nextRod, claimRod,
-    trainers, questRoles, waterGoals, roles, finishBattle, meet, queueContact, deliverContacts, CONTACT_DELAY_MS, mission, claimSurvey, nextUnlock, sync, addMessage, levelNews, reviewTarget, reportLevel, reportEvolutions, moneyAdvice, moneyTip };
+    trainers, questRoles, waterGoals, roles, finishBattle, meet, queueContact, deliverContacts, CONTACT_DELAY_MS, mission, claimSurvey, nextDexGift, nextUnlock, sync, addMessage, levelNews, reviewTarget, reportLevel, reportEvolutions, moneyAdvice, moneyTip };
 })(window);

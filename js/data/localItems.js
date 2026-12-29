@@ -48,6 +48,8 @@ window.PokeEco.LocalItemIcons = {
   "fishing_lure": "assets/items/poke_ball.png",
   "repel": "assets/items/repel.png",
   "potion": "assets/items/potion.png",
+  "rare_candy": "assets/items/rare_candy.png",
+  "elixir": "assets/items/elixir.png",
   "super_potion": "assets/items/super_potion.png",
   "antidote": "assets/items/antidote.png",
   "awakening": "assets/items/awakening.png",

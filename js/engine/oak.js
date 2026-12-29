@@ -4,16 +4,29 @@
 
   function briefing(env, live) {
     const now = new Date();
-    const moon = WorldApi.getMoonPhase(now).id;
+    const phase=WorldApi.getMoonPhase(now),moon=phase.id;
     const lines = [];
     const weather = live && Ecology.WEATHER_BOOSTS[env.weather];
     if (weather && !/offline|fallback/i.test(env.weatherSource || '')) {
       lines.push('Look for ' + weather.types.join(', ') + ' types.');
     }
+    if(live){
+      const event=WorldApi.regionalWeather?.(env,now);
+      if(event?.fog)lines.push('Coastal fog is drawing out Ghost and Water types.');
+      if(event?.dust)lines.push('Watch for Ground and Rock types in the blowing dust.');
+      if(event?.monsoon)lines.push('Monsoon rains are bringing out pond Pokémon.');
+      if(event?.highWater)lines.push('After days of rain, Water types are exploring the riverbanks.');
+    }
     if(live){const sky=PokeEco.Meteors?.report(env,now.getTime());if(sky)lines.push(sky);}
+    if(env.conditionPreview?.calendar)return lines.join(' ');
     if (live && env.astroEvent === 'Blood Moon') lines.push('A Blood Moon favors Ghost types tonight.');
-    else if (moon === 'full') lines.push('Watch for Fairy types under the full moon tonight.');
-    else if (moon === 'new') lines.push('The new moon is a good time to look for Ghost types.');
+    else if (phase.estimatedPeak){
+      const offset=WorldApi.getLocalTimeInfo(now,env.utcOffsetSec,env.lon).offsetSec*1000;
+      const day=ms=>Math.floor((+ms+offset)/86400000);
+      const d=day(phase.estimatedPeak)-day(now);
+      const when=['was two days ago','was yesterday','is today','is tomorrow','is in two days'][d+2];
+      lines.push('The estimated '+moon+' moon peak '+when+'. Look for '+(moon==='full'?'Fairy':'Ghost')+' types at night.');
+    }
 
     if (live && env.parkDensity) lines.push('There’s extra activity in this green space.');
     if (!lines.length) lines.push('Visit a familiar spot at dusk. Different types come out as the light changes.');

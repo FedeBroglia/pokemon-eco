@@ -113,25 +113,84 @@
     return Math.sin(env.lat*r)*Math.sin(s.dec*r)+Math.cos(env.lat*r)*Math.cos(s.dec*r)*Math.cos(angle*r)>0;
   }
   function active(env,t=Date.now()){
+    if(env.conditionPreview?.calendar)return env.conditionPreview.id==='meteor'?previewShower:null;
     return env.time==='night'&&showers.find(s=>Math.abs(t-s.peak)<s.hours*3600000&&visible(s,env,t));
   }
-  function report(env,t=Date.now()){
-    const day=ms=>Math.floor((ms+(env.utcOffsetSec||0)*1000)/86400000);
-    const today=s=>day(s.peak)===day(t);
-    const notes=[];
-    for(const {label,peak} of PokeEco.skyCalendar.filter(s=>today(s)||(s.label.includes('Solstice')&&Math.abs(day(s.peak)-day(t))===1))){
-      if(label.includes('Equinox'))notes.push('It’s the equinox! The Sun crosses the equator today. Day and night are nearly equal.');
-      if(label.includes('Solstice')){
-        const summer=label.includes('June')===(env.lat>=0);
-        if(!today({peak}))notes.push('The '+(summer?'summer':'winter')+' solstice is '+(peak<t?'just past':'tomorrow')+'. Keep an eye out for '+(summer?'Solrock':'Lunatone')+' while the days are near their '+(summer?'longest':'shortest')+'.');
-        else notes.push('It’s the '+(summer?'summer':'winter')+' solstice! Our hemisphere has its '+(summer?'longest':'shortest')+' day. Watch for '+(summer?'Solrock':'Lunatone')+'.');
+  // Gameplay spans three local dates. Only active() controls the sky rendering.
+  const localOffset=(env,t)=>(env.utcOffsetSec??PokeEco.WorldApi?.getLocalTimeInfo(new Date(t),null,env.lon)?.offsetSec??0)*1000;
+  const previewShower={name:'Meteor shower',dec:0,d:0};
+  function spawnShower(env,t=Date.now()){
+    if(env.conditionPreview?.calendar)return env.conditionPreview.id==='meteor'?previewShower:null;
+    const offset=localOffset(env,t);
+    const day=ms=>Math.floor((ms+offset)/86400000);
+    return env.time==='night' && showers.find(s=>Math.abs(day(t)-day(s.peak))<=1 && Math.abs(env.lat-s.dec)<90);
+  }
+  const migrations={
+    spring:[187,315,177,191,69,43],summer:[313,314,120,170,214,213],
+    autumn:[285,216,198,46,273,204],winter:[220,361,215,225,86,363]
+  };
+  // One local calendar drives the briefing and the wildlife. Never use the
+  // wider visitor windows to decide whether an eclipse or meteor is visible.
+  function calendar(env,t=Date.now()){
+    const sim=env.conditionPreview;
+    if(sim?.calendar){
+      if(sim.id==='meteor')return {shower:previewShower};
+      if(sim.season){
+        const season=sim.season.toLowerCase();
+        return {season,turn:{label:sim.id,d:0},migration:migrations[season]};
       }
-      if(label.includes('Solar'))notes.push('There’s a solar eclipse today! The Moon passes between Earth and the Sun. Only some places are in its shadow.');
-      if(label.includes('Lunar'))notes.push('A lunar eclipse today! Earth’s shadow falls on the Moon. Where the Moon is above the horizon, it may look darker.');
+      if(['solar','lunar','blood'].includes(sim.id))return {eclipse:{label:sim.id==='solar'?'Solar Eclipse':'Lunar Eclipse',d:0}};
+      return ['valentine','christmas','halloween'].includes(sim.id)?{[sim.id]:{d:0}}:{};
     }
-    for(const s of showers.filter(today))notes.push('The '+s.name+' peak today! Earth passes through a trail of dust. Those tiny grains light up as shooting stars.'+
-      (Math.abs(env.lat-s.dec)<90?' Look for Clefairy near a clear night sky.':' This shower stays below our horizon.'));
+    const offset=localOffset(env,t);
+    const day=ms=>Math.floor((ms+offset)/86400000);
+    const date=new Date(+t+offset),year=date.getUTCFullYear();
+    const delta=ms=>day(ms)-day(t);
+    const c={};
+    for(const e of PokeEco.skyCalendar){
+      const d=delta(e.peak);
+      if(Math.abs(d)>3)continue;
+      if(/Solstice|Equinox/.test(e.label)){
+        const north=['spring','summer','autumn','winter'];
+        const i=['March','June','September','December'].findIndex(m=>e.label.includes(m));
+        c.season=north[(i+(env.lat<0?2:0))%4];
+        c.migration=migrations[c.season];c.turn={...e,d};
+      }else if(Math.abs(d)<=1)c.eclipse={...e,d};
+    }
+    const shower=showers.find(s=>Math.abs(delta(s.peak))<=1);
+    if(shower)c.shower={...shower,d:delta(shower.peak)};
+    for(const [key,month,n] of [['valentine',1,14],['halloween',9,31],['christmas',11,25]]){
+      const d=Date.UTC(year,month,n)/86400000-day(t);
+      if(Math.abs(d)<=1)c[key]={d};
+    }
+    return c;
+  }
+  function timing(name,d){
+    return name+(d===1?' is tomorrow':d===-1?' was yesterday':' is today');
+  }
+  function report(env,t=Date.now()){
+    if(env.conditionPreview?.calendar)return 'Developer preview · '+env.conditionPreview.label;
+    const c=calendar(env,t),notes=[];
+    if(c.turn){
+      const solar=c.turn.label.includes('Solstice');
+      if(Math.abs(c.turn.d)<=1)notes.push(timing('The '+c.season+(solar?' solstice':' equinox'),c.turn.d)+
+        (solar?'. Watch for '+(c.season==='summer'?'Solrock':'Lunatone')+' on land.':'. Watch for Solrock and Lunatone on land.'));
+      notes.push('The '+c.season+' migration '+(c.turn.d===3?'is starting':c.turn.d===-3?'ends today':'is underway')+
+        '! Look for '+({spring:'Hoppip and Roselia',summer:'Volbeat and Illumise at night',autumn:'Shroomish and Seedot',winter:'Swinub and Snorunt'})[c.season]+' in their usual habitats.');
+    }
+    if(c.eclipse){
+      const solar=c.eclipse.label.startsWith('Solar');
+      notes.push(timing('The global '+c.eclipse.label.toLowerCase()+' peak',c.eclipse.d)+'. Visibility depends on location. '+
+        (solar?'Look for Solrock and unusual daytime visitors.':'Look for Lunatone and Ghost types at night.'));
+    }
+    if(c.shower){
+      notes.push(timing('The '+c.shower.name+' peak',c.shower.d)+'. '+
+        (Math.abs(env.lat-c.shower.dec)<90?'Look for Clefairy, Solrock and Lunatone at night.':'This shower stays below our horizon.'));
+    }
+    if(c.valentine)notes.push(timing('Valentine’s Day',c.valentine.d)+'. Fairy types and pink Pokémon are gathering.');
+    if(c.halloween)notes.push(timing('Halloween',c.halloween.d)+'. Ghost types are out in force!');
+    if(c.christmas)notes.push(timing('Christmas',c.christmas.d)+'. Watch for Delibird!');
     return notes.join(' ');
   }
-  PokeEco.Meteors={showers,active,report};
+  PokeEco.Meteors={showers,active,spawnShower,report,calendar,timing};
 })(window);

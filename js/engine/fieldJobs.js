@@ -136,12 +136,26 @@
     if(notify) P.Progression.addMessage(s,'task_'+job.id,s.contacts[role],job.title,job.detail,{contact:role,starts:job.id,assignment:job.id});
     return true;
   }
+  // Only older saves use these offers. A choice converts the saved task to
+  // one existing counter, keeping its original id, reward and partial work.
+  const routes={
+    study:[['study',1,'Finish a Study session'],['sample',3,'Catch three Pokémon','samples']],
+    cafe:[['cafe',1,'Finish a Café & Meal session'],['harvest',3,'Harvest three berry trees','harvests']]
+  };
+  function chooseRoute(s,role,id,index){
+    const job=s.fieldJobs?.[role];
+    if(!job||job.id!==id||!current(s,role)?.routes||![0,1].includes(index))return false;
+    const [key,need,detail,prior]=routes[job.key][index];
+    Object.assign(job,{key,need,detail,count:prior?job[prior]||0:0,chosen:true});
+    return true;
+  }
   function current(s,role) {
     if(s?.opening&&(role!=='fossil_maniac'||!(s.journey?.unlocks?.fossil||s.fieldJobs?.fossil_maniac)))return false;
     const j=s.fieldJobs?.[role];
     if(!j) return null;
     const detail=j.key==='baby'?j.detail.replace('Catch or hatch','Hatch'):j.detail;
-    return {...j,detail,ready:!P.Progression.waiting(s,j.id)&&j.count>=j.need,progress:j.count+'/'+j.need+' · '+j.reward,
+    const options=!j.chosen&&j.count<j.need&&!P.Progression.waiting(s,j.id)?routes[j.key]:null;
+    return {...j,detail,routes:options?.map(r=>r[2]),ready:!P.Progression.waiting(s,j.id)&&j.count>=j.need,progress:j.count+'/'+j.need+' · '+j.reward,
       blocked:j.egg && (s.eggs?.length||0)>=6};
   }
   function record(s,event,o={}) {
@@ -152,12 +166,11 @@
       if(s.opening&&j?.role!=='fossil_maniac')continue;
       if(!j || P.Progression.waiting(s,j.id) || j.count>=j.need) continue;
       const key=j.key;
+      if(routes[key]&&!j.chosen)continue;
       if(key==='study'){
-        if(event==='catch'){j.samples=(j.samples||0)+1;if(j.samples<3)continue;}
-        else if(event!=='idle'||o.mode!=='study_focus')continue;
+        if(event!=='idle'||o.mode!=='study_focus')continue;
       }else if(key==='cafe'){
-        if(event==='harvest') {j.harvests=(j.harvests||0)+1;if(j.harvests<3)continue;}
-        else if(event!=='cafe')continue;
+        if(event!=='cafe')continue;
       }else if(key==='pacify'){
         if(event!=='pacify'||o.job!==j.id||j.species!==o.id)continue;
       }else if(['harvest','victory'].includes(key)){if(key!==event)continue;}
@@ -231,5 +244,5 @@
     balance(s);
     return true;
   }
-  P.FieldJobs={roles,limit,sideCount,balance,start,current,record,friendship,giveEgg,claim};
+  P.FieldJobs={chooseRoute,roles,limit,sideCount,balance,start,current,record,friendship,giveEgg,claim};
 })(window.PokeEco);

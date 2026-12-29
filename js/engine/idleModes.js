@@ -48,7 +48,7 @@
       maxDurationMinutes: 120,
       dailyLimit: 0,
       costNote: 'Free · Min 15 min',
-      desc: 'Collect supplies and save up to three rare encounters to catch yourself.'
+      desc: 'For walks and hikes only. Vehicle travel won’t count. Save a checkpoint before turning back or halfway around a loop. Keep up to three encounters.'
     },
     gym_workout: {
       id: 'gym_workout',
@@ -221,10 +221,19 @@
       straightM = WorldApi.haversineMeters(startLat, startLon, endLat, endLon);
     }
 
+    // An endpoint average is a lower bound. Only exclude clearly fast trips.
+    // Auto-Catch shares this helper but is independent of hiking.
+    if(!session.walk&&session.modeId==='trail_hike'&&straightM>200*Math.max(rawElapsedMin,session.simulatedMinOverride||0)){
+      return {elapsedMin:Math.round(elapsedMin),simulatedMeters:0,routeStyle:'Vehicle travel excluded',
+        eggMinutesReduced:0,encounters:[],tooFast:true};
+    }
     // Apply +25% winding factor for point-to-point walks; if loop walk (<120m net displacement), estimate via elapsed time!
     let simulatedMeters = 0;
     let routeStyle = 'Point-to-Point (+25% winding)';
-    if (straightM >= 120) {
+    if(session.walk){
+      simulatedMeters=session.walk.meters;
+      routeStyle=session.walk.checkpoints+' checkpoints'+(session.walk.rawMeters!=null?' · curve estimate included':'');
+    }else if (straightM >= 120) {
       simulatedMeters = Math.round(Math.min(18000, straightM * 1.25));
     } else {
       // Loop walk / park circuit baseline (~65m/min leisurely stroll, capped at 90m)
@@ -245,7 +254,7 @@
       const frac = sampleCount === 1 ? 0 : (i / (sampleCount - 1));
       const sLat = startLat + (endLat - startLat) * frac;
       const sLon = startLon + (endLon - startLon) * frac;
-      const sampleEnv = Object.assign({}, envNow, { lat: sLat, lon: sLon });
+      const sampleEnv = Object.assign({},session.walk?session.startEnvSnapshot:envNow,{lat:sLat,lon:sLon});
       // Reuse cached OSM biome/tags from session start or current env cleanly (zero extra Overpass hammering!)
       const cached=WorldApi.cachedHabitat?.(sLat,sLon);
       if(cached)Object.assign(sampleEnv,cached);
@@ -269,10 +278,10 @@
     for (let k = 0; k < encCount; k++) {
       const sEnv = sampleEnvs[k % sampleEnvs.length];
       if(PokeEco.Journey)sEnv.badges=state.journey?.count||0;
-      const table = Ecology.computeSpawnTable(sEnv);
+      const table = Ecology.computeSpawnTable(sEnv,session.walk?new Date(session.walk.finished):new Date());
       if (!table || !table.rows || !table.rows.length) continue;
       sEnv.partyLevel = Ecology.partyLevel(state.party);
-      const enc = Ecology.createEncounterFromTable(table, sEnv, state.catchCombo);
+      const enc = Ecology.createEncounterFromTable(table, sEnv, state.catchCombo,false,session.walk?.finished);
       if (enc) {
         enc.wildBehavior = Ecology.rollWildBehavior(sEnv, 'idle');
         enc.routeEnv = sEnv;
@@ -468,6 +477,10 @@
       const sim = simulateOfflineWalkingRoute(session, endCoords, envNow, state);
       result.simulatedMeters = sim.simulatedMeters;
       result.eggMinutesReduced = sim.eggMinutesReduced;
+      if(sim.tooFast){
+        result.highlights.push('That trip was faster than walking pace. Vehicle travel does not count toward a hike.');
+        return result;
+      }
       result.highlights.push('Trail Distance: ' + (sim.simulatedMeters / 1000).toFixed(2) + ' km (' + sim.routeStyle + ')');
       if (sim.eggMinutesReduced > 0) {
         result.highlights.push('Mystery Eggs accelerated by -' + sim.eggMinutesReduced + ' min!');

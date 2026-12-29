@@ -506,6 +506,8 @@
     fishing_lure:  { id: 'fishing_lure',  name: 'Fishing Lure',  category: 'field',    price: 120,  desc: 'Limited bait consumed (1× per cast) when fishing at Water Ripples.' },
     repel:         { id: 'repel',         name: 'Repel',         category: 'field',    price: 350,  desc: 'Wild Pokémon give you room for 30 minutes. Tap one to meet it.' },
     potion:        { id: 'potion',        name: 'Potion',        category: 'medicine', price: 200,  healHp: 20,  desc: 'Restores 20 HP to a single Pokémon in battle or Storage.' },
+    rare_candy:    { id:'rare_candy', name:'Rare Candy', category:'medicine', levelUp:true, desc:'Raises a Pokémon by one level outside battle. Use it before Lv. 100.' },
+    elixir:        { id: 'elixir', name: 'Elixir', category: 'medicine', price: 400, restorePp: 10, desc: 'Restores up to 10 PP to each equipped move of one conscious Pokémon.' },
     super_potion:  { id: 'super_potion',  name: 'Super Potion',  category: 'medicine', price: 600,  healHp: 50,  desc: 'Restores 50 HP to a single Pokémon in battle or Storage.' },
     antidote: { id: 'antidote', name: 'Antidote', category: 'medicine', price: 100, cureStatus: 'PSN', desc: 'Cures poison in one Pokémon.' },
     awakening: { id: 'awakening', name: 'Awakening', category: 'medicine', price: 150, cureStatus: 'SLP', desc: 'Wakes a sleeping Pokémon.' },

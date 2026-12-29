@@ -3,9 +3,9 @@
 .red-player-canvas,.fishing-angler .red-player-pin,.fishing-spot .world-asset-pin{transition:none!important}
 .fishing-angler .red-player-pin{transform:none!important}
 #fishing-minigame #fishing-float{animation:none;top:var(--flight-y,-8px);transition:none}
-#fishing-minigame[data-phase=nibble] #fishing-float{animation:small-tug .38s steps(3)}
+#fishing-minigame[data-phase=nibble] #fishing-float{animation:small-tug .45s steps(4)}
 #fishing-minigame[data-phase=bite] #fishing-float{top:-3px}
-@keyframes small-tug{50%{translate:0 3px}}
+@keyframes small-tug{40%,65%{translate:0 6px;clip-path:inset(0 0 38% 0)}}
 .fishing-top{flex-wrap:wrap}
 #add-bait{font-size:12px;min-height:34px;pointer-events:auto}
 #dev-pause,#dev-freeze{position:fixed;inset:0;margin:0;z-index:2000000}
@@ -103,8 +103,8 @@ img.ball-sheet { object-fit:cover; object-position:50% 0%; image-rendering:pixel
 #pokenav-idle-list.mode-grid small{font-size:14px}
 #bag-summary .item-details{grid-column:1/-1}
 #weather-palette-shader.pal-fog {opacity:1;background:none}
-#map-window.misty::after {
-  content:"";position:absolute;inset:0;z-index:5;pointer-events:none;opacity:var(--mist);
+#map-window::after {
+  content:"";position:absolute;inset:0;z-index:5;pointer-events:none;opacity:var(--mist,0);transition:opacity 1.35s ease;
   background:linear-gradient(180deg,rgba(230,238,246,.83),rgba(223,235,245,.38) 40%,rgba(218,231,244,.04) 85%);
 }
 /* The sky sits between the cloud canvas and the transparent map. */
@@ -185,7 +185,7 @@ body:not(.dev-mode) :is(.pokenav-env-head,#area-info-env){display:none!important
 #chat-avatar .contact-picture{width:94px;height:104px;transform-origin:top left;transform:scale(.375);background:none}
 #chat-avatar .contact-picture>canvas{height:94px}
 #nav-thread .thread-head strong{text-align:left;min-width:0;font-size:clamp(14px,4vw,18px)}
-#thread-missions{max-width:35%}
+
 #nav-thread .reward-tray{flex-flow:row nowrap;gap:10px;max-width:94%;width:fit-content;overflow-x:auto;scroll-snap-type:x proximity}
 .reward-tray>*{flex:none;scroll-snap-align:start}
 .reward-tray img.species-photo{width:100px;height:100px}
@@ -353,3 +353,29 @@ body:has(#btn-global-back-to-play:not([hidden])) #enc-stage #battle-top-controls
 #trainer-rescue::backdrop {background:#000}
 #trainer-rescue p {margin:0}
 #trainer-rescue p:first-child {font-weight:bold;font-size:1.2em}
+
+/* Ground fog paints below the markers. The same range fades each sprite
+   at its feet so tall objects do not disappear from the top down. */
+#map-window .ground-fog{
+  position:absolute;inset:0;width:100%;height:100%;z-index:1;
+  pointer-events:none;opacity:0;transition:opacity 1.35s ease;
+  image-rendering:auto;
+}
+#map-window .ground-fog.visible{opacity:1}
+#tab-play #sky-horizon{transition:opacity 1.35s ease}
+#tab-play.field-fog #sky-horizon{opacity:.09!important}
+#map-window .maplibregl-marker[data-in-mist]{
+  opacity:var(--fog-visibility,1)!important;transition:opacity .7s ease;
+}
+#map-window .maplibregl-marker[data-in-mist=hidden]:not(.fishing-spot,.encounter-target,.nest-focus),
+#map-window .maplibregl-marker[data-in-mist=hidden]:not(.fishing-spot,.encounter-target,.nest-focus) *{
+  pointer-events:none!important;
+}
+#map-window .maplibregl-marker:is(.fishing-spot,.encounter-target,.nest-focus){opacity:1!important}
+#map-window .fishable-ripple .world-asset-pin::before{
+  content:"";position:absolute;left:50%;top:50%;width:48px;height:56px;
+  transform:translate(-50%,-50%);pointer-events:auto;cursor:pointer;
+}
+@media(prefers-reduced-motion:reduce){
+  #map-window::after,#map-window .ground-fog,#tab-play #sky-horizon,#map-window .maplibregl-marker[data-in-mist]{transition:none}
+}

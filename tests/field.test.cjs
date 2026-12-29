@@ -1083,16 +1083,16 @@ test('auto chooses a healthy counter, conserves a winning turn and avoids a leth
   assert.equal(Combat.chooseAiSwitch([...party,other.mon],grass,fire,false),-1);
 });
 
-test('Exp. Share preserves battle XP, excludes fainted and capped reserves and respects OFF', () => {
+test('Exp. Share scales by square root, excludes fainted and capped reserves and respects OFF', () => {
   const save=PokeEco.Storage.createDefaultSave();
   assert.equal(save.battleExpShare,true);
   const lead={level:18,hp:22}, bench={level:9,hp:1}, foe={level:19,speciesId:19};
   const party=[bench,lead,{level:21,hp:0},{level:100,hp:12}];
   for (const trainer of [false,true]) {
     const xp=Combat.calculateVictoryXp(foe,trainer);
-    assert.deepEqual(Combat.victoryAwards(party,lead,foe,trainer,true),[{mon:bench,xp:Math.round(xp/2)},{mon:lead,xp:Math.round(xp/2)}]);
+    assert.deepEqual(Combat.victoryAwards(party,lead,foe,trainer,true),[{mon:bench,xp:Math.round(xp/Math.sqrt(2))},{mon:lead,xp:Math.round(xp/Math.sqrt(2))}]);
     assert.deepEqual(Combat.victoryAwards(party,lead,foe,trainer,false),[{mon:lead,xp}]);
-    const half=Math.round(Math.floor(xp/2)/2);
+    const half=Math.round(Math.floor(xp/2)/Math.sqrt(2));
     assert.deepEqual(Combat.victoryAwards(party,lead,foe,trainer,true,true),[{mon:bench,xp:half},{mon:lead,xp:half}]);
   }
 });
@@ -1288,7 +1288,7 @@ test('catch accounting retains the actual XP earned by each eligible Pokémon, r
     {uid:'c',speciesId:4,level:100,xp:0}];
   const reward=Ecology.awardSharedCatchXp(members,{level:12},null,{partnerUid:'a',firstThrow:true});
   assert.deepEqual(reward.awards,[{name:'Bulbasaur',xp:members[0].xp},{name:'Spark',xp:members[1].xp}]);
-  assert.equal(members[0].xp,Math.round(reward.gained/2));
+  assert.equal(members[0].xp,Math.round(reward.gained/Math.sqrt(2)));
   assert.equal(members[1].xp,Math.round(members[0].xp*1.5));
   assert.equal(members[2].xp,0);
 });
@@ -1500,7 +1500,8 @@ test('seasonal meteorites follow local noon, moon and the hemisphere',()=>{
     assert.doesNotMatch(reasons(338,winter,'day',15),/Summer solstice|Midday/);
     assert.match(reasons(337,winter,'night',23,'full'),/Winter solstice ×8.*Full moon ×4/);
     assert.doesNotMatch(reasons(337,summer,'night',23),/Winter solstice|Full moon/);
-    assert.equal(row(sightings(lat,winter,'day',12),337),undefined);
+    assert.match(reasons(337,winter,'day',12),/visiting beyond/);
+    assert.equal(row(sightings(lat,null,'day',12),337),undefined);
   }
 });
 test('unread badge groups messages by sender and idle hints belong to reports',()=>{
@@ -1826,5 +1827,126 @@ test('land, guarded and offshore ball drops use the same scarcity rule', t => {
   for (let i = 0; i < 40; i++) {
     const get = () => Ecology.getHiddenItemForCell(0, i / 100);
     assert.deepEqual(get(), get());
+  }
+});
+
+test('Elixirs refill active PP only, at full HP, and never spend on a wasted dose',()=>{
+  const m=Combat.createWildBattleMon({speciesId:25,level:22});
+  const item=Data.ITEMS.elixir,bag={elixir:2};
+  assert.equal(PokeEco.Progression.canBuy({started:true,battleKit:false},'elixir'),false);
+  assert.equal(PokeEco.Progression.canBuy({started:true,battleKit:true},'elixir'),true);
+  assert(!Combat.useMedicine(m,item,bag));
+  const [a,b]=m.moves;
+  a.pp=0;b.pp-=2;
+  const gain=Math.min(a.maxPp,10)+2;
+  assert.equal(Combat.ppRecovery(m,item),gain);
+  const hp=m.hp;m.hp=0;
+  assert(!Combat.useMedicine(m,item,bag));
+  assert.equal(bag.elixir,2);
+  m.hp=hp;
+  assert(Combat.useMedicine(m,item,bag));
+  assert.equal(bag.elixir,1);
+  assert.equal(m.hp,hp);
+  assert.equal(a.pp,gain-2);
+  assert.equal(m.moveBook[a.id],a.pp);
+  assert.equal(b.pp,b.maxPp);
+  a.pp=0;
+  assert(Combat.useMedicine(m,item,bag));
+  assert(!Combat.useMedicine(m,item,bag));
+  assert.equal(bag.elixir,0);
+});
+
+test('a transformed Ditto recovers copied PP only, capped at five',()=>{
+  const unit=id=>Combat.createBattleUnit(Combat.createWildBattleMon({speciesId:id,level:23}),true);
+  const d=unit(132);
+  assert(Combat.imposter(d,unit(25)));
+  const saved=JSON.stringify(d.mon);
+  d.copiedMoves[0].pp=0;
+  assert(Combat.useMedicine(d.mon,Data.ITEMS.elixir,{elixir:1},d));
+  assert.equal(d.copiedMoves[0].pp,5);
+  assert.equal(JSON.stringify(d.mon),saved);
+});
+
+test('Struggle is forced only when every move is unusable, including status moves',()=>{
+  const unit=id=>Combat.createBattleUnit(Combat.createWildBattleMon({speciesId:id,level:15}),true);
+  const player=unit(16),ghost=unit(92);
+  player.mon.moves=[{id:'tackle',pp:0,maxPp:35},{id:'growl',pp:1,maxPp:40}];
+  assert(!Combat.actionSlots(player).some(s=>s.id==='struggle'));
+  const status=Combat.chooseAiMove(player,ghost);
+  assert.equal(status.id,'growl');
+  assert.deepEqual(Combat.executeSingleAction(player,ghost,{id:'struggle',pp:1}),[]);
+  Combat.executeSingleAction(player,ghost,status);
+  assert.equal(status.pp,0);
+  assert.deepEqual(Combat.actionSlots(player).map(m=>m.id),['struggle']);
+  const picked=Combat.chooseAiMove(player,ghost);
+  assert.equal(picked.id,'struggle');
+  assert.equal(PokeEco.CombatData.MOVES[picked.id].power,50);
+  const before=ghost.mon.hp;
+  Combat.executeSingleAction(player,ghost,picked);
+  assert(ghost.mon.hp<before);
+  assert.equal(player.mon.moves[0].pp,0);
+  assert(!player.mon.moves.some(m=>m.id==='struggle'));
+  Combat.healPartyFull([player.mon]);
+  assert(!Combat.actionSlots(player).some(s=>s.id==='struggle'));
+});
+test('modern Struggle recoil rounds max HP, can faint the user, and never applies on a skipped action',()=>{
+  const battle=id=>Combat.createBattleUnit(Combat.createWildBattleMon({speciesId:id,level:35}),true);
+  for(const [maxHp,cost] of [[1,1],[201,50],[202,51],[203,51]]){
+    const user=battle(16),target=battle(292);
+    for(const m of user.mon.moves)m.pp=0;
+    user.mon.hp=user.mon.maxHp=maxHp;
+    user.mon.status='SLP';user.sleepTurns=1;
+    const forced=Combat.chooseAiMove(user,target);
+    Combat.executeSingleAction(user,target,forced);
+    assert.equal(user.mon.hp,maxHp);
+    target.mon.hp=1;
+    assert.match(Combat.executeSingleAction(user,target,forced).join(' '),/recoil/);
+    assert.equal(target.mon.hp,0);
+    assert.equal(user.mon.hp,maxHp-cost);
+  }
+});
+test('a full rest counts as a recovery even when only PP was missing',()=>{
+  const m=Combat.createWildBattleMon({speciesId:25,level:20});
+  m.moves[0].pp=0;
+  const s={started:true,lastHpRegenTs:1000,party:[],box:[m]};
+  assert(Combat.applyPassiveHpRegen(s,1000+8*3600000).healedAny);
+  assert.equal(m.moves[0].pp,m.moves[0].maxPp);
+});
+
+test('three local calendar dates for both equinoxes and meteor bonuses without changing sky visibility',()=>{
+  const day=86400000;
+  for(const offset of [-39600,50400]){
+    for(const event of PokeEco.skyCalendar.filter(e=>e.label.startsWith('Equinox'))){
+      for(const shift of [-2,-1,0,1,2]){
+        const t=new Date(event.peak+shift*day);
+        const astroEvent=WorldApi.getAstronomicalEvent(t,0,0,offset);
+        const rows=Ecology.computeSpawnTable({badges:0,biome:'city',lat:0,lon:0,utcOffsetSec:offset,astroEvent},t).rows;
+        assert.equal(!!row(rows,337)?.reasons.some(r=>r.includes('visiting beyond')),Math.abs(shift)<=1);
+        if(!/Eclipse|Blood Moon/.test(astroEvent))assert.equal(astroEvent===event.label,Math.abs(shift)<=1);
+      }
+    }
+  }
+  const sky=PokeEco.Meteors,t=Date.parse('2027-08-13T09:00Z'),env={time:'night',lat:60,lon:0,utcOffsetSec:0};
+  for(const i of [-1,0,1])assert.equal(sky.spawnShower(env,t+i*day).name,'Perseids');
+  assert(!sky.active(env,t+day));assert(!sky.spawnShower(env,t+2*day));
+  assert(!sky.spawnShower({...env,time:'day'},t));
+});
+test('personal spawn windows cross New Year separately from exact birthday greetings',()=>{
+  for(const i of [-2,-1,0,1,2]){
+    const d=new Date(2027,0,1+i,12);
+    const e={time:'day',biome:'city',trainerBirthday:'01-01',journeyStart:'2026-01-01'};
+    const tags=row(Ecology.computeSpawnTable(e,d).rows,25).reasons.join(' ');
+    assert.equal(/Birthday/.test(tags),Math.abs(i)<=1);
+    assert.equal(/Anniversary/.test(tags),Math.abs(i)<=1);
+    assert.equal(WorldApi.isPlayerBirthday(e.trainerBirthday,d),i===0);
+  }
+});
+test('Ghost species benefit on adjacent nights without claiming the Moon is eclipsed',()=>{
+  for(const shift of [-2,-1,0,1,2]){
+    const d=new Date(Date.parse('2029-06-26T03:22:06Z')+shift*86400000);
+    const env={time:'night',biome:'city',lat:-31,lon:-64,utcOffsetSec:-10800};
+    const tags=row(Ecology.computeSpawnTable(env,d).rows,92).reasons.join(' ');
+    assert.equal(/Blood Moon window/.test(tags),Math.abs(shift)<=1);
+    assert.equal(WorldApi.getAstronomicalEvent(d,-31,-64,-10800)==='Blood Moon',shift===0);
   }
 });

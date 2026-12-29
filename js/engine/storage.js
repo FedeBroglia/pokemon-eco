@@ -144,6 +144,7 @@
         fishing_lure: 0,
         repel: 0,
         potion: 0,
+        elixir: 0, rare_candy: 0,
         super_potion: 0,
         antidote: 0,
         awakening: 0,

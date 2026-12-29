@@ -130,7 +130,7 @@ body:has(#play-tools-drawer:not([hidden]),#area-info-popup:not([hidden]),#encoun
 #egg-grid .egg-card {height:auto}
 #party-grid .pending-move {background:var(--action);color:white;padding:2px 5px;border-radius:5px}
 #party-grid .is-partner .storage-card-spr {margin:0}
-body:not(.play-mode) #toast-stack {left:50%;transform:translateX(-50%);bottom:calc(var(--safe-bottom) + 8px);top:auto!important;width:max-content;max-width:92vw}
+#toast-stack {left:max(10px,env(safe-area-inset-left));bottom:auto;transform:none}
 body:not(.play-mode):has(.encounter-modal:not([hidden])) #toast-stack {pointer-events:none}
 body:not(.play-mode):has(.encounter-modal:not([hidden])) #toast-stack .toast-msg {pointer-events:none}
 body.eco-still :is(#pokenav-unread-dot,#pokenav-inbox-count,.contact-tile .contact-count,.has-reward .contact-picture,.new-content):not([hidden]) {animation:none!important}
@@ -158,11 +158,8 @@ body.eco-still :is(#pokenav-unread-dot,#pokenav-inbox-count,.contact-tile .conta
 }
 #enc-stage #bat-ply-hud :is(span,strong,div),#fishing-minigame .fishing-top span {color:#fff}
 #enc-stage #enc-throw-hint:empty {visibility:hidden}
-#enc-stage .battle-items .battle-cmd-btn {font-size:17px!important}
 #enc-stage #battle-log {border-radius:10px}
-@media(max-width:355px){
- #enc-stage .battle-items .battle-cmd-btn {font-size:15px!important}
-}
+
 
 .dex-family>div>div {margin-top:5px;line-height:1.2}
 #settings-back[hidden]{display:none!important}
@@ -175,7 +172,6 @@ body:not(.dev-mode) #settings-home [data-dev-only] {display:none!important}
 #member-tabs,#entry-tabs {position:sticky;top:0;z-index:2;background:var(--surface);padding-bottom:4px}
 #party-grid .storage-card-name {line-height:1.1}
 body.eco-still .new-content{outline-offset:-3px}
-#radar-day .type-icon {display:inline-block;vertical-align:middle;height:18px;width:auto;image-rendering:pixelated}
 #radar-day #radar-local {font-weight:bold;text-transform:capitalize}
 #enc-stage #btn-bat-bag {background:#ffd064!important;color:#503004!important}
 #enc-stage #btn-bat-catch {background:#0c716d!important;color:white!important}
@@ -211,5 +207,89 @@ body.eco-still .new-content{outline-offset:-3px}
 @media(max-width:360px){
   #encounter-box:not(.guided-catch) #enc-stage .enc-top-bar {grid-template-columns:minmax(0,100% - 161px) minmax(0,1fr)}
 }
-.type-fairy-label {display:inline-block;text-transform:uppercase;vertical-align:middle;background:#ac4379;
-  padding:0 3px;border:1px solid #742751;border-radius:3px;color:white;line-height:15px;font-size:14px;font-weight:bold}
+
+
+.review-mission .mission-route {display:block;width:100%;margin-top:7px;white-space:normal;min-height:44px}
+
+#trail-banner{position:fixed;z-index:200;left:50%;top:calc(env(safe-area-inset-top,0px) + 5px);transform:translateX(-50%);padding:8px 14px;border-radius:10px;background:#24546f;color:#fff;border:2px solid #fff;box-shadow:0 2px 0 #183442;white-space:nowrap;font-size:14px}
+#trail-discard[hidden],#trail-banner[hidden],#trail-checkpoint[hidden]{display:none!important}
+#idle-lock-overlay[data-hike] #btn-idle-dev-finish{display:none!important}
+#idle-lock-overlay[data-hike] .idle-lock-card{max-height:90dvh;overflow-y:auto}
+
+#dev-environment input{font:inherit;color:inherit;padding:6px;border:1px solid #a4b9bc;border-radius:6px}
+#dev-environment details label{margin-block:6px}
+#dev-environment output{line-height:1.45}
+#dev-environment #dev-weather-apply{background:#1565c0;color:white}
+#fishing-minigame #add-bait[hidden]{display:none}
+#fishing-minigame .fishing-controls{flex-direction:column}
+.fishing-actions{position:relative;display:flex;justify-content:center;align-items:center}
+#fishing-minigame #add-bait{position:absolute;right:calc(100% + 10px);margin:0;min-height:48px;width:clamp(72px,23vw,96px);border:2px solid var(--rim);border-radius:11px;box-shadow:0 3px var(--rim);font:inherit;line-height:1.1}
+#fishing-minigame #add-bait[aria-pressed=true]{background:var(--action);color:white}
+@media(max-width:360px),(max-height:500px){
+  .fishing-actions{gap:10px}
+  #fishing-minigame #add-bait{position:static}
+}
+#fishing-minigame:is([data-phase=nibble],[data-phase=waiting]) #btn-fishing-reel{color:var(--ink)!important;background:var(--surface)!important}
+@media(prefers-reduced-motion:reduce){
+  #fishing-minigame[data-phase=nibble] #fishing-float{animation:none}
+}
+#fishing-minigame #fishing-status-text{max-width:min(90vw,360px);white-space:normal;line-height:1.2}
+
+/* One text treatment for field guides, battle HUDs, moves and conditions. */
+.eco-tag {
+  display:inline-flex; align-items:center; justify-content:center; vertical-align:middle;
+  flex:none; box-sizing:border-box; min-width:44px; height:19px; padding:0 4px;
+  font:normal 15px/1 PokemonBW,monospace; letter-spacing:0; white-space:nowrap;
+  background:var(--tag-fill); border-radius:5px; color:#fff!important;
+  box-shadow:inset 0 2px var(--tag-light),inset 0 -3px #3826364d;
+  text-shadow:0 2px #665f64;
+}
+.eco-tag.eco-condition {min-width:32px;height:17px;font-size:14px}
+#enc-stage .status-badge {padding:0;border:0;background:none;line-height:1}
+#enc-stage .eco-type {min-width:40px;height:18px;padding-inline:3px;font-size:14px}
+#enc-hud-meta {display:flex;align-items:center;flex-wrap:wrap;gap:3px}
+
+/* Both decks reserve the same two rows, even for a one-move starter. */
+#enc-stage {
+  --command-row:clamp(66px,9dvh,76px);
+  --command-height:calc(2 * var(--command-row) + 106px + env(safe-area-inset-bottom));
+}
+#enc-stage #enc-battle-deck:has(:is(#battle-menu-main,#battle-menu-moves):not([hidden])) {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:46px auto; border-width:6px!important;
+  padding:8px 10px calc(11px + env(safe-area-inset-bottom))!important; gap:9px;
+}
+#enc-battle-deck #battle-menu-moves:not([hidden]) {display:contents}
+#enc-battle-deck:has(#battle-menu-main[hidden]) #btn-bat-catch {display:none!important}
+#enc-battle-deck:has(:is(#battle-menu-main,#battle-menu-moves):not([hidden])) #battle-log {
+  grid-row:1;grid-column:1;min-width:0;min-height:0;padding:4px 8px;
+  font-size:16px;line-height:17px;overflow-y:auto;align-content:center;
+}
+#enc-battle-deck:has(#btn-bat-catch[hidden]):has(#battle-menu-main:not([hidden])) #battle-log {grid-column:1/-1}
+#enc-stage #enc-battle-deck :is(#btn-bat-catch,#battle-menu-moves .battle-back-btn) {
+  grid-row:1;grid-column:2;align-self:stretch;min-width:72px;min-height:0;
+  text-transform:uppercase;font-size:18px!important;font-weight:bold;
+  padding:3px 9px!important;border:2px solid #203e50!important;border-radius:10px!important;box-shadow:0 3px #203e50!important;
+}
+#enc-stage #battle-menu-moves .battle-back-btn {background:var(--surface);color:var(--ink)}
+#enc-stage :is(#battle-menu-main,#battle-moves-grid) {
+  grid-column:1/-1;grid-row:2;grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-template-rows:repeat(2,var(--command-row));gap:9px;
+}
+#enc-stage :is(#battle-menu-main,#battle-moves-grid) > button {
+  align-items:center;justify-content:center;display:flex;flex-direction:column;
+  padding:3px 7px!important;gap:2px;min-width:0;height:100%;width:100%;margin:0;
+  border:2px solid #203e50!important;border-radius:11px!important;box-shadow:0 3px #203e50!important;
+  font-size:19px!important;line-height:1!important;text-align:center;
+}
+#enc-stage #battle-moves-grid > button {color:var(--ink)!important;background:var(--surface)!important}
+#battle-moves-grid .battle-move-meta {align-items:center;font-size:14px;line-height:1;white-space:nowrap}
+#battle-moves-grid small {font-size:14px;line-height:1;color:#395260}
+#battle-moves-grid strong {max-width:100%;white-space:nowrap}
+#enc-stage.in-battle-mode #bat-ply-hud,#enc-stage.in-battle-mode #enc-partner-observer {
+  bottom:var(--command-height)!important;
+}
+@media(max-width:360px){
+  #enc-stage #battle-moves-grid > button {padding-inline:4px!important}
+  #battle-moves-grid strong {font-size:17px}
+  #battle-moves-grid .battle-move-meta {font-size:13px}
+}

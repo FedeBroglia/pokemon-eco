@@ -34,6 +34,20 @@ test('386 unique species with all battle views, playable moves, field sheets and
   assert.deepEqual([1,2,3].map(g=>Oak.search('',g).length),[151,100,135]);
 });
 
+test('Caretaker has a complete multiframe Hop sheet for every field form and shiny variant',()=>{
+  for(const id of Object.keys(PokeEco.PmdAnimsBundle)){
+    const hop=PmdSprites.resolveAnimSpec(id,['Hop']);
+    assert.equal(hop.animName,'Hop',id);
+    assert.ok(hop.durations.length>1 && hop.totalMs>0,id);
+    for(const shiny of [false,true]){
+      const file=PmdSprites.getSheetUrl(id,hop.fileAnimName,shiny);
+      const png=fs.readFileSync(path.join(__dirname,'..',file));
+      assert.equal(png.readUInt32BE(16),hop.w*hop.durations.length,file);
+      assert.equal(png.readUInt32BE(20)%hop.h,0,file);
+    }
+  }
+});
+
 test('360 habitat scenarios cover exactly the 199 wild additions and their migrations',()=>{
   const wild=new Set(), migration=new Set();
   for(const biome of Object.keys(Ecology.BIOME_META))
@@ -75,27 +89,27 @@ test('360 habitat scenarios cover exactly the 199 wild additions and their migra
   }
 });
 
-test('Delibird visits on both local Christmas dates, including summer, and spares caves and open water',()=>{
+test('Delibird visits on three local Christmas dates, including summer, and spares caves and open water',()=>{
   const share=(stamp,off,biome='city',tempC=34)=>{
     const table=Ecology.computeSpawnTable({...env,biome,lat:-31,weather:'clear',tempC,utcOffsetSec:off},new Date(stamp));
     assert.ok(Math.abs(table.rows.reduce((sum,r)=>sum+r.percent,0)-100)<1e-6);
     const bird=table.rows.find(r=>r.species.id===225);
     return bird?.reasons.some(reason=>reason.startsWith('Christmas deliveries'))?bird.percent:0;
   };
-  for(const day of [24,25]){
+  for(const day of [24,25,26]){
     for(const biome of ['city','park','mountain','glacier'])
       assert.ok(Math.abs(share('2026-12-'+day+'T12:00Z',0,biome,biome==='glacier'?-7:34)-20)<1e-6);
     for(const biome of ['cave','freshwater','saltwater']) assert.equal(share('2026-12-'+day+'T12:00Z',0,biome),0);
   }
   assert.equal(share('2026-12-24T01:00Z',-7200),0);
-  assert.equal(share('2026-12-25T23:30Z',7200),0);
-  assert.equal(share('2026-12-26T12:00Z',0),0);
+  assert.equal(share('2026-12-26T23:30Z',7200),0);
+  assert.equal(share('2026-12-27T12:00Z',0),0);
   assert.ok(Math.abs(share('2026-12-26T00:30Z',-7200)-20)<1e-6);
 });
 
 test('Warm Delibird sightings are capped and cannot create a migration outside Christmas',()=>{
   const local={...env,biome:'mountain',elevationM:2600,tempC:18,utcOffsetSec:0};
-  const table=overrides=>Ecology.computeSpawnTable({...local,...overrides},new Date('2026-12-26T12:00Z')).rows;
+  const table=overrides=>Ecology.computeSpawnTable({...local,...overrides},new Date('2026-12-27T12:00Z')).rows;
   const bird=rows=>rows.find(r=>r.species.id===225);
   const warm=table({});
   assert.ok(bird(warm).percent<=.02000001 && bird(warm).percent>0);

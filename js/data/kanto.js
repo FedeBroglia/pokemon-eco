@@ -33,7 +33,7 @@ window.PokeEco.Kanto = {
       "badge": "Boulder",
       "city": "Pewter",
       "cap": 12,
-      "intro": "I’m Brock, the Pewter Gym Leader. Professor Oak asked me to check on you.\nI saw that win! You and your partner are off to a good start. Let’s see how you handle a Gym challenge.",
+      "intro": "I’m Brock, the Pewter Gym Leader. Professor Oak asked me to see how you’re doing. I caught the end of that battle!\nA Badge opens up new challenges. Let’s start with six wins against wild Pokémon. Claim your reward in Missions to challenge Cam.",
       "road": null,
       "steps": [
         {
@@ -61,9 +61,9 @@ window.PokeEco.Kanto = {
           "kind": "trainer",
           "title": "Defeat Cam",
           "opponent": "Cam",
-          "text": "Brock told me about you! Let’s see that first move.",
-          "done": "That was quick! I’ll tell Brock.",
-          "retry": "Let’s try that again when your team is ready.",
+          "text": "Cam here! Brock had me start with wild battles too. Trouble is, a Trainer can change plans halfway through. Ready?",
+          "done": "You kept your head! Collect your win in Missions, then catch seven Rock types for Leah.\nI’ll go tell her to get her field guide ready.",
+          "retry": "Ready for another go? Try a different opening this time. I might do the same!",
           "bonus": 0,
           "team": [
             {
@@ -109,9 +109,9 @@ window.PokeEco.Kanto = {
           "kind": "trainer",
           "title": "Defeat Leah",
           "opponent": "Leah",
-          "text": "Cam said you were good. Let’s see you get past my defenses.",
-          "done": "You found an opening! Brock will be impressed.",
-          "retry": "Let’s try that again when your team is ready.",
+          "text": "I’m Leah. Seven Rock types! Did you notice how two can look alike and still have different weaknesses?",
+          "done": "That’s the idea! After you collect this win in Missions, practice landing super-effective hits.\nI’ll head back to the Gym. Brock wants the next battle himself!",
+          "retry": "Think about the type of each move before you pick it. Let’s give it another try!",
           "bonus": 1,
           "team": [
             {
@@ -157,9 +157,9 @@ window.PokeEco.Kanto = {
           "kind": "leader",
           "title": "Defeat Brock",
           "opponent": "Brock",
-          "text": "Can you break through my rock-hard defense?",
-          "done": "Oak was right about you. Take the Boulder Badge!\nIf I need help on a field trip, I’ll send you a message on your PokéNav.",
-          "retry": "Regroup with your team, then come back. I’ll be here.",
+          "text": "Eight super-effective hits. Now let’s see if you can spot an opening against me!",
+          "done": "Oak’s going to smile when I tell him. You’ve earned the Boulder Badge!\nI’ve healed your team. Collect your Boulder Badge in Missions.\nI’ll head back to Pewter and tell Oak how you did. Keep your PokéNav handy for my field trips!",
+          "retry": "Back on your feet? Good. Take your time picking that first move.",
           "bonus": 3,
           "team": [
             {
@@ -205,7 +205,18 @@ window.PokeEco.Kanto = {
           }
         }
       ],
-      "notes": ""
+      "notes": "",
+      "greeting": "I just got back from a field trip with Cam and Leah. How’s your team?",
+      "topics": [
+        [
+          "Training tip",
+          "Look at the type of the move itself. Even a Pokémon that isn’t a Water type might know a Water move."
+        ],
+        [
+          "Trail cooking",
+          "Cam always asks how much stew I make for a hike. Enough for one more person than we’ve got. Someone always follows the smell."
+        ]
+      ]
     },
     {
       "key": "gym1",
@@ -213,10 +224,10 @@ window.PokeEco.Kanto = {
       "badge": "Cascade",
       "city": "Cerulean",
       "cap": 16,
-      "intro": "I’m Misty, the Cerulean Gym Leader. One Badge already?\nYou’ll need to think on your feet to win the Cascade Badge. Let’s find out how quickly you can change tactics!",
+      "intro": "I’m Misty, Leader of the Cerulean Gym. I was going to race you to the far bank, but I’ve got a better idea.\nCatch eight Water types. See how differently they move? Finn will test what you’ve learned.",
       "road": {
         "title": "On the road to Cerulean",
-        "text": "The Cerulean Gym is next. Finish your checklist, then tap Next to meet Misty. A wider variety of repeat catches also counts for the species goal.",
+        "text": "The Cerulean Gym is next. Finish your checklist, then tap Next to meet Misty. Check your species objective below before you start catching.",
         "goals": [
           {
             "type": "catch",
@@ -287,9 +298,9 @@ window.PokeEco.Kanto = {
           "kind": "trainer",
           "title": "Defeat Finn",
           "opponent": "Finn",
-          "text": "Misty says a good switch can save a battle. Ready?",
-          "done": "You caught me off guard!",
-          "retry": "Let’s try that again when your team is ready.",
+          "text": "Finn here! You’ve been watching Water types. Think you can keep up with mine?",
+          "done": "You got me! Collect this win in Missions and pick your next drill. You can reel in Pokémon or offer them berries.\nI’m off to help Marina set up. See you by the water!",
+          "retry": "This time, watch the pace of the battle. Ready for another lap?",
           "bonus": 1,
           "team": [
             {
@@ -317,7 +328,7 @@ window.PokeEco.Kanto = {
         {
           "kind": "task",
           "title": "Something’s biting",
-          "text": "No water nearby? Give wild Pokémon 16 berries instead. If you fish, each Pokémon you reel in counts even if it escapes.",
+          "text": "Which would you like to practice? Reel in 10 Pokémon or feed wild Pokémon 16 berries. Choose one below to begin.",
           "goal": {
             "type": "hook",
             "count": 10,
@@ -344,9 +355,9 @@ window.PokeEco.Kanto = {
           "kind": "trainer",
           "title": "Defeat Marina",
           "opponent": "Marina",
-          "text": "There’s no time to drift in Cerulean Gym!",
-          "done": "You stayed a step ahead. Go show Misty!",
-          "retry": "Let’s try that again when your team is ready.",
+          "text": "I’m Marina. A fish taking the bait, a Trainer letting their guard down… it’s all about timing. Shall we?",
+          "done": "Right on cue! Collect your win in Missions, then choose between casting a line and throwing Poké Balls.\nI’ll let Misty know she’s got some competition!",
+          "retry": "Try slowing down just a little. You’ve got time to choose your move.",
           "bonus": 2,
           "team": [
             {
@@ -374,7 +385,7 @@ window.PokeEco.Kanto = {
         {
           "kind": "task",
           "title": "Perfect timing",
-          "text": "Aim for the smallest circle. An Excellent cast counts even if you reel in an item. On land, make 25 Great or Excellent throws instead.",
+          "text": "Let’s work on your aim. Pick 6 Excellent casts or 25 Great or Excellent throws. An Excellent cast counts even if you reel in an item.",
           "goal": {
             "type": "excellentCast",
             "count": 6,
@@ -401,9 +412,9 @@ window.PokeEco.Kanto = {
           "kind": "leader",
           "title": "Defeat Misty",
           "opponent": "Misty",
-          "text": "Think you can keep up with my team?",
-          "done": "You turned that battle around beautifully! The Cascade Badge is yours.\nKeep your PokéNav handy. I might need an extra set of eyes by the water.",
-          "retry": "Regroup with your team, then come back. I’ll be here.",
+          "text": "My trainees say you’ve got great timing. Let’s see how you handle a change of pace!",
+          "done": "Well, you made quite a splash! The Cascade Badge is yours.\nI’ve healed your team. Collect your Cascade Badge in Missions.\nI promised Finn a race back to the pool. I’ll call you next time I need a hand by the water!",
+          "retry": "The best swimmers know when to come up for air. Ready to dive back in?",
           "bonus": 4,
           "team": [
             {
@@ -456,7 +467,18 @@ window.PokeEco.Kanto = {
           }
         }
       ],
-      "notes": ""
+      "notes": "",
+      "greeting": "Just finished a race with Finn. What’s up?",
+      "topics": [
+        [
+          "Training tip",
+          "Try a Grass or Electric move against Water types. Check their second type, too. Ground types won’t feel a spark!"
+        ],
+        [
+          "By the pool",
+          "Finn insists he can swim faster than me. Funny how he always remembers an errand just before we race."
+        ]
+      ]
     },
     {
       "key": "gym2",
@@ -464,10 +486,10 @@ window.PokeEco.Kanto = {
       "badge": "Thunder",
       "city": "Vermilion",
       "cap": 21,
-      "intro": "Lt. Surge, Vermilion Gym Leader! You’ve earned two Badges, Trainer.\nNow show me how you’ve been raising that team of yours!",
+      "intro": "Lt. Surge, Vermilion Gym! First drill, land ten Electric attacks.\nA hit counts even if it doesn’t knock them out. Mack’s up once you’ve got the hang of it.",
       "road": {
         "title": "On the road to Vermilion",
-        "text": "The Vermilion Gym is next. Finish your checklist, then tap Next to meet Lt. Surge. A wider variety of repeat catches also counts for the species goal.",
+        "text": "The Vermilion Gym is next. Finish your checklist, then tap Next to meet Lt. Surge. Check your species objective below before you start catching.",
         "goals": [
           {
             "type": "catch",
@@ -538,9 +560,9 @@ window.PokeEco.Kanto = {
           "kind": "trainer",
           "title": "Defeat Mack",
           "opponent": "Mack",
-          "text": "Time for a little voltage test!",
-          "done": "Looks like you’re charged up!",
-          "retry": "Let’s try that again when your team is ready.",
+          "text": "Mack reporting! Ten hits on the board. Let’s see you pick the right target under pressure.",
+          "done": "You passed! Collect your win in Missions. Next drill is twenty victories against wild Pokémon.\nI’ll head back and put Rae on standby.",
+          "retry": "Ready for round two? Save a move for the end of the fight.",
           "bonus": 2,
           "team": [
             {
@@ -563,17 +585,12 @@ window.PokeEco.Kanto = {
         },
         {
           "kind": "task",
-          "title": "Training drill",
-          "text": "Raise your squad. Each level gained by any party member counts toward your total. Or win 20 wild battles.",
+          "title": "Field drill",
+          "text": "Lt. Surge wants you to put your team through its paces. Win 20 wild battles.",
           "goal": {
-            "type": "level",
-            "count": 12,
-            "condition": "",
-            "alternative": {
-              "event": "wild",
-              "count": 20,
-              "label": "Win wild battles"
-            }
+            "type": "wild",
+            "count": 20,
+            "condition": ""
           },
           "reward": {
             "cash": 350,
@@ -591,9 +608,9 @@ window.PokeEco.Kanto = {
           "kind": "trainer",
           "title": "Defeat Rae",
           "opponent": "Rae",
-          "text": "My team is quick. Try to keep up!",
-          "done": "You’re ready for the Lieutenant.",
-          "retry": "Let’s try that again when your team is ready.",
+          "text": "Rae here. Twenty wins is a long patrol. Let’s see what you’ve got left!",
+          "done": "You’ve got stamina! Collect this win in Missions, then let an evolved Pokémon land the finishing blows.\nI’ll go give the Lieutenant your report.",
+          "retry": "Welcome back! Keep an eye on your team’s health this time.",
           "bonus": 3,
           "team": [
             {
@@ -643,9 +660,9 @@ window.PokeEco.Kanto = {
           "kind": "leader",
           "title": "Defeat Lt. Surge",
           "opponent": "Lt. Surge",
-          "text": "Let’s see how you handle a little shock!",
-          "done": "You and your team earned this Thunder Badge!\nI’ll give you a shout on the PokéNav next time I need a hand.",
-          "retry": "Regroup with your team, then come back. I’ll be here.",
+          "text": "That’s my whole training course behind you. One more test, Trainer. Me!",
+          "done": "Good work, Trainer! I’m proud to award you the Thunder Badge.\nI’ve healed your team. Collect your Thunder Badge in Missions.\nI’m off to drill my trainees. Keep your PokéNav on. You’re just the Trainer I need for field exercises!",
+          "retry": "Regrouped and ready? Good. Let’s put that new plan to work!",
           "bonus": 5,
           "team": [
             {
@@ -698,7 +715,18 @@ window.PokeEco.Kanto = {
           }
         }
       ],
-      "notes": ""
+      "notes": "",
+      "greeting": "Good timing, Trainer! We’ve just broken for lunch.",
+      "topics": [
+        [
+          "Training tip",
+          "Ground types shrug off Electric moves. Pack a second kind of attack before you head out."
+        ],
+        [
+          "Morning drills",
+          "Mack’s alarm broke. Rae offered to wake him with a little spark. He’s been up early ever since."
+        ]
+      ]
     },
     {
       "key": "gym3",
@@ -706,10 +734,10 @@ window.PokeEco.Kanto = {
       "badge": "Rainbow",
       "city": "Celadon",
       "cap": 26,
-      "intro": "Welcome. I’m Erika of Celadon Gym.\nA Trainer who takes the time to know each Pokémon can bring out its best. Shall we begin?",
+      "intro": "I’m Erika of the Celadon Gym. Listen… the garden gets very quiet when a stranger arrives.\nOffer wild Pokémon eighteen berries. Give them time to come closer. Ivy will meet you afterward.",
       "road": {
         "title": "On the road to Celadon",
-        "text": "The Celadon Gym is next. Finish your checklist, then tap Next to meet Erika. A wider variety of repeat catches also counts for the species goal.",
+        "text": "The Celadon Gym is next. Finish your checklist, then tap Next to meet Erika. Check your species objective below before you start catching.",
         "goals": [
           {
             "type": "catch",
@@ -757,17 +785,12 @@ window.PokeEco.Kanto = {
       "steps": [
         {
           "kind": "task",
-          "title": "Berry harvest",
-          "text": "Erika needs berries for the Celadon Gym. Each harvest counts once, however many berries you pick. Or give wild Pokémon 18 berries.",
+          "title": "A little kindness",
+          "text": "Erika wants you to earn the trust of wild Pokémon. Feed them 18 berries in total.",
           "goal": {
-            "type": "harvest",
-            "count": 12,
-            "condition": "",
-            "alternative": {
-              "event": "feed",
-              "count": 18,
-              "label": "Give berries to wild Pokémon"
-            }
+            "type": "feed",
+            "count": 18,
+            "condition": ""
           },
           "reward": {
             "cash": 350,
@@ -785,9 +808,9 @@ window.PokeEco.Kanto = {
           "kind": "trainer",
           "title": "Defeat Ivy",
           "opponent": "Ivy",
-          "text": "We train among the flowers. Care for a battle?",
-          "done": "That was a lovely match.",
-          "retry": "Let’s try that again when your team is ready.",
+          "text": "I’m Ivy. I saw how patiently you offered those berries. Shall we see how you handle a battle?",
+          "done": "Beautifully done. Collect your win in Missions, then look for thirteen Grass types to catch.\nI promised Rose I’d help water the garden. I’ll tell her you’re coming.",
+          "retry": "Every garden needs a little time. Shall we try again?",
           "bonus": 3,
           "team": [
             {
@@ -833,9 +856,9 @@ window.PokeEco.Kanto = {
           "kind": "trainer",
           "title": "Defeat Rose",
           "opponent": "Rose",
-          "text": "My Grass Pokémon are tougher than they look.",
-          "done": "Erika will want to meet your team.",
-          "retry": "Let’s try that again when your team is ready.",
+          "text": "I’m Rose. I can tell which Grass types have visited by the leaves on the path. Can you tell how I’ll battle?",
+          "done": "You read me perfectly! Collect your win in Missions. Next, catch sixteen Pokémon without starting a battle.\nI’ll put the kettle on for Erika. She’ll be expecting you.",
+          "retry": "You came back! Let’s try a different approach together.",
           "bonus": 4,
           "team": [
             {
@@ -858,17 +881,12 @@ window.PokeEco.Kanto = {
         },
         {
           "kind": "task",
-          "title": "Hidden in the grass",
-          "text": "Save some berries for the tall grass. Throw a berry into a fresh nest to start it rustling. Or catch 16 Pokémon without battling.",
+          "title": "A gentle approach",
+          "text": "Put that trust to work. Catch 16 Pokémon without battling them.",
           "goal": {
-            "type": "nest",
-            "count": 4,
-            "condition": "",
-            "alternative": {
-              "event": "peaceful",
-              "count": 16,
-              "label": "Catch without fighting"
-            }
+            "type": "peaceful",
+            "count": 16,
+            "condition": ""
           },
           "reward": {
             "cash": 450,
@@ -886,9 +904,9 @@ window.PokeEco.Kanto = {
           "kind": "leader",
           "title": "Defeat Erika",
           "opponent": "Erika",
-          "text": "You’ve looked after your team well. I won’t hold back.",
-          "done": "Your Pokémon flourished today. Please accept the Rainbow Badge.\nMay I write to you when I need help in the garden?",
-          "retry": "Regroup with your team, then come back. I’ll be here.",
+          "text": "The garden is quiet again. Even the shy ones have come to watch our battle.",
+          "done": "What a lovely battle. Please accept the Rainbow Badge.\nI’ve healed your team. Collect your Rainbow Badge in Missions.\nI must get back to my flowers. I’ll write when I need a little help in the garden.",
+          "retry": "Welcome back. Take a breath. We’ll begin when you’re ready.",
           "bonus": 6,
           "team": [
             {
@@ -940,7 +958,18 @@ window.PokeEco.Kanto = {
           }
         }
       ],
-      "notes": ""
+      "notes": "",
+      "greeting": "I’m trimming the last few stems. How lovely to hear from you!",
+      "topics": [
+        [
+          "Training tip",
+          "For a peaceful catch, try a Razz Berry before throwing a ball. Starting a battle rules out that catch, even if you leave it."
+        ],
+        [
+          "Flower pressing",
+          "Each time a challenger earns a Badge, I press a flower in my book. Yours is still holding its color."
+        ]
+      ]
     },
     {
       "key": "gym4",
@@ -948,10 +977,10 @@ window.PokeEco.Kanto = {
       "badge": "Soul",
       "city": "Fuchsia",
       "cap": 31,
-      "intro": "I am Koga, Leader of Fuchsia Gym.\nA single well-timed move can decide a battle. Let me see how you choose yours.",
+      "intro": "I am Koga, Leader of the Fuchsia Gym. A trace of venom can tell you what passed this way.\nCatch fourteen Poison types. Jin will be watching how you approach them.",
       "road": {
         "title": "On the road to Fuchsia",
-        "text": "The Fuchsia Gym is next. Finish your checklist, then tap Next to meet Koga. A wider variety of repeat catches also counts for the species goal.",
+        "text": "The Fuchsia Gym is next. Finish your checklist, then tap Next to meet Koga. Check your species objective below before you start catching.",
         "goals": [
           {
             "type": "catch",
@@ -1022,9 +1051,9 @@ window.PokeEco.Kanto = {
           "kind": "trainer",
           "title": "Defeat Jin",
           "opponent": "Jin",
-          "text": "You found me. Can you read my moves?",
-          "done": "Sharp eyes, Trainer.",
-          "retry": "Let’s try that again when your team is ready.",
+          "text": "Jin. You spotted those Poison types easily enough. Did you notice me?",
+          "done": "Sharp eyes! Collect your win in Missions, then inflict a status condition in fifteen separate battles.\nI’ll take the shortcut back and send word to Kai.",
+          "retry": "Surprised to see me again? This time you know where to look.",
           "bonus": 4,
           "team": [
             {
@@ -1048,16 +1077,11 @@ window.PokeEco.Kanto = {
         {
           "kind": "task",
           "title": "A well-timed move",
-          "text": "Inflict poison, paralysis, sleep, a burn or a freeze. Each battle counts once. Or land 30 super effective hits.",
+          "text": "Inflict poison, paralysis, sleep, a burn or a freeze. Each battle counts once.",
           "goal": {
             "type": "status",
             "count": 15,
-            "condition": "",
-            "alternative": {
-              "event": "effective",
-              "count": 30,
-              "label": "Land super effective hits"
-            }
+            "condition": ""
           },
           "reward": {
             "cash": 425,
@@ -1075,9 +1099,9 @@ window.PokeEco.Kanto = {
           "kind": "trainer",
           "title": "Defeat Kai",
           "opponent": "Kai",
-          "text": "Don’t let your guard down.",
-          "done": "You spotted my trick!",
-          "retry": "Let’s try that again when your team is ready.",
+          "text": "Kai here. You know how to stop an opponent in its tracks. Can you stop me?",
+          "done": "That settles it. Collect your win in Missions. For the Safari Challenge, catch sixteen Pokémon without battling.\nI’ll slip away and report to Koga.",
+          "retry": "Another attempt? A patient Trainer can turn the whole battle with one move.",
           "bonus": 5,
           "team": [
             {
@@ -1127,9 +1151,9 @@ window.PokeEco.Kanto = {
           "kind": "leader",
           "title": "Defeat Koga",
           "opponent": "Koga",
-          "text": "Watch carefully. My next move may surprise you.",
-          "done": "You saw through my strategy. You’ve earned the Soul Badge.\nI’ll send word through your PokéNav when I have a task for you.",
-          "retry": "Regroup with your team, then come back. I’ll be here.",
+          "text": "You’ve learned when to strike and when to hold back. Now face me.",
+          "done": "You saw through my tricks. You have earned the Soul Badge.\nI’ve healed your team. Collect your Soul Badge in Missions.\nI’ll return to Fuchsia by the quiet path. Watch your PokéNav for my next test.",
+          "retry": "You’ve seen my tactics. Show me what you learned from them.",
           "bonus": 7,
           "team": [
             {
@@ -1181,7 +1205,18 @@ window.PokeEco.Kanto = {
           }
         }
       ],
-      "notes": ""
+      "notes": "",
+      "greeting": "The training hall is quiet. You have my attention.",
+      "topics": [
+        [
+          "Training tip",
+          "Poison can weaken a wild Pokémon each time it breaks free. Watch its health closely if you want to catch it."
+        ],
+        [
+          "Silent steps",
+          "Jin can cross a room without disturbing a single floorboard. I still know when he comes in. The tea ripples."
+        ]
+      ]
     },
     {
       "key": "gym5",
@@ -1189,10 +1224,10 @@ window.PokeEco.Kanto = {
       "badge": "Marsh",
       "city": "Saffron",
       "cap": 36,
-      "intro": "I’m Sabrina, the Saffron Gym Leader.\nI can see your first move. I wonder what you’ll do when it fails.",
+      "intro": "I’m Sabrina, the Saffron Gym Leader. I wondered when we’d meet.\nLand sixteen Psychic attacks. By then Lin will be ready for you.",
       "road": {
         "title": "On the road to Saffron",
-        "text": "The Saffron Gym is next. Finish your checklist, then tap Next to meet Sabrina. A wider variety of repeat catches also counts for the species goal.",
+        "text": "The Saffron Gym is next. Finish your checklist, then tap Next to meet Sabrina. Check your species objective below before you start catching.",
         "goals": [
           {
             "type": "catch",
@@ -1263,9 +1298,9 @@ window.PokeEco.Kanto = {
           "kind": "trainer",
           "title": "Defeat Lin",
           "opponent": "Lin",
-          "text": "I know which Pokémon you’ll send out.",
-          "done": "So much for my prediction!",
-          "retry": "Let’s try that again when your team is ready.",
+          "text": "Lin here. Sabrina knew you’d come. I’d rather find out for myself how this battle ends.",
+          "done": "I didn’t see that coming! Collect your win in Missions, then choose a throwing streak or a total to aim for.\nI’ll let Ty know how it went. He hates guessing.",
+          "retry": "You know my opening now. What will you do with that knowledge?",
           "bonus": 5,
           "team": [
             {
@@ -1316,9 +1351,9 @@ window.PokeEco.Kanto = {
           "kind": "trainer",
           "title": "Defeat Ty",
           "opponent": "Ty",
-          "text": "I’ve prepared for your first move. And your second.",
-          "done": "You changed your plan just in time.",
-          "retry": "Let’s try that again when your team is ready.",
+          "text": "I’m Ty. Pick a spot, hold it in your mind, and throw. Does that focus stay with you in battle?",
+          "done": "You held it! Collect this win in Missions. Next, let a Psychic type finish eighteen battles.\nI’ll leave you to practice. Sabrina will be waiting.",
+          "retry": "Clear your head. We can start again whenever you like.",
           "bonus": 6,
           "team": [
             {
@@ -1364,9 +1399,9 @@ window.PokeEco.Kanto = {
           "kind": "leader",
           "title": "Defeat Sabrina",
           "opponent": "Sabrina",
-          "text": "You’ve learned to change course. So have I.",
-          "done": "I didn’t foresee that ending. You deserve the Marsh Badge.\nI’ll reach out on your PokéNav when I need your insight.",
-          "retry": "Regroup with your team, then come back. I’ll be here.",
+          "text": "You’ve let your Psychic types finish eighteen battles. What do you see at the end of this one?",
+          "done": "For a moment I could see two endings. You chose the one that earns the Marsh Badge.\nI’ve healed your team. Collect your Marsh Badge in Missions.\nLin and Ty will want to hear how it ended. I’ll be in touch when there’s another puzzle to solve.",
+          "retry": "Last time is only a memory. What happens now is up to you.",
           "bonus": 8,
           "team": [
             {
@@ -1418,7 +1453,18 @@ window.PokeEco.Kanto = {
           }
         }
       ],
-      "notes": ""
+      "notes": "",
+      "greeting": "I had a feeling you might call.",
+      "topics": [
+        [
+          "Training tip",
+          "Aim for the same part of the shrinking circle on each throw. A steady rhythm helps me more than rushing."
+        ],
+        [
+          "Predictions",
+          "Ty once asked me to predict his next catch. I didn’t tell him. I wanted to see his face when it happened."
+        ]
+      ]
     },
     {
       "key": "gym6",
@@ -1426,10 +1472,10 @@ window.PokeEco.Kanto = {
       "badge": "Volcano",
       "city": "Cinnabar",
       "cap": 42,
-      "intro": "Blaine’s the name! Welcome to the Cinnabar Gym challenge.\nMy first question for you is simple. Can your team stand the heat?",
+      "intro": "I’m Blaine, Cinnabar’s Gym Leader! First question. How many Fire attacks does it take to get Ashby’s attention?\nEighteen! Land them in battle. I promise I won’t give away the other answers.",
       "road": {
         "title": "On the road to Cinnabar",
-        "text": "The Cinnabar Gym is next. Finish your checklist, then tap Next to meet Blaine. A wider variety of repeat catches also counts for the species goal.",
+        "text": "The Cinnabar Gym is next. Finish your checklist, then tap Next to meet Blaine. Check your species objective below before you start catching.",
         "goals": [
           {
             "type": "catch",
@@ -1500,9 +1546,9 @@ window.PokeEco.Kanto = {
           "kind": "trainer",
           "title": "Defeat Ashby",
           "opponent": "Ashby",
-          "text": "Blaine likes to start with a warm-up!",
-          "done": "You handled the heat!",
-          "retry": "Let’s try that again when your team is ready.",
+          "text": "Ashby here. Blaine gave you the answer to that one, didn’t he? Let’s try a practical exam.",
+          "done": "Passed! Collect your win in Missions, then catch twelve unusually small or large Pokémon.\nI’ll go find Sol. He’s probably still measuring footprints.",
+          "retry": "The nice thing about a practical exam is you can try again. Ready?",
           "bonus": 6,
           "team": [
             {
@@ -1526,16 +1572,11 @@ window.PokeEco.Kanto = {
         {
           "kind": "task",
           "title": "Unusual specimens",
-          "text": "Study the extremes. Catch extra-small or extra-large Pokémon of any species. Or catch 40 Pokémon of any size.",
+          "text": "Study the extremes. Catch extra-small or extra-large Pokémon of any species.",
           "goal": {
             "type": "size",
             "count": 12,
-            "condition": "XS or XL",
-            "alternative": {
-              "event": "catch",
-              "count": 40,
-              "label": "Catch Pokémon of any size"
-            }
+            "condition": "XS or XL"
           },
           "reward": {
             "cash": 450,
@@ -1553,9 +1594,9 @@ window.PokeEco.Kanto = {
           "kind": "trainer",
           "title": "Defeat Sol",
           "opponent": "Sol",
-          "text": "Ready for a real Cinnabar test?",
-          "done": "That was quite an answer!",
-          "retry": "Let’s try that again when your team is ready.",
+          "text": "Sol here. Small Pokémon can pack a wallop. That’s my theory, anyway. Want to help me test it?",
+          "done": "That’s plenty of data! Collect your win in Missions. You’ll need ten correct answers on Blaine’s quiz.\nI’ll take these notes back to the lab.",
+          "retry": "Let’s repeat the experiment. Change one thing and see what happens!",
           "bonus": 7,
           "team": [
             {
@@ -1605,9 +1646,9 @@ window.PokeEco.Kanto = {
           "kind": "leader",
           "title": "Defeat Blaine",
           "opponent": "Blaine",
-          "text": "Time for the final question, Trainer!",
-          "done": "Full marks! Take this Volcano Badge.\nWatch your PokéNav. I’ve got a few more questions for you someday!",
-          "retry": "Regroup with your team, then come back. I’ll be here.",
+          "text": "Ten correct answers! For your final exam, you’ll have to beat the examiner.",
+          "done": "Full marks! And the prize for a perfect practical exam is the Volcano Badge!\nI’ve healed your team. Collect your Volcano Badge in Missions.\nI’m taking these results back to the lab. You’ll hear from me when I have another experiment!",
+          "retry": "Back for a retest? Excellent. I like a curious mind!",
           "bonus": 9,
           "team": [
             {
@@ -1665,7 +1706,18 @@ window.PokeEco.Kanto = {
           }
         }
       ],
-      "notes": ""
+      "notes": "",
+      "greeting": "Pencils down! What’s your question?",
+      "topics": [
+        [
+          "Training tip",
+          "Here’s a question. Which Pokémon can use a Fire move? Check the moves on your team. You might have more choices than you think."
+        ],
+        [
+          "Quiz night",
+          "Sol caught me putting the answers on the backs of my quiz cards. I told him it was a test of his honesty."
+        ]
+      ]
     },
     {
       "key": "gym7",
@@ -1673,10 +1725,10 @@ window.PokeEco.Kanto = {
       "badge": "Earth",
       "city": "Viridian",
       "cap": 50,
-      "intro": "I’m Giovanni, Leader of Viridian Gym. You’ve earned seven Badges.\nHere, every member of your team must pull their weight. Show me how far you’ve come.",
+      "intro": "I’m Giovanni of Viridian Gym. Seven Badges have brought you here. Show me the strength of your whole team.\nRaise six Pokémon to level 35. Those already trained count, even in storage. Then face Ace.",
       "road": {
         "title": "On the road to Viridian",
-        "text": "The Viridian Gym is next. Finish your checklist, then tap Next to meet Giovanni. A wider variety of repeat catches also counts for the species goal.",
+        "text": "The Viridian Gym is next. Finish your checklist, then tap Next to meet Giovanni. Check your species objective below before you start catching.",
         "goals": [
           {
             "type": "catch",
@@ -1747,9 +1799,9 @@ window.PokeEco.Kanto = {
           "kind": "trainer",
           "title": "Defeat Ace",
           "opponent": "Ace",
-          "text": "Seven Badges won’t win this match for you.",
-          "done": "You fight like a worthy challenger.",
-          "retry": "Let’s try that again when your team is ready.",
+          "text": "Call me Ace. You’ve trained a formidable team. Which one do you trust to finish a battle?",
+          "done": "Good choice. Collect your win in Missions, then finish twenty-one battles with Ground moves.\nI’ll report back. Rex will handle your next test.",
+          "retry": "You know the stakes. Ready to try a different lead?",
           "bonus": 7,
           "team": [
             {
@@ -1795,9 +1847,9 @@ window.PokeEco.Kanto = {
           "kind": "trainer",
           "title": "Defeat Rex",
           "opponent": "Rex",
-          "text": "One last match before the Leader. Make it count.",
-          "done": "No question about it. You’re ready.",
-          "retry": "Let’s try that again when your team is ready.",
+          "text": "Rex. You know how to finish a battle. Let’s see if you can get that far against me.",
+          "done": "You’ve proved your point. Collect your win in Missions, then defeat thirty opponents with a lower-level Pokémon landing the last hit.\nI’ll clear the way. Only Giovanni stands between you and the last Badge.",
+          "retry": "Make every hit count this time. Shall we begin?",
           "bonus": 8,
           "team": [
             {
@@ -1821,16 +1873,11 @@ window.PokeEco.Kanto = {
         {
           "kind": "task",
           "title": "Superior strength",
-          "text": "Defeat opponents whose level exceeds that of the Pokémon landing the final blow. Wild and Trainer opponents both count. Or land 50 super effective hits.",
+          "text": "Defeat opponents whose level exceeds that of the Pokémon landing the final blow. Wild and Trainer opponents both count.",
           "goal": {
             "type": "stronger",
-            "count": 20,
-            "condition": "",
-            "alternative": {
-              "event": "effective",
-              "count": 50,
-              "label": "Land super effective hits"
-            }
+            "count": 30,
+            "condition": ""
           },
           "reward": {
             "cash": 475,
@@ -1848,9 +1895,9 @@ window.PokeEco.Kanto = {
           "kind": "leader",
           "title": "Defeat Giovanni",
           "opponent": "Giovanni",
-          "text": "No more tests. Face me for your eighth Badge.",
-          "done": "The Earth Badge is yours. Your team has earned my respect.\nI may have work for a Trainer of your caliber. I’ll be in touch.",
-          "retry": "Regroup with your team, then come back. I’ll be here.",
+          "text": "You’ve beaten stronger opponents. Now show me what you do when the final Badge is within reach.",
+          "done": "You’ve earned the Earth Badge. With it, you’ll have all eight Kanto Badges.\nI’ve healed your team. Collect your Earth Badge in Missions.\nMy business here is finished. If I need a Trainer of your caliber, I’ll be in touch.",
+          "retry": "You came back. Good. I’d have been disappointed if you hadn’t.",
           "bonus": 10,
           "team": [
             {
@@ -1915,7 +1962,18 @@ window.PokeEco.Kanto = {
           }
         }
       ],
-      "notes": ""
+      "notes": "",
+      "greeting": "I have a moment. What do you need?",
+      "topics": [
+        [
+          "Training tip",
+          "Check both levels before you choose your finisher. A well-timed attack can give a lower-level teammate the win."
+        ],
+        [
+          "The eighth Badge",
+          "The first Badge tells me a Trainer has potential. The eighth tells me what they did with it."
+        ]
+      ]
     }
   ],
   "unlocks": [
@@ -2026,6 +2084,30 @@ window.PokeEco.Kanto = {
           "weight": 1
         },
         {
+          "type": "peaceful",
+          "count": 3,
+          "condition": "",
+          "weight": 1,
+          "message": "If I start a battle, my sketch gets all wobbly. Could you try a few quiet catches?",
+          "thanks": "Look at those lines! My steadiest page yet."
+        },
+        {
+          "type": "different",
+          "count": 2,
+          "condition": "Flying",
+          "weight": 1,
+          "message": "My page on wings needs a comparison. Can you find two different Flying types?",
+          "thanks": "Oh! That explains why they turn so differently."
+        },
+        {
+          "type": "field",
+          "count": 4,
+          "condition": "",
+          "weight": 1,
+          "message": "I’m drawing hiding places today. Can you check a few different spots for me?",
+          "thanks": "I drew a tiny arrow beside every good hiding spot!"
+        },
+        {
           "type": "species",
           "count": 1,
           "condition": "Caterpie, Weedle, Ledyba, Spinarak, Wurmple",
@@ -2088,43 +2170,121 @@ window.PokeEco.Kanto = {
           "type": "typed",
           "count": 3,
           "condition": "Rock or Ground",
-          "weight": 1
+          "weight": 1,
+          "message": "I keep finding tracks where the rocky trail turns to dirt. Catch three Rock or Ground Pokémon so I can compare your findings with mine.",
+          "thanks": "Those tracks make a lot more sense now. I’ll add your notes to our field guide."
+        },
+        {
+          "type": "field",
+          "count": 4,
+          "condition": "",
+          "weight": 1,
+          "message": "Leah’s drawing a trail map. Could you check a few different spots for her?",
+          "thanks": "Four landmarks! I’ll help Leah fill those in."
+        },
+        {
+          "type": "typedWin",
+          "count": 3,
+          "condition": "Rock",
+          "weight": 1,
+          "message": "Cam’s convinced Rock types are only good at defending. Mind showing him how they finish a battle?",
+          "thanks": "I wish you could’ve seen his face. He wants to try it himself now!"
+        },
+        {
+          "type": "moveWin",
+          "count": 3,
+          "condition": "Rock",
+          "weight": 1,
+          "message": "Let’s practice timing. Hold a Rock move in reserve until it can end the fight.",
+          "thanks": "You picked your moment beautifully. I’ll use that drill at the Gym."
         },
         {
           "type": "smash",
           "count": 3,
           "condition": "",
-          "weight": 1
+          "weight": 1,
+          "message": "Some of the boulders around here split along seams. Break three rocks with Rock Smash and let me know how it goes.",
+          "thanks": "That’s the trick. Find the seam and even a small partner can shift a boulder."
         },
         {
           "type": "wild",
           "count": 5,
           "condition": "",
-          "weight": 1
+          "weight": 1,
+          "message": "Leah wants a training routine she can try close to home. Would you win five wild battles for her?",
+          "thanks": "Five wins! That sounds like just the right warm-up for my Gym."
         },
         {
           "type": "size",
           "count": 1,
           "condition": "XL Rock",
-          "weight": 1
+          "weight": 1,
+          "message": "Our Gym scales barely fit Geodude. Catch an XL or larger Rock Pokémon so I can show Cam just how big they get.",
+          "thanks": "That settles it. We’re going to need a bigger scale!"
         },
         {
           "type": "wild",
           "count": 6,
           "condition": "",
-          "weight": 0.45
+          "weight": 0.45,
+          "message": "I’m planning a longer practice session for the Gym. Try winning six wild battles and tell me how the team holds up.",
+          "thanks": "Six wins! Give everyone a good rest. They’ve earned it."
         },
         {
           "type": "typed",
           "count": 7,
           "condition": "Rock",
-          "weight": 0.45
+          "weight": 0.45,
+          "message": "I’m comparing the different ways Rock Pokémon protect themselves. Can you catch seven for my field notes? Repeats help, too.",
+          "thanks": "There’s more to a good defense than a hard shell. Thanks for helping me show that."
         },
         {
           "type": "effective",
           "count": 8,
           "condition": "",
-          "weight": 0.45
+          "weight": 0.45,
+          "message": "Remember our battle? Even solid rock has weak spots. Land eight super effective hits for my next lesson.",
+          "thanks": "You’re reading matchups like a Gym Leader. I’ll put those examples to good use."
+        },
+        {
+          "type": "resist",
+          "count": 4,
+          "condition": "",
+          "weight": 1,
+          "message": "Cam keeps thinking defense means having more HP. Take four hits that aren’t very effective and show him what a good matchup can do.",
+          "thanks": "That’s the kind of defense I wanted Cam to see. A good matchup saves a lot of Potions."
+        },
+        {
+          "type": "stronger",
+          "count": 3,
+          "condition": "",
+          "weight": 0.7,
+          "message": "A level advantage isn’t everything. Defeat three opponents with a lower-level Pokémon landing the last hit each time.",
+          "thanks": "Three upsets! I’m keeping that one in the training notebook."
+        },
+        {
+          "type": "dig",
+          "count": 3,
+          "condition": "",
+          "weight": 0.65,
+          "message": "The most interesting stones are often under your feet. Use Dig at three patches and tell me how the search goes.",
+          "thanks": "Thanks for digging around. I’ll mark those layers in my notebook."
+        },
+        {
+          "type": "useMove",
+          "count": 5,
+          "condition": "Rock",
+          "weight": 0.75,
+          "message": "Leah is working on her aim. Can you land five Rock attacks for her to study?",
+          "thanks": "Five solid hits! I think Leah’s ready to give it a try."
+        },
+        {
+          "type": "finish",
+          "count": 3,
+          "condition": "",
+          "weight": 0.8,
+          "message": "Let’s give your whole team some practice. Win battles with three different Pokémon landing the finishing blows.",
+          "thanks": "Three different finishers! That’s the sort of team I like to see at the Gym."
         }
       ],
       "cashMin": 150,
@@ -2151,7 +2311,15 @@ window.PokeEco.Kanto = {
           "chance": 3
         }
       ],
-      "notes": ""
+      "notes": "",
+      "introSeconds": 195,
+      "firstRequest": {
+        "type": "finish",
+        "count": 2,
+        "condition": "",
+        "message": "Cam thinks you won our Badge with one star Pokémon. I told him you’ve got a team. Can you win two battles with a different Pokémon landing each finishing blow?",
+        "thanks": "Two finishers! I’ll show Cam how much steadier a team is when everyone gets a turn."
+      }
     },
     {
       "id": "gym1",
@@ -2166,6 +2334,30 @@ window.PokeEco.Kanto = {
           "count": 3,
           "condition": "Water",
           "weight": 1
+        },
+        {
+          "type": "different",
+          "count": 3,
+          "condition": "Water",
+          "weight": 1,
+          "message": "Finn says all the Water types here look alike. Help me prove him wrong!",
+          "thanks": "Three different species! He owes me a lap."
+        },
+        {
+          "type": "feed",
+          "count": 6,
+          "condition": "",
+          "weight": 1,
+          "message": "Marina wants to know how close a wild Pokémon will come for a berry. Care to try?",
+          "thanks": "You’ve got a steadier hand than I do!"
+        },
+        {
+          "type": "streak",
+          "count": 3,
+          "condition": "Great or better",
+          "weight": 1,
+          "message": "Practicing casts on dry land? Try a few throws in rhythm.",
+          "thanks": "Three in a row! You’re ready for the pier."
         },
         {
           "type": "hook",
@@ -2251,6 +2443,30 @@ window.PokeEco.Kanto = {
           "weight": 1
         },
         {
+          "type": "resist",
+          "count": 5,
+          "condition": "",
+          "weight": 1,
+          "message": "Defense drill! Let’s see your team take the edge off incoming attacks.",
+          "thanks": "Five resisted hits. You’ve earned a breather."
+        },
+        {
+          "type": "finish",
+          "count": 3,
+          "condition": "",
+          "weight": 1,
+          "message": "I need three reliable finishers for my next drill. Show me yours.",
+          "thanks": "Three I can count on. Good work!"
+        },
+        {
+          "type": "moveWin",
+          "count": 4,
+          "condition": "Electric",
+          "weight": 1,
+          "message": "I’m timing the last spark of each battle. Finish a few with Electric moves.",
+          "thanks": "Right on target! I’ll put those times on the board."
+        },
+        {
           "type": "level",
           "count": 4,
           "condition": "",
@@ -2326,6 +2542,30 @@ window.PokeEco.Kanto = {
           "count": 3,
           "condition": "Grass",
           "weight": 1
+        },
+        {
+          "type": "different",
+          "count": 3,
+          "condition": "Grass",
+          "weight": 1,
+          "message": "I’m arranging leaves by shape. Would you find a few different Grass types?",
+          "thanks": "Three lovely silhouettes. My album is coming along beautifully."
+        },
+        {
+          "type": "peaceful",
+          "count": 5,
+          "condition": "",
+          "weight": 1,
+          "message": "The garden is full of shy visitors. Let’s give them a quiet welcome.",
+          "thanks": "They came right up to you. What a lovely sight!"
+        },
+        {
+          "type": "feed",
+          "count": 8,
+          "condition": "",
+          "weight": 1,
+          "message": "Can you share a few berries? I’m keeping notes on our visitors’ favorite snacks.",
+          "thanks": "That gives me an idea for the next planting."
         },
         {
           "type": "harvest",
@@ -2420,6 +2660,30 @@ window.PokeEco.Kanto = {
           "weight": 1
         },
         {
+          "type": "different",
+          "count": 3,
+          "condition": "Poison",
+          "weight": 1,
+          "message": "I’m preparing a lesson on recognizing venomous species. I need three examples.",
+          "thanks": "Three different warning signs. My students will study them closely."
+        },
+        {
+          "type": "streak",
+          "count": 4,
+          "condition": "Nice or better",
+          "weight": 1,
+          "message": "My students train by repeating one precise movement. Try it with Poké Balls.",
+          "thanks": "A steady hand. You’ve mastered the drill."
+        },
+        {
+          "type": "typedWin",
+          "count": 3,
+          "condition": "Poison",
+          "weight": 1,
+          "message": "Let a Poison type take the final turn. Show my trainees what it can do.",
+          "thanks": "Decisive work. I’ll tell Jin how you did it."
+        },
+        {
           "type": "status",
           "count": 4,
           "condition": "",
@@ -2489,6 +2753,30 @@ window.PokeEco.Kanto = {
           "count": 2,
           "condition": "Psychic",
           "weight": 1
+        },
+        {
+          "type": "streak",
+          "count": 2,
+          "condition": "Excellent",
+          "weight": 1,
+          "message": "I keep seeing two perfect throws. Can you make it happen?",
+          "thanks": "Just as I pictured it. Two in a row."
+        },
+        {
+          "type": "peaceful",
+          "count": 6,
+          "condition": "",
+          "weight": 1,
+          "message": "Try to anticipate when a wild Pokémon will hold still. Leave your team at rest.",
+          "thanks": "You found the moment each time."
+        },
+        {
+          "type": "moveWin",
+          "count": 4,
+          "condition": "Psychic",
+          "weight": 1,
+          "message": "Ty is studying the last move of a battle. Can you end a few with a Psychic attack?",
+          "thanks": "He saw the pattern before I did. Thank you."
         },
         {
           "type": "streak",
@@ -2562,6 +2850,30 @@ window.PokeEco.Kanto = {
           "weight": 1
         },
         {
+          "type": "moveWin",
+          "count": 3,
+          "condition": "Fire",
+          "weight": 1,
+          "message": "A little field experiment! What if the final hit is always a Fire move?",
+          "thanks": "Splendid! I’ll put your results up on the board."
+        },
+        {
+          "type": "stronger",
+          "count": 4,
+          "condition": "",
+          "weight": 1,
+          "message": "Can a lower-level Pokémon win? I’d like a few demonstrations for the class.",
+          "thanks": "My students are going to love these results!"
+        },
+        {
+          "type": "streak",
+          "count": 3,
+          "condition": "Great or better",
+          "weight": 1,
+          "message": "One good throw might be luck. Can you repeat it?",
+          "thanks": "Three in a row! I’d call that skill."
+        },
+        {
           "type": "effective",
           "count": 8,
           "condition": "",
@@ -2627,6 +2939,30 @@ window.PokeEco.Kanto = {
           "weight": 1
         },
         {
+          "type": "stronger",
+          "count": 6,
+          "condition": "",
+          "weight": 1,
+          "message": "I’m looking for a Trainer who can overcome a level disadvantage. Interested?",
+          "thanks": "Six upsets. I chose well."
+        },
+        {
+          "type": "different",
+          "count": 3,
+          "condition": "Ground",
+          "weight": 1,
+          "message": "I need a survey of the local Ground types. Find me three distinct species.",
+          "thanks": "A useful report. Your payment is ready."
+        },
+        {
+          "type": "resist",
+          "count": 6,
+          "condition": "",
+          "weight": 1,
+          "message": "Every wasted attack costs your opponent a turn. Show me how you use resistances.",
+          "thanks": "You made them waste their strength. Efficient."
+        },
+        {
           "type": "evolvedWin",
           "count": 5,
           "condition": "",
@@ -2682,6 +3018,296 @@ window.PokeEco.Kanto = {
         }
       ],
       "notes": ""
+    },
+    {
+      "id": "swimmer",
+      "name": "Swimmer",
+      "gate": "Contact after a victory and one Badge",
+      "message": "I’ve got time before my next lap. Want to help with my water survey?",
+      "thanks": "I’ll take those notes down to the pool!",
+      "enabled": true,
+      "tasks": [
+        {
+          "type": "different",
+          "count": 2,
+          "condition": "Water",
+          "weight": 1
+        },
+        {
+          "type": "hook",
+          "count": 4,
+          "condition": "",
+          "weight": 1
+        },
+        {
+          "type": "great",
+          "count": 3,
+          "condition": "",
+          "weight": 1
+        },
+        {
+          "type": "species",
+          "count": 2,
+          "condition": "Magikarp, Goldeen, Tentacool",
+          "weight": 1
+        }
+      ],
+      "cashMin": 150,
+      "cashMax": 320,
+      "rewards": [
+        {
+          "item": "poke_ball",
+          "qty": 4,
+          "chance": 52
+        },
+        {
+          "item": "potion",
+          "qty": 2,
+          "chance": 27
+        },
+        {
+          "item": "net_ball",
+          "qty": 1,
+          "chance": 18
+        },
+        {
+          "item": "super_potion",
+          "qty": 1,
+          "chance": 3
+        }
+      ]
+    },
+    {
+      "id": "hiker",
+      "name": "Hiker",
+      "gate": "Contact after a victory and one Badge",
+      "message": "I’m putting together a trail guide. Can you check a few things along the way?",
+      "thanks": "I’ll pencil that in before I set off again!",
+      "enabled": true,
+      "tasks": [
+        {
+          "type": "field",
+          "count": 5,
+          "condition": "",
+          "weight": 1
+        },
+        {
+          "type": "smash",
+          "count": 3,
+          "condition": "",
+          "weight": 1
+        },
+        {
+          "type": "typed",
+          "count": 3,
+          "condition": "Rock or Ground",
+          "weight": 1
+        },
+        {
+          "type": "dig",
+          "count": 2,
+          "condition": "",
+          "weight": 1
+        }
+      ],
+      "cashMin": 150,
+      "cashMax": 320,
+      "rewards": [
+        {
+          "item": "poke_ball",
+          "qty": 4,
+          "chance": 52
+        },
+        {
+          "item": "potion",
+          "qty": 2,
+          "chance": 27
+        },
+        {
+          "item": "heavy_ball",
+          "qty": 1,
+          "chance": 18
+        },
+        {
+          "item": "super_potion",
+          "qty": 1,
+          "chance": 3
+        }
+      ]
+    },
+    {
+      "id": "breeder",
+      "name": "Pokémon Breeder",
+      "gate": "Contact after a victory and one Badge",
+      "message": "I’m helping a young Trainer learn to handle Pokémon gently. Could you set an example?",
+      "thanks": "That’s just what I wanted them to see. Thank you!",
+      "enabled": true,
+      "tasks": [
+        {
+          "type": "feed",
+          "count": 5,
+          "condition": "",
+          "weight": 1
+        },
+        {
+          "type": "peaceful",
+          "count": 4,
+          "condition": "",
+          "weight": 1
+        },
+        {
+          "type": "level",
+          "count": 3,
+          "condition": "",
+          "weight": 1
+        },
+        {
+          "type": "finish",
+          "count": 2,
+          "condition": "",
+          "weight": 1
+        }
+      ],
+      "cashMin": 150,
+      "cashMax": 320,
+      "rewards": [
+        {
+          "item": "poke_ball",
+          "qty": 4,
+          "chance": 52
+        },
+        {
+          "item": "potion",
+          "qty": 2,
+          "chance": 27
+        },
+        {
+          "item": "pinap_berry",
+          "qty": 1,
+          "chance": 18
+        },
+        {
+          "item": "super_potion",
+          "qty": 1,
+          "chance": 3
+        }
+      ]
+    },
+    {
+      "id": "bird_keeper",
+      "name": "Bird Keeper",
+      "gate": "Contact after a victory and one Badge",
+      "message": "My flock is taking a break. I’ve got a few gaps in my field notes. Can you help?",
+      "thanks": "I’ll whistle the good news to the flock!",
+      "enabled": true,
+      "tasks": [
+        {
+          "type": "different",
+          "count": 3,
+          "condition": "Flying",
+          "weight": 1
+        },
+        {
+          "type": "typed",
+          "count": 4,
+          "condition": "Flying",
+          "weight": 1
+        },
+        {
+          "type": "species",
+          "count": 2,
+          "condition": "Pidgey, Spearow, Taillow, Hoothoot",
+          "weight": 1
+        },
+        {
+          "type": "streak",
+          "count": 3,
+          "condition": "Nice or better",
+          "weight": 1
+        }
+      ],
+      "cashMin": 150,
+      "cashMax": 320,
+      "rewards": [
+        {
+          "item": "poke_ball",
+          "qty": 4,
+          "chance": 52
+        },
+        {
+          "item": "potion",
+          "qty": 2,
+          "chance": 27
+        },
+        {
+          "item": "great_ball",
+          "qty": 1,
+          "chance": 18
+        },
+        {
+          "item": "super_potion",
+          "qty": 1,
+          "chance": 3
+        }
+      ]
+    },
+    {
+      "id": "ace_trainer",
+      "name": "Ace Trainer",
+      "gate": "Contact after a victory and one Badge",
+      "message": "I’m testing a new practice routine. Will you run one drill for me?",
+      "thanks": "I’m keeping that drill. Race you to the next one!",
+      "enabled": true,
+      "tasks": [
+        {
+          "type": "stronger",
+          "count": 3,
+          "condition": "",
+          "weight": 1
+        },
+        {
+          "type": "effective",
+          "count": 6,
+          "condition": "",
+          "weight": 1
+        },
+        {
+          "type": "finish",
+          "count": 3,
+          "condition": "",
+          "weight": 1
+        },
+        {
+          "type": "streak",
+          "count": 3,
+          "condition": "Great or better",
+          "weight": 1
+        }
+      ],
+      "cashMin": 150,
+      "cashMax": 320,
+      "rewards": [
+        {
+          "item": "poke_ball",
+          "qty": 4,
+          "chance": 52
+        },
+        {
+          "item": "potion",
+          "qty": 2,
+          "chance": 27
+        },
+        {
+          "item": "revive",
+          "qty": 1,
+          "chance": 18
+        },
+        {
+          "item": "super_potion",
+          "qty": 1,
+          "chance": 3
+        }
+      ]
     }
   ],
   "finish": "Eight Badges! Your name is on the Kanto League register, [Name]. Every Gym Leader in Kanto has recognized your team."

@@ -9,7 +9,7 @@
 
   const PokeEco = (global.PokeEco = global.PokeEco || {});
   const OSM_CACHE_KEY = 'pokemon_eco_osm_cache_v10';
-  const WEATHER_CACHE_KEY = 'pokemon_eco_weather_cache_v4';
+  const WEATHER_CACHE_KEY = 'pokemon_eco_weather_cache_v5';
 
   // Live API & Mobile Data Telemetry
   const telemetry = {
@@ -117,6 +117,7 @@
       ageDays: +ageDays.toFixed(2),
       illuminationPct: illuminationPct,
       windowNight: windowNight,
+      estimatedPeak:windowNight?+d-(id==='full'?distFromFull:distFromNew)*86400000:null,
       windowLabel: windowLabel
     };
   }
@@ -151,7 +152,7 @@
         return event.total && Math.abs(seconds) <= event.total ? 'Blood Moon' : event.label;
       }
       // Solar dates are global calendar notes only, without a local visibility claim.
-      if (Math.abs(localDay(now)-localDay(event.peak)) <= (/solstice/i.test(event.label)?1:0)) calendarEvent = event.label;
+      if (Math.abs(localDay(now)-localDay(event.peak)) <= (/solstice|equinox/i.test(event.label)?1:0)) calendarEvent = event.label;
     }
     if (calendarEvent || (d.getUTCFullYear() >= 2026 && d.getUTCFullYear() <= 2035)) return calendarEvent;
     // Retain the original seasonal fallback outside the table.
@@ -337,6 +338,32 @@
     }
     return inFlight.get(key);
   }
+  // Game habitat cues, never a real flood or weather warning.
+  function regionalWeather(e,date=new Date()){
+    const preview=e.conditionPreview?.region;
+    if(preview){
+      const flags={fog:false,dust:false,monsoon:false,highWater:false};
+      const names={fog:'Coastal fog',dust:'Blowing dust',monsoon:'Monsoon rains',highWater:'High water'};
+      return {...flags,[preview]:true,labels:[names[preview]]};
+    }
+    const tags=e.osmTags||[], b=e.biome;
+    const coastal=b==='beach'||b==='saltwater'||tags.includes('lighthouse')||tags.includes('coastline');
+    const inland=!coastal&&(b==='freshwater'||b==='wetland'||tags.includes('pond_river'));
+    const rain=e.rainHistory||[], total=rain.reduce((a,v)=>a+v,0);
+    const month=new Date(+date+1000*getLocalTimeInfo(date,e.utcOffsetSec,e.lon).offsetSec).getUTCMonth()+1;
+    const {lat,lon}=e;
+    const wetBelt=month>=6&&month<=9?
+      (lat>=6&&lat<=31&&lon>=68&&lon<=110)||(lat>=7&&lat<=18&&lon>=-17&&lon<=30)||(lat>=20&&lat<=34&&lon>=-114&&lon<=-103):
+      (month>=11||month<=3)&&((lat>=-23&&lat<=-10&&lon>=119&&lon<=146)||(lat>=-23&&lat<=-6&&lon>=-68&&lon<=-42));
+    const monsoon=!!(wetBelt&&e.humidity>=75&&e.tempC>=19&&e.weather==='rain'&&total>=32&&rain.filter(v=>v>=5).length>=2);
+    const highWater=!!(inland&&total>=65&&rain[0]>=10&&e.soilMoisture>=.3&&e.tempC>3);
+    const fog=coastal&&e.weather==='fog';
+    const dust=!coastal&&!inland&&!e.onWater&&e.humidity<48&&e.dust>=65&&e.windKmh>=25&&
+      !['rain','snow','fog'].includes(e.weather)&&!(e.rainMm>0);
+    const labels=[fog&&'Coastal fog',dust&&'Blowing dust',monsoon&&'Monsoon rains',highWater&&'High water'].filter(Boolean);
+    return {fog,dust,monsoon,highWater,labels};
+  }
+
   function fetchLiveWeather(lat,lon){
     return reuseRequest('weather:'+getWeatherCellId(lat,lon),()=>requestWeather(lat,lon));
   }
@@ -363,7 +390,7 @@
       '&longitude=' + lon.toFixed(4) +
       '&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m,cloud_cover,rain,snowfall,precipitation' +
       '&hourly=uv_index,snow_depth,soil_moisture_0_to_1cm,rain' +
-      '&daily=sunrise,sunset&timezone=auto&forecast_days=1';
+      '&daily=sunrise,sunset&timezone=auto&forecast_days=1&past_days=3';
 
     const airUrl =
       'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=' + lat.toFixed(4) +
@@ -390,7 +417,13 @@
 
         const utcOffsetSec = typeof json.utc_offset_seconds === 'number' ? json.utc_offset_seconds : Math.round(lon / 15) * 3600;
         const localInfo = getLocalTimeInfo(new Date(), utcOffsetSec, lon);
-        const hourIdx = Math.min(23, Math.max(0, localInfo.hours));
+        const hourIdx = Math.max(0,(hourly.time?.length||hourly.rain?.length||24)-24)+localInfo.hours;
+        // Use completed hours only. Missing history must not look like sustained rainfall.
+        const rainHistory=[1,2,3].map(n=>{
+          const end=hourIdx-24*(n-1);
+          if(end<24||!hourly.rain)return 0;
+          return hourly.rain.slice(end-24,end).reduce((a,v)=>a+(Number(v)||0),0);
+        });
         const uvVal = hourly.uv_index && typeof hourly.uv_index[hourIdx] === 'number' ? Math.round(hourly.uv_index[hourIdx] * 10) / 10 : 0;
         const snowDepthM = hourly.snow_depth && typeof hourly.snow_depth[hourIdx] === 'number' ? Math.round(hourly.snow_depth[hourIdx] * 100) / 100 : 0;
         const soilMoisture = hourly.soil_moisture_0_to_1cm && typeof hourly.soil_moisture_0_to_1cm[hourIdx] === 'number' ? Math.round(hourly.soil_moisture_0_to_1cm[hourIdx] * 100) / 100 : 0.2;
@@ -401,7 +434,7 @@
 
         const w = mapWmoToWeather(cur.weather_code || 0, cur.wind_speed_10m || 0);
         const data = {
-          weather: w.id,
+          weather: w.id, rainHistory,
           lastRainAt: (() => {
             const hour = Date.now() - (localInfo.minutes*60000);
             for (let i=1; i<=2; i++) if (hourly.rain?.[hourIdx-i] > 0) return hour - (i-1)*3600000;
@@ -423,8 +456,8 @@
           pm10: typeof airCur.pm10 === 'number' ? Math.round(airCur.pm10) : 12,
           dust: typeof airCur.dust === 'number' ? Math.round(airCur.dust) : 5,
           elevationM: typeof json.elevation === 'number' ? Math.round(json.elevation) : 40,
-          sunrise: daily.sunrise && daily.sunrise[0] ? daily.sunrise[0] : null,
-          sunset: daily.sunset && daily.sunset[0] ? daily.sunset[0] : null,
+          sunrise: daily.sunrise?.at(-1) || null,
+          sunset: daily.sunset?.at(-1) || null,
           utcOffsetSec: utcOffsetSec,
           source: 'Open-Meteo Live + Air Quality'
         };
@@ -1678,7 +1711,7 @@
     haversineMeters: haversineMeters,
     nearestBank,
     byShore: (lat,lon,banks) => Number.isFinite(lat) && Number.isFinite(lon) && !!banks?.some(b => pointToSegmentMeters(lat,lon,...b) <= 100),
-    getTelemetry: getTelemetry, cachedHabitat,
+    regionalWeather, getTelemetry: getTelemetry, cachedHabitat,
     getMoonPhase: getMoonPhase,
     getSeason: getSeason,
     getAstronomicalEvent: getAstronomicalEvent,

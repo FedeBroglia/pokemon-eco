@@ -440,11 +440,14 @@
   }
 
   // Preload common animations for a species (Walk, Idle, Sleep) so transitions are instant!
+  function preloadAnimation(speciesId, shiny, name) {
+    const spec = resolveAnimSpec(speciesId, [name]);
+    if (spec) getOrLoadSheet(speciesId, spec.fileAnimName, !!shiny, spec.w, spec.h);
+    return spec;
+  }
+
   function preloadCommonAnims(speciesId, shiny) {
-    ['Walk', 'Idle', 'Sleep'].forEach(function (name) {
-      const spec = resolveAnimSpec(speciesId, [name]);
-      if (spec) getOrLoadSheet(speciesId, spec.fileAnimName, !!shiny, spec.w, spec.h);
-    });
+    ['Walk', 'Idle', 'Sleep'].forEach(name => preloadAnimation(speciesId, shiny, name));
   }
 
   PokeEco.PmdSprites = {
@@ -457,6 +460,7 @@
     headingRadToPmdRow: headingRadToPmdRow,
     showPartyPortrait,
     drawSpriteFrame: drawSpriteFrame,
+    preloadAnimation,
     preloadCommonAnims: preloadCommonAnims
   };
 })(window);

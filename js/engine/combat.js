@@ -147,7 +147,7 @@
     if (hours >= 8) {
       allMons.forEach(function (m) {
         ensureCombatState(m);
-        if (m.hp < m.maxHp || m.status) healedAny = true;
+        if (m.hp < m.maxHp || m.status || m.moves?.some(s=>s.pp<s.maxPp)) healedAny = true;
         healPokemonFull(m);
       });
       return { fullRest: true, healedAny: healedAny };
@@ -342,7 +342,15 @@
     return spe;
   }
 
+  // Only the equipped (or transformed) slots count. A usable status move
+  // prevents Struggle even if all damaging moves have run out of PP.
+  function actionSlots(unit) {
+    const slots=battleMoves(unit).filter(Boolean);
+    return slots.some(s=>s.pp>0) ? slots : [{id:'struggle',pp:1,maxPp:1}];
+  }
+
   function attackEffect(type, defender) {
+    if(type===null)return 1;
     const effect = getTypeEffectiveness(type,defender.species.types);
     return defender.species.id===292 && effect<=1 ? 0 : effect;
   }
@@ -352,6 +360,8 @@
     const logs = [];
     if (!attacker || !defender || attacker.mon.hp <= 0 || defender.mon.hp <= 0) return logs;
 
+    if (moveSlot?.id==='struggle' && battleMoves(attacker).some(s=>s?.pp>0)) return logs;
+    if (moveSlot?.id!=='struggle' && moveSlot?.pp===0) return logs;
     if (attacker.mon.status === 'FRZ') {
       if (Math.random() >= 0.2) return [attacker.name + ' is frozen solid!'];
       attacker.mon.status = null;
@@ -375,7 +385,7 @@
     }
 
     const mv = (moveSlot && CData.MOVES[moveSlot.id]) || CData.MOVES.tackle;
-    if (moveSlot && moveSlot.pp > 0) moveSlot.pp -= 1;
+    if (mv.id!=='struggle' && moveSlot && moveSlot.pp > 0) moveSlot.pp -= 1;
     logs.push(attacker.name + ' used ' + mv.name + '!');
     fx.category=mv.cat || 'status';
 
@@ -386,7 +396,7 @@
 
     // Self-healing / Self-buff moves never miss
     const isSelfTarget = !!(mv.healPct || (mv.statChange && mv.statChange.target === 'self'));
-    if (!isSelfTarget && Math.random() * 100 > (mv.acc || 100)) {
+    if (!isSelfTarget && mv.id!=='struggle' && Math.random() * 100 > (mv.acc || 100)) {
       logs.push(attacker.name + '\'s attack missed!');
       fx.miss=true;
       return logs;
@@ -470,7 +480,8 @@
     const baseDmg = (((2 * attacker.level / 5 + 2) * (mv.power || 40) * (atkStat / Math.max(1, defStat))) / 50) + 2;
     const dmg = Math.max(1, Math.floor(baseDmg * (fx.enraged?1.15:1) * stab * eff * critMult * randRoll));
 
-    defender.mon.hp = Math.max(0, defender.mon.hp - dmg);
+    const hpLost = Math.min(defender.mon.hp, dmg);
+    defender.mon.hp -= hpLost;
     fx.effect=eff;
     fx.critical=isCrit;
     if (isCrit) logs.push('A critical hit!');
@@ -478,10 +489,16 @@
     else if (eff <= 0.5) logs.push('It\'s not very effective... (-' + dmg + ' HP)');
     else logs.push('Dealt ' + dmg + ' damage!');
 
+    if (mv.id==='struggle') {
+      const recoil=Math.max(1,Math.round(attacker.mon.maxHp/4));
+      attacker.mon.hp=Math.max(0,attacker.mon.hp-recoil);
+      logs.push(attacker.name+' was hurt by recoil! (-'+recoil+' HP)');
+    }
+
     // Drain healing (Mega Drain)
-    if (mv.drainPct && dmg > 0 && attacker.mon.hp > 0) {
-      const drained = Math.max(1, Math.floor(dmg * (mv.drainPct / 100)));
-      attacker.mon.hp = Math.min(attacker.mon.maxHp, attacker.mon.hp + drained);
+    if (mv.drainPct && hpLost > 0 && attacker.mon.hp > 0 && attacker.mon.hp < attacker.mon.maxHp) {
+      const drained = Math.min(attacker.mon.maxHp - attacker.mon.hp, Math.max(1, Math.floor(hpLost * mv.drainPct / 100)));
+      attacker.mon.hp += drained;
       logs.push(attacker.name + ' drained ' + drained + ' HP!');
     }
 
@@ -504,6 +521,14 @@
     return logs;
   }
 
+  // One tick per turn in combat or per breakout in capture.
+  function applyPoisonTick(mon) {
+    if (mon?.status !== 'PSN' || !(mon.hp > 0)) return 0;
+    const damage = Math.min(mon.hp, Math.max(1, Math.floor(mon.maxHp / 8)));
+    mon.hp -= damage;
+    return damage;
+  }
+
   function applyEndOfTurnStatus(unit) {
     const logs = [];
     if (!unit || unit.mon.hp <= 0) return logs;
@@ -512,8 +537,7 @@
       unit.mon.hp = Math.max(0, unit.mon.hp - dmg);
       logs.push(unit.name + ' was hurt by its burn! (-' + dmg + ' HP)');
     } else if (unit.mon.status === 'PSN') {
-      const dmg = Math.max(1, Math.floor(unit.mon.maxHp / 8));
-      unit.mon.hp = Math.max(0, unit.mon.hp - dmg);
+      const dmg = applyPoisonTick(unit.mon);
       logs.push(unit.name + ' was hurt by poison! (-' + dmg + ' HP)');
     }
     return logs;
@@ -521,8 +545,9 @@
 
   function chooseAiMove(attacker, defender) {
     const CData = PokeEco.CombatData;
-    const slots = battleMoves(attacker).filter(function (s) { return s && s.pp > 0; });
-    if (!slots.length) return { id: 'tackle', pp: 1, maxPp: 35 };
+    const slots = actionSlots(attacker).filter(s=>s.pp>0);
+    const fallback=slots.find(s=>s.id==='struggle');
+    if(fallback)return fallback;
 
     let best = slots[0];
     let bestScore = -1;
@@ -550,7 +575,7 @@
   // Compare available attacks without consuming PP or rolling combat outcomes.
   function likelyHit(a, d) {
     let hit = 0;
-    for (const slot of battleMoves(a)) {
+    for (const slot of actionSlots(a)) {
       const mv = PokeEco.CombatData.MOVES[slot.id];
       if (!slot.pp || !mv?.power) continue;
       const physical = mv.cat === 'physical';
@@ -593,7 +618,7 @@
   function victoryAwards(party, winner, defeated, trainer, share, field = false) {
     const amount = Math.floor(calculateVictoryXp(defeated, trainer) / (field ? 2 : 1));
     const eligible=(share?party:[winner]).filter(m=>m && m.hp>0 && m.level<100);
-    const each=Math.max(1,Math.round(amount/Math.max(1,eligible.length)));
+    const each=Math.max(1,Math.round(amount/Math.sqrt(Math.max(1,eligible.length))));
     return eligible.map(mon=>({mon,xp:each}));
   }
 
@@ -634,15 +659,34 @@
     return -1;
   }
 
-  function canUseMedicine(mon, item) {
+  function ppRecovery(mon,item,unit) {
+    if(!item?.restorePp || !mon || mon.hp<=0)return 0;
+    const moves=unit?.mon===mon ? battleMoves(unit) : mon.moves;
+    return (moves||[]).reduce((sum,m)=>sum+(m?Math.min(item.restorePp,Math.max(0,m.maxPp-m.pp)):0),0);
+  }
+
+  function canUseMedicine(mon, item, unit) {
     if (!mon || !item || item.category !== 'medicine') return false;
+    if (item.levelUp) return !unit && mon.level>=1 && mon.level<100;
+    if (item.restorePp) return ppRecovery(mon,item,unit)>0;
     if (item.revive) return mon.hp === 0 && mon.maxHp > 0;
     const treats = item.cureStatus === true || item.cureStatus === mon.status;
     return mon.hp > 0 && !!(((item.healHp || item.healFull) && mon.hp < mon.maxHp) || (treats && mon.status));
   }
 
-  function useMedicine(mon, item, bag) {
-    if (!canUseMedicine(mon, item) || !(bag[item.id] > 0)) return false;
+  function useMedicine(mon, item, bag, unit) {
+    if (!canUseMedicine(mon, item, unit) || !(bag[item.id] > 0)) return false;
+    if(item.levelUp){
+      mon.level++;mon.xp=0;ensureCombatState(mon);
+    }
+    if(item.restorePp){
+      const copied=unit?.mon===mon && unit.copiedMoves;
+      for(const m of copied || mon.moves){
+        if(!m)continue;
+        m.pp=Math.min(m.maxPp,m.pp+item.restorePp);
+        if(!copied && mon.moveBook)mon.moveBook[m.id]=m.pp;
+      }
+    }
     if (item.revive) mon.hp = Math.max(1, Math.floor(mon.maxHp / 2));
     if (item.healFull) mon.hp = mon.maxHp;
     if (item.healHp) mon.hp = Math.min(mon.maxHp, mon.hp + item.healHp);
@@ -676,7 +720,7 @@
   }
 
   PokeEco.Combat = {
-    swapMove, canUseMedicine, useMedicine,
+    swapMove, canUseMedicine, useMedicine, ppRecovery, actionSlots,
     calcStats: calcStats,
     ensureCombatState: ensureCombatState,
     healPokemonFull: healPokemonFull,
@@ -695,6 +739,7 @@
     createTrainerTeam, createBugCatcherTeam: createTrainerTeam,
     getEffectiveSpeed: getEffectiveSpeed,
     executeSingleAction: executeSingleAction,
+    applyPoisonTick,
     applyEndOfTurnStatus: applyEndOfTurnStatus,
     chooseAiSwitch, victoryAwards, imposter, battleMoves, gymOpponent,
     chooseAiMove: chooseAiMove,

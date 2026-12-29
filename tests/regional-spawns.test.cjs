@@ -99,3 +99,24 @@ test('rare migrations require the final badges, suitable terrain and legal group
     assert(!E.companion(id,[{species:mon(other),weight:1}],()=>.9));
   }
 });
+
+test('calendar visitors cross normal habitat, hours and badge restrictions without overriding exclusions',()=>{
+  for(const badges of [0,8])for(const lat of [32,-32])for(const time of ['day','night'])for(const biome of ['city','forest','volcanic','mountain','glacier']){
+    for(const astroEvent of ['Solstice (June)','Solstice (December)','Equinox (March)','Equinox (September)']){
+      const rows=table({badges,lat,time,biome,astroEvent});
+      const moon=share(rows,s=>s.id===337),sun=share(rows,s=>s.id===338);
+      assert(moon>1 && sun>1 && moon+sun<13);
+      if(astroEvent.startsWith('Solstice'))assert.equal(sun>moon,astroEvent.includes('June')===(lat>0));
+      else assert(Math.abs(sun-moon)<1.5);
+      assert(Math.abs(share(rows,()=>true)-100)<1e-6);
+    }
+  }
+  const astroEvent='Equinox (March)';
+  assert(!table({time:'day'}).some(r=>r.species.id===337));
+  assert(!table({biome:'saltwater',onWater:true,astroEvent}).some(r=>r.reasons.join().includes('visiting beyond')));
+  const old=mon(338).weightMult;
+  try{
+    mon(338).weightMult=0;
+    assert(!table({astroEvent}).some(r=>r.species.id===338));
+  }finally{mon(338).weightMult=old}
+});

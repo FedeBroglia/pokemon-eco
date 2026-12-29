@@ -1,49 +1,50 @@
-// Temporary notices share one lane. Durable decisions and rewards stay in PokéNav.
+// Priority overflow queue. Each visible row owns its own clock and dismissal.
 (function(P){
-  P.createNoticeQueue=function({clock,show,blocked,now=Date.now}){
-    const pending=new Map();
-    let active=null,hide,timer;
-    function close(){
-      hide?.();
-      active=hide=null;
+  P.createNoticeQueue=function({clock,show,blocked,now=Date.now,capacity=3}){
+    const pending=new Map(),visible=new Map();
+    let timer;
+    function close(n){
+      if(visible.get(n.key)!==n)return;
+      visible.delete(n.key);
+      n.hide?.();
+    }
+    function pause(n,time){
+      n.duration=n.until-time;
+      if(n.duration>500)pending.set(n.key,n);
+      close(n);
     }
     function pump(){
       clock.clearTimeout(timer);
       const time=now();
-      if(active){
-        if(active.until<=time)close();
-        else if(blocked(active)){
-          active.duration=active.until-time;
-          if(active.duration>500)pending.set(active.key,active);
-          close();
+      for(const n of visible.values()){
+        if(n.until<=time)close(n);
+        else if(blocked(n))pause(n,time);
+      }
+      for(const [k,n] of pending)if(n.expires<=time)pending.delete(k);
+      const candidates=[...pending.values()].filter(n=>!blocked(n)).sort((a,b)=>b.priority-a.priority);
+      for(const n of candidates){
+        if(visible.size>=capacity){
+          const ambient=[...visible.values()].sort((a,b)=>a.priority-b.priority)[0];
+          if(ambient.priority>1||ambient.priority>=n.priority)break;
+          pause(ambient,time);
         }
+        pending.delete(n.key);
+        n.until=time+n.duration;
+        // Messages delivered together should leave one at a time.
+        for(const row of [...visible.values()].sort((a,b)=>a.until-b.until)){
+          if(Math.abs(n.until-row.until)<400)n.until=row.until+400;
+        }
+        visible.set(n.key,n);
+        n.hide=show(n,()=>{if(visible.get(n.key)===n){close(n);pump()}});
       }
-      let next;
-      for(const [key,item] of pending){
-        if(item.expires<=time){pending.delete(key);continue}
-        if((!next||item.priority>next.priority)&&!blocked(item))next=item;
-      }
-      if(next && active && next.priority>active.priority && active.priority<=1){
-        // A short-lived place or track can resume if it is still relevant.
-        active.duration=active.until-time;
-        if(active.duration>1000)pending.set(active.key,active);
-        close();
-      }
-      if(next&&!active){
-        pending.delete(next.key);
-        active=next;
-        active.until=time+next.duration;
-        hide=show(next,()=>{if(active===next){close();pump()}});
-      }
-      if(active||pending.size)timer=clock.setTimeout(pump,active?Math.min(250,active.until-time):250);
+      if(visible.size||pending.size)timer=clock.setTimeout(pump,Math.min(250,...[...visible.values()].map(v=>v.until-time)));
     }
     function send(item){
       const n={duration:3000,priority:2,...item,expires:now()+(item.ttl??16000)};
-      if(active?.key===n.key){
-        if(n.priority<active.priority)return;
-        close();
-      }
-      if(!pending.has(n.key)||pending.get(n.key).priority<=n.priority)pending.set(n.key,n);
+      const old=visible.get(n.key)||pending.get(n.key);
+      if(old&&old.priority>n.priority)return;
+      if(old)close(old);
+      pending.set(n.key,n);
       if(pending.size>16){
         const lowest=Math.min(...Array.from(pending.values(),v=>v.priority));
         for(const [key,v] of pending)if(v.priority===lowest){pending.delete(key);break}
@@ -52,10 +53,10 @@
     }
     function cancel(key){
       pending.delete(key);
-      if(active?.key===key)close();
+      if(visible.has(key))close(visible.get(key));
       pump();
     }
-    function reset(){clock.clearTimeout(timer);pending.clear();close()}
+    function reset(){clock.clearTimeout(timer);pending.clear();for(const n of visible.values())close(n)}
     return {send,cancel,pump,reset};
   };
 })(window.PokeEco);
