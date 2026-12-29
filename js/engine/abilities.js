@@ -42,6 +42,7 @@
   function status(u,s,a,logs,reflected=false){
     if(u.mon.status||!u.mon.hp||protectedStatus(u,s,a))return false;
     u.mon.status=s;
+    u.toxicTurn=0;
     if(s==='SLP')u.sleepTurns=1+Math.floor(Math.random()*2);
     logs.push(u.name+' '+({SLP:'fell asleep!',PSN:'was poisoned!',BRN:'was burned!',FRZ:'was frozen solid!',PAR:'was paralyzed!'})[s]);
     if(!reflected&&a&&has(u,'Synchronize')&&['PSN','BRN','PAR'].includes(s))status(a,s,u,logs,true);
@@ -49,6 +50,7 @@
   }
   function enter(b,env={},only){
     const p=b.playerUnit,f=b.foeUnit,logs=[];
+    if(p.item==='amulet_coin'&&p.mon.hp)b.amuletCoin=true;
     b.field??={ambient:({rain:'rain',storm:'rain',thunderstorm:'rain',snow:'snow',sandstorm:'sand',heatwave:'sun'})[env.weather]};
     for(const u of [p,f]){u.field=b.field;u.opponent=u===p?f:p;}
     for(const u of only?[only]:[p,f]){
@@ -131,10 +133,13 @@
     return true;
   }
   const punch=m=>['bullet_punch','mach_punch','fire_punch','ice_punch','thunder_punch','focus_punch'].includes(m.id);
-  const bonus=m=>m.statusChance||['bite','headbutt','rock_slide','air_slash','confusion','psybeam','mud_slap'].includes(m.id);
+  const bonus=m=>m.statusChance||['rock_tomb','water_pulse','bite','headbutt','rock_slide','air_slash','confusion','psybeam','mud_slap'].includes(m.id);
   function damage(a,d,m,e){
     const t=m.type,w=climate(a),physical=m.cat==='physical';
     let k=1;
+    if(t&&({metal_coat:'Steel',miracle_seed:'Grass',magnet:'Electric',charcoal:'Fire',mystic_water:'Water'})[a.item]===t)k*=1.2;
+    if(!physical&&a.mon.speciesId===366&&a.item==='deep_sea_tooth')k*=2;
+    if(!physical&&d.mon.speciesId===366&&d.item==='deep_sea_scale')k*=.5;
     if(physical){
       if(d.screen>0&&!has(a,'Infiltrator'))k*=.5;
       if(has(a,'Huge Power','Pure Power'))k*=2;
@@ -161,8 +166,11 @@
   }
   function after(a,d,m,lost,crit,logs){
     if(!lost)return;
+    if(a.item==='shell_bell'&&a.mon.hp&&a.mon.hp<a.mon.maxHp){
+      heal(a,Math.max(1,Math.floor(lost/8)));logs.push('Shell Bell restored some HP!');
+    }
     if(m.id==='take_down'&&!has(a,'Rock Head'))hurt(a,Math.max(1,Math.floor(lost/4)));
-    const contact=m.cat==='physical'&&!['rock_throw','rock_slide','earthquake','razor_leaf','poison_sting','pin_missile'].includes(m.id);
+    const contact=m.cat==='physical'&&!['rock_tomb','rock_throw','rock_slide','earthquake','razor_leaf','poison_sting','pin_missile'].includes(m.id);
     if(contact&&a.mon.hp){
       if(has(d,'Rough Skin'))hurt(a,hp(a,8));
       if(!d.mon.hp&&has(d,'Aftermath')&&!has(a,'Damp'))hurt(a,hp(a,4));
@@ -191,8 +199,9 @@
     if(has(a,'Sheer Force')&&bonus(m)||guard(d,a,'Shield Dust'))return;
     const chance=n=>Math.random()<n*(has(a,'Serene Grace')?2:1);
     if(m.statusChance&&chance(m.statusChance/100))status(d,m.status,a,logs);
-    if(['confusion','psybeam'].includes(m.id)&&!guard(d,a,'Own Tempo')&&chance(.1)){d.confusion=3;logs.push(d.name+' became confused!');}
-    if(!d.acted&&(['headbutt','bite','air_slash','rock_slide'].includes(m.id)?chance(.3):has(a,'Stench')&&chance(.1)))d.flinch=true;
+    if(['confusion','psybeam','water_pulse'].includes(m.id)&&!guard(d,a,'Own Tempo')&&chance(m.id==='water_pulse'?.2:.1)){d.confusion=3;logs.push(d.name+' became confused!');}
+    if(!d.acted&&(['headbutt','bite','air_slash','rock_slide'].includes(m.id)?chance(.3):(has(a,'Stench')||a.item==='kings_rock')&&chance(.1)))d.flinch=true;
+    if(m.id==='rock_tomb')change(d,'spe',-1,a,logs);
     if(m.id==='mud_slap')change(d,'acc',-1,a,logs);
   }
   function end(u){
@@ -210,10 +219,20 @@
         change(u,keys.splice(i,1)[0],2,null,logs);change(u,keys[Math.floor(Math.random()*4)],-1,null,logs);
       }
       if(!u.item&&u.usedBerry&&has(u,'Harvest')&&(w==='sun'||Math.random()<.5))u.item=u.usedBerry;
-      if(u.item==='golden_berry'&&!has(u.opponent,'Unnerve')&&m.hp>0&&m.hp<=m.maxHp*(has(u,'Gluttony') ? 0.65:.5)){
-        u.usedBerry=u.item;
-        if(m.heldItem===u.item)m.heldItem=null;
-        u.item=null;u.unburden=true;heal(u,hp(u,4));logs.push(u.name+' ate a Sitrus Berry!');
+      if(u.item==='leftovers'&&m.hp<m.maxHp){
+        heal(u,hp(u,16));logs.push(u.name+' recovered with Leftovers!');
+      }
+      if(!has(u.opponent,'Unnerve')&&m.hp>0){
+        const low=m.hp<=m.maxHp*(has(u,'Gluttony')?.65:.5);
+        const cure=u.item==='lum_berry'&&(m.status||u.confusion>0);
+        if(cure||(low&&['golden_berry','oran_berry'].includes(u.item))){
+          u.usedBerry=u.item;
+          if(cure){m.status=null;u.confusion=u.sleepTurns=u.toxicTurn=0;}
+          else heal(u,u.item==='oran_berry'?10:hp(u,4));
+          logs.push(u.name+' ate a '+P.Data.ITEMS[u.item].name+'!');
+          if(m.heldItem===u.item)m.heldItem=null;
+          u.item=null;u.unburden=true;
+        }
       }
     }
     if(u.disableTurns>0&&!--u.disableTurns)delete u.disabled;

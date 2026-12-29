@@ -164,6 +164,7 @@
             lat: self.lat,
             lon: self.lon,
             movedM: countedDist,
+            travelSpeedMs: self.joySpeedMs * clampedMag,
             rawMovedM: stepM,
             screenDx: nsx,
             screenDy: nsy,
@@ -278,6 +279,7 @@
               rawMovedM: stepM,
               screenDx: sDx,
               screenDy: sDy,
+              travelSpeedMs:self.gpsTravelSpeedMs,
               speedMs: +Math.max(glideSpd, self.speedMs || 0).toFixed(2),
               speedKmh: +(Math.max(glideSpd, self.speedMs || 0) * 3.6).toFixed(1),
               speedBand: self.pace === 'still' ? 'walking' : self.pace,
@@ -611,6 +613,8 @@
     if (!isJoystick && dist <= 95) {
       this.gpsTargetLat = lat;
       this.gpsTargetLon = lon;
+      // Rendering may glide faster than the measured walk to catch up to the GPS fix.
+      this.gpsTravelSpeedMs = measuredSpd;
       this.gpsGlideSpeedMs = Math.max(1.35, Math.min(24, Math.max(measuredSpd, dist / 2.2)));
       this._emitTelemetry('GPS walking · ' + (this.speedMs * 3.6).toFixed(1) + ' km/h (' + this.pace + ') · ±' + this.lastAccuracyM + 'm');
       return;
@@ -629,7 +633,7 @@
         lon: lon,
         movedM: countedDist,
         rawMovedM: dist,
-        rawMovedM: dist,
+        travelSpeedMs: measuredSpd,
         speedMs: +this.speedMs.toFixed(2),
         speedKmh: +(this.speedMs * 3.6).toFixed(1),
         speedBand: this.pace,

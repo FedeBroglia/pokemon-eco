@@ -2024,7 +2024,6 @@
   }
   function eligibleWild(sp,env,now){
     if(sp?.id===131&&!laprasFriday(env,now))return false;
-    if(sp?.id===143 && env?.badges!=null && env.badges<3)return false;
     if(sp.id===363&&!['beach','saltwater'].includes(env?.biome))return false;
     return env?.badges==null||evolutionFloor(sp.id)<=PokeEco.Journey.bands[env.badges][2];
   }
@@ -3038,7 +3037,7 @@
     if (hasTrait(sp, 'fossil_revival_only')) return ['It lived long ago. A fossil expert might be able to bring one back.'];
     const special = {
       63: 'Abra startles easily. Stand still for about a minute near a park bench. If one appears, approach slowly or it may teleport away.',
-      129: 'Look for little splashes in a pond or a slow river. An Old Rod and a lure should do the trick.',
+      129: 'Look for little splashes in a pond or a slow river. An Old Rod and a hook should do the trick.',
       131: 'Lapras only visits on Friday. Look along the coast or try fishing with a Super Rod that day.',
       143: 'Snorlax loves a nap on a bridge. Look along the span and near either end.',
       185: 'Some little trees stay perfectly still in the wind. Try Cut, especially after rain!',

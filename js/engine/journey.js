@@ -13,7 +13,7 @@
   }
   const waiting=(s,key=id)=>P.Progression.waiting(s,key);
   const taskText={
-    win:'Win a wild or Trainer battle',wild:'Defeat wild Pokémon',typed:'Catch {c} Pokémon',effective:'Land super effective hits',
+    walk:'Explore on foot (m)',win:'Win a wild or Trainer battle',wild:'Defeat wild Pokémon',typed:'Catch {c} Pokémon',effective:'Land super effective hits',
     hook:'Reel in Pokémon',excellentCast:'Make Excellent casts',useMove:'Land {c} attacks',level:'Gain levels across your party',
     evolvedWin:'Win with an evolved Pokémon',harvest:'Harvest berry trees',nest:'Activate grass nests',status:'Inflict a status in separate battles',
     peaceful:'Catch without battling',streak:'Throw {c} in a row',typedWin:'Win with a {c} Pokémon',size:'Catch {c} Pokémon',
@@ -29,13 +29,22 @@
   }
   const key=j=>j.phase+'_'+j.count+'_'+j.step;
   const task=j=>j.phase==='start'?start:j.phase==='road'?gyms[j.count].road:gyms[j.count]?.steps[j.step];
-  const goals=j=>task(j)?.goals||[task(j)?.goal].filter(Boolean);
+  function goals(j){
+    const entry=task(j);
+    // A full Pokédex can force the distinct route without a choice screen.
+    // Keep previously finished objectives intact on older saves.
+    if(j.phase==='road'&&j.useDistinct&&entry?.goals.some(t=>t.distinctCount)){
+      return entry.goals.map(t=>t.distinctCount?{...t,count:j.forcedDistinctCount||t.distinctCount}:t);
+    }
+    return entry?.goals||[entry?.goal].filter(Boolean);
+  }
   const isGoal=j=>['start','road','task'].includes(j.phase);
   function total(s,j,t){
     if(t.type==='trained'){
       const eligible=[...s.party,...s.box,...(s.careStays||[]).map(c=>c.mon)].filter(m=>m?.level>=35);
       return Math.max(j.stats.trained||0,new Set(eligible.map(m=>m.uid||m)).size);
     }
+    if(t.type==='walk')return Math.floor(j.stats.walk||0);
     return j.stats[t.type]||0;
   }
   function ready(s,j){
@@ -56,13 +65,27 @@
     if(phase==='visit'){s.opening.leaderAt=s.opening.field;return}
     if(phase==='done')return;
     const entry=task(j),lines=(entry.team?'Look for '+entry.opponent+' on the map. Win the battle to continue.':entry.message||entry.text||'').replaceAll('[Name]',s.trainerName||'Trainer').split('\n');
-    if(phase==='road')j.useDistinct=!enoughNewSpecies(s,j);
+    if(phase==='road'){
+      j.forcedDistinctCount=null;
+      j.useDistinct=false;
+      j.useDistinct=!enoughNewSpecies(s,j);
+      if(j.useDistinct)j.forcedDistinctCount=goals(j).find(t=>t.type==='dex').count;
+    }
     message(s,'league_'+key(j),sender,title+' · '+entry.title,lines.pop(),{contact:'reports',leadReplies:lines,assignment:id,starts:id},delayed);
   }
   function migrate(s){
     if(!s?.started||!s.opening)return;
     const j=init(s);
+    P.Training?.restoreBadges(s);
     if(j.version===6){
+      // An unclaimed completed leg stays complete if its distance target increases.
+      if((j.phase==='road'||j.phase==='start')&&j.alerted){
+        j.stats.walk=goals(j).find(t=>t.type==='walk').count;
+      }
+      if(j.phase==='road'&&j.useDistinct&&!j.forcedDistinctCount){
+        const goal=task(j).goals.find(t=>t.type==='dex');
+        j.forcedDistinctCount=j.stats.dex>=goal.count?goal.count:(goal.distinctCount??goal.count);
+      }
       // Preserve completed steps and proportional credit for retired routes.
       if(j.phase==='task'&&!j.fixedExercise){
         const entry=task(j),g=entry?.goal;
@@ -276,6 +299,10 @@
       if(value==null||tracker.seen.includes(type+':'+value))return;
       tracker.seen.push(type+':'+value);add(1);
     }
+    if(type==='walk'){
+      if(event==='walk'&&p.amount>0&&Number.isFinite(p.amount))add(p.amount);
+      return;
+    }
     if(type==='win'&&(event==='wild'||event==='trainer'))return add(1);
     if(type==='field'&&event==='field')return unique(p.id);
     if(type==='dex'&&tracker.useDistinct){
@@ -311,7 +338,10 @@
     if(type===event)add(p.amount||1);
   }
   function roadTarget(j){
-    return goals(j).find(t=>t.type==='dex').count+2;
+    const goal=goals(j).find(t=>t.type==='dex');
+    // A previous seven-species finish can still be awaiting the other tasks.
+    if(j.stats.dex>=goal.count && j.roadSpecies?.length>=goal.count+2)return j.roadSpecies.length;
+    return goal.distinctCount??goal.count+2;
   }
   function alternatives(j,event,p){
     if(j.phase==='road'&&!j.useDistinct&&event==='catch'&&p.id){
@@ -372,6 +402,11 @@
             continue;
           }
         }
+        // Count every metre, but only announce distance at milestones.
+        if(t.type==='walk'){
+          add(prefix+t.type,describe(t),value>=t.count?t.count:Math.floor(value/100)*100,t.count,finish);
+          continue;
+        }
         add(prefix+t.type,t.type==='dex'&&j.useDistinct?'Different catches':describe(t),value,t.count,finish);
       }
     }
@@ -382,6 +417,16 @@
   function record(s,event,p={}){
     const j=s?.journey;
     if(!s?.started||j?.version!==6||P.Opening.guided(s))return;
+    if(event==='walk'){
+      if(j.alerted||!['road','start'].includes(j.phase)||waiting(s)||!(p.amount>0)||!Number.isFinite(p.amount))return;
+      const metres=j.stats.walk||0,limit=task(j).goals.find(t=>t.type==='walk').count;
+      if(metres>=limit)return;
+      // Live GPS interpolation can deliver dozens of tiny steps each second.
+      if(metres+p.amount<limit&&Math.floor(metres/100)===Math.floor((metres+p.amount)/100)){
+        j.stats.walk=metres+p.amount;
+        return;
+      }
+    }
     if(event==='harvest'&&j.count>=4&&!s.contacts.chef)j.chef=true;
     if(isGoal(j)&&!j.alerted&&!waiting(s)){
       const option=routeGoal(j);
@@ -466,6 +511,7 @@
     const materials=materialsByContact[role];
     const bonusRoll=rng();
     if(materials && bonusRoll<materialChance)items[materials[Math.floor(bonusRoll/materialChance*materials.length)]]=1;
+    P.Training?.bonus(s,items,rng);
     const reward={cash,items:Object.entries(items).map(([item,qty])=>({item,qty}))};
     const pitch=goal.message||(roadPractice?'Let’s get a few wild battles in before the next Gym.':pool.message);
     const q=j.requests[role]={message:pitch,id:'favor_'+(++j.serial),goal,stats:{},seen:[],reward,thanks:goal.thanks||pool.thanks};

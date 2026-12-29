@@ -11,7 +11,8 @@
 .mission-sheet header strong,.mission-receipt strong{font-size:21px}
 .mission-sheet[data-mission=kanto]{border-color:#366d5a}
 .mission-sheet[data-mission=kanto] header{background:linear-gradient(116deg,#a73141 0 74%,#fff3bf 74% 75%,#176845 75%);padding-right:32px}
-.mission-sheet:has(.quest-delete) header{padding-right:76px;background:#226b59}
+.mission-sidequest header:not(.new-content){background:#426b55}
+.mission-sheet:has(.quest-delete) header{padding-right:76px}
 .mission-body,.mission-receipt{padding:10px 12px}
 #pokenav-missions-list p{margin:0;white-space:pre-line;font-size:17px}
 .mission-goal{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center}
@@ -27,6 +28,7 @@
 .mission-note{color:#425f60}
 #pokenav-missions-list .mission-action{font-size:18px;line-height:1.18;white-space:normal;border-radius:8px;min-height:43px;padding:7px 9px}
 #pokenav-missions-list .mission-route{background:#edf6ff;border:2px solid #175da8;color:#164f8b}
+#pokenav-missions-list .mission-route.new-content{background:#1565c0;color:#fff;border-color:#fff;box-shadow:0 0 0 1px #175da8}
 #pokenav-missions-list .mission-route:disabled{filter:grayscale(1);opacity:.6}
 #pokenav-missions-list .quest-delete{position:absolute;top:5px;right:7px;background:#164f41;color:white;border:1px solid #b3dec4;min-width:42px}
 #pokenav-missions-list .quest-delete[aria-pressed=true]{background:#982c40}

@@ -24,7 +24,7 @@ function invitation(){
   const s=trainer();O.attach(s);
   s.activeIdleSession={};minutes(s,5);assert.equal(s.journey.seconds,0);delete s.activeIdleSession;
   minutes(s,2);J.record(s,'wild');assert.deepEqual(s.journey.stats,{});
-  receive(s);J.record(s,'trainer');return s;
+  receive(s);J.record(s,'trainer');J.record(s,'walk',{amount:1000});return s;
 }
 function next(s){
   const card=J.view(s);assert.ok(card.ready,JSON.stringify(card));
@@ -41,6 +41,7 @@ test('Full Kanto League, 8 badges, 16 trainees, 7 fresh checklists, read gates a
       receive(s);
       assert(J.chooseRoute(s,J.view(s).key,'primary'));
       for(const t of gym.road.goals){
+        if(t.type==='walk'){J.record(s,'walk',{amount:t.count});continue}
         for(let i=0;i<t.count;i++){
           J.record(s,t.type,{id:t.type==='catch'?1:i});
           if(t.type==='field')J.record(s,t.type,{id:i});
@@ -162,7 +163,7 @@ test('Unlocks keep the Chef and Snorlax out of early café visits, expose fossil
   for(const id of [54,60,72,79])F.record(s,'catch',{id});
   const job=F.current(s,role);assert(job.ready);assert(F.claim(s,role,job.id));
   assert.equal(F.current(s,role).key,'rock');
-  assert(!E.createSpecialEncounter(143,{badges:2}));
+  assert(E.createSpecialEncounter(143,{badges:0}));
   const cafe=PokeEco.IdleModes.resolveSession({modeId:'cafe_meal',claimedMs:900000},null,{},s);
   assert(!cafe.spawnChefNpc);assert(!cafe.manualEncounters.some(e=>e.speciesId===143));
   s.journey.count=3;assert.equal(E.createSpecialEncounter(143,{badges:3}).speciesId,143);
@@ -999,7 +1000,8 @@ test('league starts after two minutes of free field time and waits for the invit
   J.record(s,'wild');assert(!J.view(s).ready);
   receive(s);
   const old=P.missionCounters(s);
-  J.record(s,'wild');assert(J.view(s).ready);
+  J.record(s,'wild');assert(!J.view(s).ready);
+  J.record(s,'walk',{amount:1000});assert(J.view(s).ready);
   assert.equal(P.missionGains(old,P.missionCounters(s))[0][1].finish,'League step complete');
 });
 
@@ -1183,7 +1185,11 @@ test('Each road leaves the rest of the checklist open, preserves saved routes an
     for(const sp of Data.SPECIES_LIST)s.pokedex[sp.id]={caught:true};
     assert(J.view(s).choice.unavailable);assert(!J.chooseRoute(s,card.key,'primary'));
     assert(J.chooseRoute(s,card.key,'alternate'));J.record(s,'dex');assert(!j.stats.dex);
-    for(let i=1;i<=count+4;i++)J.record(s,'catch',{id:i});
+    const target=count===3?30:count+4;
+    for(let i=1;i<target;i++)J.record(s,'catch',{id:i});
+    J.record(s,'catch',{id:1});
+    assert(!j.stats.dex);
+    J.record(s,'catch',{id:target});
     assert.equal(j.stats.dex,count+2);assert(!J.view(s).choice);
   }
 });
@@ -1516,4 +1522,25 @@ test('material slots follow terrain and water, without changing result kinds',()
     assert.equal(fish('saltwater'),'deep_sea_scale');
     assert.equal(draw(()=>E.rollGroundItemBall({},true),.941),'prism_scale');
   }finally{Math.random=old;}
+});
+
+test('Celadon tracks 30 distinct catches, preserves finished routes and leaves five new entries as the other option',()=>{
+  const s=invitation(),j=s.journey;
+  Object.assign(j,{count:3,phase:'road',step:-1,stats:{},seen:[],roadSpecies:[],alerted:false,route:null,useDistinct:false});
+  const card=J.view(s);
+  assert.match(card.choice.routes[0],/0\/5$/);
+  assert.match(card.choice.routes[1],/0\/30$/);
+  const old=structuredClone(s);
+  Object.assign(old.journey,{route:'alternate',stats:{dex:5},roadSpecies:[1,2,3,4,5,6,7]});
+  assert.equal(J.view(old).objectives.find(o=>o.type==='distinct').count,7);
+  j.useDistinct=true;
+  const previous=structuredClone(s);
+  previous.journey.stats.dex=5;
+  J.migrate(previous);
+  assert.equal(J.view(previous).objectives.find(o=>o.type==='distinct').count,5);
+  J.migrate(s);
+  for(let n=1;n<=29;n++)J.record(s,'catch',{id:n});
+  assert.equal(J.view(s).objectives.find(o=>o.type==='distinct').count,30);
+  assert.equal(j.stats.dex,29);
+  J.record(s,'catch',{id:30});assert.equal(j.stats.dex,30);
 });

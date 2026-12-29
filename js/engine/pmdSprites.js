@@ -302,14 +302,44 @@
 
   // Draws one crisp pixel-art frame onto the given <canvas> element
   const lastPaint = new WeakMap();
+  function drawShadow(ctx,cw,shadowCy,baseRxPx,shadowPulse=1,isBurrowed=false,liftPx=0){
+    // Draw crisp integer 2×2 pixel-art oval shadow (matching the encounter screen!)
+    const px = 2;
+    const rx = Math.max(4, Math.round(baseRxPx * shadowPulse));
+    const ry = Math.max(2, Math.round(rx * (isBurrowed ? 0.24 : 0.34)));
+    const gridCx = Math.round(cw / (2 * px));
+    const gridCy = Math.round((isBurrowed ? (shadowCy + 6) : shadowCy) / px);
+    const coreA = isBurrowed ? 0.22 : (liftPx > 0 ? 0.24 : 0.34);
+    const rimA = isBurrowed ? 0.11 : (liftPx > 0 ? 0.13 : 0.19);
+    for (let gy = gridCy - ry; gy <= gridCy + ry; gy++) {
+      for (let gx = gridCx - rx; gx <= gridCx + rx; gx++) {
+        const ndx = (gx - gridCx) / rx;
+        const ndy = (gy - gridCy) / ry;
+        const d2 = ndx * ndx + ndy * ndy;
+        if (d2 <= 1.0) {
+          ctx.fillStyle = d2 <= 0.52
+            ? ('rgba(15, 23, 42, ' + coreA + ')')
+            : ('rgba(15, 23, 42, ' + rimA + ')');
+          ctx.fillRect(gx * px, gy * px, px, px);
+        }
+      }
+    }
+
+  }
+
   function drawSpriteFrame(canvas, opts) {
     if (!canvas || !opts) return false;
-    const spec = resolveAnimSpec(opts.speciesId, opts.animPrefs || ['Idle', 'Walk']);
+    // Both supplied stripe sheets use the 32x40 Walk grid. The normal Idle
+    // sheet is 32x48. Hold a walking pose at rest to keep the mask exact.
+    const spec = resolveAnimSpec(opts.speciesId, opts.stripe ? ['Walk'] : opts.animPrefs || ['Idle', 'Walk']);
     if (!spec) return false;
 
-    const sheet = getOrLoadSheet(opts.speciesId, spec.fileAnimName, !opts.stripe&&!!opts.shiny, spec.w, spec.h,opts.stripe);
+    const sheetName=opts.stripe&&opts.animPrefs?.[0]!=='Walk'?'Idle':spec.fileAnimName;
+    const sheet = getOrLoadSheet(opts.speciesId, sheetName, !opts.stripe&&!!opts.shiny, spec.w, spec.h,opts.stripe);
     if (sheet.state !== 'ok' || !sheet.img) return false;
 
+    const body=opts.stripe?getOrLoadSheet(352,'Walk',!!opts.shiny,spec.w,spec.h):sheet;
+    if(body.state!=='ok')return false;
     const ctx = canvas.getContext('2d');
     const cw = canvas.width;
     const ch = canvas.height;
@@ -322,12 +352,12 @@
       effDurations[0] = Math.max(effDurations[0], 210); // ~3.5s calm standing between idle emotes
     }
 
-    const frameIdx = pickFrameIndex(effDurations, opts.elapsedMs || 0) % sheet.cols;
+    const frameIdx = opts.stripe&&opts.animPrefs?.[0]!=='Walk'?0:pickFrameIndex(effDurations, opts.elapsedMs || 0) % sheet.cols;
     const rowIdx = headingRadToPmdRow(opts.headingRad, sheet.rows);
 
     // Only reuse a still grounded frame. Animated lift, shiny effects and
     // burrowing must keep painting even when the same source frame repeats.
-    const steady = opts.elevationMode==='grounded' && !opts.shiny;
+    const steady = opts.elevationMode==='grounded' && !opts.shiny && !opts.noShadow;
     const old = lastPaint.get(canvas);
     if (steady && old && old.sheet===sheet && old.frame===frameIdx && old.row===rowIdx &&
         old.cw===cw && old.ch===ch && old.result.animUsed===spec.animName) return old.result;
@@ -350,10 +380,10 @@
     const baseRxPx = Math.max(5, Math.min(20, Math.round(spec.w * 0.30) + (spec.shadow === 2 ? 3 : spec.shadow === 0 ? -2 : 0)));
 
     // Compensate for transparent bottom padding inside the PMD frame so feet touch the shadow!
-    const rawFootPad = (sheet.footPadByRow && typeof sheet.footPadByRow[rowIdx] === 'number')
-      ? sheet.footPadByRow[rowIdx]
+    const rawFootPad = (body.footPadByRow && typeof body.footPadByRow[rowIdx] === 'number')
+      ? body.footPadByRow[rowIdx]
       : 0;
-    const scaledFootPad = (opts.stripe?8:rawFootPad) * scale;
+    const scaledFootPad = rawFootPad * scale;
 
     // Grounded walkers (including Pidgey, Spearow, Magikarp!) sit directly ON their pixel shadow (0px lift);
     // True flyers & swimmers hover cleanly OVER their shadow with bobbing synced to shadow pulse!
@@ -387,27 +417,7 @@
     const targetFootY = shadowCy - liftPx + (liftPx === 0 ? 2 : 0);
     const dy = Math.round(targetFootY - dh + scaledFootPad);
 
-    // Draw crisp integer 2×2 pixel-art oval shadow (matching the encounter screen!)
-    const px = 2;
-    const rx = Math.max(4, Math.round(baseRxPx * shadowPulse));
-    const ry = Math.max(2, Math.round(rx * (isBurrowed ? 0.24 : 0.34)));
-    const gridCx = Math.round(cw / (2 * px));
-    const gridCy = Math.round((isBurrowed ? (shadowCy + 6) : shadowCy) / px);
-    const coreA = isBurrowed ? 0.22 : (liftPx > 0 ? 0.24 : 0.34);
-    const rimA = isBurrowed ? 0.11 : (liftPx > 0 ? 0.13 : 0.19);
-    if(!opts.stripe)for (let gy = gridCy - ry; gy <= gridCy + ry; gy++) {
-      for (let gx = gridCx - rx; gx <= gridCx + rx; gx++) {
-        const ndx = (gx - gridCx) / rx;
-        const ndy = (gy - gridCy) / ry;
-        const d2 = ndx * ndx + ndy * ndy;
-        if (d2 <= 1.0) {
-          ctx.fillStyle = d2 <= 0.52
-            ? ('rgba(15, 23, 42, ' + coreA + ')')
-            : ('rgba(15, 23, 42, ' + rimA + ')');
-          ctx.fillRect(gx * px, gy * px, px, px);
-        }
-      }
-    }
+    if(!opts.noShadow&&!opts.stripe)drawShadow(ctx,cw,shadowCy,baseRxPx,shadowPulse,isBurrowed,liftPx);
 
     ctx.drawImage(sheet.img, sx, sy, spec.w, spec.h, dx, dy, dw, dh);
 
@@ -434,7 +444,13 @@
     }
 
     const top = dy + (sheet.topByFrame[rowIdx * sheet.cols + frameIdx] || 0) * scale;
-    const result={ top, width:Math.min(cw,(sheet.widthByFrame?.[rowIdx*sheet.cols+frameIdx]||spec.w)*scale),foot:targetFootY, animUsed: spec.animName, fileAnimUsed: spec.fileAnimName, rows: sheet.rows, cols: sheet.cols };
+    // Store the exact pose that was painted, including the camera bearing.
+    if(opts.stripe)canvas.revealBody=out=>{
+      const c=out.getContext('2d');
+      c.imageSmoothingEnabled=false;
+      c.drawImage(body.img,sx,sy,spec.w,spec.h,dx,dy,dw,dh);
+    };
+    const result={ top, shadowRadius:baseRxPx, width:Math.min(cw,(sheet.widthByFrame?.[rowIdx*sheet.cols+frameIdx]||spec.w)*scale),foot:targetFootY, animUsed: spec.animName, fileAnimUsed: spec.fileAnimName, rows: sheet.rows, cols: sheet.cols };
     if (steady) lastPaint.set(canvas,{sheet,frame:frameIdx,row:rowIdx,cw,ch,result});
     return result;
   }
@@ -459,7 +475,7 @@
     getSheetUrl: getSheetUrl,
     headingRadToPmdRow: headingRadToPmdRow,
     showPartyPortrait,
-    drawSpriteFrame: drawSpriteFrame,
+    drawShadow,drawSpriteFrame,
     preloadAnimation,
     preloadCommonAnims: preloadCommonAnims
   };

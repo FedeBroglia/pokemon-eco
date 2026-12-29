@@ -12,15 +12,17 @@
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="styles/main.css?v=field58" />
-  <link rel="stylesheet" href="styles/mobile.css?v=field76" />
-  <link rel="stylesheet" href="styles/journey.css?v=field51" />
-  <link rel="stylesheet" href="styles/recovery.css?v=field76" />
+  <link rel="stylesheet" href="styles/main.css?v=fieldplay8" />
+  <link rel="stylesheet" href="styles/mobile.css?v=fieldplay6" />
+  <link rel="stylesheet" href="styles/journey.css?v=field77" />
+  <link rel="stylesheet" href="styles/recovery.css?v=field77" />
   <link rel="preload" href="assets/ball-fx/poke.png" as="image" />
   <link rel="preload" href="assets/ball-fx/light.png" as="image" />
   <link rel="preload" href="assets/ball-fx/gold.png" as="image" />
-  <link rel="stylesheet" href="styles/interface.css?v=field76">
-  <link rel="stylesheet" href="styles/missions.css?v=field76">
+  <link rel="stylesheet" href="styles/training.css?v=training1">
+  <link rel="stylesheet" href="styles/interface.css?v=field78">
+  <link rel="stylesheet" href="styles/playground.css?v=fieldplay7">
+  <link rel="stylesheet" href="styles/missions.css?v=field78">
 </head>
 <body class="play-mode awaiting-location">
   <div hidden id="dev-freeze"><strong>Paused</strong></div>
@@ -190,10 +192,19 @@
   </section>
 
   <!-- TAB 1: FULL-SCREEN GAMEPLAY WORLD VIEW -->
+  <section id="wake-scene" role="dialog" aria-modal="true" aria-label="Sleeping Pokémon" hidden>
+    <div id="wake-actor">
+      <canvas width="160" height="200" aria-hidden="true"></canvas>
+      <span class="wild-zzz" aria-hidden="true">zZz</span>
+    </div>
+    <button type="button" id="wake-close" aria-label="Return to the map" hidden>×</button>
+    <button type="button" id="wake-hint" hidden>It’s fast asleep. Maybe a special tune could wake it. <span aria-hidden="true">▼</span></button>
+    <button type="button" id="wake-flute" hidden aria-label="Play the Poké Flute"><img src="assets/items/poke_flute.png" alt=""><span>Poké Flute</span></button>
+    <strong id="wake-status" role="status" hidden></strong>
+  </section>
   <main id="tab-play" class="play-screen view-25d">
     <div id="sky-backdrop" class="sky-backdrop"></div>
     <div id="map-window" class="map-window map-fullscreen"></div>
-    <div id="wake-scene" hidden><strong role="status"></strong></div>
     <div id="location-gate" role="status">
       <p id="location-message">Allow location access to explore nearby.</p>
       <button type="button" id="retry-location" hidden>Retry GPS</button>
@@ -547,6 +558,7 @@
                     <option value="nest">Grass nest (test)</option>
           </select>
           <button type="button" id="btn-spawn-asset" class="primary-btn">Spawn Item</button>
+          <button type="button" id="btn-dev-paint">Smeargle paint trail</button>
           <button type="button" id="btn-clear-assets">Clear Objects</button>
           <button type="button" id="btn-field-flash">Flash (Dev)</button>
           <button type="button" id="btn-field-dig">Dig (Dev)</button>
@@ -1188,7 +1200,7 @@
     <div class="fishing-top enc-wild-hud">
 
       <span><img id="fishing-rod" alt=""><strong id="fishing-rod-name"></strong></span>
-      <span><img id="fishing-bait" alt="">Lures ×<b id="fishing-stock"></b></span>
+      <span><img id="fishing-bait" alt="">Hooks ×<b id="fishing-stock"></b></span>
 
     </div>
     <div class="fishing-target" aria-hidden="true">
@@ -1457,6 +1469,7 @@
   <div id="partner-actions" hidden>
     <div role="dialog" aria-label="Partner actions" aria-modal="true">
       <button type="button" id="partner-interact">INTERACT</button>
+      <button type="button" id="partner-play">PLAY</button>
       <button type="button" id="partner-flash" hidden>FLASH</button>
       <button type="button" id="partner-switch">Switch Partner</button>
     </div>
@@ -1505,57 +1518,62 @@
   <script defer src="js/data/firered_assets_bundle.js"></script>
   <script defer src="js/data/localItems.js?v=trail60"></script>
   <script defer src="js/data/regions.js?v=recovery1"></script>
-  <script defer src="js/data/gen1.js?v=field76"></script>
-  <script defer src="js/data/combatData.js?v=field76"></script>
-  <script defer src="js/engine/gameClock.js?v=training1"></script>
-  <script defer src="js/engine/storage.js?v=field76"></script>
-  <script defer src="js/engine/abilities.js?v=field76"></script>
-  <script defer src="js/engine/combat.js?v=field76"></script>
-  <script defer src="js/engine/missions.js?v=field76"></script>
-  <script defer src="js/engine/distanceService.js?v=recovery1"></script>
+  <script defer src="js/data/gen1.js?v=training1"></script>
+  <script defer src="js/data/combatData.js?v=training1"></script>
+  <script defer src="js/engine/gameClock.js?v=fieldplay6"></script>
+  <script defer src="js/engine/storage.js?v=field77"></script>
+  <script defer src="js/engine/abilities.js?v=training1"></script>
+  <script defer src="js/engine/combat.js?v=training1"></script>
+  <script defer src="js/engine/missions.js?v=fieldplay7"></script>
+  <script defer src="js/engine/distanceService.js?v=training1"></script>
   <script defer src="js/data/skyCalendar.js?v=conditions63"></script>
   <script defer src="js/engine/conditions.js?v=conditions63"></script>
-  <script defer src="js/engine/worldApi.js?v=field76"></script>
+  <script defer src="js/engine/worldApi.js?v=fieldplay2"></script>
   <script defer src="js/engine/walker.js?v=training1"></script>
   <script defer src="js/engine/grass.js?v=shore44"></script>
   <script defer src="js/data/desertAreas.js?v=ground45"></script>
-  <script defer src="js/engine/gbaAssets.js?v=field76"></script>
-  <script defer src="js/engine/weatherFx.js?v=field76"></script>
-  <script defer src="js/engine/partnerMotion.js?v=firstjourney"></script>
-  <script defer src="js/engine/pmdSprites.js?v=field76"></script>
-  <script defer src="js/data/localEffects.js?v=recovery1"></script>
-  <script defer src="js/data/musicMap.js?v=field58"></script>
+  <script defer src="js/engine/gbaAssets.js?v=fieldplay6"></script>
+  <script defer src="js/engine/weatherFx.js?v=field77"></script>
+  <script defer src="js/engine/partnerMotion.js?v=fieldplay7"></script>
+  <script defer src="js/engine/pmdSprites.js?v=fieldplay6"></script>
+  <script defer src="js/data/localEffects.js?v=field78"></script>
+  <script defer src="js/data/musicMap.js?v=field77"></script>
   <script defer src="js/engine/bgm.js?v=recovery1"></script>
-  <script defer src="js/engine/bgmManager.js?v=field58"></script>
-  <script defer src="js/engine/soundFx.js?v=training1"></script>
-  <script defer src="js/engine/fieldRules.js?v=field76"></script>
-  <script defer src="js/data/kanto.js?v=field76"></script>
-  <script defer src="js/engine/journey.js?v=field76"></script>
-  <script defer src="js/engine/ecology.js?v=field76"></script>
+  <script defer src="js/engine/bgmManager.js?v=field77"></script>
+  <script defer src="js/engine/soundFx.js?v=field78"></script>
+  <script defer src="js/engine/fieldRules.js?v=fieldplay6"></script>
+  <script defer src="js/data/kanto.js?v=fieldplay7"></script>
+  <script defer src="js/data/technicalMachines.js?v=training1"></script>
+  <script defer src="js/engine/training.js?v=training1"></script>
+  <script defer src="js/engine/journey.js?v=leaguewalk2"></script>
+  <script defer src="js/engine/ecology.js?v=field77"></script>
   <script defer src="js/engine/trail.js"></script>
   <script defer src="js/engine/idleModes.js?v=trail62"></script>
-  <script defer src="js/engine/oak.js?v=field76"></script>
-  <script defer src="js/engine/fieldJobs.js?v=field76"></script>
-  <script defer src="js/engine/opening.js?v=field76"></script>
-  <script defer src="js/engine/progression.js?v=field76"></script>
+  <script defer src="js/engine/oak.js?v=fieldplay7"></script>
+  <script defer src="js/engine/fieldJobs.js?v=field77"></script>
+  <script defer src="js/engine/opening.js?v=field77"></script>
+  <script defer src="js/engine/progression.js?v=training1"></script>
   <script defer src="js/engine/landscape.js?v=mist66"></script>
   <script defer src="js/vendor/earcut/dist/earcut.min.js"></script>
-  <script defer src="js/engine/fieldScenery.js?v=field51"></script>
-  <script defer src="js/ui/battleMotion.js?v=field76"></script>
+  <script defer src="js/engine/fieldScenery.js?v=field77"></script>
+  <script defer src="js/ui/battleMotion.js?v=field77"></script>
   <script defer src="js/ui/ballFx.js?v=ballfx"></script>
   <script defer src="js/ui/typeIcons.js?v=visual71"></script>
-  <script defer src="js/ui/moveEditor.js?v=recovery1"></script>
-  <script defer src="js/engine/missionLog.js?v=field76"></script>
-  <script defer src="js/ui/missions.js?v=field76"></script>
-  <script defer src="js/ui/inbox.js?v=field76"></script>
+  <script defer src="js/ui/moveEditor.js?v=training1"></script>
+  <script defer src="js/engine/missionLog.js?v=fieldplay7"></script>
+  <script defer src="js/ui/missions.js?v=fieldplay7"></script>
+  <script defer src="js/ui/inbox.js?v=field77"></script>
   <script defer src="js/data/encounterTerrain.js?v=recovery1"></script>
-  <script defer src="js/ui/encounterScene.js?v=field76"></script>
-  <script defer src="js/ui/fieldMoves.js?v=field76"></script>
-  <script defer src="js/engine/fieldReturn.js?v=field58"></script>
+  <script defer src="js/ui/paintTrail.js?v=fieldplay6"></script>
+  <script defer src="js/ui/encounterScene.js?v=fieldplay6"></script>
+  <script defer src="js/ui/fieldMoves.js?v=field77"></script>
+  <script defer src="js/engine/fieldReturn.js?v=field77"></script>
   <script defer src="js/engine/nests.js?v=regional1"></script>
-  <script defer src="js/ui/nestScene.js?v=field76"></script>
-  <script defer src="js/ui/noticeQueue.js?v=field76"></script>
-  <script defer src="js/ui/app.js?v=field76"></script>
+  <script defer src="js/ui/nestScene.js?v=fieldplay6"></script>
+  <script defer src="js/ui/noticeQueue.js?v=field77"></script>
+  <script defer src="js/engine/partnerPlay.js?v=fieldplay8"></script>
+  <script defer src="js/ui/playground.js?v=fieldplay8"></script>
+  <script defer src="js/ui/app.js?v=fieldplay8"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

@@ -1002,7 +1002,9 @@ test('partner sets its own pace, pauses nearby and catches up after a large jump
   const step=PokeEco.PartnerMotion.advance;
   const start={lat:-20/M,lon:0};
   const walk=step(start,player,100);
-  assert.ok(Math.abs(walk.lat*M+19.74)<1e-6);
+  assert.ok(Math.abs(walk.lat*M+19.61)<1e-6);
+  const advanceAt=gap=>step({...start,lat:-gap/M,following:true},player,100).lat*M+gap;
+  assert.ok(advanceAt(12)<advanceAt(20)&&advanceAt(20)<advanceAt(26)&&advanceAt(26)<advanceAt(31));
   const run=step(start,{...player,speedMs:10},100);
   assert.ok(run.lat*M>=-19 && run.lat*M<-18);
   assert.equal(step({...start,lat:-12/M},{...player,speedMs:10},100).moving,false);

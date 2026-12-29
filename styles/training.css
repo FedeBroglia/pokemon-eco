@@ -1,0 +1,17 @@
+#move-editor .moves-head button, #equip-item, .held-equipment {
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  padding:5px 10px;background:#e4f6ed;color:#12534b;border:2px solid #528e80;border-radius:9px;font-size:16px;
+}
+#move-editor .moves-head button:disabled {opacity:.5}
+#move-editor .empty-move {color:#437571;background:#eef7f4;border-style:dashed}
+#move-editor .bench {min-height:40px;border-radius:9px;padding:4px;background:#e1efef}
+#move-editor .bench>small {grid-column:1/-1;align-self:center;text-align:center}
+#move-editor .drop-move {outline:2px solid #aa7116}
+#move-editor>small {display:block;min-height:24px;color:#245676}
+#move-editor .tm-library {display:grid;gap:6px;margin-top:7px}
+#move-editor .tm-library button {display:grid;grid-template-columns:32px 1fr auto;align-items:center;
+  padding:5px 8px;gap:5px;text-align:left;color:#183d51;border:2px solid #4782a4;background:#eff9ff;border-radius:10px;font-size:16px}
+#move-editor .tm-library img {width:32px;image-rendering:pixelated}
+#move-editor .tm-library button strong {color:#14624d}
+#move-editor .tm-library button:disabled {background:#eaeef0;border-color:#b4c3c6;color:#49616c;opacity:1}
+#move-editor .tm-library button:disabled strong {color:#53676c;font-weight:normal}

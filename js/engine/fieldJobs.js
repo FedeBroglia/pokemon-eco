@@ -245,11 +245,32 @@
       role==='chef'?'Fresh out of the kitchen! Enjoy your Poffin.':role==='oak'?'Thank you! I’ve added your observations to my notes.':
       role==='bug_catcher'?'WHOA! A whole page! Here, take '+j.reward+'!':
       role==='caretaker'?'Thank you for looking after them! Your reward is here — '+j.reward+'!':
+      id==='fossil_maniac_20'?'You uncovered Old Amber! Bring it to my workbench. I also have a new question. What did these ancient Pokémon look like fully grown? Show me an evolved specimen next time we meet.':
       j.stage===3?'You found the '+j.reward+'! Bring it to me in the field to revive it.':'Excellent fieldwork! I have a new lead.';
     P.Progression.addMessage(s,'finished_'+id,s.contacts[role],j.title,note,
       {contact:role,completed:id,attachments:Object.keys(j.items).map(item=>({item,qty:j.items[item]})),starts:next?.id,assignment:next?.id});
     balance(s);
     return true;
   }
-  P.FieldJobs={chooseRoute,roles,limit,sideCount,balance,start,current,record,friendship,giveEgg,claim};
+  // The original five investigations end at receipt 20. Observation is
+  // independent of restoration: the visitor can do both on the same visit.
+  const ancient=[139,141,346,348];
+  function fossilStudy(s){
+    if(!s.fieldJobHistory?.fossil_maniac?.some(j=>j.id==='fossil_maniac_20'))return;
+    const shown=s.ancientNotes?.shown||[],paid=s.ancientNotes?.paid||0;
+    if(paid>=ancient.length)return;
+    const items=[{item:'rare_candy',qty:2}];
+    if(paid===3)items.push({item:'everstone',qty:1});
+    return {id:'ancient_notes',title:'Beyond the Fossil',paid,items,cash:paid===3?5000:1500,
+      ready:shown.length>paid,
+      missing:ancient.filter(id=>!shown.includes(id)),
+      available:ancient.filter(id=>!shown.includes(id)&&[...s.party,...s.box].some(m=>m?.speciesId===id))};
+  }
+  function showAncient(s,id){
+    const job=fossilStudy(s);
+    if(!s.started||!job||job.ready||!job.available.includes(id))return false;
+    (s.ancientNotes??={shown:[],paid:0}).shown.push(id);
+    return true;
+  }
+  P.FieldJobs={fossilStudy,showAncient,chooseRoute,roles,limit,sideCount,balance,start,current,record,friendship,giveEgg,claim};
 })(window.PokeEco);

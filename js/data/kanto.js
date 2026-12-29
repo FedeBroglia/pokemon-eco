@@ -7,7 +7,7 @@ window.PokeEco.Kanto = {
     "trigger": "After Oak’s farewell, during free exploration",
     "minutes": 2,
     "title": "Your first victory",
-    "message": "Welcome to the Kanto Pokémon League, [Name]!\nEight Badges await you. Win your next battle against a wild Pokémon or a Trainer to take your first step.\nWhen you’re ready, open this mission and tap Next.",
+    "message": "Welcome to the Kanto Pokémon League, [Name]!\nEight Badges await you. Explore 1 km on foot and win a battle against a wild Pokémon or a Trainer.\nWhen you’re ready, open this mission and tap Next.",
     "goal": {
       "type": "win",
       "count": 1,
@@ -272,7 +272,7 @@ window.PokeEco.Kanto = {
             }
           ]
         },
-        "notes": "All five goals start fresh. They can be completed in any order."
+        "notes": "All six goals start fresh. They can be completed in any order."
       },
       "steps": [
         {
@@ -537,7 +537,7 @@ window.PokeEco.Kanto = {
             }
           ]
         },
-        "notes": "All five goals start fresh. They can be completed in any order."
+        "notes": "All six goals start fresh. They can be completed in any order."
       },
       "steps": [
         {
@@ -763,6 +763,7 @@ window.PokeEco.Kanto = {
           },
           {
             "type": "dex",
+            "distinctCount": 30,
             "count": 5,
             "condition": ""
           },
@@ -787,7 +788,7 @@ window.PokeEco.Kanto = {
             }
           ]
         },
-        "notes": "All five goals start fresh. They can be completed in any order."
+        "notes": "All six goals start fresh. They can be completed in any order."
       },
       "steps": [
         {
@@ -1032,7 +1033,7 @@ window.PokeEco.Kanto = {
             }
           ]
         },
-        "notes": "All five goals start fresh. They can be completed in any order."
+        "notes": "All six goals start fresh. They can be completed in any order."
       },
       "steps": [
         {
@@ -1281,7 +1282,7 @@ window.PokeEco.Kanto = {
             }
           ]
         },
-        "notes": "All five goals start fresh. They can be completed in any order."
+        "notes": "All six goals start fresh. They can be completed in any order."
       },
       "steps": [
         {
@@ -1531,7 +1532,7 @@ window.PokeEco.Kanto = {
             }
           ]
         },
-        "notes": "All five goals start fresh. They can be completed in any order."
+        "notes": "All six goals start fresh. They can be completed in any order."
       },
       "steps": [
         {
@@ -1786,7 +1787,7 @@ window.PokeEco.Kanto = {
             }
           ]
         },
-        "notes": "All five goals start fresh. They can be completed in any order."
+        "notes": "All six goals start fresh. They can be completed in any order."
       },
       "steps": [
         {
@@ -2016,8 +2017,8 @@ window.PokeEco.Kanto = {
       "gym": "gym2",
       "feature": "The Sound of Sleep",
       "sender": "Professor Oak",
-      "minutes": 0,
-      "trigger": "Enable sleeping Snorlax only from the Thunder Badge onward. Start research once on the first tap. Respect existing flutes.",
+      "minutes": 2,
+      "trigger": "After the Thunder Badge, Oak offers the study automatically. Snorlax sleeps in the wild from the start. Only the Poké Flute wakes it.",
       "text": "A sleeping Snorlax? They can sleep through almost anything!\nLet’s study how other Pokémon sleep. We might discover a sound that wakes it.",
       "enabled": true
     },
@@ -2050,12 +2051,12 @@ window.PokeEco.Kanto = {
     },
     {
       "gym": "gym6",
-      "feature": "",
-      "sender": "",
-      "minutes": 0,
-      "trigger": "",
-      "text": "",
-      "enabled": false
+      "feature": "A Brush with Color",
+      "sender": "Professor Oak",
+      "minutes": 2,
+      "trigger": "Complete Oak’s research to unlock Smeargle’s paint trails.",
+      "text": "Hello, [Name]! Congratulations on your Volcano Badge! I’ve been sent some leaves with streaks of green paint on them. Whoever painted them left tiny paw prints beside the path. Could you help me find our artist? I’ve put my notes in Missions.",
+      "enabled": true
     },
     {
       "gym": "gym7",
@@ -3329,6 +3330,15 @@ window.PokeEco.Kanto = {
   ],
   "finish": "Eight Badges! Your name is on the Kanto League register, [Name]. Every Gym Leader in Kanto has recognized your team."
 };
+// Each approach starts at zero. Distance runs in parallel with the other tasks.
+{
+  const {start,gyms}=window.PokeEco.Kanto;
+  start.goals=[start.goal];
+  [1,3,5,7,9,11,13,15].forEach((km,index)=>{
+    const leg=index?gyms[index].road:start;
+    leg.goals.push({type:'walk',count:km*1000});
+  });
+}
 window.PokeEco.Kanto.questions = [
  ['Which of these evolves with a Water Stone?',['Psyduck','Shellder','Tentacool'],'Shellder','A Water Stone turns Shellder into Cloyster.'],
  ['A wild Geodude appears. Which attack is super effective?',['Water Gun','Ember','Thunder Shock'],'Water Gun','Water is strong against both Rock and Ground.'],

@@ -1014,8 +1014,10 @@ main:not(.play-screen) {
 }
 
 .wild-alert.alert-curious {
-  color: #2563eb;
-  border-color: #3b82f6;
+  color:#215790;
+  font:normal 28px/1 PokemonBW, sans-serif;
+  box-shadow:none;
+  padding-bottom:2px;
 }
 
 .wild-alert.alert-aggro {
@@ -4566,17 +4568,17 @@ body.has-universal-back .header-top {
   width: 98px;
   height: 108px;
 }
-.wild-loot-bubble {
+.wild-alert.alert-curious, .wild-loot-bubble {
   position:absolute;left:50%;bottom:65px;transform:translateX(-50%);
   display:grid;place-items:center;width:36px;height:32px;pointer-events:none;
   border:3px solid #24384d;border-radius:10px;background:#fffcef;z-index:7;
 }
-.wild-loot-bubble::after {
+.wild-alert.alert-curious::after, .wild-loot-bubble::after {
   content:"";position:absolute;bottom:-7px;width:9px;height:9px;background:inherit;
   border-right:3px solid #24384d;border-bottom:3px solid #24384d;transform:rotate(45deg);
 }
 .wild-loot-bubble img {width:25px;height:25px;image-rendering:pixelated}
-.wild-sprite-pin:has(:is(.wild-alert,.wild-zzz):not([hidden])) .wild-loot-bubble {margin-left:-32px}
+.wild-sprite-pin:has(.wild-loot-bubble:not([hidden])) :is(.wild-alert,.wild-zzz) {display:none}
 .field-encounter .wild-loot-bubble {display:none}
 
 /* Hybrid Storage Grouping, Starter Tag, Favorite Star & Prof. Oak Transfer Bar */

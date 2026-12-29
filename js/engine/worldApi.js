@@ -755,13 +755,13 @@
       const publicAccess=![t.access,t.foot].some(v=>['private','no'].includes(v));
       if(publicAccess && hasPoint && el.type==='way' && el.nodes &&
         ['path','footway','cycleway','bridleway'].includes(t.highway) && t.footway!=='sidewalk'){
-        for(let i=1;i<el.nodes.length && trails.length<512;i++){
+        for(let i=1;i<el.nodes.length && (trails.length<512||paintPaths.length<150);i++){
           const a=nodeMap[el.nodes[i-1]],b=nodeMap[el.nodes[i]];
-          if(a&&b&&pointToSegmentMeters(lat,lon,...a,...b)<240)trails.push([...a,...b]);
+          if(a&&b&&trails.length<512&&pointToSegmentMeters(lat,lon,...a,...b)<240)trails.push([...a,...b]);
           // Keep connected runs on a single pedestrian way. Never bridge missing geometry.
           if(!['path','footway'].includes(t.highway)||t.bridge||t.tunnel||t.ford||t.construction||
              [t.access,t.foot].some(v=>v&&!['yes','designated','public','permissive'].includes(v)))continue;
-          if(!a||!b||pointToSegmentMeters(lat,lon,...a,...b)>150||paintPaths.length>=100)continue;
+          if(!a||!b||pointToSegmentMeters(lat,lon,...a,...b)>500||paintPaths.length>=150)continue;
           const prev=paintPaths.at(-1);
           if(prev?.way===el.id&&prev.end===i-1){prev.points.push(b);prev.end=i;}
           else paintPaths.push({way:el.id,end:i,points:[a,b]});

@@ -618,12 +618,50 @@
     });
   }
 
+  // Start decoding before the item prompt. Normally the audio clock ends
+  // playback. A watchdog also handles devices that lose the audio context.
+  function prepareFlute(){
+    if(!settings.muted&&!idleMuted&&settings.masterVol>0&&settings.sfxVol>.005)
+      return loadSfxBuffer('poke_flute');
+  }
+  async function playFlute(){
+    let limit;
+    try{
+      const buffer=await Promise.race([prepareFlute(),new Promise(resolve=>{limit=setTimeout(resolve,2500);})]);
+      const ac=buffer&&getContext();
+      if(!ac||ac.state!=='running'||settings.muted||idleMuted||settings.sfxVol<=.005||!settings.masterVol)return false;
+      const source=ac.createBufferSource(),gain=ac.createGain();
+      source.buffer=buffer;
+      gain.gain.value=.65*settings.sfxVol;
+      source.connect(gain);
+      gain.connect(masterGain);
+      // The local recording ends with about one second of silence. Leave a
+      // short tail on the last note, even if a different recording is used.
+      let end=0;
+      for(let ch=0;ch<buffer.numberOfChannels;ch++){
+        const samples=buffer.getChannelData(ch);
+        let i=samples.length-1;
+        while(i>end&&Math.abs(samples[i])<.0003)i--;
+        end=Math.max(end,i);
+      }
+      const duration=Math.min(buffer.duration,end/buffer.sampleRate+.08);
+      return await new Promise(resolve=>{
+        const done=()=>{
+          clearTimeout(limit);source.onended=null;
+          source.disconnect();gain.disconnect();resolve(true);
+        };
+        source.onended=done;
+        clearTimeout(limit);
+        limit=setTimeout(done,Math.ceil(duration*1000)+2500);
+        source.start(0,0,duration);
+      });
+    }catch{return false;}
+    finally{clearTimeout(limit);}
+  }
+
   function playFieldMove(moveId) {
     if (moveId === 'berry_pick') return playOfficialSfx('berry_pick',{volume:.55});
-    if (moveId === 'poke_flute') {
-      if (OFFICIAL_SFX_URLS.poke_flute) playOfficialSfx('poke_flute', {volume:0.65});
-      return;
-    }
+    if (moveId === 'poke_flute') return playFlute();
     if (moveId === 'cut') {
       playOfficialSfx('cut', { volume: 0.65 }, function () {
         playNoise({ filterType: 'highpass', freq: 3400, freqEnd: 700, dur: 0.16, vol: 0.18 });
@@ -716,7 +754,7 @@
     }
   }
   PokeEco.SoundFx = {
-    pauseGameAudio,
+    pauseGameAudio,prepareFlute,
     MUSIC_TRACK_OPTIONS: MUSIC_TRACK_OPTIONS,
     MUSIC_SLOTS: MUSIC_SLOTS,
     parseTrackPlaylist: parseTrackPlaylist,

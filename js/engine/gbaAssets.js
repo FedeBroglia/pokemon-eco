@@ -931,6 +931,11 @@
     '..ksyybHHHsssk..','...kbbssssssk...','....kkkkkkkk....','................'
   ];
   function getItemIconUrl(itemId) {
+    if(itemId==='forked_branch'||itemId==='polished_stone')return 'assets/playground/'+itemId+'.svg';
+    const disc=PokeEco.Training?.machine(itemId);
+    if(disc)return disc.icon;
+    const icon=PokeEco.Data?.ITEMS?.[itemId]?.icon;
+    if(icon?.startsWith('assets/items/'))return icon;
     if(itemId==='devon_scope')return 'assets/items/silph_scope.png';
     itemId=({aim_berry:'pinap_berry',chef_bait:'poffin',fishing_lure:'poke_ball',fishing_lure_pack:'poke_ball'})[itemId]||itemId;
     if (PokeEco.LocalItemIcons?.[itemId]) return PokeEco.LocalItemIcons[itemId];
@@ -1298,7 +1303,7 @@
     // Keep the canvas non-power-of-two. MapLibre 4.7 samples missing mipmaps
     // as opaque black on some GPUs when the canvas is 512 x 512.
     const size=766,half=size/2,metres=2,id='fr-shallows';
-    let canvas,mask,last,timer,dirty=true;
+    let canvas,mask,last,timer,dirty=true,emptyChecks=0,waiting=false;
     let water,nextFrame=0,phase=0,waveCenter,anchor;
     function awayFrom(origin,player){
       const dLon=player.lon-(origin.lng??origin.lon);
@@ -1331,14 +1336,30 @@
       const {allBands,motion}=water;
       fadeWater(water,cx,cy,metres);
       water.bands=allBands.map(row=>row.filter(k=>motion[k/4]>0));
-      water.active=water.bands.some(row=>row.length);
+      // Track the actual crest extent independently of rendered layer queries.
+      // A zoom can hide the vector edge while water is still visible in frame.
+      let left=size,right=-1,top=size,bottom=-1;
+      for(const row of water.bands)for(const k of row){
+        const x=(k/4)%size,y=Math.floor(k/4/size);
+        left=Math.min(left,x);right=Math.max(right,x);
+        top=Math.min(top,y);bottom=Math.max(bottom,y);
+      }
+      water.active=right>=0;
+      if(water.active){
+        const dy=metres/111320,dx=dy/Math.cos(last.lat*Math.PI/180);
+        water.bounds=[last.lng+(left-half-1)*dx,last.lat+(half-bottom-1)*dy,
+          last.lng+(right-half+1)*dx,last.lat+(half-top+1)*dy];
+      }
       tintRipple();
     }
     function ripple(now){
       if(!water?.active || now<nextFrame)return;
-      const source=map.getSource(id);
-      if(!source)return;
       nextFrame=now+185;
+      const source=map.getSource(id);
+      if(!source||!map.getLayer(id))return;
+      const view=map.getBounds(),[west,south,east,north]=water.bounds;
+      const wrap=360*Math.round((view.getCenter().lng-last.lng)/360);
+      if(view.getNorth()<south||view.getSouth()>north||view.getEast()<west+wrap||view.getWest()>east+wrap)return;
       phase=(phase+1)%18;
       tintRipple();
       water.ctx.putImageData(water.frame,0,0);
@@ -1348,7 +1369,10 @@
     function draw(){
       timer=null;
       if(!map.getLayer('fr-water') || !map.getSource('openmaptiles'))return;
-      if(!map.isSourceLoaded('openmaptiles'))return;
+      // Keep the previous mask playing through tile changes. Retry on idle
+      // even when the last source event arrived before the tiles were ready.
+      waiting=!map.isSourceLoaded('openmaptiles');
+      if(waiting){schedule(900);return;}
       const center=map.getCenter();
       // Keep the distance grid stationary while nearby tiles change LOD.
       const player=anchor||{lat:center.lat,lon:center.lng};
@@ -1356,11 +1380,26 @@
       const moved=!waveCenter||awayFrom(waveCenter,player)>22;
       if(!dirty&&!shifted&&!moved)return;
       const wavesOnly=!dirty&&!shifted;
+      const features=map.querySourceFeatures('openmaptiles',{sourceLayer:'water'});
+      // MapLibre may report a loaded source between retiring one zoom's
+      // tiles and exposing the next. Do not publish an empty intermediate mask.
+      if(!features.length&&water&&!shifted){
+        if(map.isZooming()||emptyChecks<4){
+          if(!map.isZooming())emptyChecks++;
+          dirty=true;
+          schedule(440);
+          return;
+        }
+        if(map.queryRenderedFeatures({layers:['fr-water']}).length){
+          schedule(1500);
+          return;
+        }
+      }
+      emptyChecks=0;
       if(shifted)last={lat:player.lat,lng:player.lon};
       dirty=false;
       const {lng,lat}=last;
       const scale=40075017*Math.cos(lat*Math.PI/180)/360/metres;
-      const features=map.querySourceFeatures('openmaptiles',{sourceLayer:'water'});
       waveCenter={lat:player.lat,lon:player.lon};
       map.getSource('near-water')?.setData(localWater(features,waveCenter));
       const existing=map.getSource(id);
@@ -1429,15 +1468,18 @@
       }
     }
     // Rebuild on tile arrivals and long walks, never on individual camera frames.
-    function schedule(){
-      if(!timer)timer=setTimeout(draw,220);
+    function schedule(delay=220){
+      if(!timer)timer=setTimeout(draw,delay);
     }
     function refresh(){dirty=true;schedule();}
     map.on('sourcedata',e=>{
       if(e.sourceId==='openmaptiles' && (e.isSourceLoaded || e.tile?.state==='loaded'))refresh();
     });
     map.on('zoomend',refresh);
-    map.on('moveend',schedule);
+    map.on('moveend',()=>schedule());
+    map.on('idle',()=>{if(waiting)schedule();});
+    map.on('style.load',refresh);
+    map.on('webglcontextrestored',refresh);
     map.on('remove',()=>clearTimeout(timer));
     shoreMaps.set(map,{refresh,ripple,locate});
     schedule();
@@ -1498,7 +1540,11 @@
   }
 
   function tickWater(map,visible,reduce,env,now=Date.now(),player){
-    if(visible)shoreMaps.get(map)?.locate(player);
+    const shore=visible&&shoreMaps.get(map);
+    if(shore){
+      shore.locate(player);
+      if(!reduce)shore.ripple(now);
+    }
     const anim=waterMaps.get(map);
     if(!visible || reduce || !anim || !map.getLayer('fr-waves-lake') || !map.hasImage('fr-tex-water'))return;
     if(now>=anim.check){
@@ -1508,7 +1554,6 @@
       anim.nearShore=ids.has('fr-water-shore')&&[...ids].some(id=>id.startsWith('fr-waves-'));
       anim.visible=Object.keys(waves).filter(kind=>ids.has(kind==='stream'?'fr-waterway':'fr-waves-'+kind));
     }
-    if(anim.nearShore)shoreMaps.get(map)?.ripple(now);
     let changed=false;
     for(const kind of anim.visible){
       if(now<anim.next[kind])continue;

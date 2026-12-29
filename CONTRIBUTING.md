@@ -335,3 +335,13 @@ Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `g
 
 - [ ] Test Trail & Hike in a secure browser with a controlling service worker. Confirm Ready offline, pause, resume with a new GPS fix, foreground checkpoints, cold offline launch, offline finish and a single reward claim after reconnection and reload. Check a lost fix and an out-and-back walk. Version the offline shell when its resources change.
 - [ ] For regional weather, verify the latest local sunrise, sunset and UV with three days of hourly history. Check that the event-only migration bonus ends after the seven-day opening window.
+
+
+## Field research and close-ups
+
+- [ ] Test HM impact, cut-in, then one result. Cancel before impact, test repeated taps and check reduced motion.
+- [ ] For an equipment-gated species, test first sighting without equipment, saved progress, a single item claim and encounter entry with the item. Match masked sprite rows to visible poses.
+- [ ] For specimen research verify ownership in the party or Storage at presentation, retain the specimen, reject repeats and preserve the earned reward across reloads. See Field-Update.
+- [ ] Check that the Poké Flute prompt can be cancelled. Test the wake-up delay with sound, muted audio and missing audio. Confirm one encounter per use.
+- [ ] Test a steady sky, a change, a return to the first sky and an older survey with duplicate readings. Keep raw weather keys off mission cards.
+- [ ] Check that Smeargle’s paint stays on the route across camera rotation and disappears during close-ups.

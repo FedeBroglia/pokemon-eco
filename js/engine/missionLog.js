@@ -39,6 +39,7 @@
   // Process old invitations in order, honoring only the current stage token.
   // Stock and cash on historical receipts were already credited.
   function migrate(s){
+    research.migrateSurvey(s);
     if(!s.started||s.missionLog?.migratedSave)return;
     const log=book(s);
     const prior=log.serial;
@@ -78,6 +79,10 @@
       const task=progress.mission(s,role);
       if(task)add(task.id,task.title,task.count+'/'+task.need+' completed');
     }
+    if(role==='fossil_maniac'){
+      const observations=P.FieldJobs.fossilStudy(s);
+      if(observations)add(observations.id,observations.title,observations.ready?'Collect rewards':observations.paid+'/4 specimens shown');
+    }
     if(role==='oak'){
       for(const {def,inst} of research.getOverview(s).active){
         const stage=research.stageOf(inst);
@@ -107,17 +112,33 @@
       const task=P.FieldJobs.current(s,role);
       if(task?.ready&&!task.blocked&&!task.routes)rows.push({id:task.id,title:task.title});
     }
+    const ancient=P.FieldJobs.fossilStudy(s);
+    if(ancient?.ready)rows.push({id:ancient.id+'_'+ancient.paid,title:ancient.title});
     for(const m of s.missions?.active||[]){
       if(progress.waiting(s,m.id))continue;
       const stage=research.stageOf(m);
-      if(m.id===research.sleepStudy&&stage?.done)rows.push({id:m.id+'_'+stage.index,title:'The Sound of Sleep'});
-      if([research.forecastStudy,research.climateSurvey,research.stripeStudy].includes(m.id)&&research.isMissionComplete(m))rows.push({id:m.id,title:research.getDefinition(m.id).title});
+      if(stage?.done)rows.push({id:m.id+'_'+stage.index,title:research.getDefinition(m.id).title});
+      if([research.forecastStudy,research.climateSurvey].includes(m.id)&&research.isMissionComplete(m))rows.push({id:m.id,title:research.getDefinition(m.id).title});
     }
     return rows;
   }
   // Only a deliberate action on the current card can turn in a step.
   function claim(s,id,token){
     if(!s.started||P.Opening.guided(s)||progress.waiting(s,id))return false;
+    if(id==='ancient_notes'){
+      const job=P.FieldJobs.fossilStudy(s);
+      if(!job?.ready||token!==job.paid)return false;
+      for(const {item,qty} of job.items)s.bag[item]=(s.bag[item]||0)+qty;
+      s.pokedollars+=job.cash;
+      const species=s.ancientNotes.shown[token];
+      const observation={139:'Look at those tentacles! Now I know how Omastar could hold prey close to its shell.',
+        141:'Kabutops has blades where Kabuto had little feet. Imagine watching it hunt!',
+        346:'Those petals belong to Cradily! I nearly filed its fossil with the plants.',
+        348:'Armaldo still has Anorith’s markings. That’s the clue I needed to match the two fossils.'};
+      s.ancientNotes.paid++;
+      record(s,job.title+' · '+(token+1)+'/4',observation[species]+(token===3?' That completes the collection. Thank you for sharing your discoveries!':' Thank you! I’ll see you on my next trip.'),job.items,'Fossil Maniac',id+'_'+token,job.cash);
+      return true;
+    }
     if(id==='kanto')return league.advance(s,token);
     if(progress.rods[id]){
       if(s.opening&&id==='old_rod')return false;
@@ -129,26 +150,23 @@
         [{item:id,qty:1},{item:'fishing_lure',qty:5}],s.contacts.fisherman,'claimed_'+id);
       return true;
     }
-    if(id===research.stripeStudy){
-      if(!research.claimMissionReward(s,id))return false;
-      record(s,'Hidden in Plain Sight','Those colors match Kecleon! Your Devon Scope is ready. Tap a stripe to reveal the Pokémon, then tap again to meet it.',[{item:'devon_scope',qty:1}],'Professor Oak',id);
-      return true;
-    }
     if(id===research.climateSurvey){
       if(!research.claimMissionReward(s,id))return false;
-      record(s,'A Change in the Air','Thank you for the readings! I compared them with the sightings. The Pokémon appears to be Castform! I’ve never seen one myself, but they’re starting to turn up in the wild. Keep an eye out for the next ten minutes. You have a better chance of spotting one nearby.',[],'Professor Oak',id);
+      record(s,'A Change in the Air','Thanks for keeping an eye on the sky! The changes you noticed match the sightings. The Pokémon appears to be Castform! I’ve never seen one myself, but they’re starting to turn up in the wild. Keep an eye out for the next ten minutes. You have a better chance of spotting one nearby.',[],'Professor Oak',id);
       return true;
     }
-    if(id===research.sleepStudy){
+    if([research.sleepStudy,research.stripeStudy,research.paintStudy].includes(id)){
       const m=s.missions.active.find(m=>m.id===id);
       const stage=m&&research.stageOf(m);
       if(!stage?.done||token!==stage.index)return false;
       if(!stage.last){
         if(!research.advanceStage(s,id,token))return false;
-        record(s,'The Sound of Sleep · Step '+(token+1),stage.step.report,[],'Professor Oak',id+'_stage_'+token);
+        record(s,research.getDefinition(id).title+' · Step '+(token+1),stage.step.report,[],'Professor Oak',id+'_stage_'+token);
       }else{
         if(!research.claimMissionReward(s,id))return false;
-        record(s,'The Sound of Sleep','Tap a sleeping Snorlax to play your new Poké Flute.',[{item:'poke_flute',qty:1}],'Professor Oak','sleep_result');
+        if(id===research.paintStudy)record(s,research.getDefinition(id).title,stage.step.report,[],'Professor Oak',id);
+        else if(id===research.stripeStudy)record(s,'Hidden in Plain Sight',stage.step.report,[{item:'devon_scope',qty:1}],'Professor Oak',id);
+        else record(s,'The Sound of Sleep','Inspect a sleeping Snorlax, then tap the Poké Flute to play it.',[{item:'poke_flute',qty:1}],'Professor Oak','sleep_result');
       }
       return true;
     }

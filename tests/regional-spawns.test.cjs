@@ -24,7 +24,7 @@ test('all regional stages use valid wild species and preserve caps, late evoluti
     assert(E.fieldLevel(mon(id),place,false,false,()=>0)>=min);
   }
   for(const id of [149,248])assert(!E.eligibleWild(mon(id),{badges:8}));
-  assert(!E.eligibleWild(mon(143),{badges:2}));
+  assert(E.eligibleWild(mon(143),{badges:0}));
   assert.equal(E.progressionWeight(mon(129),place),1);
   assert.equal(E.progressionWeight(mon(371),place),.0035);
   assert.equal(E.progressionWeight(mon(371),{...place,biome:'mountain',osmTags:['viewpoint']},2),.03);

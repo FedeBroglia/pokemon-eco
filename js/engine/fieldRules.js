@@ -67,25 +67,98 @@
   const byId = new Map(sites.map(site => [site.id,site]));
   const siteFor = id => byId.get(Number(id));
   const eggOnly=id=>P.Data.hooks['Baby egg'].includes(Number(id));
+  const metres=(a,b)=>P.WorldApi.haversineMeters(...a,...b);
   function paintRoute(paths,origin,dry){
-    // Walk at most 65 m along a verified run, sampling at 4 m intervals.
-    const dist=(a,b)=>P.WorldApi.haversineMeters(...a,...b);
+    // Join only shared map nodes. Never connect two paths just because they run close together.
+    const graph=new Map(),nodes=new Map();
+    function node(p){
+      const k=p.join(',');
+      if(!nodes.has(k)){nodes.set(k,p);graph.set(p,new Set());}
+      return nodes.get(k);
+    }
     for(const {points} of paths){
-      for(const nodes of [points,[...points].reverse()]){
-        let walked=0,route=[];
-        for(let i=1;i<nodes.length;i++){
-          const a=nodes[i-1],b=nodes[i],length=dist(a,b);
-          if(!length||length>350){walked=0;route=[];continue;}
-          const n=Math.ceil(length/4);
-          for(let j=0;j<=n;j++){
-            if(j===0&&route.length)continue;
-            const p=a.map((v,k)=>v+(b[k]-v)*j/n);
-            if(dist(origin,p)>100||(!route.length&&dist(origin,p)>35)||dry(...p)!==true){route=[];walked=0;continue;}
-            if(route.length)walked+=dist(route.at(-1),p);
-            route.push(p);
-            if(walked>=48&&dist(origin,p)>=25)return route;
-          }
+      for(let i=1;i<points.length&&graph.size<4096;i++){
+        const a=node(points[i-1]),b=node(points[i]);
+        const length=metres(a,b);
+        if(!length||length>750)continue;
+        const n=Math.ceil(length/6);
+        let prev=a;
+        for(let j=1;j<=n;j++){
+          const q=j===n?b:a.map((v,k)=>v+(b[k]-v)*j/n);
+          if(j!==n)graph.set(q,new Set());
+          graph.get(prev).add(q);graph.get(q).add(prev);prev=q;
         }
+      }
+    }
+    const starts=[...graph.keys()].filter(p=>metres(origin,p)<=36).sort((a,b)=>metres(origin,a)-metres(origin,b));
+    const checked=new Map();
+    const safe=p=>{
+      if(!checked.has(p))checked.set(p,dry(...p)===true);
+      return checked.get(p);
+    };
+    // Search the existing pedestrian network in both directions from a nearby point.
+    // The player can discover a route midway along it.
+    for(const root of starts.slice(0,5)){
+      if(!safe(root))continue;
+      const seen=new Set([root]),queue=[{p:root,path:[root],length:0}],arms=[];
+      for(let i=0;i<queue.length&&i<1400;i++){
+        const {p,path,length}=queue[i];
+        for(const next of graph.get(p)){
+          if(seen.has(next))continue;
+          seen.add(next);
+          const d=length+metres(p,next);
+          if(d>440||!safe(next))continue;
+          const arm={p:next,path:[...path,next],length:d};
+          queue.push(arm);
+          if(d>=340&&metres(root,next)>315)return arm.path;
+          for(const other of arms){
+            if(other.path[1]===arm.path[1]||d+other.length<340||d+other.length>440)continue;
+            if(metres(other.p,next)>315)return other.path.slice(1).reverse().concat(arm.path);
+          }
+          if((d>30&&graph.get(next).size!==2)||arm.path.length%4===0)arms.push(arm);
+        }
+      }
+    }
+  }
+  function nearPaint(path,point,range){
+    return path.some(p=>metres(p,point)<=range);
+  }
+  // Decide once at discovery. -1 keeps both ends open until the first arrival.
+  function paintDestination(path,origin){
+    const last=path.length-1;
+    if(metres(origin,path[0])<=50)return last;
+    if(metres(origin,path[last])<=50)return 0;
+    return -1;
+  }
+  function reachPaint(s,point){
+    if(!s.paint||s.paintDone)return;
+    for(const i of [0,s.paint.length-1]){
+      if(s.paintEnd>=0&&i!==s.paintEnd)continue;
+      if(metres(point,s.paint[i])<=45){
+        s.paintEnd=i;
+        s.paintDone=true;
+        return s.paint[i];
+      }
+    }
+  }
+  // Reserved for future missions that require actually following the path.
+  function followPaint(s,point){
+    // Credit nearby sections, not a prescribed sequence of taps or exact GPS fixes.
+    // Walking back over a section never increases coverage.
+    const path=s.paint;
+    if(!path||s.paintDone)return;
+    const marks=s.paintCoverage??=Array(path.length).fill(false);
+    let count=0;
+    for(let i=0;i<path.length;i++){
+      if(!marks[i]&&metres(path[i],point)<=24)marks[i]=true;
+      if(marks[i])count++;
+    }
+    if(count<path.length*.8)return;
+    const last=path.length-1;
+    for(const i of [0,last]){
+      if(marks[last-i]&&metres(point,path[i])<=45){
+        s.paintDone=true;
+        return path[i];
       }
     }
   }
@@ -117,7 +190,7 @@
   }
   const classes = [
     ...Object.entries(visitors).map(([kind,v])=>({kind,group:kind==='sailor'?'water':'land',
-      weight:({env,shore})=>v.terrain.includes(env.biome)&&(kind!=='sailor'||shore)?.22:0})),
+      weight:({env,shore})=>kind==='sailor' ? (shore && !env.onWater && env.biome ? .65 : 0) : v.terrain.includes(env.biome) ? .22 : 0})),
     {kind:'fisherman', group:'water', weight: ctx => ctx.fishing && ctx.shore ? 1 : 0},
     {kind:'swimmer', group:'water', weight: c=>c.shore && c.env.biome ? (c.env.onWater ? 3 : .7) : 0},
     {kind:'bug_catcher', group:'land', weight: ctx => ctx.bugs > 0 ? Math.min(1,ctx.bugs/12) : 0},
@@ -134,7 +207,7 @@
     const rain=['rain','thunderstorm','storm'].includes(env.weather);
     const night=env.time==='night',clear=['clear','partly_cloudy'].includes(env.weather);
     const preference={fisherman:(twilight||morning?5:night?4:1)*(rain?1.4:1),
-      swimmer:!night&&env.tempC>=25?2:1,channeler:night?4:1,psychic:env.weather==='fog'?3:1,
+      swimmer:1,channeler:night?4:1,psychic:env.weather==='fog'?3:1,
       bird_keeper:morning||env.time==='dawn'?3:1,hiker:clear?2:1,biker:clear?2:1,
       bug_catcher:rain?2:1,aroma_lady:rain?2.5:1,sailor:env.weather==='windy'?3:1};
     const weights=classes.map(c=>({...c,w:c.weight(ctx)*(preference[c.kind]||1)}));
@@ -191,7 +264,7 @@
   const hotheads=new Set([19,161,261,263,56,209,39,23,52,58,66,74,111,183,216,228,288,304,309,322,335,336]);
   function enragedRoll(save,enc,now,random=Math.random){
     return !!save.bag.old_rod && now>=(save.rageNext||0)&&now>=(save.repelUntil||0)&&
-      hotheads.has(enc.speciesId)&&random()<.055;
+      hotheads.has(enc.speciesId)&&random()<.005;
   }
   function calm(save,enc,now){
     if(enc?.rage!=='field'||enc.combatState?.hp!==0)return false;
@@ -205,5 +278,5 @@
     save.rageNext=now+900000;
     return true;
   }
-  P.FieldRules={enragedRoll,calm,paintRoute,stepAway,visitors,activityTrainer,pickupOpacity,paused,eggOnly,blockedInWild,generationOf,matchesGeneration,sites,siteFor,reserved,landmarkMatches,frozenSummit,trainerPool,chooseTrainer};
+  P.FieldRules={enragedRoll,calm,paintRoute,nearPaint,paintDestination,reachPaint,followPaint,stepAway,visitors,activityTrainer,pickupOpacity,paused,eggOnly,blockedInWild,generationOf,matchesGeneration,sites,siteFor,reserved,landmarkMatches,frozenSummit,trainerPool,chooseTrainer};
 })(window.PokeEco);

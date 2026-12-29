@@ -3,7 +3,7 @@
   const { Data } = global.PokeEco;
   const pockets = {
     all: 'All', field: 'Field Gear', ball: 'Poké Balls', berry: 'Berries & Treats', medicine: 'Medicine',
-    gear: 'Held & Stones', fossil: 'Fossils', treasure: 'Treasures'
+    gear: 'Held & Stones', tm:'TMs', fossil: 'Fossils', treasure: 'Treasures'
   };
   // The same allowlist gates the grid and the in-encounter purchase path.
   const stock = {
@@ -458,8 +458,8 @@
     save.bag[id] = 1;
     addStock(save, 'fishing_lure', 5);
     if(id==='old_rod'&&save.opening){save.fisherIntroPending=false;save.opening.careAt??=save.opening.field+30;}
-    if (first&&!save.opening) addMessage(save, 'oak_rod_stock', 'Professor Oak', 'Fishing Lures unlocked',
-      'Your first rod! The Mart now sells Fishing Lures individually and in packs of five. Use one lure per cast at ripples.',{attachment:{item:'fishing_lure'}});
+    if (first&&!save.opening) addMessage(save, 'oak_rod_stock', 'Professor Oak', 'Fishing Hooks unlocked',
+      'Your first rod! The Mart now sells Fishing Hooks individually and in packs of five. Use one hook per cast at ripples.',{attachment:{item:'fishing_lure'}});
     return true;
   }
   function claimSurvey(save, id='bug_survey') {
@@ -544,7 +544,7 @@
       if(log.landed%10===0 && log.landed<=(id==='good_rod'?25:50)){
         addStock(s,'fishing_lure',4);
         addMessage(s,'practice_'+id+'_'+log.landed,s.contacts?.fisherman||'Fisherman',
-          'A good haul!',log.landed+' hooked! Have four more lures for your next cast.',
+          'A good haul!',log.landed+' hooked! Have four more hooks for your next cast.',
           {contact:'fisherman',attachments:[{item:'fishing_lure',qty:4,gift:true}]});
       }
     }

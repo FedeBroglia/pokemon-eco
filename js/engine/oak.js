@@ -83,6 +83,9 @@
   }
 
   function where(sp, rows, registered,env,save) {
+    if(sp.id===235&&save&&!PokeEco.Missions?.paintUnlocked(save))return [save.journey?.count>=7?
+      'Smeargle? I’m studying some curious marks on leaves. Once we finish A Brush with Color, your PokéNav will be able to spot its trails.':
+      'Smeargle paints with its tail! Come see me after you earn the Volcano Badge. I could use your help tracking down its work.'];
     if(sp.id===235)return [sp.name+'? I’ve seen its work!',...Ecology.habitatClues(sp)];
     if (PokeEco.FieldRules.paused(sp.id)) return [sp.name+' is keeping out of sight. I have no confirmed sightings to share.'];
     if(PokeEco.FieldRules.eggOnly(sp.id)) return [registered?recognition(sp):'Ah, '+sp.name+'!', ...Ecology.habitatClues(sp)];
@@ -90,7 +93,7 @@
     const hints = Ecology.habitatClues(sp).concat(Ecology.evolutionClues(sp));
     if(env&&sp.stage!==0){
       if([290,291,292].includes(sp.id))return [name+'? Let me check my notes.',...hints];
-      if(sp.id===143&&env.badges<3)return ['I haven’t had any sightings of Snorlax yet. Check back after your third Badge.'];
+      if(sp.id===143&&env.badges<3)return ['Look for Snorlax asleep near bridges. It takes a special tune to wake one. I’ll have more to tell you after your third Badge.'];
       const row=rows.find(r=>r.species.id===sp.id);
       if(!row&&Ecology.evolutionFloor(sp.id)>PokeEco.Journey?.bands[env.badges]?.[2])
         return ['I wouldn’t expect a wild '+name+' until you’ve earned more Badges.',...Ecology.evolutionClues(sp)];

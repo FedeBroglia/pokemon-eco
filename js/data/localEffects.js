@@ -12,7 +12,7 @@ window.PokeEco.localEffects = {
   item_pickup: 'assets/audio/effects/item_pickup.wav',
   medicine: 'assets/audio/effects/medicine.wav',
   revive: 'assets/audio/effects/revive.mp3',
-  poke_flute: '',
+  poke_flute: 'assets/audio/effects/poke-flute.flac',
   heal: 'assets/audio/effects/heal.mp3',
   message: 'assets/audio/effects/message.wav',
   menu: 'assets/audio/effects/menu.wav',

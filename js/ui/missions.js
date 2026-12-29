@@ -101,8 +101,10 @@
         }
         if(tray.childElementCount>1)parent.append(tray);
       }
+      const mains=el('div','mission-group'),sides=el('div','mission-group');
       function card(parent,id,tag,title,detail){
         const box=el('article','mission-sheet');
+        if(parent===sides||id==='supply_choice')box.classList.add('mission-sidequest');
         box.dataset.mission=id;
         const head=el('header','');
         head.append(el('small','',tag),el('strong','',title));
@@ -129,7 +131,7 @@
           if(!Log.claim(s,id,token))return render();
           const records=log.results.filter(r=>r.serial>before);
           const target=id==='kanto'?'kanto':Progress.rods[id]?Progress.nextRod(s):
-            id===Research.sleepStudy?id:s.fieldJobs?.[token]?.id||null;
+            [Research.sleepStudy,Research.stripeStudy,Research.paintStudy,"ancient_notes"].includes(id)?id:s.fieldJobs?.[token]?.id||null;
           feedback='';
           refresh();
           if(badges!==j?.count)badgeEarned?.();
@@ -163,7 +165,7 @@
         const history=[];
         for(const b of j?.history||[])history.push(b.badge+' Badge · '+b.name+' · '+b.date);
         for(const id of s.missions?.completed||[])history.push(Research.getDefinition(id)?.title||id);
-        for(const id of Object.keys(Progress.rods))if(s.bag[id])history.push(Data.ITEMS[id].name+' + 5 lures');
+        for(const id of Object.keys(Progress.rods))if(s.bag[id])history.push(Data.ITEMS[id].name+' + 5 hooks');
         if(s.idleUnlocks?.length)history.push('Idle Modes unlocked');
         if(Progress.caught(s)>=Data.SPECIES_LIST.length)history.push('Pokédex complete');
         for(const [role,items] of Object.entries(s.fieldJobHistory||{}))for(const m of items){
@@ -178,7 +180,6 @@
         if(!history.length&&!log.results.length)list.append(el('p','mission-info','Finished missions and rewards will appear here.'));
         host.scrollTop=top;return;
       }
-      const mains=el('div','mission-group'),sides=el('div','mission-group');
       if(Progress.researchBalance(s)){
         const body=card(list,'supply_choice','Sidequest reward','Evolution supplies','Choose an item for your previously earned reward.');
         highlight(body);
@@ -219,9 +220,12 @@
                 const counts=text.match(/\d+\/\d+$/)?.[0];
                 const btn=action(body,route&&counts?route+' · '+counts:text,()=>{if(J.chooseRoute(s,league.key,k?'alternate':'primary'))refresh()},'mission-route');
                 if(!k&&league.choice.unavailable){btn.disabled=true;btn.textContent+=' · Too few species left'}
+                else btn.classList.add('new-content');
               });continue;
             }
             goal(body,objective(t),t.value,t.count);
+            if(t.type==='walk'&&t.value<t.count)body.append(el('p','mission-note',
+              'Walking and running count. Trail & Hike adds distance when you claim your walk. Fast travel doesn’t count.'));
             if(t.type==='side'&&t.value<t.count&&!Object.keys(j.requests).length){
               const sender=J.sideRoles.find(role=>J.canRequest(s,role));
               if(sender)action(body,'Get a sidequest from '+name(sender),()=>{if(J.canRequest(s,sender)&&J.offer(s,sender)){
@@ -239,7 +243,7 @@
               q.choices.forEach((text,n)=>action(body,text,()=>{
                 feedback=J.answer(s,q.index,n)||'';
                 refresh();
-              },'mission-route'));
+              },'mission-route new-content'));
             }
           }
           if(league.ready){
@@ -269,22 +273,32 @@
         const task=Progress.mission(s,role);
         if(!task||Progress.waiting(s,task.id))continue;
         const body=card(role==='fossil_maniac'?mains:sides,task.id,name(role),task.title);
-        if(task.routes)task.routes.forEach((text,i)=>action(body,text,()=>{if(P.FieldJobs.chooseRoute(s,role,task.id,i))refresh()},'mission-route'));
+        if(task.routes)task.routes.forEach((text,i)=>action(body,text,()=>{if(P.FieldJobs.chooseRoute(s,role,task.id,i))refresh()},'mission-route new-content'));
         else goal(body,task.detail,task.count,task.need);
         if(task.key==='pacify'&&!task.ready)action(body,'Meet nearby',()=>P.meetAngry(task));
         reward(body,task.reward==='Next stage'?'Next research clue':task.reward);
         if(task.ready&&!task.blocked&&!task.routes)turnIn(body,task.id,role,task.reward==='Next stage'?'Continue research':'Collect rewards');
         if(task.blocked)body.append(el('p','','Hatch an egg to free a slot for your reward.'));
       }
+      const ancient=P.FieldJobs.fossilStudy(s);
+      if(ancient){
+        const body=card(mains,ancient.id,'Fossil Maniac · '+(ancient.paid+1)+'/4',ancient.title,
+          'What did these ancient Pokémon look like fully grown? Show me one when we meet. I can check your Storage, too. Your Pokémon stays with you.');
+        goal(body,ancient.ready?'Specimen recorded':'Show one of these Pokémon · '+ancient.missing.map(id=>Data.SPECIES_BY_ID[id].name).join(', '),+ancient.ready,1);
+        reward(body,ancient);
+        if(ancient.ready)turnIn(body,ancient.id,ancient.paid);
+      }
       for(const {def,inst,readyToClaim} of Research.getOverview(s).active){
         const stage=Research.stageOf(inst),choice=def.id===Research.forecastStudy;
         const body=card(choice||def.id===Research.climateSurvey?sides:mains,def.id,(def.giver||'Professor Oak')+(stage?' · Step '+(stage.index+1)+'/'+def.steps.length:''),def.title,stage?.step.story||def.summary);
         for(const t of stage?[stage.step]:def.steps)goal(body,t.label,inst.progress[t.id],t.target);
-        if(def.id===Research.stripeStudy){
+        if(def.id===Research.paintStudy){
+          reward(body,'Smeargle paint trails on mapped footpaths');
+          if(stage?.done)turnIn(body,def.id,stage.index,stage.last?'Unlock paint trails':'Continue research');
+        }else if(def.id===Research.stripeStudy){
           reward(body,{items:[{item:'devon_scope',qty:1}]});
-          if(readyToClaim)turnIn(body,def.id,null,'Collect Devon Scope');
+          if(stage?.done)turnIn(body,def.id,stage.index,stage.last?'Collect Devon Scope':'Continue research');
         }else if(def.id===Research.climateSurvey){
-          if(inst.readings?.length)body.append(el('p','',inst.readings.map(r=>r.weather+(Number.isFinite(r.temp)?' '+r.temp+'°C':'')).join(' · ')));
           reward(body,'10 minutes of increased activity from the mystery Pokémon');
           if(readyToClaim)turnIn(body,def.id,null,'Continue research');
         }else if(stage?.done&&def.id===Research.sleepStudy){

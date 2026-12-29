@@ -1,7 +1,7 @@
 // Pointer capture supports both touch and mouse. Buttons also support two-tap and keyboard swaps.
 (function (P) {
   'use strict';
-  P.editMoves = function (panel,mon,saveMove) {
+  P.editMoves = function (panel,mon,state,canEdit) {
     const {CombatData}=P;
     const active = mon.moves;
     let selected=null,undo=null,drag=null;
@@ -18,40 +18,98 @@
     undoButton.type='button';
     bar.append(el('strong','Battle moves'),undoButton);
     const slots=el('div','','move-slots'), library=el('div','','move-slots bench');
-    const title=el('strong','Available moves');
-    panel.replaceChildren(bar,slots,title,library,detail);
-
+    const title=el('div','','moves-head');
+    const remove=el('button','Put away');
+    remove.type='button';
+    remove.dataset.slot='-1';
+    remove.onclick=()=>swap(selected,-1);
+    title.append(el('strong','Remembered moves'),remove);
+    library.dataset.slot='-1';
+    const machines=el('div','','tm-library');
+    panel.replaceChildren(bar,slots,detail,title,library,machines);
+    function refreshRemove(){
+      remove.disabled=active.length<2||!active.some(m=>m.id===selected);
+    }
     function update(text) {
       slots.replaceChildren();
       library.replaceChildren();
       for(let i=0;i<4;i++) {
-        slots.append(active[i] ? tile(active[i],i) : el('span','—','empty-move'));
+        if(active[i])slots.append(tile(active[i],i));
+        else{
+          const empty=el('button','+ Add move','empty-move');
+          empty.type='button';
+          empty.dataset.slot=i;
+          empty.onclick=()=>{
+            if(selected)swap(selected,i);
+            else detail.textContent='Select a remembered move or teach a TM first.';
+          };
+          slots.append(empty);
+        }
       }
       for (const id of Object.keys(mon.moveBook)) {
         if (CombatData.MOVES[id] && !active.some(m=>m.id===id)) library.append(tile({id,pp:mon.moveBook[id]}));
       }
-      title.hidden=library.hidden=!library.childElementCount;
+      if(!library.childElementCount)library.append(el('small','Drag a battle move here to put it away.'));
+      refreshRemove();
       undoButton.hidden=!undo;
       if (text) detail.textContent=text;
+      machines.replaceChildren(el('strong','Technical Machines'));
+      const rank=t=>Object.hasOwn(mon.moveBook,t.move)?1:P.Training.canLearn(mon,t.id)?0:2;
+      for(const tm of [...P.Training.machines].sort((a,b)=>rank(a)-rank(b))){
+        if(!(state.bag[tm.id]>0))continue;
+        const m=CombatData.MOVES[tm.move],known=Object.hasOwn(mon.moveBook,tm.move);
+        const label=known?'Learned':P.Training.canLearn(mon,tm.id)?'Teach':'Incompatible';
+        const btn=el('button',''),img=el('img','');
+        img.src=tm.icon;img.alt='';
+        btn.type='button';btn.dataset.tm=tm.id;btn.disabled=label!=='Teach';
+        btn.append(img,el('span',tm.code+' · '+m.name),el('strong',label));
+        btn.onclick=()=>{
+          if(!canEdit()||!P.Training.teach(state,mon,tm.id))return;
+          P.Storage.save(state);
+          undo=selected=null;
+          const full=!active.some(a=>a.id===tm.move);
+          update(m.name+' learned.'+(full?' Choose a battle move to replace.':' Added to battle moves.'));
+          if(full){
+            selected=tm.move;
+            library.querySelector('[data-move="'+selected+'"]').setAttribute('aria-pressed','true');
+          }
+          bar.scrollIntoView({block:'nearest'});
+        };
+        machines.append(btn);
+      }
+      if(machines.childElementCount===1)machines.append(el('small','Earn reusable TMs from Gym Leaders and sidequests.'));
     }
     function swap(id,i) {
-      const old=active[i]?.id;
-      if (!old || old===id || !saveMove(id,i)) return;
+      if (!id||!canEdit())return;
+      const snapshot={moves:active.map(m=>({...m})),manual:mon.manualMoves};
+      if(i===-1){
+        if(!P.Combat.benchMove(mon,id)){
+          if(active.length===1)detail.textContent='Keep at least one battle move.';
+          return;
+        }
+      }else if(!P.Combat.swapMove(mon,id,i))return;
+      P.Storage.save(state);
       selected=null;
-      undo={id:old,i};
-      update(CombatData.MOVES[id].name+' is in slot '+(i+1)+'.');
+      undo=snapshot;
+      update(CombatData.MOVES[id].name+(i===-1?' put away.':' is in slot '+(active.findIndex(m=>m.id===id)+1)+'.'));
     }
     undoButton.onclick=()=>{
-      if (!undo || !saveMove(undo.id,undo.i)) return;
+      if (!undo || !canEdit()) return;
+      active.splice(0,active.length,...undo.moves);
+      mon.manualMoves=undo.manual;
+      P.Storage.save(state);
       selected=undo=null;
       update('Previous moves restored.');
     };
     function select(btn) {
       const id=btn.dataset.move;
       if (selected && selected!==id && btn.hasAttribute('data-slot')) return swap(selected,+btn.dataset.slot);
+      const previous=active.findIndex(a=>a.id===selected);
+      if(previous>=0&&!btn.hasAttribute('data-slot'))return swap(id,previous);
       const m=CombatData.MOVES[id];
       selected=selected===id ? null : id;
       for(const b of panel.querySelectorAll('[data-move]')) b.setAttribute('aria-pressed',String(b.dataset.move===selected));
+      refreshRemove();
       detail.replaceChildren(m.name+' · ',P.TypeIcons.icon(m.type),' · '+(m.power ? 'Power '+m.power : 'Status')+' · Accuracy '+(m.acc ? m.acc+'%' : '—')+(selected ? ' · Choose a slot.' : ''));
     }
     function tile(slot,i) {
@@ -82,7 +140,7 @@
         drag.ghost.style.transform='translate('+e.clientX+'px,'+e.clientY+'px) translate(-50%,-125%)';
         drag.target?.classList.remove('drop-move');
         const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-slot]');
-        drag.target=slots.contains(target || null) ? target : null;
+        drag.target=target&&panel.contains(target)&&(i!==undefined||target.dataset.slot!=='-1') ? target : null;
         drag.target?.classList.add('drop-move');
       };
       b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>{

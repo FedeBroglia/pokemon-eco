@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<base href="../../">
+<title>Partner Playground · Pokémon Eco Playtest</title>
+<link rel="stylesheet" href="styles/playground.css?v=fieldplay7">
+<script src="js/data/pmd_anims_bundle.js"></script>
+<script src="js/data/regions.js"></script>
+<script src="js/engine/pmdSprites.js?v=fieldplay6"></script>
+<script src="assets/playground/preview.js"></script>
+<script src="js/engine/partnerPlay.js?v=fieldplay8"></script>
+  <script src="js/ui/playground.js?v=fieldplay8"></script>
+</head>
+<body class="pg-preview">
+<script>
+  const partners=[[258,'Mudkip'],[1,'Bulbasaur'],[133,'Eevee'],[25,'Pikachu'],[155,'Cyndaquil'],[278,'Wingull']]
+    .map(([speciesId,name])=>({speciesId,name,hp:20}));
+  const treats=[['razz_berry','Razz Berry'],['nanab_berry','Nanab Berry'],['pinap_berry','Pinap Berry'],['poffin','Poffin']];
+  let n=0;
+  function practice(){
+    const mon=partners[n],bag=Object.fromEntries(treats.map(([id])=>[id,3]));
+    let berries=3;
+    const audio=new Audio('assets/cries/legacy/'+mon.speciesId+'.ogg');audio.volume=.2;
+    PokeEco.Playground.open({mon,name:mon.name,preview:true,blooms:4,
+      toys:[{name:'Forked Branch',icon:'assets/playground/forked_branch.svg'},
+        {name:'Polished Stone',icon:'assets/playground/polished_stone.svg'}],
+      cry(pitch){audio.preservesPitch=false;audio.playbackRate=pitch;audio.currentTime=0;audio.play().catch(()=>{})},
+      close(){n=(n+1)%partners.length;practice()},save(){},
+      remaining:()=>berries+' berries and '+bag.poffin+' Poffins left · Practice only',
+      feed(id){if(!bag[id]||id!=='poffin'&&!berries)return false;if(id!=='poffin')berries--;bag[id]--;return true},
+      food:()=>treats.map(([id,label])=>({id,label,qty:bag[id],available:bag[id]>0&&(id==='poffin'||berries>0),
+        icon:'assets/items/'+(id==='poffin'?'poffin_case':id)+'.png'}))
+    });
+  }
+  practice();
+</script>
+</body></html>

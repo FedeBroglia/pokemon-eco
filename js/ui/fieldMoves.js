@@ -61,7 +61,7 @@
     return result;
   }
 
-  function create(camera) {
+  function create(camera,cutIn) {
     const $ = id => document.getElementById(id);
     const overlay = $('field-move'), target = $('move-target'), object = $('move-object');
     const partner = $('move-partner'), meter = $('move-meter'), drop = $('move-drop');
@@ -86,7 +86,7 @@
     function begin(asset, mon, biome, commit) {
       if (current || camera.active) return;
       const move = moves[asset.kind];
-      current = {asset,move,commit,hits:0,focus:document.activeElement};
+      current = {asset,move,mon,commit,hits:0,focus:document.activeElement};
       overlay.dataset.kind = asset.kind;
       back.disabled = target.disabled = false;
       drop.hidden = true;
@@ -147,6 +147,13 @@
           object.append(bit);
         }
       }
+      tip.textContent=s.move.label+'!';
+      function present(){
+        if(current!==s)return;
+        object.querySelector('.breaking-frames')?.remove();
+        if(cutIn)cutIn(s.move.key,s.move.label,reveal,s.mon);
+        else reveal();
+      }
       const enc = result.encounter;
       const falling=enc && result.capture && s.move.key==='headbutt' && !reduced();
       if(falling){
@@ -157,7 +164,7 @@
         timer=setTimeout(function land(){
           if(current!==s)return;
           if(!warm.complete && performance.now()-start<900){timer=setTimeout(land,40);return;}
-          reveal();
+          present();
         },300);
         return;
       }
@@ -180,7 +187,7 @@
         tip.textContent=enc?'A wild '+enc.species.name+' appeared!':(result.text||'Nothing here this time.');
         timer=setTimeout(close,1250);
       }
-      timer=setTimeout(reveal,reduced()?0:460);
+      timer=setTimeout(present,reduced()?0:580);
 
     }
     target.addEventListener('pointerdown', e => {

@@ -10,15 +10,86 @@ test('Stripe sighting persists before Sabrina and the scope is a single claim',(
  assert(E.computeSpawnTable(env).rows.some(r=>r.species.id===352));
  s.sawStripe=true;s.journey.count=5;assert(!M.checkStripe(s));
  s.journey.count=6;assert(M.checkStripe(s));assert(!M.checkStripe(s));
- for(let i=0;i<3;i++)M.recordEvent(s,'catch',{types:['Normal']});
- assert(L.ready(s).some(r=>r.id===M.stripeStudy));assert(L.claim(s,M.stripeStudy));
- assert(!L.claim(s,M.stripeStudy));assert.equal(s.bag.devon_scope,1);assert(!M.checkStripe(s));
+ const m=s.missions.active.find(m=>m.id===M.stripeStudy);
+ assert(!L.claim(s,m.id,2));assert(L.claim(s,m.id,0));assert(!L.claim(s,m.id,0));
+ M.recordEvent(s,'catch',{speciesId:16,types:['Normal']});
+ const saved=JSON.parse(JSON.stringify(s));
+ M.recordEvent(saved,'catch',{speciesId:16,types:['Normal']});
+ assert.equal(saved.missions.active[0].progress.samples,1);
+ for(const id of [16,16,19,20,21,39,52])M.recordEvent(s,'catch',{speciesId:id,types:['Normal']});
+ assert.equal(m.progress.samples,6);assert(L.claim(s,m.id,1));
+ for(const id of [1,2,3,43])M.recordEvent(s,'catch',{speciesId:id,types:['Grass']});
+ assert(L.claim(s,m.id,2));
+ M.recordWildCatch(s,{battled:true},D.SPECIES_BY_ID[19],env,false);
+ assert(!m.progress.movement);
+ for(let n=0;n<5;n++)M.recordWildCatch(s,{},D.SPECIES_BY_ID[19],env,false);
+ assert(L.ready(s).some(r=>r.id===M.stripeStudy+'_3'));assert(L.claim(s,m.id,3));
+ assert(!L.claim(s,m.id,3));assert.equal(s.bag.devon_scope,1);assert(!M.checkStripe(s));
+});
+test('Older Scope completions stay ready to claim',()=>{
+ const s=S.createDefaultSave();s.started=true;
+ const m=M.startMission(s,M.stripeStudy);delete m.stage;m.progress={stripe:1,samples:3};
+ assert(M.isMissionComplete(m));assert(L.claim(s,m.id,3));assert.equal(s.bag.devon_scope,1);
+});
+test('Sleep study arrives once after two minutes, without touching Snorlax',()=>{
+ const s=S.createDefaultSave();s.started=true;s.journey={count:2,seconds:400};
+ assert(!M.checkSleep(s));s.journey={count:3,seconds:119};assert(!M.checkSleep(s));
+ s.journey.seconds++;assert(M.checkSleep(s));assert(!M.checkSleep(s));
+ assert(s.missions.active.some(m=>m.id===M.sleepStudy));
+ assert(s.pokenavInbox.some(m=>m.id==='oak_sleep_study'&&m.body.includes('bridge')));
+ assert(M.checkSleep({...s,missions:{active:[],completed:[]},bag:{poke_flute:1}})===false);
+ assert(E.computeSpawnTable({...env,biome:'park',osmTags:['bridge']}).rows.some(r=>r.species.id===143&&r.percent>0));
+});
+test('Enraged odds and aquatic visitors',()=>{
+ const s={bag:{old_rod:1}},e={speciesId:19};
+ assert(F.enragedRoll(s,e,10,()=>.00499));assert(!F.enragedRoll(s,e,10,()=>.005));
+ const pool=(tempC,shore=true,weather='clear')=>F.trainerPool({...env,tempC,weather},[],shore,true);
+ assert.equal(pool(1).swimmer,pool(40).swimmer);
+ assert(pool(10,true,'windy').sailor>pool(10).sailor);assert.equal(pool(10,false).sailor,0);
+});
+test('Ancient observations require live specimens and single claims, never transfers',()=>{
+ const s=S.createDefaultSave(),J=PokeEco.FieldJobs;s.started=true;
+ s.box=[{speciesId:139},{speciesId:141},{speciesId:346},{speciesId:348}];s.party=[];
+ assert(!J.showAncient(s,139));s.fieldJobHistory={fossil_maniac:[{id:'fossil_maniac_20'}]};
+ assert(!J.showAncient(s,142));let i=0;
+ for(const m of s.box){
+   assert(J.showAncient(s,m.speciesId));assert(!J.showAncient(s,m.speciesId));
+   assert(L.claim(s,'ancient_notes',i));assert(!L.claim(s,'ancient_notes',i++));
+ }
+ assert.equal(s.box.length,4);assert.equal(s.bag.rare_candy,8);assert(!J.fossilStudy(s));
+});
+test('Smeargle accepts either direction with GPS drift, a gap, or a backtrack and waits before arrival',()=>{
+ const at=m=>[0,m/111320],paths=[{points:[at(0),at(205)]},{points:[at(404),at(205)]}];
+ const path=F.paintRoute(paths,at(183),()=>true);
+ assert(path);
+ assert(!F.paintRoute([{points:[at(0),at(205)]},{points:[at(404),at(225)]}],at(183),()=>true));
+ assert(!F.paintRoute([{points:[at(0),at(180)]}],at(0),()=>true));
+ for(const forward of [true,false]){
+   const walk=forward?path:[...path].reverse(),s={paint:path};
+   let finish;
+   for(let i=0;i<walk.length;i+=3){
+     if(i===18||i===21)continue;
+     if(i===15)F.followPaint(s,walk[6]);
+     finish=F.followPaint(s,[14/111320,walk[i][1]]);
+     if(finish){
+       assert.equal(finish,walk.at(-1));
+       assert(i<walk.length-2);
+       assert(PokeEco.WorldApi.haversineMeters(...finish,...walk[i])<=45);
+       break;
+     }
+   }
+   assert(finish);assert(s.paintDone);assert(!F.followPaint(s,walk.at(-1)));
+ }
+ const skip={paint:path};
+ for(let i=0;i<80;i++)assert(!F.followPaint(skip,i%2?path[0]:path.at(-1)));
+ assert(!skip.paintDone);
 });
 test('Paint route needs a single connected dry path and never enters the ordinary draw',()=>{
- const origin=[0,0],paths=[{points:[origin,[0,.00032],[0,.00065]]}];
+ const origin=[0,0],paths=[{points:[origin,[0,.00032],[0,.0038]]}];
  assert(!F.paintRoute(paths,origin,()=>null));
  assert(!F.paintRoute(paths,origin,(lat,lon)=>lon<.00025||lon>.00043));
- assert(F.paintRoute(paths,origin,()=>true).length>=12);
+ const route=F.paintRoute(paths,origin,()=>true);
+ assert(PokeEco.WorldApi.haversineMeters(...route[0],...route.at(-1))>310);
  assert(!F.paintRoute(paths.map(p=>({points:p.points.slice(0,2)})),origin,()=>true));
  assert(F.blockedInWild(235));assert.equal(E.createSpecialEncounter(235,env,'paint','paint').fieldSource,'paint');
 });
@@ -116,3 +187,49 @@ test('All battle moves resolve against all 151 ability names without invalid HP'
    assert([p,f].every(u=>Number.isInteger(u.mon.hp)&&u.mon.hp>=0&&u.mon.hp<=u.mon.maxHp),ability+' '+id);
  }
 }));
+
+test('Paint decorates the mapped route without changing its points or drifting between frames',()=>{
+ require('../js/ui/paintTrail');
+ const images=new Map(),layers=[];
+ const map={addSource(){},hasImage:id=>images.has(id),addImage:(id,stamp)=>images.set(id,stamp),addLayer:l=>layers.push(l)};
+ const {install,features}=PokeEco.PaintTrail;
+ install(map);
+ assert.equal(images.size,2);
+ for(const {width,height,data} of images.values()){
+   assert.equal(data.length,width*height*4);
+   assert(data.includes(0)&&data.includes(255));
+ }
+ const path=[[35,10],[35.00001,10],[35.00002,10.00001],[35.00003,10.00001]];
+ const updates=[],source={setData:data=>updates.push(data)};
+ map.getSource=()=>source;
+ PokeEco.PaintTrail.sync(map,{paint:path});
+ PokeEco.PaintTrail.sync(map,{paint:path});
+ PokeEco.PaintTrail.sync(map);
+ assert.equal(updates.length,2);assert(!updates[1].features.length);
+ const marks=features(path);
+ assert.deepEqual(features(path),marks);
+ assert.deepEqual(marks.filter(m=>m.properties.kind==='paint').map(m=>m.geometry.coordinates),
+  path.slice(1).map((_,i)=>path.slice(i,i+2).map(([lat,lon])=>[lon,lat])));
+ const daubs=marks.filter(m=>m.properties.kind==='daub');
+ assert(daubs.length&&daubs.every(m=>images.has(m.properties.brush)&&Number.isFinite(m.properties.angle)));
+ assert.equal(layers.at(-1).id,'eco-paint-flecks');
+});
+
+test('Smeargle trails require both reports after Blaine and honor completed saves',()=>{
+ const s=S.createDefaultSave();s.started=true;PokeEco.Opening.attach(s,true);s.opening.stage='free';
+ s.journey.count=6;s.journey.seconds=900;assert(!M.checkPaint(s));assert(!M.paintUnlocked(s));
+ s.journey.count=7;s.journey.seconds=119;assert(!M.checkPaint(s));
+ s.journey.seconds++;assert(M.checkPaint(s));assert(!M.checkPaint(s));
+ for(const id of [1,1,10,13,19])M.recordWildCatch(s,{},D.SPECIES_BY_ID[id],env,false);
+ assert(!L.claim(s,M.paintStudy,0));
+ M.recordWildCatch(s,{},D.SPECIES_BY_ID[43],env,false);
+ assert(L.claim(s,M.paintStudy,0));
+ const saved=JSON.parse(JSON.stringify(s));
+ for(let i=0;i<5;i++)M.recordWildCatch(saved,{battled:i===0},D.SPECIES_BY_ID[19],env,false);
+ assert(!L.claim(saved,M.paintStudy,1));
+ M.recordWildCatch(saved,{},D.SPECIES_BY_ID[19],env,false);
+ assert(!M.paintUnlocked(saved));assert(L.claim(saved,M.paintStudy,1));
+ assert(M.paintUnlocked(saved));assert(!M.checkPaint(saved));assert(!L.claim(saved,M.paintStudy,1));
+ const late=S.createDefaultSave();late.started=true;late.journey={count:8,seconds:0};
+ assert(M.checkPaint(late));
+});

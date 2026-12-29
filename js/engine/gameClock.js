@@ -63,6 +63,9 @@
       if(control.parentElement!==owner)owner.append(shade,control);
       if(control.showPopover && !control.matches(':popover-open'))control.showPopover();
     }
+    // Dynamic modal scenes mount after setup. Move the real pause controls
+    // into the top layer on open, and return them before removing the scene.
+    clock.placeControl=place;
     for(const dlg of document.querySelectorAll('dialog'))new MutationObserver(place).observe(dlg,{attributes:true,attributeFilter:['open']});
     place();
     const toggle=()=>{

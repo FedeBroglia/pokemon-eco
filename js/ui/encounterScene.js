@@ -3,7 +3,7 @@
 (function (P) {
   'use strict';
   const {setTimeout,clearTimeout,requestAnimationFrame,cancelAnimationFrame,performance}=window.PokeEco?.clock || window;
-  const overlayIds = ['fr-building','eco-explored-fill','eco-radius-line','eco-trail-line','eco-footsteps','eco-flash-grad'];
+  const overlayIds = ['fr-building','eco-explored-fill','eco-radius-line','eco-trail-line','eco-footsteps','eco-flash-grad','eco-paint','eco-paint-rim','eco-paint-flecks'];
   const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function terrainAt(map, point, biome) {
@@ -78,7 +78,9 @@
     let current = null;
     function mask(s) {
       const map = s.map;
+      if(s.action?.id==='playground')return;
       for (const id of overlayIds) {
+        if (s.paint && id.startsWith('eco-paint'))continue;
         if (!map.getLayer(id)) continue;
         const old = map.getLayoutProperty(id,'visibility');
         s.undo.push(() => map.setLayoutProperty(id,'visibility',old ?? 'visible'));
@@ -92,6 +94,7 @@
     // Keep the opponent pinned to the shadow. Each slow arc eases to rest
     // before the next one, without changing the screen-space throw targets.
     function scheduleArc(s, delay) {
+      if(s.action?.id==='playground')return;
       clearTimeout(s.arc);
       if ((s.fishing && !s.projectLine) || reduced() || document.hidden || s.focus || s.leaving) return;
       s.arc = setTimeout(() => {
@@ -214,6 +217,14 @@
     return innerWidth>innerHeight ? 68 : Math.max(68,Math.min(126,Math.round(390-height*.46)));
   }
     function frame(s, duration, drift = false) {
+      // Keep the ground steady so a tap always lands where the player aimed.
+      if (s.action?.id === 'playground') {
+        s.map.easeTo({center:s.point,zoom:Math.min(s.map.getMaxZoom(),Math.max(20.05,s.home.zoom+1.9)),
+          bearing:s.home.bearing,pitch:Math.min(77,s.map.getMaxPitch?.()??85),
+          padding:{top:Math.round(field.clientHeight*.14),bottom:0,left:0,right:0},
+          duration:reduced()?0:duration});
+        return;
+      }
       if(s.fishing && s.projectLine) return fishingFrame(s,duration,drift);
       const {map, battle} = s;
       if(s.tufts){
@@ -292,7 +303,7 @@
       if (current !== s) return;
       clearTimeout(s.exit);
       clearTimeout(s.arc);
-      if (s.leaving && !s.tufts && !reduced() && !document.hidden) {
+      if (s.leaving && s.action?.id!=='playground' && !s.tufts && !reduced() && !document.hidden) {
         field.classList.add('enc-restored');
         s.fade = setTimeout(() => field.classList.remove('enc-restored'),300);
       }
@@ -323,7 +334,7 @@
       const point = getReturnPoint() || s.home.center;
       const far = Array.isArray(point) && P.WorldApi.haversineMeters(s.point[1],s.point[0],point[1],point[0]) > 250;
       const duration = reduced() || document.hidden || far ? 0 : 610;
-      if (duration && !s.fishing && !s.tufts) field.classList.add('enc-returning');
+      if (duration && !s.fishing && !s.tufts && !['wake-scene','playground'].includes(s.action?.id)) field.classList.add('enc-returning');
       s.map.once('moveend',s.done);
       s.exit = setTimeout(s.done,duration+160);
       s.map.easeTo({...s.home,center:point,duration});
@@ -378,6 +389,44 @@
     observer.observe(ball,{attributes:true,attributeFilter:['hidden']});
     observer.observe(stage,{attributes:true,attributeFilter:['class']});
 
+    function endObservation(s){
+      if(!s.observing)return;
+      s.observing=false;
+      document.body.classList.remove('field-observing');
+      s.marker?.classList.remove('field-object-copy');
+      field.querySelectorAll('.field-occluder').forEach(el=>el.classList.remove('field-occluder'));
+    }
+    // Small, screen-space exclusion zones. No extra map layers or spawn rolls.
+    function clearView(){
+      const s=current;
+      if(!s?.observing||s.leaving)return;
+      const ids=s.tufts?[]:s.fishing?['cast-ring','fishing-float','fishing-alert']:['move-target','move-ring','move-partner','move-drop'];
+      const rects=ids.map(id=>document.getElementById(id)?.getBoundingClientRect()).filter(b=>b?.width&&b.height);
+      const viewport=field.getBoundingClientRect();
+      if(s.tufts){
+        // Recalculate the whole patch only when the nest camera moves.
+        if(!s.patchBounds){
+          const parts=s.tufts.map(({marker})=>marker.getElement().firstElementChild.getBoundingClientRect());
+          s.patchBounds={left:Math.min(...parts.map(b=>b.left)),right:Math.max(...parts.map(b=>b.right)),
+            top:Math.min(...parts.map(b=>b.top)),bottom:Math.max(...parts.map(b=>b.bottom))};
+        }
+        rects.push(s.patchBounds);
+      }
+      if(s.fishing){
+        const point=s.map.project(s.point);
+        const x=viewport.left+point.x,y=viewport.top+point.y;
+        const a=s.angler&&s.map.project(s.angler.getLngLat());
+        const ax=viewport.left+(a?.x??point.x),ay=viewport.top+(a?.y??point.y);
+        rects.push({left:Math.min(x,ax)-46,right:Math.max(x,ax)+46,top:Math.min(y-70,ay-120),bottom:Math.max(y+32,ay+15)});
+      }
+      return (el,pt,ratio)=>{
+        if(el===s.marker||el.classList.contains('fishing-angler')||el.classList.contains('nest-focus'))return;
+        const cx=pt.x+viewport.left,cy=pt.y+viewport.top;
+        const width=ratio*43,height=ratio*(el.querySelector('.is-overhead-flyer')?230:125);
+        const blocked=rects.some(b=>cx+width>b.left-12&&cx-width<b.right+12&&cy>b.top-12&&cy-height<b.bottom+12);
+        el.classList.toggle('field-occluder',blocked);
+      };
+    }
     function enter(target, biome, battle = false, fishing = false, action = null) {
       const overlay = action || (fishing ? fishingBox : box);
       const map = getMap();
@@ -389,6 +438,7 @@
           current.point[0] === target.lon && current.point[1] === target.lat) {
         current.detach?.();
         clearTimeout(current.arc);
+        endObservation(current);
         current.fishing = false;
         current.overlay = box;
         current.marker = null;
@@ -408,7 +458,7 @@
       map.stop();
       const home = {center:map.getCenter(),zoom:map.getZoom(),pitch:map.getPitch(),
         bearing:map.getBearing(),padding:map.getPadding()};
-      const s = current = {map,point,home,battle,action,overlay,fishing,focus:false,pinned:false,maxZoom:map.getMaxZoom(),undo:[],marker:target.marker?.getElement()};
+      const s = current = {map,point,home,battle,action,overlay,fishing,paint:!!target.paint||target.encounter?.speciesId===235,focus:false,pinned:false,maxZoom:map.getMaxZoom(),undo:[],marker:target.marker?.getElement()};
       s.done = () => restore(s);
       s.pinBall = () => pinBall(s);
       s.resize = () => { if (current === s && !s.leaving) frame(s,0); };
@@ -421,6 +471,7 @@
           s.tufts=target.tufts;
           const elements=s.tufts.map(({marker})=>marker.getElement());
           const resizeTufts=()=>{
+            s.patchBounds=null;
             for(const {marker,lon,lat} of s.tufts)P.NestScene.sizeTuft(map,marker.getElement(),lon,lat);
           };
           for(const el of elements)el.classList.add('nest-focus');
@@ -447,7 +498,17 @@
         map.on('resize',s.resize);
         window.PokeEco.notices?.pump();
         document.body.classList.add('field-encounter');
-        if (!reduced() && !fishing && !s.tufts) {
+        if(fishing||s.tufts||action?.id==='field-move'){
+          s.observing=true;
+          document.body.classList.add('field-observing');
+          if(!fishing)s.marker?.classList.add('field-object-copy');
+          s.undo.push(()=>endObservation(s));
+        }
+        if(action?.id==='playground'){
+          document.body.classList.add('field-playing');
+          s.undo.push(()=>document.body.classList.remove('field-playing'));
+        }
+        if (!reduced() && !fishing && !s.tufts && !['scope-view','wake-scene','playground'].includes(action?.id)) {
           const types=target.encounter?.species?.types || [];
           const water=types.includes('Water');
           const accent = !['water','pond'].includes(name) && water ? (biome==='freshwater'?'pond':'water') :
@@ -485,7 +546,8 @@
       }
       requestAnimationFrame(check);
     }
-    return {enter,closeUp,whenFramed,
+    return {enter,closeUp,whenFramed,clearView,
+      get observing(){return !!current?.observing&&!current.leaving;},
       cast(){
         const s=current;
         if(!s?.fishing||!s.projectLine)return;
@@ -507,6 +569,7 @@
       handoff(fromTree=false){
         const s=current;
         if(!s?.action||s.leaving)return false;
+        endObservation(s);
         const fieldUI=s.action;
         const tree=fromTree && fieldUI.querySelector('#move-object')?.getBoundingClientRect();
         s.action=null;s.overlay=box;s.battle=false;s.handoffPending=true;

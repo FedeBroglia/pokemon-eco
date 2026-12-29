@@ -105,6 +105,12 @@
 
   // Curated, Balanced FireRed Move Pool (4 Clean Categories: Damage, Status, Stat Boost/Drop, Heal/Drain)
   const MOVES = {
+    rock_tomb:{id:'rock_tomb',name:'Rock Tomb',type:'Rock',cat:'physical',power:60,acc:95,pp:15},
+    water_pulse:{id:'water_pulse',name:'Water Pulse',type:'Water',cat:'special',power:60,acc:100,pp:20},
+    shock_wave:{id:'shock_wave',name:'Shock Wave',type:'Electric',cat:'special',power:60,acc:null,pp:20},
+    giga_drain:{id:'giga_drain',name:'Giga Drain',type:'Grass',cat:'special',power:75,acc:100,pp:10,drainPct:50},
+    toxic:{id:'toxic',name:'Toxic',type:'Poison',cat:'status',power:0,acc:90,pp:10,status:'PSN'},
+    calm_mind:{id:'calm_mind',name:'Calm Mind',type:'Psychic',cat:'status',power:0,acc:100,pp:20,statChange:{target:'self',stat:'spa',delta:1}},
     fury_swipes:{id:'fury_swipes',name:'Fury Swipes',type:'Normal',cat:'physical',power:18,acc:80,pp:15,multi:true},
     heavy_slam:{id:'heavy_slam',name:'Heavy Slam',type:'Steel',cat:'physical',power:40,acc:100,pp:10},
     reflect:{id:'reflect',name:'Reflect',type:'Psychic',cat:'status',power:0,acc:100,pp:20},

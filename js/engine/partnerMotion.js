@@ -18,7 +18,11 @@
       following = true;
       heading = Math.atan2(-x, -y);
     } else {
-      let dx = -x, dy = -y, speed = gap > 24 ? 5.4 : 2.6, stop = restAt;
+      // Walk at 1.5× the previous pace, slow for the last five metres
+      // and build into a run as the trainer pulls further ahead.
+      let dx = -x, dy = -y, stop = restAt;
+      let speed = 3.9 + 4.2 * Math.min(1, Math.max(0, (gap-21)/9));
+      if (gap < restAt+5) speed *= .5 + .5*Math.max(0,(gap-restAt)/5);
       if (task) {
         following = false;
         dx = (task.lon - partner.lon) * lonScale;

@@ -22,13 +22,28 @@ const {MissionLog:L,Opening:O,Kanto:K}=PokeEco;
 function player(){
   const s=trainer();O.attach(s);L.migrate(s);return s;
 }
-test('Survey records three readings, gives one timed lead, then tracks Castform separately',()=>{
+test('Survey counts three changes, gives one timed lead, then tracks Castform separately',()=>{
   const s=player(),env={weather:'rain',tempC:18};
   Object.assign(s.journey,{count:1,serial:1,sideClock:300});
   const now=Date.now();
   assert(M.sampleWeather(s,env,now));
-  assert(!M.sampleWeather(s,env,now+59999));
-  for(let i=1;i<=3;i++)assert(M.sampleWeather(s,env,now+i*60000));
+  const m=s.missions.active.find(m=>m.id===M.climateSurvey);
+  const sky=(weather,minutes,extra)=>M.sampleWeather(s,{weather,...extra},now+60000*minutes);
+  assert.equal(m.progress.samples,0);
+  assert(!sky('clear',.99));
+  assert(!sky('rain',1,{tempC:31}));
+  assert(!sky('rain',5));
+  assert(!sky('partly_cloudy',6,{weatherSource:'Offline Fallback (no connection)'}));
+  assert(!sky('clear',7,{sourceMode:'Manual Override'}));
+  M.recordEvent(s,'weather_sample',{amount:3});
+  assert.equal(m.progress.samples,0);
+  assert(sky('partly_cloudy',8));
+  assert(!sky('clear',8));
+  assert(!sky('partly_cloudy',9));
+  assert(sky('clear',10));
+  assert(!L.claim(s,M.climateSurvey));
+  assert(sky('rain',11));
+  assert.equal(m.progress.samples,3);
   assert(L.ready(s).some(m=>m.id===M.climateSurvey));
   assert(L.claim(s,M.climateSurvey));
   assert(s.castformUntil>=now+600000&&s.castformUntil<=Date.now()+600000);
@@ -94,11 +109,12 @@ test('All League exercises and battle receipts progress without opening a conver
   const s=player();
   for(let i=0;i<60;i++)J.tick(s,2,()=>.999);
   flush(s);
-  J.record(s,'wild');claimLeague(s);
+  J.record(s,'wild');J.record(s,'walk',{amount:1000});claimLeague(s);
   for(const [i,gym] of K.gyms.entries()){
     if(i){
       assert(J.chooseRoute(s,J.view(s).key,'primary'));
       for(const t of gym.road.goals){
+        if(t.type==='walk'){J.record(s,'walk',{amount:t.count});continue}
         for(let n=0;n<t.count;n++)J.record(s,t.type,{id:n});
       }
       claimLeague(s);
@@ -344,5 +360,24 @@ test('Every Gym introduces its specialty and both trainees have supplied nine-fr
         assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[144,32],sheet);
       }
     }
+  }
+});
+
+test('Existing unclaimed weather surveys discard repeated snapshots and survive reloading',()=>{
+  for(const [history,changes] of [[['partly_cloudy','partly_cloudy','partly_cloudy'],0],
+    [['rain','rain','clear'],1],[['rain','clear','rain'],2]]){
+    const s=player();
+    s.journey.count=1;
+    const m=M.startMission(s,M.climateSurvey);
+    m.readings=history.map((weather,i)=>({weather,temp:31,at:100000+i*60000}));
+    m.progress.samples=3;
+    L.migrate(s);
+    assert.equal(m.progress.samples,changes);
+    assert(!L.claim(s,m.id));
+    const saved=JSON.parse(JSON.stringify(s));
+    L.migrate(saved);
+    assert(!M.sampleWeather(saved,{weather:history.at(-1)},300000));
+    assert(M.sampleWeather(saved,{weather:'snow'},300000));
+    assert.equal(saved.missions.active.find(x=>x.id===m.id).progress.samples,changes+1);
   }
 });

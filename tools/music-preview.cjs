@@ -7,7 +7,7 @@ const port = 5178;
 const host = '127.0.0.1';
 const mime = { html:'text/html', js:'text/javascript', css:'text/css', json:'application/json',
   webmanifest:'application/manifest+json', png:'image/png', gif:'image/gif', svg:'image/svg+xml',
-  mp3:'audio/mpeg', wav:'audio/wav', ogg:'audio/ogg', webp:'image/webp', woff2:'font/woff2' };
+  mp3:'audio/mpeg', flac:'audio/flac', wav:'audio/wav', ogg:'audio/ogg', webp:'image/webp', woff2:'font/woff2' };
 http.createServer((req, res) => {
   const reject = status => { res.writeHead(status); res.end(); };
   if (req.headers.host !== host + ':' + port || !['GET','HEAD'].includes(req.method)) return reject(403);

@@ -48,9 +48,9 @@
    * @param {number} meters - Walked distance in meters
    * @param {'live_gps'|'idle_hike'|'idle_autocatch'|'health_connect'|'joystick'} source
    */
-  function recordDistanceWalked(state, meters, source) {
+  function recordDistanceWalked(state, meters, source, speedMs) {
     const distM = Number(meters);
-    if (!state || !distM || distM <= 0 || isNaN(distM)) {
+    if (!state || !distM || distM <= 0 || !Number.isFinite(distM)) {
       return { addedMeters: 0, eggMinutesReduced: 0 };
     }
     const d = ensureDistanceState(state);
@@ -75,6 +75,17 @@
         }
         egg.bonusMinutesReduced = (egg.bonusMinutesReduced || 0) + eggMinutesReduced;
       });
+    }
+
+    // Trail distances already passed the checkpoint speed and drift filters.
+    // Count only once, at settlement. Estimated idle loops are not GPS walks.
+    const live=['live_gps','joystick'].includes(source) && !state.activeIdleSession?.trailId &&
+      Number.isFinite(speedMs) && speedMs>=0 && speedMs<4.17;
+    const hike=state.activeIdleSession?.walk;
+    if(live)PokeEco.Journey?.record(state,'walk',{amount:distM});
+    if(source==='idle_trail_hike'&&hike?.phase==='pending'&&hike.id&&d.lastLeagueTrail!==hike.id){
+      d.lastLeagueTrail=hike.id;
+      PokeEco.Journey?.record(state,'walk',{amount:Math.min(distM,hike.meters)});
     }
 
     const payload = {

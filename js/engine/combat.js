@@ -90,7 +90,8 @@
       }
       // The active slots are authoritative for spent PP. Store benched moves separately.
       for (const slot of prior) if (CData.MOVES[slot.id]) book[slot.id]=slot.pp;
-      const chosen = [...new Set([...prior,...available].map(m=>m.id).filter(id=>CData.MOVES[id]))].slice(0,4);
+      const candidates=mon.manualMoves&&mon.moves?.length?prior:[...prior,...available];
+      const chosen = [...new Set(candidates.map(m=>m.id).filter(id=>CData.MOVES[id]))].slice(0,4);
       mon.moves = chosen.map(id=>slotFromBook(mon,id));
       mon._movesLevel = mon.level;
       mon._movesSpecies = mon.speciesId;
@@ -105,14 +106,28 @@
 
   function swapMove(mon,id,index) {
     ensureCombatState(mon);
-    if (!Number.isInteger(index) || !mon.moves?.[index] || !Object.hasOwn(mon.moveBook,id) ||
+    if (!Number.isInteger(index) || index<0 || index>=4 || !mon.moves || !Object.hasOwn(mon.moveBook,id) ||
         !PokeEco.CombatData.MOVES[id]) return false;
     const from = mon.moves.findIndex(m=>m.id===id);
+    if(index>=mon.moves.length){
+      if(from>=0)return false;
+      mon.moves.push(slotFromBook(mon,id));
+      return true;
+    }
     if (from===index) return false;
     const old = mon.moves[index];
     mon.moveBook[old.id] = old.pp;
     mon.moves[index] = from < 0 ? slotFromBook(mon,id) : mon.moves[from];
     if (from >= 0) mon.moves[from] = old;
+    return true;
+  }
+
+  function benchMove(mon,id){
+    ensureCombatState(mon);
+    const i=mon.moves.findIndex(m=>m.id===id);
+    if(i<0||mon.moves.length<=1)return false;
+    mon.manualMoves=true;
+    mon.moveBook[id]=mon.moves.splice(i,1)[0].pp;
     return true;
   }
 
@@ -413,7 +428,7 @@
 
     // Self-healing / Self-buff moves never miss
     const isSelfTarget = !!(mv.healPct || (mv.statChange && mv.statChange.target === 'self'));
-    if (!isSelfTarget && mv.id!=='struggle' && Math.random() * 100 > A.accuracy(attacker,defender,mv)) {
+    if (!isSelfTarget && mv.id!=='struggle' && mv.id!=='shock_wave' && Math.random() * 100 > A.accuracy(attacker,defender,mv)) {
       logs.push(attacker.name + '\'s attack missed!');
       fx.miss=true;
       return logs;
@@ -455,11 +470,13 @@
     if (mv.statChange) {
       const tgt = mv.statChange.target === 'self' ? attacker : defender;
       A.change(tgt,mv.statChange.stat,mv.statChange.delta,attacker,logs);
+      if(mv.id==='calm_mind')A.change(tgt,'spd',1,attacker,logs);
       return logs;
     }
     if (mv.cat==='status'&&mv.status){
       if(mv.id==='thunder_wave'&&defender.species.types.includes('Ground')||
         !A.status(defender,mv.status,attacker,logs))logs.push('It had no effect!');
+      else if(mv.id==='toxic')defender.toxicTurn=1;
       return logs;
     }
 
@@ -491,10 +508,14 @@
     const hits=mv.multi?(A.has(attacker,'Skill Link')?5:[2,2,2,3,3,3,4,5][Math.floor(Math.random()*8)]):1;
     let hpLost=0,hitsLanded=0;
     for(let i=0;i<hits&&defender.mon.hp;i++){
-      const loss=Math.min(defender.mon.hp,dmg);
+      let loss=Math.min(defender.mon.hp,dmg);
+      if(loss===defender.mon.hp&&defender.item==='focus_band'&&Math.random()<.1){
+        loss--;logs.push('Focus Band let '+defender.name+' hang on!');
+      }
       defender.mon.hp-=loss;hpLost+=loss;hitsLanded++;
     }
     if(mv.multi){logs.push('Hit '+hitsLanded+' times!');dmg=hpLost;}
+    dmg=hpLost;
     fx.effect=eff;
     fx.critical=isCrit;
     if (isCrit) logs.push('A critical hit!');
@@ -547,7 +568,12 @@
       unit.mon.hp = Math.max(0, unit.mon.hp - dmg);
       logs.push(unit.name + ' was hurt by its burn! (-' + dmg + ' HP)');
     } else if (unit.mon.status === 'PSN') {
-      const dmg = applyPoisonTick(unit.mon);
+      let dmg;
+      if(unit.toxicTurn){
+        dmg=Math.min(unit.mon.hp,Math.max(1,Math.floor(unit.mon.maxHp*unit.toxicTurn/16)));
+        unit.mon.hp-=dmg;
+        unit.toxicTurn=Math.min(15,unit.toxicTurn+1);
+      }else dmg=applyPoisonTick(unit.mon);
       logs.push(unit.name + ' was hurt by poison! (-' + dmg + ' HP)');
     }
     return logs;
@@ -737,7 +763,7 @@
   }
 
   PokeEco.Combat = {
-    finishTurn, swapMove, canUseMedicine, useMedicine, ppRecovery, actionSlots,
+    finishTurn, swapMove, benchMove, canUseMedicine, useMedicine, ppRecovery, actionSlots,
     calcStats: calcStats,
     ensureCombatState: ensureCombatState,
     healPokemonFull: healPokemonFull,

@@ -304,3 +304,39 @@ body.eco-still .new-content{outline-offset:-3px}
 
 .paint-hidden {visibility:hidden!important;pointer-events:none!important}
 #enc-stage.rage-battle #enc-wild-sprite{filter:drop-shadow(0 0 5px #ee182b) drop-shadow(0 0 8px #ff5353aa)}
+
+/* Keep all three capture slots even when a calmed opponent cannot fight. */
+#enc-stage .enc-bottom-bar {grid-template-columns:1fr minmax(0,1.4fr) 1fr}
+#field-effects .calm-countdown {font-variant-numeric:tabular-nums;background:#dcf4df;color:#145035;padding-inline:7px}
+#hm-cutin-banner {position:fixed;z-index:15005;pointer-events:auto}
+#hm-cutin-banner[hidden]{display:none}
+#hm-cutin-text {font-size:clamp(19px,5.5vw,28px);max-width:55vw;overflow-wrap:anywhere}
+#hm-cutin-sprite {animation:hmPartnerSlide 1.65s ease-in-out both}
+@keyframes hmPartnerSlide {
+  0%,10%{translate:65vw 0}
+  32%,76%{translate:0 0}
+  100%{translate:-65vw 0}
+}
+#scope-view {position:fixed;inset:0;z-index:15000;touch-action:none}
+#scope-view>div {position:absolute;left:var(--target-x);top:var(--target-y);translate:-50% -95%;transform-origin:50% 95%}
+#scope-view canvas {position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+@media(prefers-reduced-motion:reduce){
+  #hm-cutin-banner,#hm-cutin-sprite,.hm-cutin-stripes{animation:none}
+}
+
+/* Keep the map camera as the backdrop throughout the Poké Flute sequence. */
+#wake-scene{z-index:15000;padding:0;display:block}
+#wake-scene[hidden],#wake-scene [hidden]{display:none}
+#wake-actor{position:absolute;width:160px;height:200px;left:var(--target-x,50%);top:var(--target-y,55%);translate:-50% -95%;transform-origin:50% 95%;pointer-events:none}
+#wake-actor canvas{image-rendering:pixelated;transform-origin:50% 95%}
+#wake-actor .wild-zzz{right:44px;font-size:12px}
+#wake-actor .flute-note{top:63%;width:12px;height:12px;animation-iteration-count:5}
+#wake-close{position:absolute;right:14px;top:calc(12px + env(safe-area-inset-top));width:42px;height:42px;font-size:30px;line-height:1;border-radius:50%;color:white;background:#254e64;border:2px solid white}
+#wake-hint,#wake-status{position:absolute;bottom:calc(30px + env(safe-area-inset-bottom));left:50%;translate:-50% 0;width:min(92vw,430px);background:#fffbea;color:#163644;font-size:23px;line-height:1.18;text-align:left;border:3px solid #1a5363;border-radius:12px;box-shadow:0 3px 0 #123749;padding:16px 28px 16px 16px}
+#wake-hint span{position:absolute;bottom:10px;right:10px;color:#1975a3;font-size:16px}
+#wake-flute{position:absolute;left:50%;translate:-50% 0;bottom:calc(22px + env(safe-area-inset-bottom));width:68px;height:68px;border-radius:50%;border:3px solid white;background:#235673;box-shadow:0 3px 0 #123749;display:grid;place-items:center;padding:0}
+#wake-flute img{width:48px;height:48px;image-rendering:pixelated}
+#wake-flute span{position:absolute;bottom:calc(100% + 10px);white-space:nowrap;background:#193954eb;color:white;border-radius:8px;padding:3px 12px;font-size:18px}
+#hm-cutin-banner.flute-cutin{top:50%;flex-direction:column;gap:0}
+.flute-cutin #hm-cutin-sprite{width:68px;height:68px;flex-shrink:1;min-height:0}
+.flute-cutin #hm-cutin-text{max-width:92vw;font-size:clamp(17px,5vw,24px);text-align:center}
