@@ -3,8 +3,7 @@
 .red-player-canvas,.fishing-angler .red-player-pin,.fishing-spot .world-asset-pin{transition:none!important}
 .fishing-angler .red-player-pin{transform:none!important}
 #fishing-minigame #fishing-float{animation:none;top:var(--flight-y,-8px);transition:none}
-#fishing-minigame[data-phase=nibble] #fishing-float{animation:small-tug .45s steps(4)}
-#fishing-minigame[data-phase=bite] #fishing-float{top:-3px}
+#fishing-minigame.on-map[data-phase] #fishing-float{animation:none;top:var(--flight-y,-8px);clip-path:inset(0 0 var(--dip,0%) 0)}
 @keyframes small-tug{40%,65%{translate:0 6px;clip-path:inset(0 0 38% 0)}}
 .fishing-top{flex-wrap:wrap}
 #add-bait{font-size:12px;min-height:34px;pointer-events:auto}
@@ -153,6 +152,7 @@ img.ball-sheet { object-fit:cover; object-position:50% 0%; image-rendering:pixel
     animation:field-wind var(--wind-speed,3.7s) steps(4,end) var(--wind-phase,var(--sway-phase,-.6s)) infinite;
   }
 }
+body.quiet-cover .world-asset-pin img:is([data-field-kind="cut_bush"],[data-field-kind="headbutt_tree"],[data-field-kind="berry_tree"]) {animation-play-state:paused}
 @keyframes field-wind {
   0%,100% {rotate:calc(-.42 * var(--wind-lean,3deg))}
   40% {rotate:var(--wind-lean,3deg)}

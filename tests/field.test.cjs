@@ -227,10 +227,10 @@ test('ground loot includes potions and small cash awards', () => {
       const id=roll((n+0.5)/4000,0)?.item?.id;
       counts[id]=(counts[id] || 0)+1;
     }
-    assert.equal(counts.fire_stone,5);
+    assert.equal(counts.sun_stone,5);
     assert.equal(counts.linking_cord,10);
-    assert.equal(roll(0.9425,0.8).item.id,'moon_stone');
-    assert.equal(roll(0.9425,0.999).item.id,'sun_stone');
+    assert.equal(roll(0.9425,0.4).item.id,'moon_stone');
+    assert.equal(roll(0.9425,0.999).item.id,'kings_rock');
     assert.equal(roll(0.94375).item.id,'potion');
   } finally { Math.random = originalRandom; }
 });
@@ -934,7 +934,7 @@ test('offshore supplies respect rod eligibility and the rare tail',t=>{
   s.bag.old_rod=1;
   assert.equal(loot(),'fishing_lure');
   roll=.31;assert.equal(loot(),'poke_ball');s.battleKit=true;
-  for(const [r,id] of [[.31,'potion'],[.90,'net_ball'],[.93,'dive_ball'],[.941,'linking_cord']]){
+  for(const [r,id] of [[.31,'potion'],[.90,'net_ball'],[.93,'dive_ball'],[.941,'prism_scale']]){
     roll=r;
     assert.equal(loot(),id);
   }
@@ -1432,11 +1432,14 @@ test('Fossil digs require four fresh stages each, grant one specimen and unlock 
       const j=current(s,role);
       assert.equal(j.count,0);
       assert.equal(claim(s,role,j.id),false);
-      for(let i=0;i<j.need;i++) record(s,id?'catch':'smash',{id});
+      const options=Data.SPECIES_LIST.filter(sp=>sp.types.some(type=>type.toLowerCase()===j.key));
+      for(let i=0;i<j.need;i++) record(s,id?'catch':'smash',{id:id?options[i].id:0});
       assert.ok(claim(s,role,j.id));
       assert.equal(claim(s,role,j.id),false);
     }
     assert.equal(s.bag[fossil],1);
+    assert.equal(s.fossilVisits.length,s.fieldJobHistory.fossil_maniac.length/4);
+    assert.equal(s.fossilVisits.at(-1),s.fieldJobHistory.fossil_maniac[0].id);
     if(fossil==='claw_fossil') assert.equal(s.relicanthSurvey,true);
   }
   Progression.sync(s);

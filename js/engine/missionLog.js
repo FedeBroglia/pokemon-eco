@@ -111,7 +111,7 @@
       if(progress.waiting(s,m.id))continue;
       const stage=research.stageOf(m);
       if(m.id===research.sleepStudy&&stage?.done)rows.push({id:m.id+'_'+stage.index,title:'The Sound of Sleep'});
-      if(m.id===research.forecastStudy&&!s.opening&&research.isMissionComplete(m))rows.push({id:m.id,title:'A Change in the Air'});
+      if([research.forecastStudy,research.climateSurvey,research.stripeStudy].includes(m.id)&&research.isMissionComplete(m))rows.push({id:m.id,title:research.getDefinition(m.id).title});
     }
     return rows;
   }
@@ -127,6 +127,16 @@
       if(next)(s.rodNotified??={})[next.id]=true;
       record(s,rod.reward+' earned',next?'Your next fishing survey is ready.':'You’ve earned all three rods.',
         [{item:id,qty:1},{item:'fishing_lure',qty:5}],s.contacts.fisherman,'claimed_'+id);
+      return true;
+    }
+    if(id===research.stripeStudy){
+      if(!research.claimMissionReward(s,id))return false;
+      record(s,'Hidden in Plain Sight','Those colors match Kecleon! Your Devon Scope is ready. Tap a stripe to reveal the Pokémon, then tap again to meet it.',[{item:'devon_scope',qty:1}],'Professor Oak',id);
+      return true;
+    }
+    if(id===research.climateSurvey){
+      if(!research.claimMissionReward(s,id))return false;
+      record(s,'A Change in the Air','Thank you for the readings! I compared them with the sightings. The Pokémon appears to be Castform! I’ve never seen one myself, but they’re starting to turn up in the wild. Keep an eye out for the next ten minutes. You have a better chance of spotting one nearby.',[],'Professor Oak',id);
       return true;
     }
     if(id===research.sleepStudy){

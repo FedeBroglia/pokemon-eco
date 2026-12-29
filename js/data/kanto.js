@@ -2007,7 +2007,7 @@ window.PokeEco.Kanto = {
       "gym": "gym1",
       "feature": "Fossil Maniac",
       "sender": "Fossil Maniac",
-      "minutes": 15,
+      "minutes": 5,
       "trigger": "Persistent visitor at the next quiet moment. First conversation opens A Spiral in Stone.",
       "text": "Have a look at this spiral. Can you believe a Pokémon once lived inside it?\nI’m studying the Pokémon that lived here long ago. Would you help me compare a few clues?",
       "enabled": true

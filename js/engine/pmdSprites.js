@@ -202,8 +202,8 @@
     return BASE_URL + p + '/' + fileAnimName + '-Anim.png';
   }
 
-  function getOrLoadSheet(speciesId, fileAnimName, shiny, frameW, frameH) {
-    const key = speciesId + ':' + fileAnimName + ':' + (shiny ? '1' : '0');
+  function getOrLoadSheet(speciesId, fileAnimName, shiny, frameW, frameH,stripe=false) {
+    const key = (stripe?'stripe:':'')+speciesId + ':' + fileAnimName + ':' + (shiny ? '1' : '0');
     const hit = sheetCache.get(key);
     if (hit) {
       sheetCache.delete(key);
@@ -238,7 +238,7 @@
       record.onReady.length = 0;
     };
 
-    img.src = getSheetUrl(speciesId, fileAnimName, shiny);
+    img.src = stripe?'assets/field/stripe-'+(fileAnimName==='Walk'?'Walking':'Idle')+'.png':getSheetUrl(speciesId, fileAnimName, shiny);
     return record;
   }
 
@@ -307,7 +307,7 @@
     const spec = resolveAnimSpec(opts.speciesId, opts.animPrefs || ['Idle', 'Walk']);
     if (!spec) return false;
 
-    const sheet = getOrLoadSheet(opts.speciesId, spec.fileAnimName, !!opts.shiny, spec.w, spec.h);
+    const sheet = getOrLoadSheet(opts.speciesId, spec.fileAnimName, !opts.stripe&&!!opts.shiny, spec.w, spec.h,opts.stripe);
     if (sheet.state !== 'ok' || !sheet.img) return false;
 
     const ctx = canvas.getContext('2d');
@@ -353,7 +353,7 @@
     const rawFootPad = (sheet.footPadByRow && typeof sheet.footPadByRow[rowIdx] === 'number')
       ? sheet.footPadByRow[rowIdx]
       : 0;
-    const scaledFootPad = rawFootPad * scale;
+    const scaledFootPad = (opts.stripe?8:rawFootPad) * scale;
 
     // Grounded walkers (including Pidgey, Spearow, Magikarp!) sit directly ON their pixel shadow (0px lift);
     // True flyers & swimmers hover cleanly OVER their shadow with bobbing synced to shadow pulse!
@@ -395,7 +395,7 @@
     const gridCy = Math.round((isBurrowed ? (shadowCy + 6) : shadowCy) / px);
     const coreA = isBurrowed ? 0.22 : (liftPx > 0 ? 0.24 : 0.34);
     const rimA = isBurrowed ? 0.11 : (liftPx > 0 ? 0.13 : 0.19);
-    for (let gy = gridCy - ry; gy <= gridCy + ry; gy++) {
+    if(!opts.stripe)for (let gy = gridCy - ry; gy <= gridCy + ry; gy++) {
       for (let gx = gridCx - rx; gx <= gridCx + rx; gx++) {
         const ndx = (gx - gridCx) / rx;
         const ndy = (gy - gridCy) / ry;
@@ -412,7 +412,7 @@
     ctx.drawImage(sheet.img, sx, sy, spec.w, spec.h, dx, dy, dw, dh);
 
     // Animated golden pixel sparkles around SHINY Pokémon in the overworld!
-    if (opts.shiny) {
+    if (!opts.stripe&&opts.shiny) {
       const tSec = Date.now() / 1000;
       const sprMidY = Math.round(dy + dh * 0.48);
       for (let s = 0; s < 4; s++) {

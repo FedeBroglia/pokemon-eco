@@ -55,6 +55,8 @@
       document.querySelector('[data-pnav="missions"]').classList.toggle('new-content',ready);
     }
     function focus(id){
+      if(id==='completed'){mode='results';render();return;}
+      if(mode!=='active'){mode='active';render();}
       const target=[...list.querySelectorAll('[data-mission]')].find(n=>n.dataset.mission===id);
       if(!target)return;
       target.tabIndex=-1;
@@ -114,16 +116,20 @@
         if(r.detail)row.append(el('p','',r.detail));
         reward(row,{items:r.items,cash:r.cash},'Received');parent.append(row);
       }
+      function highlight(body){
+        const box=body.closest('article');
+        box.classList.add('ready-to-claim');
+        box.querySelector('header').classList.add('new-content');
+      }
       function turnIn(body,id,token,label='Collect rewards'){
-        body.closest('article').classList.add('ready-to-claim');
+        highlight(body);
         action(body,label,()=>{
           if(s!==getState())return;
-          const before=log.serial,badges=j?.count,supplyBefore=Progress.researchBalance(s);
+          const before=log.serial,badges=j?.count;
           if(!Log.claim(s,id,token))return render();
           const records=log.results.filter(r=>r.serial>before);
-          const voucher=Progress.researchBalance(s)>0&&supplyBefore<Progress.researchBalance(s);
           const target=id==='kanto'?'kanto':Progress.rods[id]?Progress.nextRod(s):
-            id===Research.sleepStudy?id:s.fieldJobs?.[token]?.id|| (voucher?'supply_choice':null);
+            id===Research.sleepStudy?id:s.fieldJobs?.[token]?.id||null;
           feedback='';
           refresh();
           if(badges!==j?.count)badgeEarned?.();
@@ -174,7 +180,8 @@
       }
       const mains=el('div','mission-group'),sides=el('div','mission-group');
       if(Progress.researchBalance(s)){
-        const body=card(list,'supply_choice','Sidequest reward','Evolution supplies','Choose one evolution item for every three completed sidequests.');
+        const body=card(list,'supply_choice','Sidequest reward','Evolution supplies','Choose an item for your previously earned reward.');
+        highlight(body);
         action(body,'Choose item · '+Progress.researchBalance(s)+' available',()=>openMaterials(true,()=>render()),'primary-btn new-content');
       }
       const league=J.view(s);
@@ -271,25 +278,34 @@
       }
       for(const {def,inst,readyToClaim} of Research.getOverview(s).active){
         const stage=Research.stageOf(inst),choice=def.id===Research.forecastStudy;
-        const body=card(choice?sides:mains,def.id,(def.giver||'Professor Oak')+(stage?' · Step '+(stage.index+1)+'/'+def.steps.length:''),def.title,stage?.step.story||def.summary);
+        const body=card(choice||def.id===Research.climateSurvey?sides:mains,def.id,(def.giver||'Professor Oak')+(stage?' · Step '+(stage.index+1)+'/'+def.steps.length:''),def.title,stage?.step.story||def.summary);
         for(const t of stage?[stage.step]:def.steps)goal(body,t.label,inst.progress[t.id],t.target);
-        if(stage?.done&&def.id===Research.sleepStudy){
+        if(def.id===Research.stripeStudy){
+          reward(body,{items:[{item:'devon_scope',qty:1}]});
+          if(readyToClaim)turnIn(body,def.id,null,'Collect Devon Scope');
+        }else if(def.id===Research.climateSurvey){
+          if(inst.readings?.length)body.append(el('p','',inst.readings.map(r=>r.weather+(Number.isFinite(r.temp)?' '+r.temp+'°C':'')).join(' · ')));
+          reward(body,'10 minutes of increased activity from the mystery Pokémon');
+          if(readyToClaim)turnIn(body,def.id,null,'Continue research');
+        }else if(stage?.done&&def.id===Research.sleepStudy){
           if(stage.last)reward(body,{items:[{item:'poke_flute',qty:1}]});
           turnIn(body,def.id,stage.index,stage.last?'Collect Poké Flute':'Continue research');
         }else if(choice&&readyToClaim){
+          highlight(body);
           for(const stone of ['sun_stone','moon_stone'])action(body,'Choose '+Data.ITEMS[stone].name,()=>{
             if(!Research.claimMissionReward(s,def.id,stone))return;
             Log.record(s,def.title,'Thanks for comparing Castform’s forms!',[{item:stone,qty:1}],'Professor Oak');refresh();
-          });
+          },'primary-btn new-content mission-claim');
         }else reward(body,choice?'A Sun Stone or Moon Stone of your choice':'Poké Flute after the final step');
       }
       const lesson=P.IdleModes.nextLesson(s);
       if(lesson){
         const body=card(mains,lesson.id,'Professor Oak',lesson.title,lesson.detail);
         body.append(el('p','',lesson.progress));
+        if(lesson.ready)highlight(body);
         if(lesson.ready)action(body,'Unlock '+P.IdleModes.MODE_META[lesson.modeId].name,()=>{
           if(P.IdleModes.learn(s,lesson.modeId))refresh();
-        });
+        },'primary-btn new-content mission-claim');
       }
       const caught=Progress.caught(s);
       if(s.opening&&!['waiting','mail'].includes(s.opening.stage)&&caught<Data.SPECIES_LIST.length){
@@ -315,7 +331,6 @@
         if(pitch&&!q.done)body.append(el('p','mission-note','“'+pitch+'”'));
         goal(body,objective(q.goal),q.stats[q.goal.type],q.goal.count);
         reward(body,q.reward);
-        if((j.favorsPaid||0)%3===2)body.append(el('p','mission-note','Your next completed sidequest also earns an evolution item.'));
         if(q.done)turnIn(body,q.id,role);
       }
       if(mains.childElementCount)list.append(el('h3','mission-label','Main missions'),mains);

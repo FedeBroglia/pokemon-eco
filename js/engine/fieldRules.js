@@ -67,15 +67,57 @@
   const byId = new Map(sites.map(site => [site.id,site]));
   const siteFor = id => byId.get(Number(id));
   const eggOnly=id=>P.Data.hooks['Baby egg'].includes(Number(id));
-  const paused=id=>[352,235,290,291,292].includes(Number(id));
-  const blockedInWild=id=>paused(id) || eggOnly(id) || reserved(id);
+  function paintRoute(paths,origin,dry){
+    // Walk at most 65 m along a verified run, sampling at 4 m intervals.
+    const dist=(a,b)=>P.WorldApi.haversineMeters(...a,...b);
+    for(const {points} of paths){
+      for(const nodes of [points,[...points].reverse()]){
+        let walked=0,route=[];
+        for(let i=1;i<nodes.length;i++){
+          const a=nodes[i-1],b=nodes[i],length=dist(a,b);
+          if(!length||length>350){walked=0;route=[];continue;}
+          const n=Math.ceil(length/4);
+          for(let j=0;j<=n;j++){
+            if(j===0&&route.length)continue;
+            const p=a.map((v,k)=>v+(b[k]-v)*j/n);
+            if(dist(origin,p)>100||(!route.length&&dist(origin,p)>35)||dry(...p)!==true){route=[];walked=0;continue;}
+            if(route.length)walked+=dist(route.at(-1),p);
+            route.push(p);
+            if(walked>=48&&dist(origin,p)>=25)return route;
+          }
+        }
+      }
+    }
+  }
+  const paused=(id,source)=>Number(id)===235&&source!=='paint';
+  const blockedInWild=(id,source)=>paused(id,source)||eggOnly(id)||reserved(id)||[291,292].includes(+id)||(+id===290&&source!=='dig');
   function reserved(id) {
     const sp = P.Data.SPECIES_BY_ID[id];
     return !!(siteFor(id) || sp?.stage === 0 || sp?.legendary || sp?.mythical || sp?.ultraBeast);
   }
 
   // Only called after the existing periodic trainer roll succeeds. Services have a separate roll.
+  // Visiting challengers never become contacts. Task keys are for future in-person requests.
+  const visitors=Object.fromEntries([
+    ["biker","Biker",1,"city industrial grassland","cycling",[88,109,77,81],[89,110,78,82],"streak","Taking a break too? My team likes a battle between rides.","You took the lead and held it.","Time to get back on the road!"],
+    ["ranger","Pokémon Ranger",1,"forest wetland mountain","explore",[58,263,261,252],[59,264,262,254],"different","Hello there! I’m finishing my patrol. How about a friendly match?","Your team works well together.","I’ll check the far end of the trail. Safe travels!"],
+    ["aroma_lady","Aroma Lady",-1,"park forest farmland","harvest",[43,69,315,187],[45,71,315,189],"harvest","Hello! My Pokémon followed the scent of berries here. Care for a battle?","That was worth stopping for!","I’ll leave you to enjoy the flowers."],
+    ["jogger","Jogger",-1,"park city grassland","running",[19,84,161,263],[20,85,162,264],"wild","Hey! I’ve finished my lap. Could we squeeze in a battle?","You set quite a pace!","I’m off to cool down. See you around!"],
+    ["triathlete","Triathlete",1,"beach grassland park","mixed",[60,276,309,54],[61,277,310,55],"finish","Hi! My team has been practicing for the relay. Will you test us?","Your finish was especially strong.","Back to training for us!"],
+    ["sailor","Sailor",0,"beach wetland","fish",[72,66,278,98],[73,67,279,99],"hook","Ahoy! We’ve got a little time ashore. Fancy a match?","You kept your footing through all that!","I’d better get back to the crew.","gym_sailor"],
+    ["black_belt","Black Belt",2,"mountain city cave","wins",[66,56,296,307],[67,57,297,308],"stronger","Hello, Trainer. Would you spar with us? We’re working on our timing.","You read our moves well.","Thank you for the lesson.","gym_black_belt"],
+    ["channeler","Channeler",0,"forest cave wetland","night",[92,200,355,353],[93,200,356,354],"night","Hello. Did you hear that little laugh? My Ghost Pokémon are eager for a match.","They’ve had their fun now.","Enjoy the rest of your walk.","gym_channeler"],
+    ["psychic","Psychic",1,"city park mountain","still",[63,96,177,280],[64,97,178,281],"status","Good to meet you. I had a feeling I’d find a Trainer here. Shall we battle?","I didn’t see that last move coming!","Let’s see where the path takes us next."]
+  ].map(([kind,name,offset,terrain,action,early,late,task,hello,bye,leave,sheet=kind])=>
+    [kind,{name,offset,terrain:terrain.split(' '),action,early,late,task,hello,bye,leave,sheet,visitor:true}]));
+  function activityTrainer(activity,shore,now=Date.now()){
+    const recent=k=>activity[k]>now-180000;
+    if(recent('cycling')&&recent('running'))return 'triathlete';
+    return Object.keys(visitors).find(k=>recent(visitors[k].action)&&(k!=='sailor'||shore));
+  }
   const classes = [
+    ...Object.entries(visitors).map(([kind,v])=>({kind,group:kind==='sailor'?'water':'land',
+      weight:({env,shore})=>v.terrain.includes(env.biome)&&(kind!=='sailor'||shore)?.22:0})),
     {kind:'fisherman', group:'water', weight: ctx => ctx.fishing && ctx.shore ? 1 : 0},
     {kind:'swimmer', group:'water', weight: c=>c.shore && c.env.biome ? (c.env.onWater ? 3 : .7) : 0},
     {kind:'bug_catcher', group:'land', weight: ctx => ctx.bugs > 0 ? Math.min(1,ctx.bugs/12) : 0},
@@ -87,7 +129,15 @@
   function trainerPool(env,rows,shore,fishing) {
     const bugs=(rows||[]).reduce((sum,r)=>sum+(r.species.types.includes('Bug') ? r.percent : 0),0);
     const ctx={env,bugs,shore,fishing};
-    const weights=classes.map(c=>({...c,w:c.weight(ctx)}));
+    const morning=env.time==='day' && env.localHour<10;
+    const twilight=['dawn','dusk'].includes(env.time);
+    const rain=['rain','thunderstorm','storm'].includes(env.weather);
+    const night=env.time==='night',clear=['clear','partly_cloudy'].includes(env.weather);
+    const preference={fisherman:(twilight||morning?5:night?4:1)*(rain?1.4:1),
+      swimmer:!night&&env.tempC>=25?2:1,channeler:night?4:1,psychic:env.weather==='fog'?3:1,
+      bird_keeper:morning||env.time==='dawn'?3:1,hiker:clear?2:1,biker:clear?2:1,
+      bug_catcher:rain?2:1,aroma_lady:rain?2.5:1,sailor:env.weather==='windy'?3:1};
+    const weights=classes.map(c=>({...c,w:c.weight(ctx)*(preference[c.kind]||1)}));
     const pools={};
     for(const group of ['water','land']) {
       const groupRows=weights.filter(c=>c.group===group);
@@ -116,5 +166,44 @@
   function matchesGeneration(id, generation) {
     return !generation || generationOf(id) === Number(generation);
   }
-  P.FieldRules={paused,eggOnly,blockedInWild,generationOf,matchesGeneration,sites,siteFor,reserved,landmarkMatches,frozenSummit,trainerPool,chooseTrainer};
+  function pickupOpacity(d,start,end){
+    const x=Math.min(1,Math.max(0,(d-start)/(end-start)));
+    if(x<=.5)return 1;
+    const t=Math.min(1,(x-.5)*3);
+    return x<5/6 ? 1-.35*t*t*(3-2*t) : .65*6*(1-x);
+  }
+  function stepAway(s,dt,now){
+    const fleeing=s.moveState==='fleeing';
+    if(fleeing&&s.phaseUntil<=now||s.departAt&&s.departAt<=now)return false;
+    s.dirtyPosition=false;
+    if(s.moveState==='idle'&&s.phaseUntil<now&&!s.isBridgeSnorlax&&!s.encounter?.fieldMove&&!s.isTerritorial){
+      s.moveState='moving';s.phaseUntil=now+1800;
+      s.headingRad=(s.headingRad||0)+Math.PI*.79;
+    }
+    if(!['moving','fleeing','departing'].includes(s.moveState))return true;
+    if(s.moveState==='moving'&&!s.isMigration&&s.phaseUntil<now){s.moveState='idle';s.phaseUntil=now+4000;return true;}
+    const step=dt*(fleeing?Math.max(8.5,(s.speedMs||2.4)*4):s.speedMs||1.8);
+    s.lat+=Math.cos(s.headingRad||0)*step/111320;
+    s.lon+=Math.sin(s.headingRad||0)*step/(111320*Math.max(.2,Math.cos(s.lat*Math.PI/180)));
+    s.dirtyPosition=true;
+    return true;
+  }
+  const hotheads=new Set([19,161,261,263,56,209,39,23,52,58,66,74,111,183,216,228,288,304,309,322,335,336]);
+  function enragedRoll(save,enc,now,random=Math.random){
+    return !!save.bag.old_rod && now>=(save.rageNext||0)&&now>=(save.repelUntil||0)&&
+      hotheads.has(enc.speciesId)&&random()<.055;
+  }
+  function calm(save,enc,now){
+    if(enc?.rage!=='field'||enc.combatState?.hp!==0)return false;
+    delete enc.rage;
+    enc.calmed=true;
+    enc.wildBehavior='idling';
+    const m=enc.combatState;
+    m.status=null;
+    m.hp=Math.max(1,Math.ceil(m.maxHp*.25));
+    save.calmSpawnUntil=now+300000;
+    save.rageNext=now+900000;
+    return true;
+  }
+  P.FieldRules={enragedRoll,calm,paintRoute,stepAway,visitors,activityTrainer,pickupOpacity,paused,eggOnly,blockedInWild,generationOf,matchesGeneration,sites,siteFor,reserved,landmarkMatches,frozenSummit,trainerPool,chooseTrainer};
 })(window.PokeEco);

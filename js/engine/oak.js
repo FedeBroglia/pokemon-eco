@@ -82,11 +82,24 @@
     return (/^[aeiou]/i.test(sp.name) ? 'An ' : 'A ') + sp.name + '! I see you’ve registered one in your Pokédex. Well done!';
   }
 
-  function where(sp, rows, registered) {
+  function where(sp, rows, registered,env,save) {
+    if(sp.id===235)return [sp.name+'? I’ve seen its work!',...Ecology.habitatClues(sp)];
     if (PokeEco.FieldRules.paused(sp.id)) return [sp.name+' is keeping out of sight. I have no confirmed sightings to share.'];
     if(PokeEco.FieldRules.eggOnly(sp.id)) return [registered?recognition(sp):'Ah, '+sp.name+'!', ...Ecology.habitatClues(sp)];
     const name = sp.name;
     const hints = Ecology.habitatClues(sp).concat(Ecology.evolutionClues(sp));
+    if(env&&sp.stage!==0){
+      if([290,291,292].includes(sp.id))return [name+'? Let me check my notes.',...hints];
+      if(sp.id===143&&env.badges<3)return ['I haven’t had any sightings of Snorlax yet. Check back after your third Badge.'];
+      const row=rows.find(r=>r.species.id===sp.id);
+      if(!row&&Ecology.evolutionFloor(sp.id)>PokeEco.Journey?.bands[env.badges]?.[2])
+        return ['I wouldn’t expect a wild '+name+' until you’ve earned more Badges.',...Ecology.evolutionClues(sp)];
+      const live=Ecology.fieldClues(sp,row,env,save);
+      if(live.length){
+        for(let i=hints.length-1;i>=0;i--)if(/^It’s shy\.|^Try fishing /.test(hints[i])||(/^Try using /.test(hints[i])&&live.some(line=>line.includes('usual habitat'))))hints.splice(i,1);
+        hints.unshift(...live.slice(0,4));
+      }
+    }
     let opening;
     if (sp.stage === 0) {
       opening = name + ' is a ' + (sp.mythical ? 'Mythical' : 'Legendary') + ' Pokémon.';

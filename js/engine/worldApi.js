@@ -666,7 +666,7 @@
     let parkName = null;
     let parkDensity = false;
     const nestAreas=[];
-    const trails=[],rivers=[];
+    const trails=[],rivers=[],paintPaths=[];
     function rememberNestArea(el,kind='habitat'){
       let outer=[],holes=[];
       if(el.type==='way' && el.nodes?.length>=4 && el.nodes[0]===el.nodes.at(-1)){
@@ -758,6 +758,13 @@
         for(let i=1;i<el.nodes.length && trails.length<512;i++){
           const a=nodeMap[el.nodes[i-1]],b=nodeMap[el.nodes[i]];
           if(a&&b&&pointToSegmentMeters(lat,lon,...a,...b)<240)trails.push([...a,...b]);
+          // Keep connected runs on a single pedestrian way. Never bridge missing geometry.
+          if(!['path','footway'].includes(t.highway)||t.bridge||t.tunnel||t.ford||t.construction||
+             [t.access,t.foot].some(v=>v&&!['yes','designated','public','permissive'].includes(v)))continue;
+          if(!a||!b||pointToSegmentMeters(lat,lon,...a,...b)>150||paintPaths.length>=100)continue;
+          const prev=paintPaths.at(-1);
+          if(prev?.way===el.id&&prev.end===i-1){prev.points.push(b);prev.end=i;}
+          else paintPaths.push({way:el.id,end:i,points:[a,b]});
         }
       }
       // Preserve actual bank segments, not a distance from the original cache center.
@@ -953,6 +960,8 @@
       if (t.historic === 'ruins' || t.historic === 'archaeological_site') osmTags.ruins = true;
       if (t.amenity === 'place_of_worship' || t.historic === 'castle') osmTags.place_of_worship = true;
       if (t.tourism === 'museum') osmTags.museum = true;
+      if(t.amenity==='place_of_worship'||['temple','church'].includes(t.building))osmTags.worship=true;
+      if(['arboretum','botanical_garden'].includes(t.leisure)||['botanical','arboretum'].includes(t['garden:type']))osmTags.botanical=true;
       if (t.tourism === 'zoo') osmTags.zoo = true;
       if (t.tourism === 'aquarium') osmTags.aquarium = true;
       if (t.amenity === 'library' || t.shop === 'books' || t.amenity === 'university') osmTags.library = true;
@@ -1072,7 +1081,7 @@
       biomeScores: biomeScores,
       onWater: onWater,
       onBridge: onBridge,
-      bridgeName: bridgeName,
+      paintPaths,bridgeName: bridgeName,
       bridgePoints: bridgePoints, banks,
       pokeCenters: pokeCenters,
       nearWater: nearWater,

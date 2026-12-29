@@ -329,13 +329,17 @@
   }
   // Only ordinary unforced encounters during an opened exercise are eligible.
   // No alterations to the regional ecology table, scripted spawns or migrations.
-  function trainingEncounter(s,env,rng=Math.random){
+  function practiceSpecies(s,env){
     const j=s.journey;
     if(j?.phase!=='task'||j.alerted||waiting(s)||env.onWater||
         ['freshwater','saltwater'].includes(env.biome))return null;
     const goal=task(j)?.goal;
     if(!goal)return null;
     const guest={Rock:74,Water:54,Grass:43,Poison:23,Electric:81,Psychic:96,Fire:58,Ground:27}[goal.condition];
+    return guest;
+  }
+  function trainingEncounter(s,env,rng=Math.random){
+    const guest=practiceSpecies(s,env);
     if(!guest||rng()>=.22)return null;
     return P.Ecology.createSpecialEncounter(guest,env,'Kanto Gym practice');
   }
@@ -404,7 +408,7 @@
     let n=rng()*list.reduce((a,t)=>a+t[weight],0);
     return list.find(t=>(n-=t[weight])<0)||list.at(-1);
   }
-  const slots=j=>Object.keys(j.requests).length;
+  const slots=s=>s.opening?P.FieldJobs.sideCount(s):Object.keys(s.journey.requests).length;
   // Reserve the first post-Boulder request. Oak's message is due at 3:00.
   // Active map seconds reset at badge wins. No offline grants or extra cooldowns.
   const firstBrock=j=>j.count===1 && !j.last?.leader_0 && !j.requests.leader_0 && pools[1].enabled;
@@ -417,12 +421,31 @@
     const j=s.journey,i=roles.indexOf(role);
     // Contacts outside the League must not inherit a badge gate from their array position.
     const badges=role==='bug_catcher'?0:role.startsWith('leader_')?Number(role.slice(7))+1:1;
-    return j?.version===6&&i>=0&&pools[i].enabled&&!!s.contacts[role]&&j.count>=badges&&!j.requests[role]&&slots(j)<scheduler.limit;
+    return j?.version===6&&i>=0&&pools[i].enabled&&!!s.contacts[role]&&j.count>=badges&&!j.requests[role]&&slots(s)<scheduler.limit;
   }
   function canRequest(s,role){
     const j=s.journey;
-    return j?.phase==='road'&&!waiting(s)&&!j.stats.side&&!slots(j)&&requestWait(s)===0&&role.startsWith('leader_')&&eligible(s,role);
+    return j?.phase==='road'&&!waiting(s)&&!j.stats.side&&!slots(s)&&requestWait(s)===0&&role.startsWith('leader_')&&eligible(s,role);
   }
+  // Occasional extra supplies from the contact's specialty. Keep the normal
+  // reward intact, including the balls needed for catching assignments.
+  const materialChance=.10;
+  const materialsByContact={
+    bug_catcher:['leaf_stone','metal_coat'],
+    leader_0:['moon_stone','kings_rock'],
+    leader_1:['water_stone','prism_scale'],
+    leader_2:['thunder_stone','up_grade'],
+    leader_3:['leaf_stone','sun_stone'],
+    leader_4:['kings_rock','metal_coat'],
+    leader_5:['moon_stone','linking_cord'],
+    leader_6:['fire_stone','sun_stone'],
+    leader_7:['kings_rock','metal_coat'],
+    swimmer:['deep_sea_tooth','deep_sea_scale','water_stone'],
+    hiker:['moon_stone','sun_stone','metal_coat'],
+    breeder:['linking_cord','moon_stone'],
+    bird_keeper:['sun_stone','metal_coat'],
+    ace_trainer:['dragon_scale','up_grade','linking_cord']
+  };
   function offer(s,role,rng=Math.random){
     const j=s.journey;
     if(P.Opening.guided(s)||!eligible(s,role)||requestWait(s)>0)return false;
@@ -440,6 +463,9 @@
     if(role==='leader_1')items.fishing_lure=(items.fishing_lure||0)+5;
     // Roll once, when the request is issued. Reopening it cannot reroll the prize.
     if(rng()<.01)items.rare_candy=1;
+    const materials=materialsByContact[role];
+    const bonusRoll=rng();
+    if(materials && bonusRoll<materialChance)items[materials[Math.floor(bonusRoll/materialChance*materials.length)]]=1;
     const reward={cash,items:Object.entries(items).map(([item,qty])=>({item,qty}))};
     const pitch=goal.message||(roadPractice?'Let’s get a few wild battles in before the next Gym.':pool.message);
     const q=j.requests[role]={message:pitch,id:'favor_'+(++j.serial),goal,stats:{},seen:[],reward,thanks:goal.thanks||pool.thanks};
@@ -454,10 +480,8 @@
     if(s.missionMail)delete s.missionMail[token];
     if(!discard){
       j.favorsPaid=(j.favorsPaid||0)+1;
-      const supply=j.favorsPaid%3===0;
-      if(supply)s.supplyVouchers=(s.supplyVouchers||0)+1;
-      const prize=reward(s,q.reward)+(supply?' · Choose an evolution item in Missions':'');
-      const result=describe(q.goal)+' · '+q.goal.count+'/'+q.goal.count+'\n'+q.thanks+(supply?'\nChoose an evolution item under Active.':'');
+      const prize=reward(s,q.reward);
+      const result=describe(q.goal)+' · '+q.goal.count+'/'+q.goal.count+'\n'+q.thanks;
       message(s,token+'_paid',s.contacts[role],P.MissionLog?'Sidequest complete':'Thank you!',P.MissionLog?result:q.thanks+'\nReceived '+prize+'.',
         {contact:role,cash:q.reward.cash,attachments:q.reward.items,completed:token});
       const log=(s.fieldJobHistory??={})[role]??=[];
@@ -488,12 +512,12 @@
         return true;
       }
     }
-    if(currentMatch(s)||P.Opening.visitor(s)||slots(j)>=scheduler.limit)return false;
+    if(currentMatch(s)||P.Opening.visitor(s)||slots(s)>=scheduler.limit)return false;
     if(firstBrock(j)&&s.contacts.leader_0)return offer(s,'leader_0',rng);
     if(j.rollClock<scheduler.minimum*60)return false;
     j.rollClock=0;
     const candidates=roles.filter(r=>eligible(s,r));
-    if(!candidates.length||rng()*100>=scheduler.chances[slots(j)])return false;
+    if(!candidates.length||rng()*100>=scheduler.chances[slots(s)])return false;
     return offer(s,candidates[Math.floor(rng()*candidates.length)],rng);
   }
   // Simulate on copies. Only a decisive win may remove the live target.
@@ -523,5 +547,5 @@
     })}));
   }
 
-  P.Journey={chooseRoute,counters,trainingEncounter,collections,honors,migrate,onRead,currentMatch,greet,lostMatch,fieldWin,bands,leaders,init,tick,record,view,win,advance,question,answer,offer,canRequest,requestWait,resolve,describe,sideRoles};
+  P.Journey={chooseRoute,counters,practiceSpecies,trainingEncounter,collections,honors,migrate,onRead,currentMatch,greet,lostMatch,fieldWin,bands,leaders,init,tick,record,view,win,advance,question,answer,offer,canRequest,requestWait,resolve,describe,sideRoles};
 })(window.PokeEco);

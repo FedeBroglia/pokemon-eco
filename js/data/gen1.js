@@ -518,6 +518,7 @@
     hyper_potion:  { id: 'hyper_potion',  name: 'Hyper Potion',  category: 'medicine', price: 1200, healHp: 120, desc: 'Restores 120 HP to a single Pokémon in battle or Storage.' },
     full_heal:     { id: 'full_heal',     name: 'Full Heal',     category: 'medicine', price: 400,  cureStatus: true, desc: 'Cures Burn, Paralysis, Poison, Freeze or Sleep on a single Pokémon.' },
     revive:        { id: 'revive', name: 'Revive', category: 'medicine', price: 1500, revive: true, desc: 'Restores a fainted Pokémon to half HP.' },
+    devon_scope:{id:'devon_scope',name:'Devon Scope',category:'gear',price:0,desc:'Tap a floating red stripe to reveal a hidden Pokémon.'},
     poke_flute:    { id:'poke_flute', name:'Poké Flute', category:'gear', price:0, desc:'Tap a sleeping Snorlax to play this flute.' },
     old_rod:       { id: 'old_rod',       name: 'Old Rod',       category: 'rod',   price: 0,    desc: 'Mostly hooks Magikarp, plus common fish from the shallows.' },
     good_rod:      { id: 'good_rod',      name: 'Good Rod',      category: 'rod',   price: 1500, desc: 'Reach Barboach and Carvanha inland, or Chinchou and Remoraid at sea.' },

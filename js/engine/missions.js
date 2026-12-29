@@ -167,7 +167,7 @@
     const newlyCompleted = [];
 
     ms.active.forEach(function (inst) {
-      if(state.opening&&inst.id!==sleepStudy)return;
+      if(state.opening&&![sleepStudy,forecastStudy,climateSurvey,stripeStudy].includes(inst.id))return;
       const def = REGISTRY[inst.id];
       if (global.PokeEco.Progression?.waiting?.(state,inst.id)||!def || !Array.isArray(def.steps)) return;
       const wasComplete = isMissionComplete(inst);
@@ -210,6 +210,7 @@
       state.forecastRollDay=PokeEco.Storage.getTodayKey();
     }
 
+    if(missionId===climateSurvey)state.castformUntil=Date.now()+600000;
     ms.active.splice(idx, 1);
     PokeEco.FieldJobs?.balance(state);
     if (ms.completed.indexOf(missionId) === -1) ms.completed.push(missionId);
@@ -234,7 +235,7 @@
   function getOverview(state) {
     const ms = ensureMissionState(state);
     return {
-      active: ms.active.filter(inst=>!state.opening||inst.id===sleepStudy).map(function (inst) {
+      active: ms.active.filter(inst=>!state.opening||[sleepStudy,forecastStudy,climateSurvey,stripeStudy].includes(inst.id)).map(function (inst) {
         const def = REGISTRY[inst.id] || null;
         return {
           inst: inst,
@@ -266,16 +267,68 @@
     ],
     reward:{items:{poke_flute:1}}
   });
+  const stripeStudy='hidden_colors';
+  registerMission({
+    id:stripeStudy,title:'Hidden in Plain Sight',giver:'Professor Oak',
+    summary:'Hello, Trainer! A Pokémon is hiding in plain sight. Look for a floating red stripe in a park or forest and tap it. Catch three Normal types so I can compare their colors and adjust a Devon Scope for you. Earlier sightings count.',
+    steps:[{id:'stripe',eventType:'stripe',target:1,label:'Inspect a floating red stripe'},
+      {id:'samples',eventType:'catch',filter:{types:['Normal']},target:3,label:'Catch Normal-type Pokémon'}],
+    reward:{items:{devon_scope:1}}
+  });
+  function checkStripe(s){
+    if(!(s.journey?.count>=6)||s.bag?.devon_scope||s.missions?.completed?.includes(stripeStudy))return false;
+    let inst=s.missions?.active?.find(m=>m.id===stripeStudy),changed=false;
+    if(!inst){
+      inst=startMission(s,stripeStudy);
+      if(!inst)return false;
+      PokeEco.Progression.addMessage(s,'stripe_invite','Professor Oak','Hidden in Plain Sight',
+        'Hello, Trainer! Congratulations on your Marsh Badge! I’m studying a Pokémon that blends into the trees. Only a red stripe stays visible. Could you inspect one in a park or forest and catch three Normal types? I’ll compare their colors and calibrate a Devon Scope for you.',
+        {contact:'oak',assignment:stripeStudy,starts:stripeStudy});
+      changed=true;
+    }
+    if(s.sawStripe&&!inst.progress.stripe){inst.progress.stripe=1;changed=true;}
+    return changed;
+  }
+  const climateSurvey='climate_survey';
+  registerMission({
+    id:climateSurvey,title:'A Change in the Air',
+    summary:'Stay in the field while your PokéNav records the weather once a minute. Three readings will help Oak compare conditions. Steady weather counts too.',
+    steps:[{id:'samples',eventType:'weather_sample',target:3,label:'Local weather readings'}]
+  });
+  function sampleWeather(s,e,now=Date.now()){
+    if(!s.started||!s.opening||!s.journey?.count||!e.weather||e.sourceMode==='Manual Override'||
+       s.missions?.completed?.includes(climateSurvey))return false;
+    const j=s.journey;
+    let m=s.missions?.active?.find(x=>x.id===climateSurvey);
+    if(!m){
+      if(!j.serial||j.sideClock<300||PokeEco.FieldJobs.sideCount(s)>=3)return false;
+      m=startMission(s,climateSurvey);
+      if(!m)return false;
+      j.sideClock=0;
+      m.nextReading=now+60000;
+      PokeEco.Progression.addMessage(s,'climate_invite','Professor Oak','A Change in the Air',
+        'Hello, Trainer! I’ve been comparing reports of sudden changes in the weather. Several Trainers saw a small Pokémon just as the sky changed. Could you help me find out if the two are connected? Your PokéNav will take three weather readings while you explore.',
+        {contact:'oak'});
+      const log=PokeEco.MissionLog?.book?.(s);
+      if(log){log.latest=REGISTRY[climateSurvey].title;log.serial++;}
+      return true;
+    }
+    if(now<m.nextReading||isMissionComplete(m)||PokeEco.Progression.waiting(s,climateSurvey))return false;
+    (m.readings??=[]).push({weather:e.weather,temp:Math.round(e.tempC),at:now});
+    m.nextReading=now+60000;
+    m.progress.samples=m.readings.length;
+    return true;
+  }
   const forecastStudy = 'castform_weather';
   registerMission({
-    id:forecastStudy, title:'A Change in the Air',
+    id:forecastStudy, title:'The Weather Pokémon',
     summary:'Observe Castform in two different forms. Clear daylight, rain and snow change its shape. Cloud cover brings back its usual form.',
     steps:[{id:'forms',eventType:'forecast',target:2,label:'Different forms observed'}],
     reward:null
   });
 
   function observeCastform(state, sp) {
-    if(state?.opening)return false;
+    if(state?.opening&&!state.missions?.completed?.includes(climateSurvey))return false;
     if (!state?.started || sp?.id!==351) return false;
     if(!state.missions?.active?.some(m=>m.id===forecastStudy) &&
        PokeEco.FieldJobs?.sideCount(state)>=PokeEco.FieldJobs?.limit)return false;
@@ -317,7 +370,7 @@
   }
 
   PokeEco.Missions = {
-    sleepStudy, forecastStudy, observeCastform, recordWildCatch, stageOf, advanceStage,
+    sleepStudy, stripeStudy,checkStripe, climateSurvey, sampleWeather, forecastStudy, observeCastform, recordWildCatch, stageOf, advanceStage,
     ensureMissionState: ensureMissionState,
     registerMission: registerMission,
     getDefinition: getDefinition,

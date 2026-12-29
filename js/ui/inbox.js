@@ -82,7 +82,7 @@
   const unreadChats = messages => new Set(messages.filter(m=>m && !m.read).map(contactOf)).size;
   P.Mail = { unreadChats, specimen, recentMessages, trimHistory, contactOf, markRead, readThread, fossilLesson, recordExchange };
 
-  P.createInbox = function ({ evolutionOptions, itemIconImg, getState, getRows, getPartner, trainerFrame, updateBadge, refreshProfile,
+  P.createInbox = function ({ evolutionOptions, itemIconImg, getState, getRows, getEnvironment, getPartner, trainerFrame, updateBadge, refreshProfile,
       showToast, showIdle, showContacts, showMission, openEvolution }) {
     const $ = id => document.getElementById(id);
     const grid = $('contact-grid'), thread = $('nav-thread'), log = $('thread-log');
@@ -645,7 +645,7 @@
         supplies.disabled=!!pending;
         choices.append(supplies);
       }
-      if(P.meetContact && (current==='caretaker' || current==='nurse_joy')){
+      if(P.meetContact && ['caretaker','nurse_joy'].includes(current)){
         const visit=button(current==='caretaker'?'Meet nearby':'Call Nurse',askVisit,'contact-action');
         visit.disabled=!!pending;choices.append(visit);
       }
@@ -826,7 +826,7 @@
     function ask(sp) {
       search.blur();
       const caught = !!getState().pokedex?.[sp.id]?.caught;
-      exchange('Where can I find ' + sp.name + '?', [...Oak.where(sp, getRows(), caught),
+      exchange('Where can I find ' + sp.name + '?', [...Oak.where(sp, getRows(), caught,getEnvironment?.(),getState()),
         caught ? 'Here’s the picture from your Pokédex.' : 'Watch for this outline!'], {attachment:{species:sp.id,silhouette:!caught}});
     }
     function matches() {

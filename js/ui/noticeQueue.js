@@ -8,8 +8,12 @@
       visible.delete(n.key);
       n.hide?.();
     }
-    function pause(n,time){
-      n.duration=n.until-time;
+    function pause(n,time,interrupted=false){
+      n.duration=Math.max(0,n.until-time);
+      if(interrupted){
+        n.duration=Math.max(n.duration,3000);
+        n.resume=true;n.hold=true;
+      }
       if(n.duration>500)pending.set(n.key,n);
       close(n);
     }
@@ -17,10 +21,16 @@
       clock.clearTimeout(timer);
       const time=now();
       for(const n of visible.values()){
-        if(n.until<=time)close(n);
-        else if(blocked(n))pause(n,time);
+        if(blocked(n))pause(n,time,true);
+        else if(n.until<=time)close(n);
       }
-      for(const [k,n] of pending)if(n.expires<=time)pending.delete(k);
+      for(const [k,n] of pending){
+        if(n.hold){
+          if(blocked(n)){n.waiting=true;continue;}
+          if(n.waiting){n.waiting=false;n.expires=time+n.ttl;}
+        }
+        if(n.expires<=time)pending.delete(k);
+      }
       const candidates=[...pending.values()].filter(n=>!blocked(n)).sort((a,b)=>b.priority-a.priority);
       for(const n of candidates){
         if(visible.size>=capacity){
@@ -40,7 +50,7 @@
       if(visible.size||pending.size)timer=clock.setTimeout(pump,Math.min(250,...[...visible.values()].map(v=>v.until-time)));
     }
     function send(item){
-      const n={duration:3000,priority:2,...item,expires:now()+(item.ttl??16000)};
+      const n={duration:3000,priority:2,ttl:16000,...item,expires:now()+(item.ttl??16000)};
       const old=visible.get(n.key)||pending.get(n.key);
       if(old&&old.priority>n.priority)return;
       if(old)close(old);
@@ -56,7 +66,14 @@
       if(visible.has(key))close(visible.get(key));
       pump();
     }
+    function clearGoals(mission){
+      for(const n of [...pending.values(),...visible.values()]){
+        if(n.mission===mission&&n.key.startsWith('goal:')){
+          pending.delete(n.key);close(n);
+        }
+      }
+    }
     function reset(){clock.clearTimeout(timer);pending.clear();for(const n of visible.values())close(n)}
-    return {send,cancel,pump,reset};
+    return {send,cancel,pump,reset,clearGoals};
   };
 })(window.PokeEco);

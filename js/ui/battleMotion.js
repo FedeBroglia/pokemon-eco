@@ -101,6 +101,13 @@
     const sound=fx.miss?'miss':!fx.effect?'status':fx.effect>1?'strong':fx.effect<1?'weak':'hit';
     P.SoundFx?.playEffect(sound,fx.effect ? .54 : .28);
     if(still || (!fx.miss && !fx.effect)) return;
+    if(!fx.miss && fx.effect){
+      const d=(fx.critical?3:physical?2:1)*dx;
+      document.getElementById('enc-stage')?.animate([
+        {translate:'0 0'},{translate:d+'px -1px'},{translate:-d+'px 1px'},
+        {translate:d*.5+'px 0'},{translate:'0 0'}
+      ],{delay:125,duration:145,easing:'ease-out'});
+    }
     const kick=fx.miss?-23:fx.critical?18:9;
     target.animate([{translate:'0 0',filter:'none'},
       {translate:(kick*dx)+'px '+(-kick*dx/2)+'px',filter:fx.miss?'none':'brightness(2)'},

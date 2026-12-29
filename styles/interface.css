@@ -264,8 +264,8 @@ body.eco-still .new-content{outline-offset:-3px}
   grid-row:1;grid-column:1;min-width:0;min-height:0;padding:4px 8px;
   font-size:16px;line-height:17px;overflow-y:auto;align-content:center;
 }
-#enc-battle-deck:has(#btn-bat-catch[hidden]):has(#battle-menu-main:not([hidden])) #battle-log {grid-column:1/-1}
-#enc-stage #enc-battle-deck :is(#btn-bat-catch,#battle-menu-moves .battle-back-btn) {
+#enc-battle-deck:has(#battle-menu-main:not([hidden])) #battle-log {grid-column:1/-1}
+#enc-stage #enc-battle-deck #battle-menu-moves .battle-back-btn {
   grid-row:1;grid-column:2;align-self:stretch;min-width:72px;min-height:0;
   text-transform:uppercase;font-size:18px!important;font-weight:bold;
   padding:3px 9px!important;border:2px solid #203e50!important;border-radius:10px!important;box-shadow:0 3px #203e50!important;
@@ -274,6 +274,14 @@ body.eco-still .new-content{outline-offset:-3px}
 #enc-stage :is(#battle-menu-main,#battle-moves-grid) {
   grid-column:1/-1;grid-row:2;grid-template-columns:repeat(2,minmax(0,1fr));
   grid-template-rows:repeat(2,var(--command-row));gap:9px;
+}
+#enc-stage #battle-menu-main:has(#btn-bat-catch:not([hidden])) {grid-template-columns:repeat(4,minmax(0,1fr))}
+#battle-menu-main:has(#btn-bat-catch:not([hidden])) :is(.cmd-fight,.cmd-pkmn,.cmd-run) {grid-column:span 2}
+#enc-stage #battle-menu-main:has(#btn-bat-catch:not([hidden])) :is(.cmd-bag,.cmd-catch) {padding-inline:0!important;font-size:clamp(14px,4.45vw,19px)!important}
+#enc-stage #battle-menu-main #btn-bat-catch[hidden] {display:none!important}
+#enc-stage #enc-battle-deck #battle-menu-main[aria-busy=true] button:disabled {
+  background:#cbd1d5!important;color:#42505b!important;border-color:#73818b!important;
+  box-shadow:0 3px #73818b!important;opacity:1;filter:none;text-shadow:none!important;cursor:default;
 }
 #enc-stage :is(#battle-menu-main,#battle-moves-grid) > button {
   align-items:center;justify-content:center;display:flex;flex-direction:column;
@@ -293,3 +301,6 @@ body.eco-still .new-content{outline-offset:-3px}
   #battle-moves-grid strong {font-size:17px}
   #battle-moves-grid .battle-move-meta {font-size:13px}
 }
+
+.paint-hidden {visibility:hidden!important;pointer-events:none!important}
+#enc-stage.rage-battle #enc-wild-sprite{filter:drop-shadow(0 0 5px #ee182b) drop-shadow(0 0 8px #ff5353aa)}

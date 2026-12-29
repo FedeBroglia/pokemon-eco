@@ -155,9 +155,11 @@ test('Road objectives count distinct field objects, late saves can substitute ca
 test('Unlocks keep the Chef and Snorlax out of early café visits, expose fossil research, then open sleep research',()=>{
   const s=trainer();s.journey={count:2};O.attach(s);receive(s);
   const role='fossil_maniac';
-  minutes(s,14);assert(!O.visitor(s));minutes(s,1);assert.equal(O.visitor(s),role);
+  minutes(s,4);assert(!O.visitor(s));minutes(s,1);assert.equal(O.visitor(s),role);
   s.contacts[role]='Lee';assert(F.start(s,role));receive(s);
-  for(let i=0;i<3;i++)F.record(s,'catch',{id:7});
+  for(let i=0;i<6;i++)F.record(s,'catch',{id:7});
+  assert.equal(F.current(s,role).count,1);
+  for(const id of [54,60,72,79])F.record(s,'catch',{id});
   const job=F.current(s,role);assert(job.ready);assert(F.claim(s,role,job.id));
   assert.equal(F.current(s,role).key,'rock');
   assert(!E.createSpecialEncounter(143,{badges:2}));
@@ -770,7 +772,7 @@ test('Farewell supplies are unique and a wiped team with balls still gets medica
   assert(P.fieldAid(s));assert.equal(s.opening.nurse,'intro');assert(!P.fieldAid(s));
   assert.equal(s.bag.poke_ball,18);
 });
-test('Sidequest supply choices survive saves, paid trades protect the last specimen and reject stale quotes',()=>{
+test('Sidequests never grant vouchers, old balances remain spendable and trades protect the last specimen',()=>{
   let s=invitation();s.bag={leaf_stone:3};s.pokedollars=4000;
   for(let i=1;i<=10;i++)s.pokedex[i]={caught:true};
   s.journey.count=1;assert.equal(P.researchBalance(s),0);
@@ -779,10 +781,17 @@ test('Sidequest supply choices survive saves, paid trades protect the last speci
     s.journey.requests.bug_catcher=q;
     assert(J.resolve(s,'bug_catcher',q.id));
     assert(!J.resolve(s,'bug_catcher',q.id));
-    assert.equal(P.researchBalance(s),i===3?1:0);
+    assert.equal(P.researchBalance(s),0);
   }
   assert.equal(s.pokedollars,4150);
-  s=JSON.parse(JSON.stringify(s));assert.equal(P.researchBalance(s),1);
+  const old=global.localStorage;
+  try {
+    global.localStorage={getItem:()=>JSON.stringify(s)};
+    assert.equal(P.researchBalance(PokeEco.Storage.load()),0);
+    s.supplyVouchers=1;
+    s=PokeEco.Storage.load();
+    assert.equal(P.researchBalance(s),1);
+  }finally{if(old===undefined)delete global.localStorage;else global.localStorage=old;}
   assert(P.exchangeMaterial(s,'linking_cord','',P.materialCost(s,'')));
   s=JSON.parse(JSON.stringify(s));assert.equal(P.researchBalance(s),0);
   assert(P.exchangeMaterial(s,'fire_stone','leaf_stone',P.materialCost(s,'leaf_stone')));
@@ -838,7 +847,7 @@ test('Gym Leaders keep their planned attacks and balanced levels when rebuilt',(
     }
   }
 });
-test('Field encounters never spend a draw on paused Nincada or egg-only Pichu',()=>{
+test('Field encounters keep Nincada exclusive to Dig and Pichu exclusive to eggs',()=>{
   const rng=Math.random;
   let seed=4342;
   try{
@@ -850,7 +859,7 @@ test('Field encounters never spend a draw on paused Nincada or egg-only Pichu',(
         for(let i=0;i<250;i++){
           const out=roll(env);
           if(out.type!=='encounter')continue;
-          assert(out.encounter);assert(![172,290].includes(out.encounter.speciesId));valid++;
+          assert(out.encounter);assert.notEqual(172,out.encounter.speciesId);if(out.encounter.speciesId===290)assert.equal(roll,E.rollDigOutcome);valid++;
         }
         assert(valid>0);
       }
@@ -1315,7 +1324,7 @@ test('Rod difficulty keeps Old Rod and reduced motion accessible and rewards acc
       assert.equal(catchResult.type,'encounter');
     }
     Math.random=()=>0;
-    assert.equal(E.rollFishingOutcome('old_rod',{chefBait:true},.8).type,'nothing');
+    assert.notEqual(E.rollFishingOutcome('old_rod',{chefBait:true},.8).type,'nothing');
   }finally{Math.random=original}
 });
 
@@ -1466,4 +1475,45 @@ test('Horizon tint follows the visible sky and leaves dawn, dusk and rural night
   assert.match(calls[0],/10,38,80/);
   assert.match(calls[1],/255,217,121/);
   assert.match(calls[2],/255,217,121/);
+});
+
+test('themed requests store the bonus once and cover every evolution material',()=>{
+  const seen=new Set();
+  for(const pool of PokeEco.Kanto.pools){
+    const role=pool.id.replace('gym','leader_');
+    for(const roll of [0,.05,.09999,.10,.999]){
+      const s=invitation(),j=s.journey;
+      j.count=8;j.seconds=600;j.sideClock=600;s.contacts[role]=pool.id;
+      assert(J.offer(s,role,()=>roll));
+      const q=j.requests[role];
+      const bonus=q.reward.items.filter(i=>P.materials.includes(i.item));
+      if(roll>=.10){assert.equal(bonus.length,0);continue;}
+      assert.equal(bonus.length,1);
+      const id=bonus[0].item;
+      assert(Data.ITEMS[id]);seen.add(id);
+      receive(s);q.done=true;
+      const restored=JSON.parse(JSON.stringify(s)),before=restored.bag[id]||0;
+      assert(J.resolve(restored,role,q.id));assert(!J.resolve(restored,role,q.id));
+      assert.equal(restored.bag[id],before+1);
+    }
+  }
+  assert.deepEqual([...seen].sort(),P.materials.slice().sort());
+});
+test('material slots follow terrain and water, without changing result kinds',()=>{
+  const old=Math.random;
+  function draw(fn,...rolls){Math.random=()=>rolls.shift()??0;return fn().item.id;}
+  try{
+    const rock=env=>draw(()=>E.rollRockSmashOutcome(env),.4,.01,0);
+    const dig=env=>draw(()=>E.rollDigOutcome(env),.4,.9,.01,0);
+    const fish=biome=>draw(()=>E.rollFishingOutcome('old_rod',{biome}),.9,.1,.9,.02,.99);
+    assert.equal(rock({biome:'volcanic'}),'fire_stone');
+    assert.equal(rock({osmTags:['power']}),'thunder_stone');
+    assert.equal(rock({nearWater:true}),'water_stone');
+    assert.equal(dig({biome:'forest'}),'leaf_stone');
+    assert.equal(dig({biome:'industrial'}),'up_grade');
+    assert.equal(dig({biome:'mountain'}),'moon_stone');
+    assert.equal(fish('freshwater'),'dragon_scale');
+    assert.equal(fish('saltwater'),'deep_sea_scale');
+    assert.equal(draw(()=>E.rollGroundItemBall({},true),.941),'prism_scale');
+  }finally{Math.random=old;}
 });

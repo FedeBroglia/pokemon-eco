@@ -46,9 +46,9 @@
       cut: () => mimic(asset)
         ? {type:'encounter', encounter:P.Ecology.createSpecialEncounter(185,env,'A tree in disguise!')}
         : P.Ecology.rollCutOutcome(env),
-      rock_smash: () => P.Ecology.rollRockSmashOutcome(env),
+      rock_smash: () => P.Ecology.rollRockSmashOutcome(env,state),
       headbutt: () => P.Ecology.rollHeadbuttOutcome(env),
-      dig: () => P.Ecology.rollDigOutcome(env,table)
+      dig: () => P.Ecology.rollDigOutcome(env,table,state)
     };
     const result = asset.linkedEncounter ? {type:'encounter', encounter:asset.linkedEncounter} : roll[move.key]();
     asset.used = true;

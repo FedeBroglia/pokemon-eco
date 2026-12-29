@@ -225,6 +225,13 @@ body.has-universal-back .maplibregl-ctrl-top-right,
   min-height: 44px; padding: 6px; font-size: 19px; line-height: 1.04;
 }
 .shop-item { flex-direction: column; gap: 6px; min-height: 106px; overflow-wrap: anywhere; }
+#recent-orders { background:#e0f5e7; padding:8px; border-radius:12px; margin-bottom:12px }
+#recent-orders h3 { color:#195c43; margin:0 0 6px }
+#buy-again .shop-item:not(.unaffordable):not(:active) { background:#f0fff4; border-color:#70ab89 }
+.mart-stack { display:inline-block; position:relative; flex:none; vertical-align:middle }
+.mart-stack img { position:absolute; left:0; top:0; margin:0; image-rendering:pixelated }
+.mart-stack img:nth-child(2) { left:28% }
+.mart-stack img:last-child { left:14%; top:28%; filter:drop-shadow(0 -1px 0 #fffe) }
 .shop-item img { image-rendering: pixelated; }
 .shop-item span { font-size: 17px; color: #07584d; border-radius: 16px; background: #cfece2; padding: 3px 9px; }
 .shop-item.locked { color: #506171; background: #f4f7fa; border-style: dashed; }
@@ -723,8 +730,6 @@ select[data-generation] { max-width:100%; min-width:0; min-height:36px; padding:
 #oak-pokeball-table span { font-size:clamp(12px,3.4vw,16px); overflow-wrap:anywhere; max-width:100%; }
 #oak-starter-card { max-height:60dvh; overflow-y:auto; }
 
-.wild-sprite-pin.camouflaged .wild-sprite-canvas { opacity:.23; filter:saturate(1.8); }
-.wild-sprite-pin.camouflaged::after { content:""; position:absolute; left:34%; bottom:25%; width:32%; height:4px; background:#dd4355; box-shadow:0 1px #651d32; pointer-events:none; }
 .world-asset-pin.mimic-bush .world-asset-img { transform:scaleY(1.22); transform-origin:bottom; filter:saturate(.6); }
 
 /* The RSE Pinap and Iapapa trees use the same ripe frame. */

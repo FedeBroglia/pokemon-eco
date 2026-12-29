@@ -170,6 +170,7 @@
 
   WeatherOverlay.prototype.setEnv = function (env) {
     if (!env) return;
+    this.field=env;
     this.regional=PokeEco.WorldApi?.regionalWeather?.(env);
     this.citySky=env.biome==='city'||env.biome==='urban';
     this.conditionPreview=env.conditionPreview;
@@ -293,6 +294,7 @@
     const trueHorizonY = centerY - focalPx * Math.tan(((90 - pitch) * Math.PI) / 180);
     const horizonY = trueHorizonY <= 2 ? 0 : Math.min(Math.round(sh * 0.55), Math.round(trueHorizonY + 4));
 
+    this.horizonFraction=horizonY/sh;
     // Strictly clip ALL sky elements (Stars, Sun, Moon, 3D Clouds) ABOVE the true horizon line!
     ctx.save();
     ctx.beginPath();
@@ -557,6 +559,64 @@
     if(r.highWater)sweep(tile('foam',['   4      4','  797    797','85   5885   58','    323333'],'#93e9f5'),8,2,.7,0,.5,true);
     ctx.restore();
   }
+  // Reuse the weather canvas. At most two world positions are projected per frame.
+  function fieldHints(layer,ctx,w,h,t){
+    const e=layer.field;
+    if(!e||PokeEco.shortMotion)return;
+    const event=e.fieldEvent?.kind, water=e.onWater||['saltwater','freshwater'].includes(e.biome);
+    const horizon=Math.round(h*(layer.horizonFraction||0));
+    ctx.save();
+    if(e.tempC>=30&&e.time!=='night'&&horizon>12){
+      // Offset narrow strips of the existing sky, no framebuffer readback.
+      const sky=layer.skyCanvas;
+      if(sky?.width)for(let i=0;i<5;i++){
+        const y=horizon-12+2*i;
+        ctx.globalAlpha=.36;
+        ctx.drawImage(sky,0,y*sky.height/h,sky.width,2*sky.height/h,Math.round(2*Math.sin(t*.12+i)),y,w,2);
+      }
+    }
+    if(e.weather!=='rain'&&!e.thunderstorm&&!e.rainMm&&e.lastRainAt<=Date.now()&&Date.now()-e.lastRainAt<7200000){
+      ctx.fillStyle='#b5edff';ctx.globalAlpha=.55;
+      for(let i=0;i<3;i++){
+        const phase=t+139*i;
+        ctx.fillRect((i*197+Math.floor(phase/390)*113+71)%w,Math.floor((phase%390)*h/120),2,6);
+      }
+    }
+    if(e.elevationM>=1000||water||event==='upwelling'){
+      const air=e.elevationM>=1000&&!water;
+      ctx.fillStyle=air?'#ffffff':'#94ecff';
+      for(let i=0;i<3;i++){
+        const x=Math.round((t*(air?2.6:.48)+167*i)%(w+65))-65;
+        const y=Math.floor(h*(air?.36+i*.09:.61+i*.1));
+        ctx.globalAlpha=(air?.28:event==='upwelling'?.48:.21)*(.6+.4*Math.sin(i+t*.038));
+        for(let k=0;k<6;k++)ctx.fillRect(x+8*k,y+Math.round(Math.sin(k*.7+t*.05)*2),8,air?1:2);
+      }
+    }
+    if(!water&&layer.groundMap?.project&&Number.isFinite(e.lat)&&Number.isFinite(e.lon)){
+      const power=e.osmTags?.includes('power')||event==='electric';
+      for(let i=0;i<2;i++){
+        const p=(t+i*129)%238;
+        if(p>16||!(power||e.soilMoisture>=.32))continue;
+        const a=Math.floor((t+i*129)/238)*2.4+i;
+        const pt=layer.groundMap.project([e.lon+.00026*Math.sin(a),e.lat+.00026*Math.cos(a)]);
+        const x=Math.round(pt.x),y=Math.round(pt.y);
+        if(y<horizon)continue;
+        ctx.globalAlpha=.8*Math.sin(Math.PI*p/16);
+        ctx.fillStyle=power?'#ffca45':'#cbf6ff';
+        if(power)for(let k=0;k<5;k++)ctx.fillRect(x+(k%3)*2,y-2*k,3,2);
+        ctx.fillRect(x-3,y,8,2);ctx.fillRect(x,y-3,2,7);
+      }
+    }
+    if(['bloom','spores','fireflies','dragons','outbreak'].includes(event)){
+      ctx.fillStyle=({bloom:'#ffdc59',fireflies:'#ecff84',spores:'#eff9c7',dragons:'#c2b6ff',outbreak:'#bad783'})[event];
+      for(let i=0;i<9;i++){
+        ctx.globalAlpha=Math.max(0,Math.sin(t*.046+i))*.74;
+        const x=Math.round((i*83+t*.27)%w), y=Math.round(h*(.48+(i*7%11)*.04)+Math.sin(t*.03+i)*13);
+        ctx.fillRect(x,y,event==='outbreak'?6:3,3);
+      }
+    }
+    ctx.restore();
+  }
   WeatherOverlay.prototype._step = function () {
     if (!this.ctx || !this.canvas) return;
     if (this.tick % 25 === 0) this._resize();
@@ -576,6 +636,7 @@
     ctx.clearRect(0, 0, w, h);
     ctx.imageSmoothingEnabled = false;
     regionalLayer(ctx,w,h,this.tick,this.regional);
+    fieldHints(this,ctx,w,h,this.tick);
     const eclipse={solar:'rgba(31,46,93,.32)',lunar:'rgba(115,156,208,.15)',blood:'rgba(180,59,22,.20)'}[this.conditionPreview?.id];
     if(eclipse){ctx.fillStyle=eclipse;ctx.fillRect(0,0,w,h)}
 

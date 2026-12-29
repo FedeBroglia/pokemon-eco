@@ -15,6 +15,15 @@ function fixture(){
   return {queue,get visible(){return visible},tick(ms){time+=ms;queue.pump()},
     block(value){blocked=value;queue.pump()}};
 }
+test('mission alerts survive five minutes off the field and resume with time to read',()=>{
+  const f=fixture();
+  f.block(true);f.queue.send({key:'research',duration:2000,hold:true});
+  f.tick(300000);assert(!f.visible);
+  f.block(false);assert.equal(f.visible.key,'research');
+  f.tick(1850);f.block(true);f.tick(300000);assert(!f.visible);
+  f.block(false);f.tick(2999);assert.equal(f.visible.key,'research');
+  f.tick(2);assert(!f.visible);
+});
 test('ambient notices yield to gameplay, with one visible at a time',()=>{
   const f=fixture(),q=f.queue;
   q.send({key:'song',priority:0});

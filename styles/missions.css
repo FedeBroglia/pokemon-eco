@@ -52,3 +52,6 @@
 
 .mission-completion .mission-goal{margin-top:8px;font-size:17px}
 .mission-completion .mission-action{border-radius:9px}
+
+#pokenav-missions-list .mission-sheet.ready-to-claim header.new-content {background-image:none;border:0}
+#pokenav-missions-list .mission-sheet.ready-to-claim header.new-content :is(small,strong){color:inherit}

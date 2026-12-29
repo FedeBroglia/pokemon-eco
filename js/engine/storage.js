@@ -283,10 +283,8 @@
       const parsed = JSON.parse(raw);
       const base = createDefaultSave();
       const merged = Object.assign({}, base, parsed);
-      // Old saves counted Pokédex and sidequest claims together. Carry over
-      // outstanding sidequest entitlements without paying claimed rewards twice.
-      if(parsed.supplyVouchers==null)merged.supplyVouchers=Math.max(0,
-        Math.floor((parsed.journey?.favorsPaid||0)/3)-(parsed.materialClaims||0));
+      // Honor only saved vouchers. Completed requests no longer generate any.
+      merged.supplyVouchers=Number.isSafeInteger(parsed.supplyVouchers)&&parsed.supplyVouchers>0?parsed.supplyVouchers:0;
     delete merged.cryTrail;
     delete merged.cryDate;
       if (!parsed.startedDate) merged.startedDate = getTodayKey();

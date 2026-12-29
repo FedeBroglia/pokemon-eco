@@ -162,7 +162,28 @@
       // Project both endpoints on every frame, including during camera drift.
       const lift=Math.min(118,h*.16)*4*t*(1-t);
       const tipX=x*3,tipY=y*3;
-      const offsetX=(tipX-b.x)*(1-t),offsetY=(tipY-b.y)*(1-t)-lift-8*t;
+      const now=performance.now(),age=Math.max(0,now-s.castStart-605);
+      const phase=fishingBox.dataset.phase;
+      if(phase!==s.floatPhase){s.floatSince=now;s.floatPhase=phase;}
+      const pull=phase==='bite',peck=phase==='nibble',strong=pull&&fishingBox.dataset.strong==='true';
+      const elapsed=now-s.floatSince;
+      const dip=pull?Math.min(1,elapsed/195):peck?.46*Math.sin(Math.PI*Math.min(1,elapsed/430)):0;
+      const calm=reduced();
+      const drift=calm?0:Math.min(1,age/4800)*8/Math.max(1,Math.hypot(a.x-b.x,a.y-b.y));
+      const bob=calm?0:2*Math.sin(age*.004)*(1-dip);
+      const offsetX=(tipX-b.x)*(1-t)+(b.x-a.x)*drift;
+      const offsetY=(tipY-b.y)*(1-t)-lift-8*t+(b.y-a.y)*drift+bob+(calm?(pull?7:0):dip*8);
+      style.setProperty('--dip',Math.round((calm?(pull?1:0):dip)*52)+'%');
+      if(!calm&&(pull||peck)&&elapsed<600){
+        for(let i=0;i<(strong?16:peck?3:5);i++){
+          const u=(elapsed-(i%4)*42)/410;
+          if(u<=0||u>=1)continue;
+          ctx.fillStyle=i%3?'#afebff':'#fff';
+          const px=(b.x+offsetX)/3+(i%2?-1:1)*(2+u*(4+i%7));
+          const py=(b.y+offsetY+5)/3-(strong?8+i%5:4)*4*u*(1-u);
+          ctx.fillRect(Math.round(px),Math.round(py),1,1);
+        }
+      }
       style.setProperty('--flight-x',Math.round(offsetX)+'px');
       style.setProperty('--flight-y',Math.round(offsetY)+'px');
       const dx=(b.x+offsetX)/3-x,dy=(b.y+offsetY)/3-y;
@@ -176,6 +197,7 @@
       s.map.on('move',s.projectLine);
       s.detach=()=>{
       cancelAnimationFrame(s.castFrame);
+      fishingBox.style.removeProperty('--dip');
       fishingBox.style.removeProperty('--flight-x');
       fishingBox.style.removeProperty('--flight-y');
         s.map.off('move',s.projectLine);
@@ -467,11 +489,18 @@
       cast(){
         const s=current;
         if(!s?.fishing||!s.projectLine)return;
-        s.castStart=performance.now();
+        cancelAnimationFrame(s.castFrame);
+        s.floatPhase=null;s.castStart=performance.now();
         function animate(){
-          if(current!==s||!s.fishing||s.leaving)return;
-          s.projectLine();
-          if(!reduced()&&performance.now()-s.castStart<605)s.castFrame=requestAnimationFrame(animate);
+          if(current!==s||!s.fishing||s.leaving||!s.detach)return;
+          const now=performance.now();
+          if(fishingBox.dataset.phase==='ready'){
+            s.castStart=null;s.projectLine();return;
+          }
+          if(now-s.castStart<605||s.floatPhase!==fishingBox.dataset.phase||now-(s.drawnAt||0)>=40){
+            s.projectLine();s.drawnAt=now;
+          }
+          s.castFrame=requestAnimationFrame(animate);
         }
         animate();
       },

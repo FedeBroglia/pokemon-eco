@@ -98,7 +98,7 @@ test('good casts reduce empty hooks without bypassing them',()=>{
     assert.equal(Ecology.rollFishingOutcome('old_rod',{},0).type,'nothing');
     assert.notEqual(Ecology.rollFishingOutcome('old_rod',{},1).type,'nothing');
     Math.random=()=>.01;
-    assert.equal(Ecology.rollFishingOutcome('old_rod',{},1).type,'nothing');
+    assert.notEqual(Ecology.rollFishingOutcome('old_rod',{},1).type,'nothing');
   } finally {Math.random=random;}
 });
 

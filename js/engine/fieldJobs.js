@@ -61,9 +61,9 @@
       title=titles[dig]+' · '+(stage+1)+'/4';
       const clues=['a coiled shell','a ridged shell','a root-like imprint','a pair of claws','a glint of amber'];
       task=[
-        ['water',3+dig,'I found '+clues[dig]+'! Catch Water Pokémon so I can compare them with the imprint.'],
-        ['rock',2+dig,'Now for the surrounding stone. Catch Rock Pokémon so we can study their armor.'],
-        ['ground',2+dig,'Something burrowed through the sediment. Catch Ground Pokémon to help identify the tracks.'],
+        ['water',5+dig,'I found '+clues[dig]+'! Catch '+(5+dig)+' different Water species so we can compare their shapes with the imprint.'],
+        ['rock',3+dig,'Now for the surrounding stone. Catch '+(3+dig)+' different Rock species so we can study their armor.'],
+        ['ground',3+dig,'Something burrowed through the sediment. Catch '+(3+dig)+' different Ground species to help identify the tracks.'],
         ['smash',2+dig,'We’ve narrowed it down! Break rocks with Rock Smash to uncover the specimen.']
       ][stage];
       if(stage===3) items[fossils[dig]]=1;
@@ -71,7 +71,7 @@
     const [key,need,detail,species]=task;
     const reward=egg?'Mystery Egg':Object.entries(items).map(([id,qty])=>qty===1 ? Data.ITEMS[id].name :
       qty+' '+(id.endsWith('berry')?Data.ITEMS[id].name.replace(/y$/,'ies'):Data.ITEMS[id].name+'s')).join(' + ') || 'Next stage';
-    return {acceptedBadge:s.journey?.count||0,role,id,number:n,title,stage,key,need,detail,species,items,egg,reward,count:0,seen:[]};
+    return {acceptedBadge:s.journey?.count||0,role,id,number:n,title,stage,key,need,detail,species,distinct:role==='fossil_maniac'&&stage<3,items,egg,reward,count:0,seen:[]};
   }
   // Preserve a partially filled or ready notebook on the first load of an old save.
   function restorePage(s,job) {
@@ -91,7 +91,8 @@
   const sideRoles=roles.filter(role=>role!=='fossil_maniac');
   const limit=3;
   function sideCount(s){
-    const research=s.missions?.active?.some(m=>m.id==='castform_weather')?1:0;
+    const research=(s.missions?.active||[]).filter(m=>['castform_weather','climate_survey'].includes(m.id)).length;
+    if(s.opening)return research+Object.keys(s.journey?.requests||{}).length;
     return research+sideRoles.filter(role=>s.fieldJobs?.[role]).length;
   }
   function balance(s){
@@ -196,6 +197,11 @@
       else if(key==='tree') { if(!bug||!['headbutt','cut'].includes(o.move)) continue; }
       else if(key==='bugs') { if(!bug) continue; }
       else if(!sp.types.some(type=>type.toLowerCase()===key)) continue;
+      // Existing in-progress stages have no distinct flag. Keep their promised terms.
+      if(j.distinct){
+        if(j.seen.includes(sp.id))continue;
+        j.seen.push(sp.id);
+      }
       j.count++;
       if(j.count>=j.need) P.Progression.addMessage(s,'ready_'+j.id,s.contacts[j.role],j.title,
         ['chef','oak'].includes(j.role)?'That’s exactly what I needed. Your reward is ready!':
@@ -231,6 +237,7 @@
     if(role==='bug_catcher'){ s.bugSurveyComplete=true; s.bugSurveyPage=j.number; }
     if(role==='fossil_maniac' && j.items.claw_fossil) s.relicanthSurvey=true;
     const ongoing=role==='fossil_maniac';
+    if(ongoing && j.stage===3)(s.fossilVisits??=[]).push(id);
     const next=s.fieldJobs[role]=ongoing?issue(s,role,j):null;
     if(!ongoing)(s.jobWait??={})[role]={due:Date.now()+30*60000,previous:{number:j.number,key:j.key}};
     friendship(s,s.party?.find(m=>m.uid===s.partnerUid)||s.party?.[0]);

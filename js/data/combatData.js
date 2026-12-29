@@ -105,6 +105,12 @@
 
   // Curated, Balanced FireRed Move Pool (4 Clean Categories: Damage, Status, Stat Boost/Drop, Heal/Drain)
   const MOVES = {
+    fury_swipes:{id:'fury_swipes',name:'Fury Swipes',type:'Normal',cat:'physical',power:18,acc:80,pp:15,multi:true},
+    heavy_slam:{id:'heavy_slam',name:'Heavy Slam',type:'Steel',cat:'physical',power:40,acc:100,pp:10},
+    reflect:{id:'reflect',name:'Reflect',type:'Psychic',cat:'status',power:0,acc:100,pp:20},
+    fire_punch:{id:'fire_punch',name:'Fire Punch',type:'Fire',cat:'physical',power:75,acc:100,pp:15,status:'BRN',statusChance:10},
+    explosion:{id:'explosion',name:'Explosion',type:'Normal',cat:'physical',power:250,acc:100,pp:5},
+    roar:{id:'roar',name:'Roar',type:'Normal',cat:'status',power:0,acc:100,pp:20,priority:-6},
     // Normal
     struggle:      { id: 'struggle', name: 'Struggle', type: null, cat: 'physical', power: 50, acc: null, pp: 1 },
     tackle:        { id: 'tackle',        name: 'Tackle',        type: 'Normal',   cat: 'physical', power: 40,  acc: 100, pp: 35 },
@@ -294,6 +300,14 @@
         if (sec[sec.length - 1]) pool.push([Math.max(24, sec[sec.length - 1][0]), sec[sec.length - 1][1]]);
       }
     }
+    const add=(ids,level,move)=>{if(ids.includes(sp.id))pool.push([level,move]);};
+    add([27,28,52,53,56,57,190,215,216,217,263,264,288],15,'fury_swipes');
+    if(sp.abilities?.some(a=>a.name==='Skill Link'))pool.push([21,'fury_swipes']);
+    add([76,95,143,205,208,297,304,305,306,376],31,'heavy_slam');
+    add([25,26,63,64,65,96,97,122,152,153,154,177,178,196,280,281,282],22,'reflect');
+    add([6,66,67,68,107,126,181,257,297],26,'fire_punch');
+    add([74,75,76,100,101,109,110,204,205],40,'explosion');
+    add([58,59,228,229,261,262,293,294,295],18,'roar');
     pool.sort(function (a, b) { return a[0] - b[0]; });
     const unlocked = [];
     const seen = {};

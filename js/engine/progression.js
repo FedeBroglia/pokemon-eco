@@ -212,6 +212,7 @@
   }
   const waterGoals = { old_rod: 1, good_rod: 20, super_rod: 35 };
   const trainers = {
+    ...PokeEco.FieldRules?.visitors,
     swimmer: {
       name: "Swimmer",
       sheet: "swimmer_m",
@@ -373,7 +374,7 @@
   }
   function meet(save, npc, won) {
     if (npc?.kind === 'fisherman' && !won) return false;
-    if (!npc || !roles[npc.kind] || save.contacts?.[npc.kind]) return false;
+    if (!npc || trainers[npc.kind]?.visitor || !roles[npc.kind] || save.contacts?.[npc.kind]) return false;
     save.contacts ||= {};
     const sender = roles[npc.kind] + ' ' + npc.name;
     save.contacts[npc.kind] = sender;
@@ -440,7 +441,7 @@
       if(waiting(s,m.id))continue;
       const stage=PokeEco.Missions.stageOf(m);
       const steps=stage?[stage.step]:PokeEco.Missions.getDefinition(m.id)?.steps||[];
-      for(const t of steps)add(m.id+'_'+t.id,t.label,m.progress?.[t.id],t.target||1,stage&&!stage.last?'Mission step complete':'Mission complete');
+      for(const t of steps)add(m.id+'_'+t.id,t.label,m.progress?.[t.id],t.target||1,stage&&!stage.last||!PokeEco.Missions.isMissionComplete(m)?'Mission step complete':'Mission complete');
     }
     return rows;
   }

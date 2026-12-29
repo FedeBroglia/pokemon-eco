@@ -50,15 +50,25 @@
     const group={
       // Only advance on visible field ticks. No independent timers per nest.
       rustle(ms){
+        if(n.active){
+          const label=group.getElement().querySelector('.nest-clock');
+          if(label)label.textContent=n.left+' left · '+Math.max(1,Math.ceil((n.expires-Date.now())/60000))+' min';
+        }
         if(!n.active || n.left<=0 || (leafDelay-=ms)>0)return;
         leafDelay=4000+Math.random()*3500;
         scatterLeaves(group,[Math.floor(Math.random()*parts.length)]);
       },
       getElement:()=>parts[0].marker.getElement(),
       remove:()=>parts.forEach(p=>p.marker.remove()),
-      activate:()=>parts.forEach(({marker})=>{
+      activate:()=>parts.forEach(({marker},index)=>{
         const el=marker.getElement();
         el.classList.add('nest-active');
+        if(!index&&!el.querySelector('.nest-clock')){
+          const label=document.createElement('span');
+          label.className='nest-clock';
+          label.style.cssText='position:absolute;bottom:110%;left:50%;transform:translateX(-50%);background:#184d42ed;color:white;border-radius:6px;padding:2px 5px;font:600 12px system-ui;white-space:nowrap;pointer-events:none';
+          el.append(label);
+        }
         el.inert=true;
         el.firstElementChild.disabled=true;
         el.firstElementChild.setAttribute('aria-label','Rustling grass nest');

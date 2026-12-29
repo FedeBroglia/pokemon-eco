@@ -22,6 +22,63 @@ const {MissionLog:L,Opening:O,Kanto:K}=PokeEco;
 function player(){
   const s=trainer();O.attach(s);L.migrate(s);return s;
 }
+test('Survey records three readings, gives one timed lead, then tracks Castform separately',()=>{
+  const s=player(),env={weather:'rain',tempC:18};
+  Object.assign(s.journey,{count:1,serial:1,sideClock:300});
+  const now=Date.now();
+  assert(M.sampleWeather(s,env,now));
+  assert(!M.sampleWeather(s,env,now+59999));
+  for(let i=1;i<=3;i++)assert(M.sampleWeather(s,env,now+i*60000));
+  assert(L.ready(s).some(m=>m.id===M.climateSurvey));
+  assert(L.claim(s,M.climateSurvey));
+  assert(s.castformUntil>=now+600000&&s.castformUntil<=Date.now()+600000);
+  assert(!L.claim(s,M.climateSurvey));
+  assert(!M.sampleWeather(s,env,now+3600000));
+  assert(M.observeCastform(s,{id:351,form:'rain'}));
+  assert(M.observeCastform(s,{id:351,form:'normal'}));
+  assert(L.ready(s).some(m=>m.id===M.forecastStudy));
+  assert(M.claimMissionReward(s,M.forecastStudy,'sun_stone'));
+});
+test('Visitor teams scale with the party and use available sheets',()=>{
+  for(const [kind,v] of Object.entries(PokeEco.FieldRules.visitors)){
+    assert(require('node:fs').existsSync(require('node:path').join(__dirname,'../assets/field',v.sheet+'.png')));
+    for(const level of [8,42]){
+      const team=Combat.createTrainerTeam([{level}],kind);
+      assert.equal(team.length,level===8?2:3);
+      team.forEach((mon,i)=>{
+        assert(v[level===8?'early':'late'].includes(mon.speciesId));
+        assert.equal(mon.level,level+v.offset+i);
+      });
+    }
+  }
+});
+test('Pairing respects habitat and item visibility lasts to the edge',()=>{
+  const R=PokeEco.FieldRules;
+  for(const [a,b] of [[23,109],[109,23],[24,110],[110,24]]){
+    assert.equal(E.companion(a,[{species:Data.SPECIES_BY_ID[b],weight:1}],()=>0),b);
+    assert.equal(E.companion(a,[],()=>0),null);
+  }
+  assert.equal(R.pickupOpacity(125,95,155),1);
+  assert(Math.abs(R.pickupOpacity(145,95,155)-.65)<1e-6);
+  assert.equal(R.pickupOpacity(155,95,155),0);
+  assert(!R.stepAway({moveState:'fleeing',phaseUntil:10},1,11));
+});
+test('Nincada is Dig only and Wonder Guard checks all attack types',()=>{
+  const R=PokeEco.FieldRules;
+  for(const id of [290,291,292])assert(R.blockedInWild(id));
+  assert(!R.blockedInWild(290,'dig'));
+  assert.equal(E.createSpecialEncounter(290,{badges:0},'Found','dig')?.speciesId,290);
+  const target=Combat.createBattleUnit(Combat.createWildBattleMon({speciesId:292,level:40}),true);
+  assert.equal(target.mon.hp,1);
+  for(const type of new Set(Object.values(PokeEco.CombatData.MOVES).map(m=>m.type))){
+    const hits=!type||['Fire','Flying','Rock','Ghost','Dark'].includes(type);
+    assert.equal(Combat.attackEffect(type,target)>0,hits,type);
+  }
+  const user=Combat.createBattleUnit(Combat.createWildBattleMon({speciesId:4,level:40}),true);
+  const hit=id=>Combat.executeSingleAction(user,target,{id,pp:8});
+  hit('water_gun');assert.equal(target.mon.hp,1);
+  hit('ember');assert.equal(target.mon.hp,0);
+});
 function flush(s){
   P.deliverContacts(s,Date.now()+3100);
   assert(!s.pokenavInbox.some(m=>m.starts||m.completed||m.assignment));
@@ -215,6 +272,10 @@ test('Regular contacts join the same sidequest scheduler after Boulder, without 
   for(const role of Object.keys(P.trainers)){
     const s=player(),j=s.journey;
     j.sideClock=j.seconds=600;
+    if(P.trainers[role].visitor){
+      assert(!P.meet(s,{kind:role,name:'Visitor'},true));
+      assert(!s.contacts[role]);continue;
+    }
     s.contacts[role]=P.trainers[role].name;
     assert(!J.offer(s,role));
     j.count=1;

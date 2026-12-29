@@ -12,6 +12,8 @@
 
   const PokeEco = (global.PokeEco = global.PokeEco || {});
 
+  if(!PokeEco.Abilities&&typeof require==='function')require('./abilities.js');
+  const A=PokeEco.Abilities;
   const NATURE_MODS = {
     Lonely:  { up: 'atk', down: 'def' }, Brave:   { up: 'atk', down: 'spe' },
     Adamant: { up: 'atk', down: 'spa' }, Naughty: { up: 'atk', down: 'spd' },
@@ -177,7 +179,7 @@
   }
 
   function stageMult(stage) {
-    const s = Math.max(-4, Math.min(4, stage || 0));
+    const s = Math.max(-6, Math.min(6, stage || 0));
     return s >= 0 ? (2 + s) / 2 : 2 / (2 - s);
   }
 
@@ -215,7 +217,7 @@
     const stats = calcStats(mon);
     const sp = PokeEco.Data.SPECIES_BY_ID[mon.speciesId];
     return {
-      mon: mon,
+      mon: mon, item:mon.heldItem,
       isPlayer: !!isPlayer,
       species: sp,
       name: mon.nickname || (sp ? sp.name : 'Pokémon'),
@@ -231,6 +233,8 @@
   const battleMoves = u => u.copiedMoves || u.mon.moves || [];
   function imposter(unit,target){
     if(unit.mon.speciesId!==132 || unit.copiedMoves || target.mon.speciesId===132 || target.copiedMoves)return false;
+    if(A.has(target,'Neutralizing Gas'))return false;
+    unit.borrowedAbility=A.raw(target);
     unit.species=target.species;
     unit.stats={...target.stats,maxHp:unit.mon.maxHp};
     unit.stages={...target.stages};
@@ -269,6 +273,7 @@
     }
     const wMon = {
       uid: 'wild_' + (enc.speciesId || 1) + '_' + Date.now(),
+      ability:enc.ability||PokeEco.Data.SPECIES_BY_ID[enc.speciesId]?.abilities?.[0]?.name,gender:enc.gender,
       sizeCode: enc.size?.code || 'M',
       speciesId: enc.speciesId,
       nickname: '',
@@ -290,7 +295,7 @@
 
   // Field trainers use a roster scaled to the party average.
   const trainerDifficulty={bug_catcher:-2,breeder:-1,swimmer:0,fisherman:0,hiker:0,bird_keeper:0,ace_trainer:2};
-  function trainerLevel(party,kind,index=0,offset=trainerDifficulty[kind]??0) {
+  function trainerLevel(party,kind,index=0,offset=trainerDifficulty[kind]??PokeEco.FieldRules?.visitors?.[kind]?.offset??0) {
     const levels=(party||[]).filter(Boolean).map(m=>m.level||5).sort((a,b)=>b-a);
     const average=levels.length?levels.reduce((a,b)=>a+b)/levels.length:5;
     const baseline=.7*average+.3*(levels[0]||5);
@@ -304,7 +309,7 @@
     }
     const count = intro ? 1 : avgLv >= 16 ? 3 : 2;
     const lowPool = [10,13,11,14,46,165,167,265,283];
-    const midPool = [10,13,12,15,46,48,165,193,204,267,269,290];
+    const midPool = [10,13,12,15,46,48,165,193,204,267,269];
     const highPool = [12,15,47,49,123,127,166,168,193,214,284,291,313,314];
     const advanced=avgLv>=22;
     const pools={
@@ -315,7 +320,8 @@
       bird_keeper:advanced?[17,22,85,164,277,279,334]:[16,21,84,163,276,278,333],
       ace_trainer:advanced?[26,59,65,130,197,212,282,330,359]:[25,58,63,133,215,280,328,359]
     };
-    const pool=intro?[60,118,194]:pools[kind] || (advanced ? highPool : avgLv>=11 ? midPool : lowPool);
+    const guest=PokeEco.FieldRules?.visitors?.[kind];
+    const pool=intro?[60,118,194]:guest?guest[advanced?'late':'early']:pools[kind] || (advanced ? highPool : avgLv>=11 ? midPool : lowPool);
     const team = [];
     for (let i = 0; i < count; i++) {
       const options = pool.filter(id=>!PokeEco.FieldRules?.paused(id)&&!team.some(mon=>mon.speciesId===id));
@@ -338,21 +344,22 @@
 
   function getEffectiveSpeed(unit) {
     let spe = unit.stats.spe * stageMult(unit.stages.spe);
-    if (unit.mon.status === 'PAR') spe *= 0.5;
-    return spe;
+    return spe*A.speed(unit);
   }
 
   // Only the equipped (or transformed) slots count. A usable status move
   // prevents Struggle even if all damaging moves have run out of PP.
   function actionSlots(unit) {
-    const slots=battleMoves(unit).filter(Boolean);
+    const slots=battleMoves(unit).filter(s=>s&&s.id!==unit.disabled);
     return slots.some(s=>s.pp>0) ? slots : [{id:'struggle',pp:1,maxPp:1}];
   }
 
-  function attackEffect(type, defender) {
+  function attackEffect(type, defender, attacker) {
     if(type===null)return 1;
-    const effect = getTypeEffectiveness(type,defender.species.types);
-    return defender.species.id===292 && effect<=1 ? 0 : effect;
+    if(A.absorbs(defender,attacker,type))return 0;
+    const ignoreGhost=A.has(attacker,'Scrappy')&&['Fighting','Normal'].includes(type);
+    const effect=getTypeEffectiveness(type,defender.species.types.filter(t=>!ignoreGhost||t!=='Ghost'));
+    return A.guard(defender,attacker,'Wonder Guard')&&effect<=1 ? 0 : effect;
   }
 
   function executeSingleAction(attacker, defender, moveSlot, fx={}) {
@@ -360,7 +367,10 @@
     const logs = [];
     if (!attacker || !defender || attacker.mon.hp <= 0 || defender.mon.hp <= 0) return logs;
 
-    if (moveSlot?.id==='struggle' && battleMoves(attacker).some(s=>s?.pp>0)) return logs;
+    if (moveSlot?.id==='struggle' && actionSlots(attacker)[0]?.id!=='struggle') return logs;
+    if(attacker.disabled&&attacker.disabled===moveSlot?.id)return ['That move is disabled.'];
+    const stop=A.before(attacker,moveSlot,logs);
+    if(stop)return logs.concat(attacker.name+' '+stop);
     if (moveSlot?.id!=='struggle' && moveSlot?.pp===0) return logs;
     if (attacker.mon.status === 'FRZ') {
       if (Math.random() >= 0.2) return [attacker.name + ' is frozen solid!'];
@@ -370,7 +380,7 @@
     // Sleep check
     if (attacker.mon.status === 'SLP') {
       if (attacker.sleepTurns > 0) {
-        attacker.sleepTurns -= 1;
+        attacker.sleepTurns -= A.has(attacker,'Early Bird')?2:1;
         logs.push(attacker.name + ' is fast asleep!');
         return logs;
       }
@@ -384,11 +394,18 @@
       return logs;
     }
 
-    const mv = (moveSlot && CData.MOVES[moveSlot.id]) || CData.MOVES.tackle;
-    if (mv.id!=='struggle' && moveSlot && moveSlot.pp > 0) moveSlot.pp -= 1;
+    const mv = A.move(attacker,(moveSlot && CData.MOVES[moveSlot.id]) || CData.MOVES.tackle);
+    if (mv.id!=='struggle' && moveSlot && moveSlot.pp>0)moveSlot.pp=Math.max(0,moveSlot.pp-(A.has(defender,'Pressure')&&!mv.healPct&&mv.statChange?.target!=='self'?2:1));
     logs.push(attacker.name + ' used ' + mv.name + '!');
     fx.category=mv.cat || 'status';
 
+    if(mv.id==='reflect'){
+      attacker.screen=5;return logs.concat('Reflect softened physical attacks!');
+    }
+    if(mv.id==='explosion'){
+      if(A.has(attacker,'Damp')||A.guard(defender,attacker,'Damp'))return logs.concat('Damp prevented the explosion!');
+      attacker.mon.hp=0;
+    }
     if (mv.splash) {
       logs.push('But nothing happened!');
       return logs;
@@ -396,12 +413,30 @@
 
     // Self-healing / Self-buff moves never miss
     const isSelfTarget = !!(mv.healPct || (mv.statChange && mv.statChange.target === 'self'));
-    if (!isSelfTarget && mv.id!=='struggle' && Math.random() * 100 > (mv.acc || 100)) {
+    if (!isSelfTarget && mv.id!=='struggle' && Math.random() * 100 > A.accuracy(attacker,defender,mv)) {
       logs.push(attacker.name + '\'s attack missed!');
       fx.miss=true;
       return logs;
     }
 
+    if(!isSelfTarget&&mv.cat==='status'&&A.guard(defender,attacker,'Magic Bounce')){
+      logs.push('Magic Bounce reflected the move!');
+      [attacker,defender]=[defender,attacker];
+    }
+    if(!isSelfTarget){
+      if(mv.id==='roar'){
+        if(A.guard(defender,attacker,'Suction Cups','Soundproof'))return logs.concat(A.raw(defender)+' kept '+defender.name+' in place!');
+        fx.roar=true;
+        return logs;
+      }
+      if(['growl','sing'].includes(mv.id)&&A.guard(defender,attacker,'Soundproof')||
+        mv.id.endsWith('_powder')&&A.guard(defender,attacker,'Overcoat'))return logs.concat(A.raw(defender)+' blocked it!');
+      if(['gust','silver_wind'].includes(mv.id)&&A.guard(defender,attacker,'Wind Rider')){
+        A.change(defender,'atk',1,null,logs);return logs;
+      }
+      if(A.absorbs(defender,attacker,mv.type,logs))return logs;
+    }
+    if(mv.selfSleep&&A.protectedStatus(attacker,'SLP'))return logs.concat('But it failed!');
     // Healing move (Recover / Rest)
     if (mv.healPct) {
       const healAmt = Math.max(1, Math.round(attacker.mon.maxHp * (mv.healPct / 100)));
@@ -419,48 +454,17 @@
     // Pure Stat Change move
     if (mv.statChange) {
       const tgt = mv.statChange.target === 'self' ? attacker : defender;
-      const stKey = mv.statChange.stat;
-      const prev = tgt.stages[stKey] || 0;
-      const next = Math.max(-4, Math.min(4, prev + mv.statChange.delta));
-      tgt.stages[stKey] = next;
-      const statNames = { atk: 'Attack', def: 'Defense', spa: 'Sp. Atk', spd: 'Sp. Def', spe: 'Speed' };
-      const label = statNames[stKey] || stKey;
-      if (next === prev) {
-        logs.push(tgt.name + '\'s ' + label + ' won\'t go any ' + (mv.statChange.delta > 0 ? 'higher!' : 'lower!'));
-      } else {
-        logs.push(tgt.name + '\'s ' + label + (mv.statChange.delta >= 2 ? ' sharply rose!' : mv.statChange.delta > 0 ? ' rose!' : ' fell!'));
-      }
+      A.change(tgt,mv.statChange.stat,mv.statChange.delta,attacker,logs);
       return logs;
     }
-
-    // Pure Status move
-    if (mv.cat === 'status' && mv.status) {
-      const effS = getTypeEffectiveness(mv.type, defender.species.types);
-      if (effS === 0) {
-        logs.push('It doesn\'t affect ' + defender.name + '...');
-        return logs;
-      }
-      if (defender.mon.status) {
-        logs.push('But ' + defender.name + ' is already affected by a status!');
-        return logs;
-      }
-      if (mv.status === 'BRN' && defender.species.types.indexOf('Fire') !== -1) {
-        logs.push('It doesn\'t affect Fire-type ' + defender.name + '!');
-        return logs;
-      }
-      if (mv.status === 'PSN' && (defender.species.types.indexOf('Poison') !== -1 || defender.species.types.indexOf('Steel') !== -1)) {
-        logs.push('It doesn\'t affect ' + defender.name + '!');
-        return logs;
-      }
-      defender.mon.status = mv.status;
-      if (mv.status === 'SLP') defender.sleepTurns = 1 + Math.floor(Math.random() * 2);
-      const sText = mv.status === 'SLP' ? 'fell asleep!' : mv.status === 'PAR' ? 'was paralyzed!' : mv.status === 'BRN' ? 'was burned!' : 'was poisoned!';
-      logs.push(defender.name + ' ' + sText);
+    if (mv.cat==='status'&&mv.status){
+      if(mv.id==='thunder_wave'&&defender.species.types.includes('Ground')||
+        !A.status(defender,mv.status,attacker,logs))logs.push('It had no effect!');
       return logs;
     }
 
     // Damaging Move (Official Gen 3/4 Damage Formula!)
-    const eff = attackEffect(mv.type, defender);
+    const eff = attackEffect(mv.type, defender,attacker);
     if (eff === 0) {
       logs.push(defender.species.id===292 ? 'Wonder Guard protected ' + defender.name + '!' : 'It doesn’t affect ' + defender.name + '...');
       return logs;
@@ -468,20 +472,29 @@
 
     const isPhys = mv.cat === 'physical';
     let atkStat = isPhys ? attacker.stats.atk * stageMult(attacker.stages.atk) : attacker.stats.spa * stageMult(attacker.stages.spa);
-    const defStat = isPhys ? defender.stats.def * stageMult(defender.stages.def) : defender.stats.spd * stageMult(defender.stages.spd);
-    if (isPhys && attacker.mon.status === 'BRN') atkStat *= 0.5;
+    const defStat = A.has(attacker,'Unaware')?defender.stats[isPhys?'def':'spd']:isPhys ? defender.stats.def * stageMult(defender.stages.def) : defender.stats.spd * stageMult(defender.stages.spd);
+    if(A.guard(defender,attacker,'Unaware'))atkStat=attacker.stats[isPhys?'atk':'spa'];
+    if (isPhys && attacker.mon.status === 'BRN'&&!A.has(attacker,'Guts')) atkStat *= 0.5;
 
-    const stab = attacker.species.types.indexOf(mv.type) !== -1 ? 1.5 : 1.0;
-    const critChance = mv.highCrit ? 0.125 : 0.0625;
+    const stab = attacker.species.types.includes(mv.type)?A.has(attacker,'Adaptability')?2:1.5:1;
+    const critChance=A.guard(defender,attacker,'Shell Armor','Battle Armor')?0:(mv.highCrit ? .125 : .0625)*(A.has(attacker,'Super Luck')?2:1);
     const isCrit = Math.random() < critChance;
-    const critMult = isCrit ? 1.5 : 1.0;
+    const critMult = isCrit ? (A.has(attacker,'Sniper')?2.25:1.5) : 1.0;
     const randRoll = 0.85 + Math.random() * 0.15;
 
     const baseDmg = (((2 * attacker.level / 5 + 2) * (mv.power || 40) * (atkStat / Math.max(1, defStat))) / 50) + 2;
-    const dmg = Math.max(1, Math.floor(baseDmg * (fx.enraged?1.15:1) * stab * eff * critMult * randRoll));
+    let dmg = Math.max(1, Math.floor(baseDmg * A.damage(attacker,defender,mv,eff) * (fx.enraged?1.15:1) * stab * eff * critMult * randRoll));
 
-    const hpLost = Math.min(defender.mon.hp, dmg);
-    defender.mon.hp -= hpLost;
+    if(defender.mon.hp===defender.mon.maxHp&&dmg>=defender.mon.hp&&A.guard(defender,attacker,'Sturdy')){
+      dmg=defender.mon.hp-1;logs.push('Sturdy kept '+defender.name+' standing!');
+    }
+    const hits=mv.multi?(A.has(attacker,'Skill Link')?5:[2,2,2,3,3,3,4,5][Math.floor(Math.random()*8)]):1;
+    let hpLost=0,hitsLanded=0;
+    for(let i=0;i<hits&&defender.mon.hp;i++){
+      const loss=Math.min(defender.mon.hp,dmg);
+      defender.mon.hp-=loss;hpLost+=loss;hitsLanded++;
+    }
+    if(mv.multi){logs.push('Hit '+hitsLanded+' times!');dmg=hpLost;}
     fx.effect=eff;
     fx.critical=isCrit;
     if (isCrit) logs.push('A critical hit!');
@@ -496,7 +509,10 @@
     }
 
     // Drain healing (Mega Drain)
-    if (mv.drainPct && hpLost > 0 && attacker.mon.hp > 0 && attacker.mon.hp < attacker.mon.maxHp) {
+    if(mv.drainPct&&A.guard(defender,attacker,'Liquid Ooze')){
+      if(!A.has(attacker,'Magic Guard'))attacker.mon.hp=Math.max(0,attacker.mon.hp-Math.ceil(hpLost*mv.drainPct/100));
+      logs.push('Liquid Ooze spoiled the drain!');
+    }else if (mv.drainPct && hpLost > 0 && attacker.mon.hp > 0 && attacker.mon.hp < attacker.mon.maxHp) {
       const drained = Math.min(attacker.mon.maxHp - attacker.mon.hp, Math.max(1, Math.floor(hpLost * mv.drainPct / 100)));
       attacker.mon.hp += drained;
       logs.push(attacker.name + ' drained ' + drained + ' HP!');
@@ -506,18 +522,7 @@
       defender.mon.status = null;
       logs.push(defender.name + ' thawed out!');
     }
-    // Secondary status chance
-    if (defender.mon.hp > 0 && mv.status && mv.statusChance && !defender.mon.status && Math.random() * 100 < mv.statusChance) {
-      const immuneFire = mv.status === 'BRN' && defender.species.types.indexOf('Fire') !== -1;
-      const immunePsn = mv.status === 'PSN' && (defender.species.types.indexOf('Poison') !== -1 || defender.species.types.indexOf('Steel') !== -1);
-      if (!immuneFire && !immunePsn && !(mv.status === 'FRZ' && defender.species.types.includes('Ice'))) {
-        defender.mon.status = mv.status;
-        if (mv.status === 'SLP') defender.sleepTurns = 1 + Math.floor(Math.random() * 2);
-        const sText2 = mv.status === 'FRZ' ? 'was frozen solid!' : mv.status === 'PAR' ? 'was paralyzed!' : mv.status === 'BRN' ? 'was burned!' : 'was poisoned!';
-        logs.push(defender.name + ' ' + sText2);
-      }
-    }
-
+    A.after(attacker,defender,mv,hpLost,isCrit,logs);
     return logs;
   }
 
@@ -532,6 +537,11 @@
   function applyEndOfTurnStatus(unit) {
     const logs = [];
     if (!unit || unit.mon.hp <= 0) return logs;
+    if(A.has(unit,'Poison Heal')&&unit.mon.status==='PSN'){
+      unit.mon.hp=Math.min(unit.mon.maxHp,unit.mon.hp+Math.max(1,Math.floor(unit.mon.maxHp/8)));
+      return [unit.name+' recovered with Poison Heal!'];
+    }
+    if(A.has(unit,'Magic Guard'))return logs;
     if (unit.mon.status === 'BRN') {
       const dmg = Math.max(1, Math.floor(unit.mon.maxHp / 16));
       unit.mon.hp = Math.max(0, unit.mon.hp - dmg);
@@ -543,6 +553,12 @@
     return logs;
   }
 
+  function finishTurn(p,f){
+    const logs=[];
+    for(const u of [p,f])logs.push(...A.end(u),...applyEndOfTurnStatus(u));
+    if(p.field?.turns>0&&!--p.field.turns)logs.push('The weather returned to normal.');
+    return logs;
+  }
   function chooseAiMove(attacker, defender) {
     const CData = PokeEco.CombatData;
     const slots = actionSlots(attacker).filter(s=>s.pp>0);
@@ -554,11 +570,11 @@
     slots.forEach(function (s) {
       const mv = CData.MOVES[s.id];
       if (!mv) return;
-      let score = 10;
+      let score = mv.id==='roar'||mv.id==='reflect'&&attacker.screen?-1:10;
       if (mv.power > 0) {
-        const eff = attackEffect(mv.type, defender);
+        const eff = attackEffect(mv.type, defender,attacker);
         const stab = attacker.species.types.indexOf(mv.type) !== -1 ? 1.5 : 1.0;
-        score = mv.power * eff * stab * (0.9 + Math.random() * 0.2);
+        score = (mv.id==='explosion'&&attacker.mon.hp>attacker.mon.maxHp/4?0:mv.power)*(mv.multi?A.has(attacker,'Skill Link')?5:3:1)* eff * stab * (0.9 + Math.random() * 0.2);
       } else if (mv.healPct && attacker.mon.hp < attacker.mon.maxHp * 0.45) {
         score = 95;
       } else if (mv.status && !defender.mon.status && Math.random() < 0.35) {
@@ -584,7 +600,7 @@
       const def = d.stats[defense] * stageMult(d.stages[defense]);
       const base = (2*a.level/5 + 2)*mv.power*atk/Math.max(1,def)/50 + 2;
       const stab = a.species.types.includes(mv.type) ? 1.5 : 1;
-      hit = Math.max(hit, base * stab * attackEffect(mv.type,d) * .925 * (mv.acc || 100)/100);
+      hit = Math.max(hit, base * stab * attackEffect(mv.type,d,a) * .925 * (mv.acc || 100)/100);
     }
     return hit;
   }
@@ -599,6 +615,7 @@
       const offense = Math.min(1,likelyHit(unit,foe)/Math.max(1,foe.mon.hp));
       return readiness * (.04 + offense) / (.12 + incoming/hp);
     }
+    if(!forced&&A.trapped(active,foe))return -1;
     if (!forced) {
       if (getEffectiveSpeed(active) >= getEffectiveSpeed(foe) && likelyHit(active,foe) >= foe.mon.hp &&
           !['SLP','FRZ'].includes(active.mon.status)) return -1;
@@ -720,7 +737,7 @@
   }
 
   PokeEco.Combat = {
-    swapMove, canUseMedicine, useMedicine, ppRecovery, actionSlots,
+    finishTurn, swapMove, canUseMedicine, useMedicine, ppRecovery, actionSlots,
     calcStats: calcStats,
     ensureCombatState: ensureCombatState,
     healPokemonFull: healPokemonFull,

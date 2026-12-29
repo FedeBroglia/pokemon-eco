@@ -48,7 +48,7 @@ test('Caretaker has a complete multiframe Hop sheet for every field form and shi
   }
 });
 
-test('360 habitat scenarios cover exactly the 199 wild additions and their migrations',()=>{
+test('360 habitat scenarios cover exactly the 200 wild additions and their migrations',()=>{
   const wild=new Set(), migration=new Set();
   for(const biome of Object.keys(Ecology.BIOME_META))
     for(const time of ['day','night','dawn','dusk'])
@@ -65,11 +65,11 @@ test('360 habitat scenarios cover exactly the 199 wild additions and their migra
           if(m.evoId) migration.add(m.evoId);
         }
       }
-  assert.equal(wild.size,199);
-  for(const id of [235,290,291,292])assert.ok(!wild.has(id)&&FieldRules.paused(id));
-  assert.ok(!wild.has(352));
-  assert.equal(Ecology.createSpecialEncounter(352,env),null);
-  assert.equal(FieldRules.paused(352),true);
+  assert.equal(wild.size,200);
+  for(const id of [235,290,291,292])assert.ok(!wild.has(id)&&FieldRules.blockedInWild(id));
+  assert.ok(wild.has(352));
+  assert.ok(Ecology.createSpecialEncounter(352,env));
+  assert.equal(FieldRules.paused(352),false);
   assert.equal(byId[352].name,'Kecleon');
   for(const id of Data.hooks['Baby egg']) {
     assert.equal(wild.has(id),false);

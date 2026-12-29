@@ -264,7 +264,7 @@
     81:[100], 83:[54], 86:[90], 90:[79], 92:[93], 96:[97], 98:[90], 100:[81],
     102:[103], 104:[105,115], 105:[104], 111:[128], 115:[104], 116:[118], 118:[116], 120:[90], 123:[127], 127:[123]
   };
-  for (const [a,b] of [[113,242],[127,214],[179,241],[183,194],
+  for (const [a,b] of [[23,109],[24,110],[202,52],[113,242],[127,214],[179,241],[183,194],
       [184,183],[204,273],[216,217],[220,221],[226,223],[234,234],[261,262],[270,283],
       [270,194],[270,60],[278,279],[311,312],[313,314],[335,336],[363,364]]) {
     (companions[a] ||= []).push(b);
@@ -294,7 +294,7 @@
   function companion(id, rows, random = Math.random) {
     const options = companions[id];
     if (!options || random() >= (id === 79 ? .35 : .18)) return null;
-    const pool = options.filter(other => (id === 79 && other === 90) || rows.some(row=>row.species.id === other && row.weight > 0));
+    const pool = options.filter(other => (id === 79 && other === 90) || (id===202&&other===52)||(id===52&&other===202)|| rows.some(row=>row.species.id === other && row.weight > 0));
     return pool.length ? pool[Math.floor(random()*pool.length)] : null;
   }
   // Local mid-season peaks. Cosine interpolation keeps the change smooth at each peak.
@@ -552,6 +552,8 @@
     const localDate=new Date(+date+1000*PokeEco.WorldApi.getLocalTimeInfo(date,env.utcOffsetSec,env.lon).offsetSec);
     const christmas=env.conditionPreview?.calendar?env.conditionPreview.id==='christmas':localDate.getUTCMonth()===11 && localDate.getUTCDate()>=24 && localDate.getUTCDate()<=26;
     const speciesList = PokeEco.Data.SPECIES_LIST;
+    const activity={wins:'Fighting',harvest:'Grass',fish:'Water',explore:'Flying',cycling:'Electric',running:'Normal',still:'Psychic',bond:'Fairy',climb:'Rock',night:'Ghost',cut:'Bug',smash:'Ground'};
+    const favored=new Set(Object.keys(activity).filter(k=>env.recentActivities?.[k]>Date.now()-180000).map(k=>activity[k]));
     const weatherId = env.weather || 'partly_cloudy';
     const tempC = typeof env.tempC === 'number' ? env.tempC : 20;
     const humidity = typeof env.humidity === 'number' ? env.humidity : 55;
@@ -873,9 +875,10 @@
         reasons.push((isRainforest ? 'Rainforest / Humid Forest Bug Surge ×' : 'Forest Bug Surge ×') + bugMult.toFixed(2));
       }
       // Nighttime OR Foggy Move Flash Light Attraction!
-      if ((flashNightActive || (!!env.flashActive && weatherId === 'fog')) && [12, 25, 35, 43, 46, 48, 49, 63, 81, 92, 100, 120].indexOf(sp.id) !== -1) {
+      if ((flashNightActive || (!!env.flashActive && weatherId === 'fog')) && (flashVisitors.has(sp.id)||lightType(sp))) {
+        if(!flashVisitors.has(sp.id)){weight*=1.5;reasons.push('Flash ×1.5');}else{
         weight *= 2.4;
-        reasons.push((weatherId === 'fog' ? 'Fog-Clearing Flash Light ×2.4' : 'Nighttime Flash Light Halo ×2.4'));
+        reasons.push((weatherId === 'fog' ? 'Fog-Clearing Flash Light ×2.4' : 'Nighttime Flash Light Halo ×2.4'));}
       }
       // Player-Triggered Spawn-Attraction Baits (Floral Bait, Tidal Bait, Lunar Incense — surfaced on PokéNav!)
       const attr = env.activeAttraction;
@@ -1043,7 +1046,7 @@
         reasons.push('New Moon Ghost Boost ×2.6');
       }
 
-      if (sp.behavior === 'shy') {
+      if (shy(sp)) {
         if (movement === 'still') {
           const mult = benchStillness ? 4.0 : 3.2;
           weight *= mult;
@@ -1057,7 +1060,7 @@
         }
       }
 
-      if (sp.behavior === 'runner') {
+      if (runner(sp)) {
         if (movement === 'brisk') {
           weight *= 3.0;
           reasons.push('Brisk Walking (Runner) ×3.0');
@@ -1146,6 +1149,18 @@
         if(regional.dust&&sp.types.some(t=>t==='Ground'||t==='Rock'))boost('Blowing dust',2.2);
         if(regional.monsoon&&amphibian)boost('Monsoon rains',2.3);
         if(regional.highWater&&sp.types.includes('Water')&&!hasTrait(sp,'swimming_only'))boost('High water',regional.monsoon?1.25:2);
+        if(!onOpenWater&&osmTags.includes('cemetery')&&sp.types.includes('Ghost'))boost('Quiet cemetery',1.9);
+        if(sp.types.some(t=>favored.has(t)))boost('Recent activity',1.35);
+        if(!onOpenWater){
+          const types=(...ts)=>ts.some(t=>sp.types.includes(t));
+          if(osmTags.includes('botanical')&&types('Grass','Bug'))boost('Botanical garden',1.8);
+          else if(osmTags.includes('quarry')&&types('Rock','Ground'))boost('Quarry',1.9);
+          else if(osmTags.includes('railway_station')&&runner(sp))boost('Station',1.7);
+          else if(osmTags.includes('library')&&types('Psychic'))boost('Library',1.8);
+          else if(osmTags.includes('industrial')&&nearWater&&types('Steel','Poison'))boost('Working harbor',1.8);
+          else if(osmTags.includes('worship')&&types('Psychic','Fairy'))boost('Quiet sanctuary',1.7);
+          if(osmTags.includes('zoo')&&[29,32,30,33,46,47,48,49,84,85,102,111,113,114,115,123,127,128,177,178,190,191,192,203,214,216,231,234].includes(sp.id))boost('Safari visitors',2.4);
+        }
         if(electricSite){
           weight*=3;
           reasons.push('Power infrastructure ×3');
@@ -2055,9 +2070,9 @@
     }
     return choices;
   }
-  function createEncounterFromTable(tableResult, env, catchCombo, leader, encounterDate) {
+  function createEncounterFromTable(tableResult, env, catchCombo, leader, encounterDate, source) {
     const hit = rollSampleSpawn(tableResult);
-    if (!hit || hit.species.evolutionOnly || hasTrait(hit.species,'fossil_revival_only') || PokeEco.FieldRules.blockedInWild(hit.species.id)) return null;
+    if (!hit || hit.species.evolutionOnly || hasTrait(hit.species,'fossil_revival_only') || PokeEco.FieldRules.blockedInWild(hit.species.id,source)) return null;
     const sp = hit.species.id===351 ? PokeEco.Data.weatherSpecies(351,env) : hit.species;
     if(!eligibleWild(sp,env,encounterDate))return null;
     const level=fieldLevel(sp,env,hit.weatherBoost,leader);
@@ -2447,10 +2462,28 @@
   }
 
   // Balanced Field Move Loot Tables: rarely give modest cash (~10-12%), mostly items/treasures or wild encounters! (Zero XP!)
-  function rollDigOutcome(env, tableResult) {
+  // Only choose the contents of an existing rare roll here. The odds of
+  // meeting a Pokémon, finding treasure or using up a bait stay independent.
+  function mineralPool(env={},dig=false) {
+    const biome=env?.biome;
+    if(env?.osmTags?.includes('power')||biome==='industrial')
+      return dig?['up_grade','linking_cord','metal_coat']:['thunder_stone','metal_coat'];
+    if(biome==='volcanic'||biome==='desert')return ['fire_stone','sun_stone'];
+    if(biome==='cave'||biome==='mountain')return ['moon_stone','kings_rock','metal_coat'];
+    if(env?.nearWater||env?.onWater||WATER_BIOMES[biome])return ['water_stone','kings_rock'];
+    if(dig && ['park','forest','grassland'].includes(biome))return ['leaf_stone','sun_stone'];
+    return dig?['sun_stone','moon_stone','metal_coat','kings_rock']:['fire_stone','thunder_stone','moon_stone','kings_rock'];
+  }
+  function fieldFossil(save,roll){
+    if(roll>=.03||!save?.fieldJobHistory?.fossil_maniac?.some(j=>j.id==="fossil_maniac_20"))return;
+    const pool=PokeEco.Data.FOSSILS,item=pool[Math.floor(Math.random()*pool.length)];
+    return {type:"item",item,qty:1,coins:0,text:"Unearthed a "+item.name+"!"};
+  }
+  function rollDigOutcome(env, tableResult,save) {
     const biome = (env && env.biome) || 'park';
     const roll = Math.random();
 
+    const specimen=fieldFossil(save,roll);if(specimen)return specimen;
     if (roll < 0.12) {
       const coins = 20 + Math.floor(Math.random() * 5) * 10; // ₽20–₽60 rare coin find
       return { type: 'coins', coins: coins, text: 'Dug up ₽' + coins + ' buried in the soil!' };
@@ -2467,24 +2500,24 @@
       }
       const rareStone = Math.random() < 0.12;
       const itemPool = rareStone
-        ? ['fire_stone', 'water_stone', 'thunder_stone', 'leaf_stone', 'moon_stone','sun_stone','metal_coat','up_grade','linking_cord']
+        ? mineralPool(env,true)
         : ['poke_ball', 'great_ball', 'dusk_ball', 'net_ball', 'razz_berry', 'pinap_berry'];
       const itemId = foundItemId(itemPool[Math.floor(Math.random() * itemPool.length)]);
       return { type: 'item', coins: 0, item: PokeEco.Data.ITEMS[itemId], qty: 1, text: 'Unearthed 1× ' + PokeEco.Data.ITEMS[itemId].name + '!' };
     }
     const speciesId = fieldPick(env,[[50,15],[27,14],[74,14],[46,12],[95,7],[104,8],
-      [206,5],[220,env.tempC<10 ? 18:3],[231,7],[246,1],[328,biome==='desert'?18:4],[343,4]]);
-    return { type: 'encounter', coins: 0, encounter: createSpecialEncounter(speciesId, env, 'Unearthed via Dig!') };
+      [206,5],[220,env.tempC<10 ? 18:3],[231,7],[246,1],[328,biome==='desert'?18:4],[343,4],[290,6]],'dig');
+    return { type: 'encounter', coins: 0, encounter: createSpecialEncounter(speciesId, env, 'Unearthed via Dig!','dig') };
   }
 
   // --- Special Field Moves Engine (Headbutt, Cut, Rock Smash, Fishing Rods, Ground Item Balls, Itemfinder, Sweet Scent) ---
   // Resolve the same badge fallback before drawing, so egg-only, paused
   // or otherwise illegal targets never take a share of a field move roll.
-  function fieldPick(env,entries) {
+  function fieldPick(env,entries,source) {
     const pool=entries.filter(([id])=>{
       const sp=PokeEco.Data.SPECIES_BY_ID[fieldSpecies(id,env)];
       return sp && eligibleWild(sp,env) && !sp.evolutionOnly &&
-        !hasTrait(sp,'fossil_revival_only') && !PokeEco.FieldRules.blockedInWild(sp.id);
+        !hasTrait(sp,'fossil_revival_only') && !PokeEco.FieldRules.blockedInWild(sp.id,source);
     });
     return weighted(pool,([id,w])=>w*progressionWeight(PokeEco.Data.SPECIES_BY_ID[fieldSpecies(id,env)],env,1))?.[0];
   }
@@ -2492,7 +2525,7 @@
     while(incoming.has(speciesId)&&!eligibleWild(PokeEco.Data.SPECIES_BY_ID[speciesId],env))speciesId=incoming.get(speciesId).parent.id;
     return speciesId;
   }
-  function createSpecialEncounter(speciesId,env,reasonText) {
+  function createSpecialEncounter(speciesId,env,reasonText,source) {
     const sp = PokeEco.Data.SPECIES_BY_ID[fieldSpecies(speciesId,env)];
     if (!sp) return null;
     const fakeTable = {
@@ -2505,7 +2538,9 @@
         reasons: [reasonText || 'Special Field Move Encounter']
       }]
     };
-    return createEncounterFromTable(fakeTable, env);
+    const enc=createEncounterFromTable(fakeTable,env,null,false,undefined,source);
+    if(enc&&['dig','paint'].includes(source))enc.fieldSource=source;
+    return enc;
   }
 
   function pickWeightedId(entries) {
@@ -2569,16 +2604,16 @@
     return { type: 'encounter', encounter: createSpecialEncounter(sid, env, 'Flushed out by Cut!') };
   }
 
-  function rollRockSmashOutcome(env) {
+  function rollRockSmashOutcome(env,save) {
     const roll = Math.random();
-    // Former fossil rolls pay the small coin reward. Keep stone and encounter odds unchanged.
+    const specimen=fieldFossil(save,roll);if(specimen)return specimen;
     if (roll < 0.30) {
       const coins = 20 + Math.floor(Math.random() * 5) * 10;
       return { type: 'coins', coins: coins, text: 'Shattered the boulder and found ₽' + coins + '!' };
     }
     if (roll < 0.78) {
       if (Math.random() < 0.22) {
-        const stones = ['fire_stone', 'water_stone', 'thunder_stone', 'moon_stone'];
+        const stones = mineralPool(env);
         const stId = stones[Math.floor(Math.random() * stones.length)];
         return { type: 'item', item: PokeEco.Data.ITEMS[stId], qty: 1, coins: 0, text: 'Found 1× ' + PokeEco.Data.ITEMS[stId].name + '!' };
       }
@@ -2631,7 +2666,7 @@
 
     // Strict water-only pool when physically on open water
     if (onWater) {
-      const waterPool = [[147, 18], [79, 22], [54, 18], [131, 10], [120, 14], [116, 12], [55, 8], [148, 4]];
+      const waterPool = [[147, 1.25], [79, 22], [54, 18], [131, 10], [120, 14], [116, 12], [55, 8], [148, eligibleWild(PokeEco.Data.SPECIES_BY_ID[148],e)?4:0]];
       const sid = pickWeightedId(waterPool.filter(([id])=>id!==131||laprasFriday(e)));
       return createSpecialEncounter(sid, e, 'Emerged during Sustained Stillness on the water!');
     }
@@ -2643,12 +2678,12 @@
       rainforest:[[123, 20], [127, 18], [1, 18], [114, 14], [48, 12], [102, 14], [25, 10], [143, 6]],
       grassland: [[133, 24], [63, 20], [113, 14], [143, 10], [39, 14], [77, 12], [128, 10], [115, 8]],
       farmland:  [[133, 22], [128, 16], [77, 16], [113, 14], [143, 12], [63, 12], [83, 12]],
-      beach:     [[79, 24], [54, 20], [147, 14], [120, 16], [131, 8], [102, 14], [133, 8]],
-      wetland:   [[79, 22], [54, 20], [147, 16], [114, 14], [108, 12], [143, 8], [48, 12]],
+      beach:     [[79, 24], [54, 20], [147, 1.25], [120, 16], [131, 8], [102, 14], [133, 8]],
+      wetland:   [[79, 22], [54, 20], [147, 1.25], [114, 14], [108, 12], [143, 8], [48, 12]],
       urban:     [[63, 26], [133, 22], [52, 18], [137, 12], [113, 12], [122, 12], [143, 8], [108, 10]],
       city:      [[63, 26], [133, 22], [52, 18], [137, 14], [113, 12], [122, 12], [143, 8]],
       mountain:  [[35, isNight ? 28 : 10], [4, 16], [95, 16], [106, 12], [107, 12], [108, 12], [115, 10], [143, 8], [63, 10]],
-      alpine:    [[35, isNight ? 30 : 12], [4, 18], [95, 16], [124, 14], [147, 10], [106, 10], [107, 10], [143, 8]],
+      alpine:    [[35, isNight ? 30 : 12], [4, 18], [95, 16], [124, 14], [147, 1.25], [106, 10], [107, 10], [143, 8]],
       desert:    [[27, 22], [104, 22], [115, 16], [4, 14], [77, 14], [113, 10], [133, 10]],
       cave:      [[35, 24], [95, 18], [63, 16], [104, 14], [92, 16], [108, 10], [143, 6]],
       tundra:    [[124, 22], [86, 18], [131, 10], [35, 16], [133, 14], [113, 10], [143, 8]]
@@ -2656,7 +2691,7 @@
 
     // Gentle cross-biome pool (lower chance, strictly land-safe!)
     const gentleGeneral = [[133, 16], [63, 16], [113, 10], [143, 7], [39, 12], [108, 10], [122, 8]];
-    if (nearWater) gentleGeneral.push([79, 14], [54, 12], [147, 8]);
+    if (nearWater) gentleGeneral.push([79, 14], [54, 12], [147, 1.25]);
 
     const nativePool = biomePools[biome] || biomePools.grassland;
     // 82% native biome stillness pool, 18% gentle cross-biome visitor
@@ -2671,7 +2706,7 @@
     const size = rollSizeVariation(sp.heightDm);
     const nature = rollNature();
     const shiny = Math.floor(Math.random() * SHINY_DENOMINATOR) === 0;
-    const lvl = 15 + Math.floor(Math.random() * 6);
+    const lvl = 5;
     const mon = {
       uid: PokeEco.Storage.makeUid(),
       speciesId: sp.id,
@@ -2758,7 +2793,7 @@
   function rollFishingOutcome(rodId, env, accuracy=0) {
     // Non-zero chance to catch nothing — reduced significantly with better Rods!
     const missChance = rodId === 'super_rod' ? 0.07 : (rodId === 'good_rod' ? 0.16 : 0.28);
-    if (Math.random() < missChance*(1-.75*Math.max(0,Math.min(1,accuracy)))) {
+    if (1-accuracy*.84>.34 && Math.random() < missChance*(1-.75*Math.max(0,Math.min(1,accuracy)))) {
       return { type: 'nothing', text: 'Not even a nibble... Reeled in an empty hook.' };
     }
     // Fishing can occasionally reel up a lost item/treasure (~16%) or a tiny handful of coins (~10%) instead of a Pokémon!
@@ -2772,9 +2807,12 @@
         const seaT = PokeEco.Data.TREASURES_BY_ID.pearl || PokeEco.Data.TREASURES_BY_ID.seashell || PokeEco.Data.TREASURES[0];
         return { type: 'treasure', treasure: seaT, text: 'Fished up a ' + seaT.name + '!' };
       }
-      const waterItems = ['dive_ball', 'net_ball', 'lure_ball', 'fishing_lure', 'water_stone'];
-      const rare = ['water_stone','prism_scale','kings_rock','dragon_scale','deep_sea_tooth','deep_sea_scale'];
-      const id = foundItemId(Math.random()<.15 ? rare[Math.floor(Math.random()*rare.length)] : waterItems[Math.floor(Math.random()*4)]);
+      const waterItems = ['dive_ball', 'net_ball', 'lure_ball', 'fishing_lure'];
+      const rare = ['saltwater','beach'].includes(env.biome)
+        ? ['water_stone','dragon_scale','deep_sea_tooth','deep_sea_scale']
+        : ['water_stone','prism_scale','kings_rock','dragon_scale'];
+      const loot = Math.random()<.15 ? rare : waterItems;
+      const id = foundItemId(loot[Math.floor(Math.random()*loot.length)]);
       return { type: 'item', item: PokeEco.Data.ITEMS[id], qty: 1, text: 'Fished up 1× ' + PokeEco.Data.ITEMS[id].name + '!' };
     }
 
@@ -2789,13 +2827,13 @@
     return id!=='poke_ball' && PokeEco.Data.POKE_BALL_IDS.includes(id) && random()<.75 ? 'poke_ball' : id;
   }
 
-  function rollGroundItemBall(save, offshore=false) {
-    const loot=rollGroundContents(save,offshore);
+  function rollGroundItemBall(save, offshore=false, env) {
+    const loot=rollGroundContents(save,offshore,env);
     if(loot.kind==='item')loot.item=PokeEco.Data.ITEMS[foundItemId(loot.item.id)];
     return loot;
   }
 
-  function rollGroundContents(save, offshore=false) {
+  function rollGroundContents(save, offshore=false, env) {
     const tierRoll = Math.random();
     if(!offshore && tierRoll>=.399 && tierRoll<.4)return {kind:'item',item:PokeEco.Data.ITEMS.rare_candy,qty:1};
     // Keep the existing rare tail. Replace some common offshore pickups
@@ -2833,10 +2871,10 @@
       return { kind: 'item', item: PokeEco.Data.ITEMS.honey_lure, qty: 1 };
     }
 
-    // Keep Linking Cords at 1/400. All stones share 1/800.
-    if (tierRoll < 0.9425) return { kind: 'item', item: PokeEco.Data.ITEMS.linking_cord, qty: 1 };
+    // Keep the two rare material slots at 1/400 and 1/800.
+    if (tierRoll < 0.9425) return { kind: 'item', item: offshore ? PokeEco.Data.ITEMS.prism_scale : PokeEco.Data.ITEMS.linking_cord, qty: 1 };
     if (tierRoll < 0.94375) {
-      const stones = ['fire_stone', 'water_stone', 'thunder_stone', 'leaf_stone', 'moon_stone','sun_stone'];
+      const stones = offshore ? ['water_stone','dragon_scale'] : mineralPool(env,true);
       const id = stones[Math.floor(Math.random() * stones.length)];
       return { kind: 'item', item: PokeEco.Data.ITEMS[id], qty: 1 };
     }
@@ -2878,7 +2916,7 @@
 
     let reward;
     if (u3 < 0.16) {
-      const stones = ['fire_stone', 'water_stone', 'thunder_stone', 'leaf_stone', 'moon_stone', 'linking_cord'];
+      const stones = ['moon_stone','metal_coat','kings_rock','up_grade','linking_cord'];
       const st = stones[Math.floor((u3 / 0.16) * stones.length) % stones.length];
       reward = { kind: 'item', item: PokeEco.Data.ITEMS[st], qty: 1 };
     } else if (u3 < 0.45) {
@@ -2930,7 +2968,72 @@
   }
 
   // Build both the field guide and Oak's answer from the current species record.
+  const shy=sp=>sp.behavior==='shy'||[163,194,280,287].includes(sp.id);
+  const runner=sp=>sp.behavior==='runner'||[162,190,264,309].includes(sp.id);
+  const lightType=sp=>sp.types.some(t=>['Bug','Electric','Fairy'].includes(t));
+  const flashVisitors=new Set([12,25,35,43,46,48,49,63,81,92,100,120]);
+  // Pair evidence from an actual roll with in-world advice. Never show internal weights.
+  const studyNotes=[
+    ['Halloween','Ghost Pokémon have been much more active around Halloween.'],
+    ['Valentine’s Day','Its little heart seems set on visiting around Valentine’s Day!'],
+    ['Solar eclipse window','Watch for it in the days around the solar eclipse.'],
+    ['Lunar eclipse window','Keep an eye out on the nights around the lunar eclipse.'],
+    ['New Moon Ghost','Ghost Pokémon like these dark nights around the new moon.'],
+    ['Full Moon','It’s particularly active around a full moon.'],
+    ['Dawn chorus','Listen at first light. You may hear it before you see it.'],
+    ['After rain','Now that the rain has passed, I’d look for it while the ground is still wet.'],
+    ['Changing weather','The weather just changed. This is a fine time to look for it!'],
+    ['High Pollen','There’s plenty of pollen in the air to draw it out.'],
+    ['High Dust','A little dust in the air seems to suit it.'],
+    ['Heavy Downpour','Heavy rain like this often brings it out.'],
+    ['High Humidity','It’s particularly fond of damp air.'],
+    ['Wind Gust Surge','It takes advantage of strong gusts like these.'],
+    ['High UV Basker','I often spot it basking in strong sunlight.'],
+    ['Low UV Shade','It prefers a little shade.'],
+    ['Fire activity','The warmer it gets, the more often I see it.'],
+    ['Cold Snap','This cold spell gives you a better chance of seeing it.'],
+    ['Snow on Ground','Look for tracks in the snow. It likes this weather.'],
+    ['Uncharted 100m','Try exploring a stretch of ground you haven’t visited yet.'],
+    ['Power infrastructure','The electrical equipment nearby draws Electric Pokémon.'],
+    ['Botanical garden','Try a botanical garden when the flowers are out.'],['Quarry','Look around rocky ground near a quarry.'],['Station','It likes the bustle near stations.'],['Library','Quiet libraries suit it well.'],['Working harbor','Look near waterfront factories.'],['Quiet sanctuary','It often rests near temples and churches.'],['Safari visitors','Try looking near a zoo.'],
+    ['Quiet cemetery','Ghost Pokémon often gather in quiet cemeteries like this one.'],
+    ['Monsoon rains','These long rains have brought it out of hiding.'],
+    ['High water','Watch the edges of the water while it’s high.'],
+    ['Blowing dust','It’s especially active when the wind stirs up dust.'],
+    ['Coastal fog','It comes closer to shore in this mist.'],
+    ['Damp Soil','It’s easier to spot when the soil is damp like this.'],
+    ['Passing seasonal','It’s passing through during the seasonal migration. This is well outside its usual haunts!'],
+    ['Deep water','I’d try a fishing rod here. It spends much of its time below the surface.'],
+    ['Badge progression','As you earn more Badges you may see it more often.']
+  ];
+  function fieldClues(sp,row,env,save){
+    const clues=[],why=row?.reasons||[];
+    if(sp.id===351&&save?.castformUntil>Date.now())clues.push('Our survey turned up fresh sightings! This is a good time to look on land.');
+    const event=phenomena[env.fieldEvent?.kind];
+    if(event&&why.some(r=>r.startsWith(event.name)))clues.push('There’s unusual activity nearby. Check '+event.name+' on your Radar while it lasts.');
+    for(const [reason,note] of studyNotes)if(why.some(r=>r.startsWith(reason)&&(!reason.startsWith('Badge')||r.includes('×0.'))))clues.push(note);
+    if(sp.id===147)clues.unshift('If you’re out on open water, try staying still for a minute or two. Dratini sometimes surfaces nearby.');
+    if(shy(sp)&&sp.id!==147&&sp.id!==63)clues.push('Try standing quietly for a while. A nearby bench makes a fine lookout.');
+    if(runner(sp))clues.push('It likes to keep pace with Trainers on the move. Try a brisk walk.');
+    if(flashVisitors.has(sp.id)||lightType(sp))clues.push('The light from Flash draws it closer at night or in fog.');
+    if(sp.id===143)clues.push('Look for a sleeping Snorlax by a bridge. You’ll need the Poké Flute from The Sound of Sleep to wake it.');
+    if(sp.id===369&&save?.relicanthSurvey)clues.unshift('That fossil research paid off! Take your Super Rod to the coast and try a fishing spot.');
+    const waters=env.biome==='saltwater'||env.biome==='beach'?['saltwater','freshwater']:['freshwater','saltwater'];
+    for(const biome of waters){
+      const rod=['old_rod','good_rod','super_rod'].find(r=>fishingPool(r,{...env,biome}).some(([id])=>id===sp.id));
+      if(!rod)continue;
+      clues.push('Try the '+PokeEco.Data.ITEMS[rod].name+' '+(biome==='saltwater'?'along the coast.':'in fresh water.'));
+      break;
+    }
+    for(const [move,pool] of Object.entries(treePools)){
+      if(pool.some(tier=>tier.includes(sp.id)))clues.push('In its usual habitat, try '+(move==='cut'?'Cut on a bush':'Headbutt on a tree')+([313,314,332].includes(sp.id)?' after dark.':'.'));
+    }
+    if(Object.values(PokeEco.Nests?.pools||{}).some(ids=>ids.includes(sp.id)))clues.push('You might also find it nesting in tall grass. Bring a berry!');
+    return clues;
+  }
   function habitatClues(sp) {
+    if(sp.id===235)return ['Look for a streak of green paint along a public footpath. Its artist may still be nearby.'];
+    if(sp.id===352)return ['Look for a red stripe among the trees in a park or forest. A Devon Scope will help you see what’s hiding there.'];
     if (hasTrait(sp, 'disguise_only')) return ['It hides in plain sight! Catch other Pokémon and watch for a transformation.'];
     if (hasTrait(sp, 'fossil_revival_only')) return ['It lived long ago. A fossil expert might be able to bring one back.'];
     const special = {
@@ -2942,7 +3045,7 @@
       201: 'Look for old writing at ruins and museums after dark.',
       214: 'Try Headbutt on a tree in warm woodland. You might even find Pinsir nearby.',
       226: 'Look for Remoraid beside it out at sea.',
-      290: 'Try digging in humid ground. When Nincada evolves in your party, leave a space and carry a spare Poké Ball.',
+      290: 'Try Dig at an ordinary patch of loose soil. When Nincada evolves in your party, leave a space and carry a spare Poké Ball.',
       337: 'Try a rocky trail under a full moon. On solstices and equinoxes, Lunatone wanders beyond the rocks even in daylight. Look especially around the winter solstice!',
       338: 'Look among sunlit rocks around noon. Solrock travels far and wide on solstices and equinoxes, even after dark. Summer solstice is your best chance!',
       349: 'Try your Good Rod or Super Rod along quiet rivers. Its favorite stretches change from week to week.',
@@ -2953,6 +3056,7 @@
       124: 'On snowy mountain peaks, look for Jynx where the snow stays frozen.',
     };
     if(PokeEco.FieldRules.eggOnly(sp.id)) return ['This little one only hatches from an Egg. The Caretaker can help you find one!'];
+    if (sp.id===290) return [special[290]];
     if (sp.id===292) return ['Leave a spot in your party and bring a spare Poké Ball when your Nincada evolves at level 20 or above. Check the empty shell!'];
     if (sp.evolutionOnly) return ['I’ve never seen one in the wild.'];
     const site=PokeEco.FieldRules?.siteFor(sp.id);
@@ -2987,7 +3091,7 @@
     if (damp.has(sp.id)) clues.push('Try the first couple of hours after rain.');
     if (sp.id === 79) clues.push('Check its tail for a Shellder!');
     if (sp.moon === 'full' || sp.types.includes('Fairy')) clues.push('It’s especially fond of full moon nights.');
-    if (sp.behavior === 'shy' && sp.id !== 63) clues.push('It’s shy. Try standing still by a bench and let it come to you.');
+    if (shy(sp) && sp.id !== 63) clues.push('It’s shy. Try standing still by a bench and let it come to you.');
     if (sp.biomes.includes('cave') || sp.types.includes('Rock') || sp.types.includes('Ground'))
       clues.push('Cave mouths and tunnel entrances are good places to watch, even in daylight.');
     if (hasTrait(sp,'charging_easter_egg')) clues.push('It’s drawn to electricity. Try looking while your phone is charging!');
@@ -3012,7 +3116,7 @@
   }
 
   PokeEco.Ecology = {
-    arrival, nextEvent, progressionWeight, nestPick, treePools, treeSleep, phenomena, fieldEvents, rollEvent, eventActive,
+    fieldClues, arrival, nextEvent, progressionWeight, nestPick, treePools, treeSleep, phenomena, fieldEvents, rollEvent, eventActive,
     migrationPick, migrationGroup, companion, evolutionFloor, singsAtDawn, dawnCall,
     migrationCandidates, canCarryBall, evolutionClues, habitatClues,
     describeSpeciesHabitats: describeSpeciesHabitats,
