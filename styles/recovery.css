@@ -372,8 +372,9 @@ body:has(#btn-global-back-to-play:not([hidden])) #enc-stage #battle-top-controls
   pointer-events:none!important;
 }
 #map-window .maplibregl-marker:is(.fishing-spot,.encounter-target,.nest-focus){opacity:1!important}
-#map-window .fishable-ripple .world-asset-pin::before{
-  content:"";position:absolute;left:50%;top:50%;width:48px;height:56px;
+/* Only the artwork shrinks with distance. Leave a finger-sized hit area. */
+#map-window .world-asset-pin:not(:has([data-field-kind="ocean_wave"],[data-field-kind="rain_puddle"]))::before{
+  content:"";position:absolute;left:50%;top:50%;width:var(--tap-size,44px);height:var(--tap-size,44px);
   transform:translate(-50%,-50%);pointer-events:auto;cursor:pointer;
 }
 @media(prefers-reduced-motion:reduce){

@@ -1955,3 +1955,15 @@ test('Ghost species benefit on adjacent nights without claiming the Moon is ecli
     assert.equal(WorldApi.getAstronomicalEvent(d,-31,-64,-10800)==='Blood Moon',shift===0);
   }
 });
+
+test('Field props shrink with projected distance and stay bounded during close-up fishing',()=>{
+  const {propScale}=PokeEco.FieldRules;
+  for(const kind of ['item_ball','water_ripple','cut_bush','smash_rock','dig_patch']){
+    const widths=[1.5,3,6,9,30].map(n=>propScale(kind,n));
+    assert(widths.every((w,i)=>w>0&&(!i||w>widths[i-1])));
+    assert(widths[0]<widths[2]*.5);
+    assert(widths[4]<=widths[2]*1.5);
+  }
+  assert.equal(Math.round(38*propScale('item_ball',6)),43);
+  assert(40*propScale('smash_rock',50)<65);
+});

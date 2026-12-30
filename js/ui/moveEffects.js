@@ -330,5 +330,14 @@ function remaining(minimum){
   for(const job of jobs)delay=Math.max(delay,job.end-now+35);
   return delay;
 }
-P.moveEffects={remaining,warm,play,respond,condition,clear};
+// Timeouts and animation frames can run in either order on a slow device.
+// Wait for the renderer to actually retire the last overlay.
+function afterEffects(minimum,done){
+  function settle(){
+    if(jobs.size)requestAnimationFrame(settle);
+    else done();
+  }
+  setTimeout(settle,remaining(minimum));
+}
+P.moveEffects={afterEffects,remaining,warm,play,respond,condition,clear};
 })(window.PokeEco);

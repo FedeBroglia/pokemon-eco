@@ -11424,17 +11424,13 @@
         // Upright props use the same projected metre as grass. Map-aligned
         // sprites already receive the pitch correction from MapLibre.
         const kind=pin.firstElementChild?.dataset.fieldKind;
-        const small=kind==='item_ball',ripple=kind==='water_ripple';
-        // A ripple spans 4 m. Project its width at its own location and
-        // flatten just the image, keeping the tap target generous.
-        const unit=ripple?PokeEco.NestScene.projectedWidth(map,lon,lat,pt,4)/34:
-          flat?2**(map.getZoom()-17.5)*.82:
-          PokeEco.NestScene.projectedWidth(map,lon,lat,pt,small?3:5.5)/32;
-        // Preserve an interactive footprint even when perspective shrinks the projected metres.
+        const ripple=kind==='water_ripple';
         const ambient=kind==='rain_puddle'||kind==='ocean_wave';
-        const floor=small?1.14:ripple?1.32:ambient?0.28:0.94;
-        pin.style.setProperty('--map-zoom-scale',Math.max(floor,unit).toFixed(3));
+        const scale=ambient?Math.max(.28,2**(map.getZoom()-17.5)*.82):
+          PokeEco.FieldRules.propScale(kind,PokeEco.NestScene.projectedWidth(map,lon,lat,pt,1));
+        pin.style.setProperty('--map-zoom-scale',scale.toFixed(3));
         pin.style.setProperty('--perspective','1');
+        if(!ambient)pin.style.setProperty('--tap-size',(44/Math.max(.01,scale)).toFixed(1)+'px');
         if(ripple){
           const angle=pitch*Math.PI/180;
           const tilt=Math.cos(angle)+(pt.y-centerY)*Math.sin(angle)/focalPx;
@@ -18370,7 +18366,7 @@
   }
 
   function updateBattleHudDom() {
-    if (!activeBattle) return;
+    if (!activeBattle || activeBattle.presentingMove) return;
     const p = activeBattle.playerUnit;
     const f = activeBattle.foeUnit;
     for(const u of [p,f])if(u?.mon.speciesId===351){
@@ -19227,6 +19223,30 @@
     return logs;
   }
 
+  // Combat has already calculated the result. Keep the previous HP, status
+  // and both sprites on screen until the last frame of the move is gone.
+  function presentBattleAction(b,logs,target,minimum,next){
+    b.presentingMove=true;
+    $('battle-log').textContent=logs.find(line=>line.includes(' used '))||'';
+    PokeEco.moveEffects.afterEffects(minimum,()=>{
+      if(activeBattle!==b||b.ended)return;
+      b.presentingMove=false;
+      setBattleLog(logs.join(' '),target);
+      updateBattleHudDom();
+      const fainted=b.playerUnit.mon.hp<=0||b.foeUnit.mon.hp<=0;
+      // Allow the 260 ms faint animation to finish before a switch or summary.
+      const delay=fainted&&!PokeEco.shortMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches?280:0;
+      setTimeout(()=>{if(activeBattle===b&&!b.ended)next()},delay);
+    });
+  }
+
+  function finishWithAttack(b,attacker,defender,move){
+    const logs=performAttack(attacker,defender,move);
+    logs.push(...finishBattleTurn(b.playerUnit,b.foeUnit));
+    Storage.save(state);
+    presentBattleAction(b,logs,defender,420,checkBattleOutcomeAfterTurn);
+  }
+
   function runBattlePlayerMove(moveSlot) {
     if (!activeBattle || activeBattle.busy || activeBattle.ended || activeBattle.nextFoe!=null) return;
     const b = activeBattle;
@@ -19242,9 +19262,8 @@
       f.mon.hp=2;
       state.opening.hit=true;
       PokeEco.battleMotion.attack(true,{type:move.type,category:move.cat||'physical',effect:1});
-      setBattleLog(move.name+'! A critical hit!',f);
-      updateBattleHudDom();Storage.save(state);
-      setTimeout(()=>{if(activeBattle===b)setTurnBusy(b,false);}, PokeEco.moveEffects.remaining(460));
+      Storage.save(state);
+      presentBattleAction(b,[p.name+' used '+move.name+'!','A critical hit!'],f,460,()=>setTurnBusy(b,false));
       return;
     }
     if (p.mon.speciesId===351 || f.mon.speciesId===351) updateBattleHudDom();
@@ -19259,25 +19278,10 @@
     const second = playerFirst ? { a: f, d: p, m: foeMove } : { a: p, d: f, m: moveSlot };
 
     const logs1 = performAttack(first.a, first.d, first.m);
-    setBattleLog(logs1.join(' '), first.d);
-    updateBattleHudDom();
-
-    setTimeout(function () {
-      if (activeBattle!==b || b.ended) return;
-      if (p.mon.hp <= 0 || f.mon.hp <= 0) {
-        checkBattleOutcomeAfterTurn();
-        return;
-      }
-      const logs2 = performAttack(second.a, second.d, second.m);
-      const eot = finishBattleTurn(p,f);
-      const all2 = logs2.concat(eot);
-      setBattleLog(all2.join(' '), second.d);
-      updateBattleHudDom();
-      Storage.save(state);
-      setTimeout(function () {
-        checkBattleOutcomeAfterTurn();
-      }, PokeEco.moveEffects.remaining(420));
-    }, PokeEco.moveEffects.remaining(580));
+    presentBattleAction(b,logs1,first.d,580,()=>{
+      if(p.mon.hp<=0||f.mon.hp<=0)return checkBattleOutcomeAfterTurn();
+      finishWithAttack(b,second.a,second.d,second.m);
+    });
   }
 
   function runBattleUseMedicine(medId, target) {
@@ -19300,16 +19304,12 @@
     setBattleLog('Used ' + it.name + ' on ' + (mon.nickname || Data.SPECIES_BY_ID[mon.speciesId].name) + '!');
     Storage.save(state);
 
-    setTimeout(function () {
-      if (!activeBattle || activeBattle.ended) return;
+    PokeEco.moveEffects.afterEffects(580,()=>{
+      if (activeBattle!==b || b.ended) return;
       if (p.mon.speciesId===351 || f.mon.speciesId===351) updateBattleHudDom();
       const foeMove = Combat.chooseAiMove(f, p);
-      const logs = performAttack(f, p, foeMove).concat(finishBattleTurn(p,f));
-      setBattleLog(logs.join(' '), p);
-      updateBattleHudDom();
-      Storage.save(state);
-      setTimeout(function () { checkBattleOutcomeAfterTurn(); }, PokeEco.moveEffects.remaining(420));
-    }, PokeEco.moveEffects.remaining(580));
+      finishWithAttack(b,f,p,foeMove);
+    });
   }
 
   function runBattleSwitchPokemon(newIdx) {
@@ -19355,11 +19355,7 @@
         const f = b.foeUnit;
         if (p.mon.speciesId===351 || f.mon.speciesId===351) updateBattleHudDom();
         const foeMove = Combat.chooseAiMove(f, p);
-        const logs = performAttack(f, p, foeMove).concat(finishBattleTurn(p,f));
-        setBattleLog(logs.join(' '), p);
-        updateBattleHudDom();
-        Storage.save(state);
-        setTimeout(function () { if(activeBattle===b)checkBattleOutcomeAfterTurn(); }, PokeEco.moveEffects.remaining(420));
+        finishWithAttack(b,f,p,foeMove);
       }, 580);
     }
   }

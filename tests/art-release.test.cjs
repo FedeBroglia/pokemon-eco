@@ -55,3 +55,31 @@ test('Misses and immunities do not start a hit animation',()=>{
   PokeEco.moveEffects.play(true,{...fx,effect:1,miss:true});
   PokeEco.moveEffects.play(false,{...fx,effect:0});
 });
+
+test('Move completion waits for the renderer even when a timer beats the final frame',()=>{
+  const frames=[],timers=[];
+  const clock={
+    performance:{now:()=>0},requestAnimationFrame:fn=>frames.push(fn),
+    setTimeout:(fn,ms)=>timers.push({fn,ms})
+  };
+  const stage={append(node){node.isConnected=true}};
+  const document={
+    getElementById:()=>stage,
+    createElement:()=>({dataset:{},setAttribute(){},remove(){this.isConnected=false}})
+  };
+  const PokeEco={clock};
+  require('node:vm').runInNewContext(fs.readFileSync(asset('js/ui/moveEffects.js'),'utf8'),{
+    window:{PokeEco},document,matchMedia:()=>({matches:false})
+  });
+  const effects=PokeEco.moveEffects;
+  effects.play(true,{category:'special',type:'Electric',effect:1});
+  effects.respond(false,'heal',240);
+  let finished=0;
+  effects.afterEffects(420,()=>finished++);
+  assert.equal(timers.length,1);
+  assert(timers[0].ms>=1060);
+  timers[0].fn();
+  assert.equal(finished,0);
+  for(const render of frames.splice(0))render(1100);
+  assert.equal(finished,1);
+});

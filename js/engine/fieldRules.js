@@ -248,6 +248,15 @@
   function matchesGeneration(id, generation) {
     return !generation || generationOf(id) === Number(generation);
   }
+  // About six screen pixels per ground metre at normal close zoom.
+  // Compress distant props slightly for legibility. At cinematic zooms
+  // approach a soft limit so a nearby pickup cannot dominate the frame.
+  function propScale(kind,pixelsPerMetre){
+    const near=kind==='item_ball'?1.14:kind==='water_ripple'?1.32:1.04;
+    const distanceScale=Math.max(0,pixelsPerMetre)/6;
+    return near*(distanceScale<=1?distanceScale**.68:
+      1+.5*(1-Math.exp(-1.36*(distanceScale-1))));
+  }
   function pickupOpacity(d,start,end){
     const x=Math.min(1,Math.max(0,(d-start)/(end-start)));
     if(x<=.5)return 1;
@@ -287,5 +296,5 @@
     save.rageNext=now+900000;
     return true;
   }
-  P.FieldRules={enragedRoll,calm,paintRoute,nearPaint,paintDestination,reachPaint,followPaint,stepAway,visitors,activityTrainer,pickupOpacity,paused,eggOnly,blockedInWild,generationOf,matchesGeneration,sites,siteFor,reserved,landmarkMatches,frozenSummit,trainerPool,chooseTrainer};
+  P.FieldRules={enragedRoll,calm,paintRoute,nearPaint,paintDestination,reachPaint,followPaint,stepAway,visitors,activityTrainer,propScale,pickupOpacity,paused,eggOnly,blockedInWild,generationOf,matchesGeneration,sites,siteFor,reserved,landmarkMatches,frozenSummit,trainerPool,chooseTrainer};
 })(window.PokeEco);
