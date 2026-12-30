@@ -127,12 +127,12 @@ test('Requests share a clock, use three slots, respect mail and pay once',()=>{
   const s=trainer();s.journey={count:3};O.attach(s);receive(s);s.contacts.bug_catcher='Cal';
   const j=s.journey;
   for(const pool of PokeEco.Kanto.pools)for(const r of pool.rewards)assert(Data.ITEMS[r.item],r.item);
-  assert(!J.offer(s,'leader_0'));minutes(s,5);assert(J.canRequest(s,'leader_0'));
+  assert(!J.offer(s,'leader_0'));minutes(s,2);assert(J.canRequest(s,'leader_0'));
   assert(J.offer(s,'bug_catcher',()=>0));assert(!J.offer(s,'leader_0'));
   const q=j.requests.bug_catcher;J.record(s,'catch',{id:10});assert.deepEqual(q.stats,{});
   receive(s);for(let n=0;n<q.goal.count;n++)J.record(s,'catch',{id:10});assert(q.done);
   assert.equal(j.stats.side,1);
-  for(const i of [0,1,2]){minutes(s,5);assert.equal(J.offer(s,'leader_'+i,()=>0),i<2);}
+  for(const i of [0,1,2]){minutes(s,2);assert.equal(J.offer(s,'leader_'+i,()=>0),i<2);}
   const money=s.pokedollars;assert(J.resolve(s,'bug_catcher',q.id));assert(!J.resolve(s,'bug_catcher',q.id));
   assert.equal(s.pokedollars,money+q.reward.cash);
   assert(!J.resolve(s,'leader_0',j.requests.leader_0.id,true));receive(s);
@@ -1051,14 +1051,14 @@ test('Brock sends one field guide request after the Idle upgrade with no fast re
   J.record(s,'victory',{uid:'pidgey'});assert(q.done);
   assert.equal(j.stats.side,1);
   assert(J.resolve(s,'leader_0',q.id));assert(!J.resolve(s,'leader_0',q.id));
-  minutes(s,4);assert(!J.offer(s,'leader_0'));
+  minutes(s,1);assert(!J.offer(s,'leader_0'));
   minutes(s,1);assert(J.offer(s,'leader_0',()=>0));
   assert.notEqual(j.requests.leader_0.goal.type,'finish');
 });
 test('Brock respects a recent request and all his repeatable tasks have a working event and message',()=>{
   const s=trainer();s.journey={count:1};O.attach(s);receive(s);
   s.journey.serial=1;
-  minutes(s,4);assert(!s.journey.requests.leader_0);
+  minutes(s,3);assert(!s.journey.requests.leader_0);
   minutes(s,1);assert(s.journey.requests.leader_0);
   const pool=PokeEco.Kanto.pools[1];
   for(const goal of pool.tasks){

@@ -46,12 +46,12 @@
     } else if(role==='chef'){
       const tasks=[['harvest',2,'My pantry’s looking bare. Pick berries from two trees for me.'],
         ['grass',2,'What greens are in season? Catch two Grass Pokémon for my recipe notes.'],
-        ['cafe',1,'I’m trying a new lunch menu. Finish a Café & Meal session or pick three berry trees.']];
+        ['cafe',1,'I’m trying a new lunch menu. Finish a 15-minute Secret Base meal or pick three berry trees.']];
       task=choose(tasks,previous?.key);title='Sidequest';items={poffin:1};
     } else if(role==='oak'){
       const tasks=[['sample',3,'I’m comparing local footprints. Catch three Pokémon for my notes.'],
         ['victory',2,'How do wild Pokémon defend their territory? Win two wild battles.']];
-      tasks.push(['study',1,'Could you compare your notes in Study mode or register three catches for me?']);
+      tasks.push(['study',1,'Could you compare your notes at your Secret Base for 25 minutes or register three catches for me?']);
       if(n>1)tasks.push(['pacify',1,'A Pokémon is in a rage. Meet it nearby and catch or defeat it to calm it down.',pick([19,21,161,261,263])]);
       task=choose(tasks,previous?.key);title='Sidequest';items=task[0]==='pacify'?{great_ball:3}:{poke_ball:7};
     } else {
@@ -140,8 +140,8 @@
   // Only older saves use these offers. A choice converts the saved task to
   // one existing counter, keeping its original id, reward and partial work.
   const routes={
-    study:[['study',1,'Finish a Study session'],['sample',3,'Catch three Pokémon','samples']],
-    cafe:[['cafe',1,'Finish a Café & Meal session'],['harvest',3,'Harvest three berry trees','harvests']]
+    study:[['study',1,'Finish 25 minutes at your Secret Base'],['sample',3,'Catch three Pokémon','samples']],
+    cafe:[['cafe',1,'Finish a 15-minute Secret Base meal'],['harvest',3,'Harvest three berry trees','harvests']]
   };
   function chooseRoute(s,role,id,index){
     const job=s.fieldJobs?.[role];
@@ -169,7 +169,7 @@
       const key=j.key;
       if(routes[key]&&!j.chosen)continue;
       if(key==='study'){
-        if(event!=='idle'||o.mode!=='study_focus')continue;
+        if(event!=='idle'||o.mode!=='study_focus'&&!(o.mode==='garden'&&o.minutes>=25))continue;
       }else if(key==='cafe'){
         if(event!=='cafe')continue;
       }else if(key==='pacify'){

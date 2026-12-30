@@ -47,10 +47,11 @@
     add(s,entry);
     return record;
   }
-  function hike(s,t,res){
+  function hike(s,t,res,env={}){
     const entry={kind:'trail',meters:t.meters,minutes:Math.floor(t.elapsed/60000),
       sightings:res.manualEncounters.map(e=>({id:e.speciesId,index:e.routeIndex,shiny:e.shiny}))};
     if(t.points?.length>1){
+      entry.place=catchScene(env||{}).place;
       const first=t.points[0],scale=111320*Math.cos(first.lat*Math.PI/180);
       entry.points=t.points.map(v=>[Math.round((((v.lon-first.lon+540)%360)-180)*scale),Math.round((v.lat-first.lat)*111320),+!!v.gap]);
     }
@@ -494,15 +495,20 @@
       drawMon(c,poses[i],x,y,size);
     }
     paint(c,0,176,320,24,'#163e3f');
+    // A plant in the room footer grows throughout the current visit.
+    const growth=extra||s.adventure?.recent?.find(e=>e.kind==='garden')?.minutes||0;
+    const size=growth>=120?22:growth>=30?16:10;
+    c.drawImage(tiles.art.get('flowers'),305-size/2,199-size,size,size);
     label(c,'Secret Base   ·   '+Math.floor(minutes/60)+' h   ·   '+Math.min(count,prizes.length)+'/'+prizes.length+' sets',10,192);
   }
-  async function mapPic(c,entry){
-    grass(c);
+  async function mapPic(c,entry,showPlace){
+    c.save();c.scale(1.5,1.2);grass(c);
     for(let i=0;i<21;i++)tree(c,9+(i*73)%302,i%2?30+i%13:171-i%16);
+    c.restore();
     const pts=entry.points,xs=pts.map(v=>v[0]),ys=pts.map(v=>v[1]);
     const x0=Math.min(...xs),y0=Math.min(...ys),w=Math.max(...xs)-x0,h=Math.max(...ys)-y0;
-    const scale=Math.min(236/(w||1),112/(h||1));
-    const path=pts.map(([x,y,gap])=>[Math.round(160+(x-x0-w/2)*scale),Math.round(100-(y-y0-h/2)*scale),gap]);
+    const scale=Math.min(392/(w||1),138/(h||1));
+    const path=pts.map(([x,y,gap])=>[Math.round(240+(x-x0-w/2)*scale),Math.round(123-(y-y0-h/2)*scale),gap]);
     for(const [color,weight] of [['#405c46',9],['#fff1be',6],['#cb6536',2]]){
       c.beginPath();c.lineJoin=c.lineCap='round';c.lineWidth=weight;c.strokeStyle=color;
       path.forEach(([x,y,gap],i)=>{if(!i||gap)c.moveTo(x,y);else c.lineTo(x,y)});c.stroke();
@@ -511,16 +517,45 @@
     for(const [x,y,col] of [[...path[0].slice(0,2),'#28827c'],[...path.at(-1).slice(0,2),'#d94942']]){
       paint(c,x-5,y-5,11,11,'#fffbed');paint(c,x-3,y-3,7,7,col);
     }
-    const occupied=[];
-    for(const m of entry.sightings){
-      const pt=path[m.index];if(!pt)continue;
-      const [x,y]=pt;
-      let left=x;
-      while(occupied.some(([a,b])=>Math.abs(left-a)<26&&Math.abs(y-b)<24))left+=x>160?-28:28;
-      occupied.push([left,y]);drawMon(c,await sprite(m.id,m.shiny),left,y-6,25);
+    const mons=entry.sightings.slice(0,12).sort((a,b)=>a.index-b.index);
+    const images=await Promise.all(mons.map(m=>sprite(m.id,m.shiny)));
+    const groups=new Map();
+    mons.forEach((m,i)=>{
+      if(!path[m.index])return;
+      if(!groups.has(m.index))groups.set(m.index,[]);
+      groups.get(m.index).push(i+1);
+    });
+    c.save();c.textAlign='center';
+    const used= [path[0],path.at(-1)].map(([x,y])=>[x,y,12]);
+    for(const [index,nums] of groups){
+      const [x,y]=path[index],w=nums.length===1?18:37;
+      let px=x,py=y;
+      for(let i=0;i<48;i++){
+        px=Math.max(22,Math.min(458,x+Math.round(Math.sin(i*2.4)*9*Math.sqrt(i))));
+        py=Math.max(40,Math.min(206,y+Math.round(Math.cos(i*2.4)*9*Math.sqrt(i))));
+        if(!used.some(([a,b,r])=>Math.abs(a-px)<(r+w)/2+2&&Math.abs(b-py)<18))break;
+      }
+      used.push([px,py,w]);
+      c.strokeStyle='#203f46';c.lineWidth=1;c.beginPath();c.moveTo(x,y);c.lineTo(px,py);c.stroke();
+      paint(c,px-w/2-1,py-9,w+2,18,'#fff6d5');paint(c,px-w/2,py-8,w,16,'#20434a');
+      label(c,nums.length>1?nums[0]+'–'+nums.at(-1):nums[0],px,py+4,10);
     }
-    paint(c,0,0,320,22,'#20434a');label(c,'TRAIL & HIKE    /    '+entry.date,11,15);
-    paint(c,0,178,320,22,'#20434a');label(c,(entry.meters/1000).toFixed(2)+' km    ·    '+entry.minutes+' min    ·    '+path.length+' points',11,193);
+    paint(c,0,224,480,120,'#e1edd1');
+    const cols=Math.min(6,mons.length);
+    mons.forEach((m,i)=>{
+      const x=(i%cols+.5)*(480/cols),y=225+Math.floor(i/cols)*59;
+      paint(c,x-37,y+2,74,55,'#f9f6dd');
+      drawMon(c,images[i],x,y+43,40);
+      c.fillStyle='#20434a';c.font='bold 10px sans-serif';
+      c.fillText((i+1)+' '+(m.shiny?'★':'')+P.Data.SPECIES_BY_ID[m.id].name,x,y+54,71);
+    });
+    c.restore();
+    paint(c,0,0,480,26,'#20434a');
+    label(c,showPlace&&entry.place?entry.place:'TRAIL & HIKE',12,18,14);
+    label(c,entry.date,372,18,11);
+    paint(c,0,344,480,24,'#20434a');
+    label(c,(entry.meters/1000).toFixed(2)+' km    ·    '+entry.minutes+' min    ·    '+path.length+' checkpoints',12,360);
+    label(c,'TRAIL & HIKE',377,360,11,'#ffda86');
   }
   function paintCatch(c,img,r){
     const temp=canvas(img.naturalWidth,img.naturalHeight),tc=temp.getContext('2d');
@@ -653,7 +688,7 @@
     if(showLocation)photoLocation(c,r,18+width);
   }
   function view(r,state,startEditing=false){
-    const modal=el('dialog',null,'adventure-dialog'),pic=r.kind==='fish'?canvas(1332,834):canvas(960,600),ctx=pic.getContext('2d');
+    const modal=el('dialog',null,'adventure-dialog'),pic=r.kind==='fish'?canvas(1332,834):r.kind==='trail'?canvas(1440,1104):canvas(960,600),ctx=pic.getContext('2d');
     const save=el('a','Save PNG','primary-btn'),close=el('button','Close','primary-btn');
     let includePlace;
     if(r.kind==='fish'){
@@ -662,11 +697,12 @@
       pic.setAttribute('aria-label',P.Data.SPECIES_BY_ID[r.id].name+' · '+r.height.toFixed(2)+' m');
     }
     modal.append(pic);
-    if(r.kind==='fish'&&r.scene?.place){
+    const place=r.kind==='trail'?r.place:r.scene?.place;
+    if(place){
       const choice=el('label',null,'fish-place');
       includePlace=el('input');includePlace.type='checkbox';includePlace.checked=true;
       includePlace.onchange=()=>{save.hidden=true;includePlace.disabled=true;redraw()};
-      choice.append(includePlace,el('span','Show location · '+r.scene.place));
+      choice.append(includePlace,el('span','Show location · '+place));
       modal.append(choice);
     }
     modal.append(save,close);close.onclick=()=>modal.close();save.hidden=true;
@@ -676,7 +712,7 @@
     const edit=el('button','Decorate','primary-btn');
     function redraw(draft){
       const v=++version;
-      const draw=r.kind==='fish'?portrait(ctx,r,includePlace?.checked):r.kind==='trail'?mapPic(ctx,r):gardenPic(ctx,state,0,draft);
+      const draw=r.kind==='fish'?portrait(ctx,r,includePlace?.checked):r.kind==='trail'?mapPic(ctx,r,includePlace?.checked):gardenPic(ctx,state,0,draft);
       draw.then(()=>{
         if(!modal.open||v!==version||draft)return;
         if(includePlace)includePlace.disabled=false;

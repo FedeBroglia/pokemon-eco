@@ -524,7 +524,7 @@
     const sky=e.thunderstorm&&e.weather==='rain'?'thunderstorm':e.weather;
     let m=s.missions?.active?.find(x=>x.id===climateSurvey);
     if(!m){
-      if(!j.serial||j.sideClock<300||PokeEco.FieldJobs.sideCount(s)>=3)return false;
+      if(!j.serial||Math.max(j.sideClock||0,j.climateClock||0)<300||PokeEco.FieldJobs.sideCount(s)>=3)return false;
       m=startMission(s,climateSurvey);
       if(!m)return false;
       j.sideClock=0;

@@ -192,10 +192,25 @@
         if (!msg.read) unread.set(kind, (unread.get(kind) || 0) + 1);
       }
       grid.replaceChildren();
-      for (const kind of new Set(['reports', ...unread.keys(), ...kinds])) {
+      const offers=new Set(state.pokenavInbox.filter(m=>m.sideInvite&&state.missionMail?.[m.starts]===m.id).map(contactOf));
+      const keyContacts=['reports','oak','nurse_joy','caretaker','chef','fossil_maniac','partner'];
+      const top=new Set([...offers,...unread.keys(),...keyContacts.filter(k=>k==='reports'||kinds.has(k))]);
+      const rest=[...kinds].filter(k=>!top.has(k));
+      const more=element('details','contact-archive');
+      more.append(element('summary','','Other contacts ('+rest.length+')'));
+      const archive=element('div','contact-tiles');
+      more.append(archive);
+      const focus=element('h3','contact-heading','Sidequest offers');
+      if(offers.size)grid.append(focus);
+      let heading=false;
+      for (const kind of [...top,...rest]) {
+        if(!offers.has(kind)&&!heading){
+          heading=true;
+          grid.append(element('h3','contact-heading','Messages & services'));
+        }
         const tile = button('', () => open(kind), 'contact-tile');
         tile.dataset.contact = kind;
-        grid.appendChild(tile);
+        (top.has(kind)?grid:archive).appendChild(tile);
         portrait(tile, kind);
         tile.appendChild(element('strong', '', nameOf(kind)));
         if (unread.has(kind)) {
@@ -204,6 +219,7 @@
           tile.appendChild(badge);
         }
       }
+      if(rest.length)grid.append(more);
     }
 
     function read(m) {

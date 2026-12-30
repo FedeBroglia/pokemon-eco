@@ -405,10 +405,10 @@ test('Automatic requests survive a reload and a waiting Gym challenge without ma
   Object.assign(s.journey,{phase:'visit',count:2,unlocks:{idle:true,fossil:true}});
   delete s.journey.contactRosterChecked;
   assert(J.currentMatch(s));
-  for(let n=0;n<151;n++)J.tick(s,2,()=>.999);
+  for(let n=0;n<61;n++)J.tick(s,2,()=>.999);
   assert.deepEqual(s.journey.requests,{});
   s=JSON.parse(JSON.stringify(s));
-  for(let n=0;n<88;n++)J.tick(s,2,()=>0);
+  for(let n=0;n<58;n++)J.tick(s,2,()=>0);
   assert.equal(s.journey.serial,0);
   J.tick(s,2,()=>0);
   const q=s.journey.requests.leader_0;
@@ -430,7 +430,7 @@ test('Normal gameplay time advances requests, delivery waits for map and respect
   assert.equal(j.serial,0);
   J.tick(s,0,()=>.999);
   assert.equal(j.serial,1);
-  for(const minutes of [14,22]){
+  for(const minutes of [6,9]){
     const before=j.serial;
     for(let n=0;n<minutes*30-1;n++)J.tick(s,2,()=>.999);
     assert.equal(j.serial,before);

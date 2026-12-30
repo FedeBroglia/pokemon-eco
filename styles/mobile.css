@@ -1292,3 +1292,11 @@ body:has(#enc-stage:is(.catch-absorbing,.catch-focus,.catch-result)) #btn-global
 .fish-photo .fish-place input{flex:none;width:18px;height:18px;accent-color:#14776b}
 
 #partner-actions #partner-battle { color:white; background:#bc403c; }
+
+#contact-grid :is(.contact-heading,.contact-archive){grid-column:1/-1;margin:0}
+#contact-grid .contact-heading{font-size:18px;color:#214c65}
+.contact-archive summary{padding:11px;background:#d4e9f6;border:2px solid #8cb8ca;border-radius:10px;cursor:pointer}
+.contact-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(143px,100%),1fr));gap:10px;margin-top:10px}
+
+#pokenav-idle-list.mode-grid button.idle-lesson{min-height:44px}
+#pokenav-idle-list.mode-grid button:last-child:not(.idle-lesson){grid-column:1/-1}

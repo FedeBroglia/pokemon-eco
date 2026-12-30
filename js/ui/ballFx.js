@@ -10,6 +10,7 @@
 
   function setBall(img,key,fallback){
     const type=key?.replace(/_ball$/,'');
+    if(img.dataset)img.dataset.ballType=type||'poke';
     const sheet=sheets.has(type);
     img.classList.toggle('ball-sheet',sheet);
     const url=sheet ? root+type+'.png' : fallback;
@@ -26,7 +27,18 @@
     return el;
   }
 
-  function sparks(el,success=false,delay=0,inward=false){
+  // Two alternating hues, spread, height, and lift for each ball's release.
+  const bursts={
+    great:[208,355,1.1,.8,5],ultra:[42,52,1.23,1.16,6],master:[278,315,1.3,1.28,8],
+    safari:[90,55,.94,1,7],dive:[192,211,.73,.85,30],net:[163,201,1.26,.74,0],
+    nest:[94,69,.85,.73,12],timer:[8,35,1,1,0],repeat:[28,4,1.13,.84,2],
+    premier:[353,42,.9,1.17,3],luxury:[42,25,1,.7,18],quick:[201,53,1.36,.64,4],
+    dusk:[276,119,1.15,1,3],fast:[36,8,1.42,.58,3],heavy:[216,200,1.08,.48,-12],
+    moon:[215,51,.71,1.24,12],lure:[177,196,.91,.74,17],love:[328,347,.8,.84,14],
+    level:[27,50,.7,1.22,12],heal:[322,193,.72,.69,19]
+  };
+  function sparks(el,success=false,delay=0,inward=false,type){
+    const burst=bursts[type];
     // Each point has its own path and sprite clock. Gold arcs are reserved for a catch.
     const arcs=success ? [[-58,-40],[0,-76],[58,-40],[-27,-23],[30,-26]] :
       [[-44,-16],[40,12],[-10,-48],[32,-33],[-28,25],[-1,39]];
@@ -34,6 +46,11 @@
       const gold=success&&i<3;
       const point=document.createElement('i');
       point.className=gold?'ball-gold':'ball-light';
+      if(burst&&!gold){
+        const hue=burst[i%2];
+        point.style.filter='brightness(0) saturate(100%) invert(84%) sepia(98%) saturate(1750%) hue-rotate('+(hue-50)+'deg) drop-shadow(0 0 3px hsl('+hue+' 90% 80%))';
+        x*=burst[2];y=y*burst[3]-burst[4];
+      }
       el.append(point);
       const ms=success?470:280;
       const start=delay+(i%3)*20;
@@ -94,7 +111,7 @@
       {opacity:1,offset:.56},{opacity:0,offset:.71},{opacity:0}
     ],{duration:ms,delay,fill:'both',direction:recall?'reverse':'normal'});
     hinges(orb,delay+ms*.31,ms*.39,false);
-    sparks(el,false,delay+(recall?0:145),recall);
+    sparks(el,false,delay+(recall?0:145),recall,orb.dataset.ballType);
     const motion=img.animate([
       {opacity:0,scale:'.04',filter:'brightness(0) invert(1)'},
       {opacity:0,scale:'.04',filter:'brightness(0) invert(1)',offset:.4},
@@ -116,7 +133,7 @@
     const dx=aim.width?aim.left+aim.width/2-ground.left-ground.width/2:0;
     const dy=aim.height?Math.min(-34,aim.top+aim.height/2-ground.top-ground.height/2):-76;
     const el=layer(stage,'calc(50% + '+dx+'px)','calc(50% + '+dy+'px)');
-    sparks(el,false,0,true);
+    sparks(el,false,0,true,orb.dataset.ballType);
     hinges(orb,0,150,true);
     orb.animate([{translate:dx+'px '+dy+'px'},{translate:'0 -76px'}],{duration:310,easing:'ease-in'});
     mon.animate([{opacity:1,scale:1},{filter:'brightness(0) invert(1)',offset:.32},
@@ -135,7 +152,7 @@
 
   function success(){
     const el=layer(id('enc-catch-ball-stage'),'50%','28%');
-    sparks(el,true);
+    sparks(el,true,0,false,id('enc-catch-ball-img')?.dataset.ballType);
     el.animate([{opacity:1,offset:.8},{opacity:0}],{duration:530,fill:'forwards'}).onfinish=()=>el.remove();
   }
   function pop(orb){
@@ -146,7 +163,7 @@
   function reappear(img){
     if(reduced())return;
     const el=layer(img.parentElement,'50%','calc(100% - 40px)');
-    sparks(el);
+    sparks(el,false,0,false,id('enc-catch-ball-img')?.dataset.ballType);
     img.animate([{opacity:0,scale:.1,filter:'brightness(0) invert(1)'},
       {opacity:1,scale:1.06,filter:'brightness(1.6)',offset:.72},
       {opacity:1,scale:1,filter:'none'}],350).onfinish=()=>el.remove();

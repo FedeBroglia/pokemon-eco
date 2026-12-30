@@ -1649,9 +1649,10 @@ test('idle lessons require a claim in sequence and honor old session history',()
   s.pokedex[3].caught=true;
   assert.ok(idle.learn(s,'trail_hike'));
   assert.equal(idle.learn(s,'trail_hike'),false);
-  assert.equal(idle.nextLesson(s).modeId,'cafe_meal');
+  assert.equal(idle.nextLesson(s).modeId,'garden');
   const all=dexSave(25);
-  for(let i=0;i<7;i++){
+  assert.deepEqual(idle.getModeList().map(m=>m.id),['trail_hike','garden','gym_workout']);
+  for(let i=0;i<3;i++){
     const next=idle.nextLesson(all);
     assert.ok(idle.frequency(next.modeId));
     assert.ok(idle.learn(all,next.modeId));
@@ -1966,4 +1967,41 @@ test('Field props shrink with projected distance and stay bounded during close-u
   }
   assert.equal(Math.round(38*propScale('item_ball',6)),43);
   assert(40*propScale('smash_rock',50)<65);
+});
+
+test('Secret Base merges short breaks and grants a single set of time-based rewards',()=>{
+  const idle=PokeEco.IdleModes;
+  for(const old of ['study_focus','social','cafe_meal'])assert.ok(idle.unlocked({idleUnlocks:[old]},'garden'));
+  for(const mins of [14,15,25,30,119,120]){
+    const save=PokeEco.Storage.createDefaultSave();
+    save.party=[Ecology.createStarterPokemon(25,{})];
+    const result=idle.resolveSession({modeId:'garden',gardenAwayMs:mins*60000},null,{},save);
+    assert.equal(result.xpSummary.length,Number(mins>=15));
+    assert.equal(save.baseFieldNotes||0,Number(mins>=25));
+    assert.equal(result.itemsEarned.some(i=>i.id==='poffin'),mins>=30);
+    assert.equal(result.itemsEarned.some(i=>i.id==='pinap_berry'),mins>=120);
+  }
+});
+test('Workout shares training across fit party members and can still focus on one',()=>{
+  for(const shareXP of [true,false]){
+    const save=PokeEco.Storage.createDefaultSave();
+    save.party=[25,7,1].map(id=>Ecology.createStarterPokemon(id,{}));
+    save.party[2].hp=0;
+    const result=PokeEco.IdleModes.resolveSession({modeId:'gym_workout',claimedMs:900000,config:{shareXP,trainUid:save.party[0].uid}},null,{},save);
+    assert.equal(result.xpSummary.length,shareXP?2:1);
+    assert.match(result.xpSummary[0],shareXP?/85 XP/:/120 XP/);
+  }
+});
+test('Long trails expand capacity and keep a locally eligible rare discovery',()=>{
+  const env={lat:40,lon:1,biome:'forest',osmTags:['forest'],time:'day',weather:'clear',tempC:20};
+  for(const meters of [3000,5000,10000,21000]){
+    const s=PokeEco.Storage.createDefaultSave();
+    s.party=[Ecology.createStarterPokemon(25,{})];s.journey={count:8};
+    const walk={meters,finished:Date.UTC(2026,5,9),checkpoints:3,points:[env,env,env]};
+    const found=PokeEco.IdleModes.resolveSession({modeId:'trail_hike',startCoords:env,startEnvSnapshot:env,walk},env,env,s).manualEncounters;
+    assert.ok(found.length>0&&found.length<=Math.min(meters/1000,12));
+    assert.equal(found.length,new Set(found.map(x=>x.speciesId)).size);
+    assert.ok(found.every(x=>x.routeIndex>=0&&x.routeIndex<3));
+    assert.equal(found.some(x=>x.trailRare&&x.spawnPercent<=.5),meters>=10000);
+  }
 });

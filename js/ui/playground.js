@@ -125,6 +125,10 @@
       if(memories.longestHike)lines.push('Longest hike · '+(memories.longestHike/1000).toFixed(2)+' km');
       for(const [leader,date] of Object.entries(memories.wins||{}))lines.push('Beat '+leader+' together · '+date);
       for(const m of memories.met||[])lines.push('Met '+m.species+' · '+m.place+' · '+m.day);
+      for(const gift of options.owner?.souvenirs||[]){
+        if(gift.foundByUid===mon.uid)lines.push('Found '+gift.name+' · '+gift.area+' · '+gift.date);
+      }
+      for(const visit of memories.garden||[])lines.push(visit.note+' · '+visit.date);
       for(const text of lines.length?lines:['Go exploring together to make memories.']){
         const row=document.createElement('div');row.textContent=text;tray.append(row);
       }
@@ -355,9 +359,14 @@
           original.width=pic.width;original.height=pic.height;
           original.getContext('2d').drawImage(pic,0,0);
           const details=[],owner=options.owner;
-          let gold=false;
-          function previewPhoto(){
+          let gold=false,drag;
+          const stickers=[];
+          function previewPhoto(exportPNG=true){
             ctx.drawImage(original,0,0);
+            for(const {img,x,y} of stickers){
+              const size=pic.width*.15;
+              ctx.drawImage(img,x-size/2,y-size/2,size,size);
+            }
             const label=details.filter(d=>d.input.checked).map(d=>d.text).join('  ·  ');
             const unit=pic.width/360;
             if(label){
@@ -372,9 +381,43 @@
                 ctx.save();ctx.translate(x,y);ctx.rotate(Math.PI/4);ctx.fillRect(-5*unit,-5*unit,10*unit,10*unit);ctx.restore();
               }
             }
-            link.href=pic.toDataURL('image/png');
+            if(exportPNG)link.href=pic.toDataURL('image/png');
           }
           tray.append(pic);
+          if(toys.length){
+            const picker=document.createElement('div'),undo=document.createElement('button');
+            picker.className='pg-stickers';undo.textContent='Undo sticker';
+            undo.onclick=()=>{stickers.pop();previewPhoto()};
+            picker.append(undo);
+            for(const toy of toys){
+              const add=document.createElement('button'),img=new Image();
+              add.title=img.alt=toy.name;img.src=toy.icon;img.width=26;
+              add.append(img);picker.append(add);
+              add.onclick=()=>{
+                if(!img.naturalWidth)return;
+                stickers.push({img,x:pic.width/2,y:pic.height/2});previewPhoto();
+                say('Drag your keepsake anywhere on the photo.');
+              };
+            }
+            tray.append(picker);
+            function position(e){
+              const box=pic.getBoundingClientRect(),scale=Math.min(box.width/pic.width,box.height/pic.height);
+              return {x:(e.clientX-box.left-box.width/2)/scale+pic.width/2,y:(e.clientY-box.top-box.height/2)/scale+pic.height/2};
+            }
+            pic.style.touchAction='none';
+            pic.onpointerdown=e=>{
+              const {x,y}=position(e);
+              drag=stickers.slice().reverse().find(t=>Math.hypot(x-t.x,y-t.y)<.11*pic.width);
+              if(drag)pic.setPointerCapture(e.pointerId);
+            };
+            pic.onpointermove=e=>{
+              if(!drag)return;
+              const {x,y}=position(e);
+              drag.x=Math.max(0,Math.min(pic.width,x));drag.y=Math.max(0,Math.min(pic.height,y));
+              previewPhoto(false);
+            };
+            pic.onlostpointercapture=()=>{drag=null;previewPhoto()};
+          }
           for(const [caption,text] of [['Partner',name+' Lv. '+mon.level],['Date',new Date().toLocaleDateString()],['Place',place]]){
             if(!text)continue;
             const input=document.createElement('input'),label=document.createElement('label');

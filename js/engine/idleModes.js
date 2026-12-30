@@ -2,12 +2,7 @@
  * Pokémon Eco — Phase 5: Unified Idle Modes & Shared Offline Route Simulator
  * Zero background GPS polling, zero server required, zero OS push alerts!
  *
- * Modes (only 1 active at a time with strict active-session locking):
- *  1. auto_catch  — Auto-Catch (shared daily timer, custom ball caps, Safari Ball 1.9× buff, escapes add Pity)
- *  2. trail_hike  — Trail & Hike Mode (Free, min 15m, Top 3 Rarest manual "Trail Discoveries" + pickups)
- *  3. gym_workout — Gym / Workout Mode (Free, 15–90m, 1-Pokémon concentrated XP + physical item)
- *  4. study_focus — Study & Focus Mode (Free, 25/50/90m, Field Research + Partner Friendship + quiet visitor)
- *  5. cafe_meal   — Café & Meal Mode (2×/day, optional 1 Berry, SOLE 6-Party Friendship mode + Chef + food visitor)
+ * Trail, Workout and Secret Base share a session lock. Older modes are claim-only.
  * ========================================================================== */
 (function (global) {
   'use strict';
@@ -48,7 +43,7 @@
       maxDurationMinutes: 120,
       dailyLimit: 0,
       costNote: 'Free · Min 15 min',
-      desc: 'For walks and hikes only. Vehicle travel won’t count. Save a checkpoint before turning back or halfway around a loop. Keep up to three encounters.'
+      desc: 'For walks and hikes only. Vehicle travel won’t count. Save a checkpoint before turning back or halfway around a loop. Save up to 12 encounters. Walk 10 km for a rare discovery where available.'
     },
     gym_workout: {
       id: 'gym_workout',
@@ -60,7 +55,7 @@
       maxDurationMinutes: 90,
       dailyLimit: 0,
       costNote: 'Free · 15–90 min',
-      desc: 'Train one Pokémon to earn XP. Partners also gain friendship.'
+      desc: 'Train solo or share XP with your party. Partners also gain friendship.'
     },
     study_focus: {
       id: 'study_focus',
@@ -88,8 +83,8 @@
     },
     social:{id:'social',name:'Friends',kind:'stationary',icon:'poffin',minDurationMinutes:30,defaultTargetMinutes:30,maxDurationMinutes:60,dailyLimit:1,
       costNote:'Once daily · 30 min',desc:'Enjoy time with friends while your partner gathers a picnic treat.'},
-    garden:{id:'garden',name:'Secret Base',kind:'stationary',icon:'razz_berry',minDurationMinutes:120,defaultTargetMinutes:120,maxDurationMinutes:1440,dailyLimit:1,
-      costNote:'Once daily · 2 hours or more',desc:'Leave the game to furnish your tree hideout. Your team will move in over time. After 8 hours away in one visit, a rare guest may be waiting for you!'}
+    garden:{id:'garden',name:'Secret Base',kind:'stationary',icon:'razz_berry',minDurationMinutes:15,defaultTargetMinutes:120,maxDurationMinutes:1440,dailyLimit:1,
+      costNote:'Once daily · 15 min or more',desc:'Time away brings a shared meal, field notes and picnic treats. Your garden blooms in two hours. After 8 hours away in one visit, a rare guest may be waiting for you!'}
   };
 
   const STUDY_VISITORS = [63,96,137,122,280,287,307,358]; // Abra, Drowzee, Porygon, Mr. Mime
@@ -124,12 +119,11 @@
   }
 
   // A single main mission is available at a time. Review the activity before unlocking it.
+  // Retired modes can finish sessions saved by previous releases.
   const lessons=[
-    ['trail_hike',3,'As often as you like'],['cafe_meal',5,'Twice a day'],
-    ['study_focus',8,'As often as you like'],['gym_workout',12,'Once a day'],
-    ['social',16,'Once a day'],['garden',20,'Once a day'],['auto_catch',25,'120 minutes a day']
+    ['trail_hike',3,'As often as you like'],['garden',5,'Once a day'],['gym_workout',12,'Once a day']
   ];
-  const unlocked=(s,id)=>!!s.idleUnlocks?.includes(id);
+  const unlocked=(s,id)=>!!s.idleUnlocks?.some(k=>k===id||id==='garden'&&['cafe_meal','study_focus','social'].includes(k));
   const frequency=id=>lessons.find(row=>row[0]===id)?.[2];
   function nextLesson(s){
     if(s?.opening)return null;
@@ -148,13 +142,7 @@
   }
 
   function getModeList() {
-    return [
-      MODE_META.auto_catch,
-      MODE_META.trail_hike,
-      MODE_META.gym_workout,
-      MODE_META.study_focus,
-      MODE_META.cafe_meal,MODE_META.social,MODE_META.garden
-    ];
+    return lessons.map(([id])=>MODE_META[id]);
   }
 
   // Smart In-App Context Suggestion (Zero OS push alerts — checks current OSM biome & tags when standing still!)
@@ -169,9 +157,9 @@
 
     if ((has('cafe') || has('restaurant') || has('bakery')) && (daily.cafeModesUsed || 0) < 2) {
       return {
-        modeId: 'cafe_meal',
+        modeId: 'garden',
         title: 'Prof. Oak',
-        body: '"Hey! It seems like you\'re near a café — do you want to start Café & Meal Mode?"'
+        body: '"Hey! It seems like you\'re near a café — do you want to share a meal at your Secret Base?"'
       };
     }
     if (has('gym') || has('sports_centre') || has('pitch') || has('stadium')) {
@@ -183,9 +171,9 @@
     }
     if (has('library') || has('university') || has('school') || has('bookshop')) {
       return {
-        modeId: 'study_focus',
+        modeId: 'garden',
         title: 'Prof. Oak',
-        body: '"Hey! Seems like a quiet study spot — do you want to start Study & Focus Mode?"'
+        body: '"Hey! Seems like a quiet study spot — do you want to study at your Secret Base?"'
       };
     }
     if (b === 'park' || b === 'forest' || b === 'mountain' || b === 'beach' || b === 'grassland' || has('trail') || has('nature_reserve')) {
@@ -276,25 +264,44 @@
     const countByDist = Math.floor(simulatedMeters / 150);
     const count = Math.max(3, Math.min(18, Math.max(countByTime, countByDist)));
     // Short sessions must not multiply the previous daily ceiling of 18 attempts.
-    const encCount = Math.min(count, session.attemptLimit ?? 18);
-
-    const generated = [];
-    for (let k = 0; k < encCount; k++) {
-      const sEnv = sampleEnvs[k % sampleEnvs.length];
-      if(PokeEco.Journey)sEnv.badges=state.journey?.count||0;
-      const table = Ecology.computeSpawnTable(sEnv,session.walk?new Date(session.walk.finished):new Date());
-      if (!table || !table.rows || !table.rows.length) continue;
-      sEnv.partyLevel = Ecology.partyLevel(state.party);
-      const enc = Ecology.createEncounterFromTable(table, sEnv, state.catchCombo,false,session.walk?.finished);
-      if (enc) {
-        enc.wildBehavior = Ecology.rollWildBehavior(sEnv, 'idle');
-        if(enc.speciesId===369&&!PokeEco.Missions?.canMeetRelicanth?.(state))continue;
-        if(session.walk?.points)enc.routeIndex=Math.round((k%sampleEnvs.length)*(session.walk.points.length-1)/Math.max(1,sampleEnvs.length-1));
-        enc.routeEnv = sEnv;
-        generated.push(enc);
+    const trailRolls=Math.max(3, Math.min(18,countByDist), Math.floor(simulatedMeters/250));
+    const encCount=session.walk?Math.min(100,trailRolls):Math.min(count,session.attemptLimit??18);
+    const generated=[],rare=[];
+    const pools=sampleEnvs.map((area,i)=>{
+      if(PokeEco.Journey)area.badges=state.journey?.count||0;
+      area.partyLevel=Ecology.partyLevel(state.party);
+      const table=Ecology.computeSpawnTable(area,session.walk?new Date(session.walk.finished):new Date());
+      if(session.walk&&simulatedMeters>=10000){
+        for(const row of table?.rows||[]){
+          if(row.percent>0&&row.percent<=.5&&['rare','ultra_rare'].includes(row.species.rarityTier))rare.push({row,i});
+        }
+      }
+      return table;
+    });
+    function discover(i,table,guaranteed=false){
+      if(!table?.rows?.length)return false;
+      const area=sampleEnvs[i],enc=Ecology.createEncounterFromTable(table,area,state.catchCombo,false,session.walk?.finished);
+      if(!enc||enc.speciesId===369&&!PokeEco.Missions?.canMeetRelicanth?.(state))return false;
+      enc.wildBehavior=Ecology.rollWildBehavior(area,'idle');
+      if(session.walk?.points?.length)enc.routeIndex=Math.round(i*(session.walk.points.length-1)/(pools.length-1));
+      enc.routeEnv=area;
+      if(guaranteed)enc.trailRare=true;
+      generated.push(enc);
+      return true;
+    }
+    for(let k=0;k<encCount;k++)discover(k%pools.length,pools[k%pools.length]);
+    // Draw only from the actual habitats and keep the usual eligibility gates.
+    if(rare.length){
+      const ultra=simulatedMeters>=21000?rare.filter(({row})=>row.percent<=.25&&row.species.rarityTier==='ultra_rare'):[];
+      for(const choices of [ultra,rare]){
+        let found=false;
+        while(choices.length&&!found){
+          const [{row,i}]=choices.splice(Math.floor(Math.random()*choices.length),1);
+          found=discover(i,{rows:[row],totalWeight:row.weight},true);
+        }
+        if(found)break;
       }
     }
-
     return {
       elapsedMin: Math.round(elapsedMin),
       simulatedMeters: simulatedMeters,
@@ -332,7 +339,7 @@
     const meta = MODE_META[modeId] || MODE_META.trail_hike;
     const now = Date.now();
     const rawElapsedMin = Math.max(1, (now - (session.startedAt || now)) / 60000);
-    const elapsedMin = session.claimedMs != null ? Math.round(session.claimedMs / 60000)
+    const elapsedMin = modeId==='garden'&&session.gardenAwayMs!=null&&!session.simulatedMinOverride ? Math.floor(session.gardenAwayMs/60000) : session.claimedMs != null ? Math.round(session.claimedMs / 60000)
       : Math.round(Math.min(meta.maxDurationMinutes || 120, Math.max(session.simulatedMinOverride || 0, rawElapsedMin)));
 
     const result = {
@@ -349,21 +356,52 @@
       itemsEarned: [],
       xpSummary: [],
       friendshipNote: '',
-      manualEncounters: [], // Top 3 Trail Discoveries or Study/Café Visitor ready for 1-tap manual catch!
+      manualEncounters: [], // Saved trail discoveries or a visitor.
       spawnChefNpc: false,
       highlights: []
     };
 
     const partner = PokeEco.Storage.partner(state) || (state.party && state.party[0]) || null;
 
-    // 1. AUTO-CATCH (FIELD BRACELET)
+    const team=(state.party||[]).filter(m=>m.level<100&&m.hp!==0);
+    function grantXP(mon,amount){
+      if(!mon||mon.level>=100||mon.hp===0)return;
+      const before=mon.level, gain=Math.round(amount*(mon.heldItem==='lucky_egg'?1.5:1));
+      mon.xp=(mon.xp||0)+gain;
+      while(mon.level<100&&mon.xp>=Ecology.xpForNextLevel(mon.level)){
+        mon.xp-=Ecology.xpForNextLevel(mon.level++);
+      }
+      if(before<mon.level){
+        PokeEco.Combat?.ensureCombatState(mon);
+        PokeEco.Progression.reportLevel(state,mon,before);
+      }
+      result.xpSummary.push((mon.nickname||Data.SPECIES_BY_ID[mon.speciesId].name)+' +'+gain+' XP'+(mon.level>before?' · Lv. '+mon.level:''));
+    }
     if(modeId==='garden'||modeId==='social'){
-      const garden=modeId==='garden';
-      const id=garden?'pinap_berry':'poffin', qty=garden?5:1;
-      state.bag[id]=(state.bag[id]||0)+qty;
-      result.itemsEarned.push({id,qty,name:Data.ITEMS[id].name});
-      if(garden)state.gardenBlooms=(state.gardenBlooms||0)+1;
-      else result.highlights.push('Your partner saved you a treat from the picnic!');
+      function give(id,qty){
+        state.bag[id]=(state.bag[id]||0)+qty;
+        result.itemsEarned.push({id,qty,name:Data.ITEMS[id].name});
+      }
+      if(modeId==='garden'){
+        if(elapsedMin<15)return result;
+        for(const m of state.party||[]){
+          grantXP(m,Math.min(60,elapsedMin));
+          Ecology.gainFriendship(state,m,2);
+        }
+        result.friendshipNote='Your party shared a meal together.';
+        if(elapsedMin>=25){
+          state.baseFieldNotes=(state.baseFieldNotes||0)+1;
+          result.highlights.push('Field notes complete · '+state.baseFieldNotes+' study sessions');
+        }
+        if(elapsedMin>=120){
+          give('pinap_berry',5);
+          state.gardenBlooms=(state.gardenBlooms||0)+1;
+        }
+      }
+      if(modeId==='social'||elapsedMin>=30){
+        give('poffin',1);
+        result.highlights.push('Your partner saved you a treat from the picnic!');
+      }
       return result;
     }
     if (modeId === 'auto_catch') {
@@ -493,27 +531,31 @@
       }
 
       result.highlights.push('Spotted '+sim.encounters.length+' Pokémon along the trail.');
-      // Rank route spawns by rarity (Shiny / Ultra-Rare / lowest spawnPercent) -> pick Top 3 Rarest as manual "Trail Discoveries"!
+      const limit=Math.min(12,Math.max(3,Math.floor(sim.simulatedMeters/1000)));
       const tierRank = { ultra_rare: 4, rare: 3, uncommon: 2, common: 1, abundant: 0 };
       const ranked = sim.encounters.slice().sort(function (a, b) {
         const sA = (a.shiny ? 100 : 0) + ((tierRank[a.species.rarityTier] || 0) * 10) + (a.species.stage * 3) - (a.spawnPercent || 10);
         const sB = (b.shiny ? 100 : 0) + ((tierRank[b.species.rarityTier] || 0) * 10) + (b.species.stage * 3) - (b.spawnPercent || 10);
-        return sB - sA;
+        return Number(!!b.trailRare)-Number(!!a.trailRare)||sB-sA;
       });
+      // A guaranteed encounter should never hide a shiny of the same species.
       const seenSp = {};
-      for (let r = 0; r < ranked.length && result.manualEncounters.length < 3; r++) {
+      for (let r = 0; r < ranked.length && result.manualEncounters.length < limit; r++) {
         const cand = ranked[r];
-        if (seenSp[cand.speciesId] && ranked.length > 3) continue;
-        seenSp[cand.speciesId] = true;
-        cand.wildBehavior = 'spotted along the trail';
+        if(seenSp[cand.speciesId]){
+          if(cand.shiny&&!seenSp[cand.speciesId].shiny)Object.assign(seenSp[cand.speciesId],cand,{wildBehavior:seenSp[cand.speciesId].wildBehavior});
+          continue;
+        }
+        seenSp[cand.speciesId] = cand;
+        cand.wildBehavior = cand.trailRare?'Rare trail discovery':'Spotted along the trail';
         result.manualEncounters.push(cand);
       }
 
       // Trail pickups. Existing eggs still receive the distance bonus.
-      const berryQty = 2 + Math.floor(elapsedMin / 20);
+      const berryQty = 2 + Math.min(6,Math.floor(sim.simulatedMeters/1000));
       state.bag.razz_berry = (state.bag.razz_berry || 0) + berryQty;
       result.itemsEarned.push({ id: 'razz_berry', name: 'Razz Berry', qty: berryQty });
-      const ballQty = 2 + Math.floor(elapsedMin / 25);
+      const ballQty = 2 + Math.min(4,Math.floor(sim.simulatedMeters/1500));
       state.bag.poke_ball = (state.bag.poke_ball || 0) + ballQty;
       result.itemsEarned.push({ id: 'poke_ball', name: 'Poké Ball', qty: ballQty });
       return result;
@@ -530,17 +572,9 @@
         trainee.workouts=(trainee.workouts||0)+1;
         const spT = Data.SPECIES_BY_ID[trainee.speciesId];
         const tName = trainee.nickname || (spT ? spT.name : 'Your Pokémon');
-        const mult = trainee.heldItem === 'lucky_egg' ? 1.5 : 1.0;
-        const finalXp = Math.round(xpGain * mult);
-        trainee.xp = (trainee.xp || 0) + finalXp;
-        let lvUps = 0;
-        while (trainee.level < 100 && trainee.xp >= Ecology.xpForNextLevel(trainee.level)) {
-          trainee.xp -= Ecology.xpForNextLevel(trainee.level);
-          trainee.level += 1;
-          lvUps++;
-        }
-        if (lvUps) PokeEco.Progression.reportLevel(state, trainee, trainee.level - lvUps);
-        result.xpSummary.push(tName + ' completed a ' + minsCapped + 'm workout: +' + finalXp + ' XP' + (lvUps > 0 ? (' (Leveled up to Lv.' + trainee.level + '!)') : '') + '.');
+        const share=session.config?.shareXP??(state.battleExpShare!==false);
+        const recipients=share?[...new Set([...team,trainee])].filter(m=>m.level<100&&m.hp!==0):[trainee];
+        for(const m of recipients)grantXP(m,xpGain/Math.sqrt(recipients.length));
         // Partner-only Friendship rule (slow, meaningful multi-week bond)
         if (partner && trainee.uid === partner.uid) {
           const fMult = trainee.heldItem === 'soothe_bell' ? 1.3 : 1.0;

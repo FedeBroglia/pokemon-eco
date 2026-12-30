@@ -4592,6 +4592,18 @@
       info.textContent='Start an activity, put your phone away and return to collect the results. Only one activity can run at a time.';
       if(!modes.length&&!lesson)info.textContent='There are no idle activities available yet.';
       box.append(info);
+      if(state.trailDiscoveries?.length){
+        const review=document.createElement('button');
+        review.className='primary-btn idle-lesson';
+        review.textContent='Trail discoveries · '+state.trailDiscoveries.length;
+        review.onclick=()=>{
+          $('idle-summary-title').textContent='Trail discoveries';
+          $('idle-summary-body').replaceChildren();
+          $('idle-summary-modal').hidden=false;
+          trailPage();
+        };
+        box.append(review);
+      }
       if(lesson){
         const card=document.createElement('div');
         card.className='idle-mode-card idle-lesson';
@@ -4618,7 +4630,7 @@
         tile.dataset.mode = m.id;
         tile.innerHTML = idleModeIcon(m, 38) + '<strong>' + escapeHtml(m.name) + '</strong>';
         const rate=document.createElement('small');
-        const benefit={auto_catch:'Catch while walking',trail_hike:'Find supplies and encounters',gym_workout:'Train one Pokémon',study_focus:'Research and friendship',cafe_meal:'Grow closer over a meal',garden:'Grow a garden while you’re away',social:'Gather a picnic treat'};
+        const benefit={auto_catch:'Catch while walking',trail_hike:'Find supplies and encounters',gym_workout:'Train solo or share XP',study_focus:'Research and friendship',cafe_meal:'Grow closer over a meal',garden:'Grow a garden while you’re away',social:'Gather a picnic treat'};
         const info=document.createElement('span');
         info.textContent=benefit[m.id]||m.desc;
         tile.append(info);
@@ -4661,7 +4673,7 @@
         '</div>' +
         '<div class="idle-mode-cost">' + escapeHtml(limitBadge) + '</div>' +
         '<div class="idle-mode-desc">' + escapeHtml(m.desc) + '</div>';
-      if(!state.friendshipIntroduced && ['cafe_meal','gym_workout','study_focus'].includes(m.id)){
+      if(!state.friendshipIntroduced && ['garden','gym_workout'].includes(m.id)){
         const hint=document.createElement('div');
         hint.textContent='Meet the Caretaker before earning friendship.';
         card.append(hint);
@@ -4723,7 +4735,11 @@
         cfgWrap.innerHTML = '<span>Train:</span>';
         cfgWrap.appendChild(sel);
         card.appendChild(cfgWrap);
-        getConfig = function () { return { trainUid: sel.value }; };
+        const label=document.createElement('label'),share=document.createElement('input');
+        share.type='checkbox';share.checked=state.battleExpShare!==false;
+        label.append(share,' Exp. Share · train the whole party');
+        card.append(label);
+        getConfig=()=>({trainUid:sel.value,shareXP:share.checked});
       } else if (m.id === 'study_focus') {
         const selD = document.createElement('select');
         [25, 50, 90].forEach(function (mins) {
@@ -4842,7 +4858,11 @@
           book.longestHike=Math.max(book.longestHike||0,t.meters);
         }
         const result=finishIdleSession(false,true);
-        if(result)PokeEco.Adventure.hike(state,t,result);
+        if(result){
+          PokeEco.Adventure.hike(state,t,result,session.startEnvSnapshot);
+          const finds=result.manualEncounters.map(({species,routeEnv,...enc},i)=>({...enc,trailKey:t.id+'-'+i}));
+          state.trailDiscoveries=finds.concat(state.trailDiscoveries||[]);
+        }
         if(!result||!Storage.save(state))throw Error('Unable to save rewards. Free some device storage and try again.');
         Trail.remove(t.id);
         syncIdleLockOverlay();renderProfileUI();openIdleSummaryModal(result);
@@ -4879,7 +4899,7 @@
       return;
     }
     const meta = IdleModes.MODE_META[modeId];
-    if(!meta || !IdleModes.unlocked(state,modeId))return;
+    if(!IdleModes.getModeList().includes(meta)||!IdleModes.unlocked(state,modeId))return;
     const daily = ensureTodayDaily();
     if(!state.devMode&&['garden','social','gym_workout'].includes(modeId)&&daily[modeId+'Done'])
       return showToast('You’ve finished this activity for today.');
@@ -5020,7 +5040,7 @@
           : 'Ready to claim.';
       }
       if ($('idle-lock-meta')) {
-        $('idle-lock-meta').textContent = sNow.modeId==='garden'?'Time away · Visitors rotate every 2 h. A teammate joins every 3 h. New décor every 4 h. A rare visitor can stay after 8 h.' : timed
+        $('idle-lock-meta').textContent = sNow.modeId==='garden'?'Time away · Meal 15 min · Study 25 min · Picnic 30 min · Bloom 2 h · Décor 4 h · Rare guest 8 h' : timed
           ? braceletClock((sNow.braceletLimitMs ?? 7200000) - elapsedMs) + ' left · Attempts: ' +
             IdleModes.braceletAttempts({ braceletPriorMs: sNow.braceletPriorMs, claimedMs: elapsedMs })
           : 'Target · ' + (sNow.targetDurationMinutes || 30) + ' min';
@@ -5039,7 +5059,7 @@
     if (!state || !state.activeIdleSession || !IdleModes) return;
     const sess = Object.assign({}, state.activeIdleSession);
     if(sess.modeId==='garden'&&!devSimulateFull){
-      if(!(sess.gardenAwayMs>=7200000))return showToast('Let your garden grow with the game closed.');
+      if(!(sess.gardenAwayMs>=IdleModes.MODE_META.garden.minDurationMinutes*60000))return showToast('Let your garden grow with the game closed.');
       sess.baseStartedAt=sess.startedAt;
       sess.startedAt=Date.now()-sess.gardenAwayMs;
     }
@@ -5063,11 +5083,11 @@
     daily[sess.modeId+'Done']=true;
     const key=idleArea(sess.startCoords||endCoords||env);
     state.familiarModes=[{key,id:sess.modeId},...(state.familiarModes||[]).filter(p=>p.key!==key)].slice(0,40);
-    PokeEco.FieldJobs.record(state,'idle',{mode:sess.modeId});
+    PokeEco.FieldJobs.record(state,'idle',{mode:sess.modeId,minutes:res.elapsedMin});
     IdleModes.settleBracelet(sess, daily, now);
     state.activeIdleSession = null;
     state.idleCompletedCount = (state.idleCompletedCount || 0) + 1;
-    if(sess.modeId==='cafe_meal')PokeEco.FieldJobs.record(state,'cafe');
+    if(['garden','cafe_meal'].includes(sess.modeId))PokeEco.FieldJobs.record(state,'cafe');
     if(sess.walk)return res;
     Storage.save(state);
     syncIdleLockOverlay();
@@ -5110,7 +5130,8 @@
     }
     encBox.replaceChildren();
     if(res.modeId==='garden'&&state.baseVisitor)addBaseVisitorButton(encBox);
-    renderIdleEncounters(res.manualEncounters||[],encBox,modal,res.modeName);
+    if(res.modeId==='trail_hike'&&state.trailDiscoveries?.length)trailPage();
+    else renderIdleEncounters(res.manualEncounters||[],encBox,modal,res.modeName);
     modal.hidden=false;
   }
 
@@ -5138,10 +5159,27 @@
     return lines.join('<br/>');
   }
 
+  function trailPage(page=0){
+    const saved=state.trailDiscoveries,box=$('idle-summary-encounters'),size=4;
+    box.replaceChildren();
+    const count=Math.ceil(saved.length/size);
+    if(count>1){
+      for(const step of [-1,1]){
+        const b=document.createElement('button');
+        b.className='primary-btn';b.disabled=page+step<0||page+step>=count;
+        b.textContent=step<0?'‹ Previous':'Next ›';
+        b.onclick=()=>trailPage(page+step);
+        box.append(b);
+      }
+      box.append(' '+(page+1)+' / '+count);
+    }
+    const rows=saved.slice(page*size,(page+1)*size).map(enc=>({...enc,species:Data.SPECIES_BY_ID[enc.speciesId]}));
+    renderIdleEncounters(rows,box,$('idle-summary-modal'),'Trail & Hike');
+  }
   function renderIdleEncounters(encounters,encBox,modal,modeName='your idle session') {
     if(encounters.length) {
       const hdr=document.createElement('h3');
-      hdr.textContent='Nearby Pokémon';
+      hdr.textContent=encounters[0].trailKey?'Saved · '+state.trailDiscoveries.length+' remaining':'Nearby Pokémon';
       encBox.append(hdr);
       encounters.forEach(function (enc) {
         const sp = enc.species;
@@ -5157,6 +5195,18 @@
         btn.className = 'primary-btn';
         btn.textContent = 'Encounter!';
         btn.addEventListener('click', function () {
+          if(enc.trailKey){
+            if(activeEncounter||encounterLocked||state.activeIdleSession)return;
+            const saved=state.trailDiscoveries;
+            state.trailDiscoveries=saved.filter(v=>v.trailKey!==enc.trailKey);
+            if(saved.length===state.trailDiscoveries.length)return;
+            if(!Storage.save(state)){
+              state.trailDiscoveries=saved;
+              btn.textContent='Storage full · retry';return;
+            }
+            $('area-info-popup').hidden=true;
+            switchTab('play');
+          }
           btn.disabled = true;
           btn.textContent = 'Met';
         if(modal.open) modal.close();
@@ -8448,7 +8498,7 @@
       targetLat: pt.lat,
       targetLon: pt.lon,
       searchUntil: 0,
-      souvenir: souv,
+      souvenir: souv,partnerUid:partner.uid,
       biome: bKey,
       partnerName: pName
     });
@@ -8483,7 +8533,7 @@
         desc: p.souvenir.desc,
         biome: p.biome,
         area: env.areaName || 'Unknown Area',
-        foundBy: p.partnerName,
+        foundBy: p.partnerName,foundByUid:p.partnerUid||partner?.uid,
         date: today
       });
       state.bag.razz_berry = (state.bag.razz_berry || 0) + 1;
@@ -12365,7 +12415,8 @@
       const nowPick = Date.now();
       if (!partnerPickupAnim && nowPick - lastAutoPickupCheckAt > 600000) {
         lastAutoPickupCheckAt = nowPick;
-        if (Math.random() < 0.05) startPartnerSouvenirPickup(false);
+        const closeFriend=(getLeadPartner()?.friendship||0)>=200;
+        if(Math.random()<(closeFriend ? .10 : .05))startPartnerSouvenirPickup(false);
       }
       fractionalMetersBuffer += pos.movedM;
       if (fractionalMetersBuffer >= 5) {

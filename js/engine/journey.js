@@ -566,6 +566,7 @@
     const j=s?.journey;
     if(!s?.started||!s.opening||j?.version!==6||P.Opening.guided(s)||s.activeIdleSession)return;
     const dt=Math.min(2,Math.max(0,seconds));
+    if(j.serial&&!s.missions?.completed?.includes("climate_survey"))j.climateClock=(j.climateClock??j.sideClock??0)+dt;
     j.sideClock=(j.sideClock||0)+dt;
     if(slots(s)<scheduler.limit)j.rollClock=(j.rollClock||0)+dt;
   }

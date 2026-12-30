@@ -2078,9 +2078,9 @@ window.PokeEco.Kanto = {
     }
   ],
   "scheduler": {
-    "minimum": 5,
+    "minimum": 2,
     "limit": 3,
-    "minutesByOccupiedSlots": [[5, 8], [9, 14], [15, 22]],
+    "minutesByOccupiedSlots": [[2, 4], [4, 6], [6, 9]],
     "onePerSender": true,
     "readFirst": true,
     "delete": true,
@@ -2088,7 +2088,7 @@ window.PokeEco.Kanto = {
     "avoidRepeats": true,
     "bonusPerCatch": 2,
     "baseBalls": 3,
-    "request": "If no sidequest is available for the League checklist, ask a defeated Leader for one after the global five-minute gap. Count a sidequest completed during this leg, even if assigned earlier. When all slots are full, finish or delete a sidequest first.",
+    "request": "If no sidequest is available for the League checklist, ask a defeated Leader for one after the global two-minute gap. Count a sidequest completed during this leg, even if assigned earlier. When all slots are full, finish or delete a sidequest first.",
     "notes": "No personal cooldown. One scheduled request across all eligible contacts. Active play counts, with delivery on the map. No offline catch-up. Deleting a request gives no rewards and cannot force another roll."
   },
   "pools": [
@@ -3376,3 +3376,17 @@ window.PokeEco.Kanto.questions = [
  ['Which stone evolves Pikachu?',['Thunder Stone','Fire Stone','Moon Stone'],'Thunder Stone','Pikachu can become Raichu with a Thunder Stone.'],
  ['Last question! What type of move is strong against a pure Fire type?',['Bug','Ice','Rock'],'Rock','Rock, Water and Ground moves are all super effective against Fire.']
 ];
+
+// Give each travelling contact a second kind of field assignment.
+for(const [role,type,count,condition,message,thanks] of [
+  ['bug_catcher','feed',5,'','Hello! I’m sketching how wild Pokémon eat. Could you share five berries with them and watch what they do?','The tiny bite marks were my favorite part. Thank you!'],
+  ['fisherman','excellentCast',3,'','Hello, Trainer! Want to try my casting drill? Land three Excellent casts. Take as many tries as you like.','Three clean casts! I’d trust you to fish right beside my line.'],
+  ['swimmer','typed',4,'Water','Hi! A few new faces have turned up at my swimming spot. Could you catch four Water types for my survey?','Thank you! I’ll keep an eye out for them on my next swim.'],
+  ['hiker','different',4,'Rock','Hello from the trail! Could you catch four different Rock species? I want to compare your field notes with mine.','Four different species already! I’ll add your notes to my trail guide.'],
+  ['breeder','different',5,'Normal','Hello! I’m putting together a guide to caring for different Pokémon. Could you catch five different Normal species for me to study?','What a lovely group! Each one will need a different kind of care.'],
+  ['bird_keeper','peaceful',4,'','Hi there! A sudden battle can scatter a whole flock. Could you try catching four Pokémon without battling them?','You have a wonderfully quiet approach. Thank you for showing me!'],
+  ['ace_trainer','wild',5,'','Ready for a little training? Win five wild battles and I’ll send you something for your team.','Five wins! That’s enough training for today. Give your team a rest.']
+]){
+  const pool=window.PokeEco.Kanto.pools.find(p=>p.id===role);
+  pool.tasks.push({type,count,condition,weight:1,message,thanks});
+}
