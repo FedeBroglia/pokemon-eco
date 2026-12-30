@@ -93,7 +93,7 @@
     const target=document.getElementById(player?'enc-wild-center':'enc-partner-observer');
     const still=P.shortMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;
     const dx=player?1:-1;
-    P.moveEffects.play(player,fx);
+    const impact=P.moveEffects.play(player,fx)||125;
     const physical=fx.category==='physical';
     if(!still) source.animate([
       {translate:'0 0'},{translate:(-5*dx)+'px '+(4*dx)+'px',offset:.23},
@@ -107,12 +107,12 @@
       document.getElementById('enc-stage')?.animate([
         {translate:'0 0'},{translate:d+'px -1px'},{translate:-d+'px 1px'},
         {translate:d*.5+'px 0'},{translate:'0 0'}
-      ],{delay:125,duration:145,easing:'ease-out'});
+      ],{delay:impact,duration:145,easing:'ease-out'});
     }
     const kick=fx.miss?-23:fx.critical?18:9;
     target.animate([{translate:'0 0',filter:'none'},
       {translate:(kick*dx)+'px '+(-kick*dx/2)+'px',filter:fx.miss?'none':'brightness(2)'},
-      {translate:'0 0',filter:'none'}],{delay:100,duration:195});
+      {translate:'0 0',filter:'none'}],{delay:impact-25,duration:195});
   }
   function snapshot(unit){
     return {unit,mon:unit.mon,hp:unit.mon.hp,status:unit.mon.status,screen:unit.screen||0,stages:{...unit.stages},confused:!!unit.confusion};

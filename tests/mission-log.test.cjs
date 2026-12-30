@@ -27,6 +27,8 @@ test('Survey counts three changes, gives one timed lead, then tracks Castform se
   Object.assign(s.journey,{count:1,serial:1,sideClock:300});
   const now=Date.now();
   assert(M.sampleWeather(s,env,now));
+  assert(!M.sampleWeather(s,{weather:'clear'},now+120000));
+  assert(L.respond(s,s.pokenavInbox.find(m=>m.starts===M.climateSurvey),true));
   const m=s.missions.active.find(m=>m.id===M.climateSurvey);
   const sky=(weather,minutes,extra)=>M.sampleWeather(s,{weather,...extra},now+60000*minutes);
   assert.equal(m.progress.samples,0);
@@ -50,6 +52,7 @@ test('Survey counts three changes, gives one timed lead, then tracks Castform se
   assert(!L.claim(s,M.climateSurvey));
   assert(!M.sampleWeather(s,env,now+3600000));
   assert(M.observeCastform(s,{id:351,form:'rain'}));
+  assert(L.respond(s,s.pokenavInbox.find(m=>m.starts===M.forecastStudy),true));
   assert(M.observeCastform(s,{id:351,form:'normal'}));
   assert(L.ready(s).some(m=>m.id===M.forecastStudy));
   assert(M.claimMissionReward(s,M.forecastStudy,'sun_stone'));
@@ -154,11 +157,24 @@ test('All League exercises and battle receipts progress without opening a conver
   assert.equal(s.missionLog.results[0].id,'kanto_complete');
   assert.equal(s.missionLog.results.filter(r=>r.items.some(t=>t.item==='master_ball')).length,1);
 });
-test('A sidequest tracks immediately and settles once, even across reloads',()=>{
+test('A sidequest waits for chat acceptance and settles once, even across reloads',()=>{
   const s=player();
   s.contacts.bug_catcher='Cam';s.journey.sideClock=500;
   assert(J.offer(s,'bug_catcher',()=>.2));
   const q=s.journey.requests.bug_catcher,before=s.pokedollars;
+  const offer=s.pokenavInbox.find(m=>m.starts===q.id);
+  assert(offer.sideInvite);
+  P.openMission(s,offer);
+  offer.read=true;
+  assert(P.waiting(s,q.id));
+  J.record(s,q.goal.type);
+  assert.deepEqual(q.stats,{});
+  assert(!L.previews(s,'bug_catcher').some(m=>m.id===q.id));
+  const copy=structuredClone(s);L.migrate(copy);
+  assert(L.respond(copy,copy.pokenavInbox.find(m=>m.starts===q.id),false));
+  assert(!copy.journey.requests.bug_catcher);
+  assert(L.respond(s,offer,true));
+  assert(!L.respond(s,offer,true));
   assert(!P.waiting(s,q.id));
   for(let i=0;i<q.goal.count;i++)J.record(s,q.goal.type);
   assert.equal(s.pokedollars,before);
@@ -303,6 +319,7 @@ test('Regular contacts join the same sidequest scheduler after Boulder, without 
     j.sideClock=300;
     assert(J.offer(s,role,()=>0));
     const q=j.requests[role];
+    assert(L.respond(s,s.pokenavInbox.find(m=>m.starts===q.id),true));
     assert(q.message&&q.thanks&&q.reward.cash>0);
     assert.equal(L.previews(s,role)[0].id,q.id);
     assert(!J.offer(s,role));
@@ -321,6 +338,7 @@ test('Every repeatable request can progress via field or battle events and pays 
     s.contacts[role]=pool.name;
     assert(J.offer(s,role,()=>.5));
     const q=j.requests[role];
+    assert(L.respond(s,s.pokenavInbox.find(m=>m.starts===q.id),true));
     q.goal=goal;
     const c=goal.condition,type=goal.type;
     assert(J.describe(goal));
@@ -395,6 +413,7 @@ test('Automatic requests survive a reload and a waiting Gym challenge without ma
   J.tick(s,2,()=>0);
   const q=s.journey.requests.leader_0;
   assert(q);
+  assert(L.respond(s,s.pokenavInbox.find(m=>m.starts===q.id),true));
   assert.deepEqual(s.missionLog.latestRequest,{id:q.id,sender:'Brock'});
   assert.equal(L.previews(s,'leader_0').some(r=>r.id===q.id),true);
   assert(J.currentMatch(s));
@@ -430,6 +449,7 @@ test('Every contact trainer is represented, including the Fisherman alongside ro
   Object.assign(j,{phase:'road',count:2,sideClock:480,rollClock:480,unlocks:{idle:true}});
   J.tick(s,1,()=>.999);
   assert(j.requests.fisherman);
+  assert(L.respond(s,s.pokenavInbox.find(m=>m.starts===j.requests.fisherman.id),true));
   const rows=L.previews(s,'fisherman');
   assert(rows.some(r=>r.id===j.requests.fisherman.id));
   assert(rows.some(r=>r.id==='good_rod'));

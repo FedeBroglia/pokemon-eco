@@ -532,8 +532,8 @@
       m.nextReading=now+weatherGap;
       PokeEco.Progression.addMessage(s,'climate_invite','Professor Oak','A Change in the Air',
         weatherInvite,
-        {contact:'oak'});
-      announceResearch(s,climateSurvey);
+        {contact:'oak',starts:climateSurvey});
+      if(!PokeEco.Progression.waiting(s,climateSurvey))announceResearch(s,climateSurvey);
       return true;
     }
     if(!m.sky)migrateSurvey(s);

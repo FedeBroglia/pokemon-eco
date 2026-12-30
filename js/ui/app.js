@@ -345,6 +345,7 @@
       if (continueSummary) $('btn-battle-summary-ok').click();
       else if (activeBattle && !activeBattle.forcedSwitch && !activeBattle.ended) {
         if (!$('battle-menu-bag').hidden && $('battle-bag-list').querySelector('.battle-targets')) renderBattleBagMenu();
+        else if (activeBattle.nextFoe!=null)sendNextTrainerMon(activeBattle);
         else if (battleSheets.some(id=>!$(id).hidden)) showBattleSubmenu('main');
         else if(activeBattle.mode==='wild' && !activeBattle.exitWarned) {
           activeBattle.exitWarned=true;
@@ -1044,7 +1045,7 @@
       const invite=!result&&log.latestRequest;
       notices.send({key:invite?'request:'+invite.id:'mission-log',mission:result?'completed':invite?.id||'active',hold:true,
         heading:result?'✓ Mission update':invite?'New sidequest':'New mission',
-        msg:invite?invite.sender+' has a request for you.':(result?.title||log.latest||'Check Missions'),priority:4,variant:result?'accomplished':'progress',
+        msg:invite?'You accepted '+invite.sender+'’s request.':(result?.title||log.latest||'Check Missions'),priority:4,variant:result?'accomplished':'progress',
         allowInEncounter:true,league:true,after:Date.now()+1200,duration:4600,ttl:300000});
     }
     if(!gains.length)return;
@@ -1439,6 +1440,8 @@
     initPhoneBack();
     applyDevModeUi();
     resumeField(true);
+    // A short restart can skip reconciliation and the map clock may still be waiting on GPS.
+    if(returnSummary.length)showReturnNote();
     onTrailOpen();
     const checkOffline=async()=>{trailReady=await checkTrailCache()};
     checkOffline();
@@ -1469,7 +1472,13 @@
     };
     // Mail can arrive while GPS is waiting, without a running map loop.
     setInterval(deliverReadyMail,500);
-    $('return-close').onclick=()=>$('return-note').close();
+    $('return-close').onclick=()=>{
+      // This is a receipt. Items and money were already credited during reconciliation.
+      delete state.awayReceipts;
+      returnSummary=[];
+      Storage.save(state);
+      $('return-note').close();
+    };
     $('return-note').onclose=()=>{ $('return-note').hidden=true; };
 
     // Auto-detect device battery charging state if browser supports it
@@ -1678,6 +1687,7 @@
   });
   const missionBoard=PokeEco.createMissionBoard({
     getState:()=>state, itemIconImg, openMaterials:inboxUI.openMaterials,
+    showOffer(role){switchPokenavTab('inbox');inboxUI.open(role,null,false)},
     updateBadge:syncPokenavUnreadBadge, refreshProfile:renderProfileUI, meet:meetLeagueTrainer, badgeEarned:()=>{if(map&&walker)recomputeAndRender()}
   });
 
@@ -1850,6 +1860,11 @@
       syncUniversalBackButton();
       handlePartnerClick();
     });
+    $('partner-battle').onclick=()=>{
+      actions.hidden=true;
+      syncUniversalBackButton();
+      tryPartnerBattle(getLeadPartner());
+    };
     $('partner-play').onclick=()=>{
       actions.hidden=true;
       const mon=getLeadPartner(),owner=state;
@@ -4130,6 +4145,7 @@
   }
 
   function resumeField(boot=false) {
+    if(boot&&Array.isArray(state.awayReceipts))returnSummary=state.awayReceipts.slice();
     if(Opening.guided(state)){lastOpeningTick=Date.now();delete state.fieldAwaySince;delete state.awayMail;return;}
     if (!state?.started) return processPendingEventsOnOpen();
     if (!boot && !state.fieldAwaySince) return;
@@ -4157,50 +4173,52 @@
     if(away>=8.5*3600000 && away<=16*3600000 && night.getHours()<7&&state.restDate!==Storage.getTodayKey()){
       state.restDate=Storage.getTodayKey();
       state.bag.razz_berry=(state.bag.razz_berry||0)+2;
-      section('A good night’s rest',itemIconImg('razz_berry',26)+' Two Razz Berries from your partner');
+      section('A good night’s rest',{item:'razz_berry',label:'Two Razz Berries from your partner'});
     }
-    function section(title,body) {
-      notes.push('<section><h3>'+escapeHtml(title)+'</h3>'+body+'</section>');
-    }
-    const row=(html,label)=>'<div class="reward-row">'+html+'<span>'+escapeHtml(label)+'</span></div>';
-    const portrait=mon=>'<img alt="" src="'+Data.getFallbackSpriteUrl(mon.speciesId,!!mon.shiny,mon.form)+'">';
+    function section(title,...rows){notes.push({title,rows})}
+    const portrait=mon=>({speciesId:mon.speciesId,shiny:!!mon.shiny,form:mon.form});
     // Idle sessions settle only through Finish, including after a cold start.
     const pkgs=state.foragingPackages||[];
     if (pkgs.length) {
       const finds=pkgs.flatMap(pkg=>pkg.finds||[]).map(f=>{
         const label=Data.ITEMS[f.id]?.name || Data.TREASURES_BY_ID?.[f.id]?.name || f.label || f.id;
         const coins=f.kind==='coins';
-        return row(coins?'':itemIconImg(f.id,32),(f.finderName||f.monName||'Partner')+' · '+
-          (coins?'₽'+(f.qty||100):(f.qty||1)+' × '+label));
+        return {item:coins?null:f.id,label:(f.finderName||f.monName||'Partner')+' · '+
+          (coins?'₽'+(f.qty||100):(f.qty||1)+' × '+label)};
       });
       collectAllForagingPackages(true);
-      if(finds.length) section('Party finds',finds.join(''));
+      if(finds.length) section('Party finds',...finds);
     }
     const babies=[];
     for(const egg of [...(state.eggs||[])]) {
       if (egg.hatchAt>Date.now()) continue;
       const hatched=hatchEggNow(egg.eggId,true);
       if(hatched)(state.hatchQueue??=[]).push({uid:hatched.mon.uid,size:egg.eggSize,dest:hatched.dest});
-      if(hatched) babies.push(row(portrait(hatched.mon),(hatched.mon.shiny?'Shiny ':'')+
-        hatched.name+' · Lv. 1 · '+hatched.dest));
+      if(hatched) babies.push({...portrait(hatched.mon),label:(hatched.mon.shiny?'Shiny ':'')+
+        hatched.name+' · Lv. 1 · '+hatched.dest});
     }
-    if(babies.length) section('Hatched',babies.join(''));
+    if(babies.length) section('Hatched',...babies);
     for(const message of state.pokenavInbox.filter(m=>m.caretakerReturn&&!m.claimed)){
       const mon=Storage.welcomeHome(state,message);
       if(!mon)continue;
       const dest=Storage.addCaughtPokemon(state,mon);
-      section('Back from the Caretaker',row('<span class="return-sender" data-sender="caretaker"></span>'+portrait(mon),(mon.nickname||Data.SPECIES_BY_ID[mon.speciesId].name)+
-        ' · Lv. '+mon.level+' · '+dest));
+      section('Back from the Caretaker',{sender:'caretaker',...portrait(mon),label:(mon.nickname||Data.SPECIES_BY_ID[mon.speciesId].name)+
+        ' · Lv. '+mon.level+' · '+dest});
     }
     const messages=state.pokenavInbox.filter(m=>!m.read && !before.has(m.id));
     if(messages.length) {
       const senders=new Map();
       for(const msg of messages) senders.set(msg.sender,(senders.get(msg.sender)||0)+1);
-      section('New messages',[...senders].map(([sender,n])=>row('<span class="return-sender" data-sender="'+escapeHtml(PokeEco.Mail.contactOf(messages.find(m=>m.sender===sender)))+'"></span>',(sender||'PokéNav')+' × '+n)).join(''));
+      section('New messages',...[...senders].map(([sender,n])=>({
+        sender:PokeEco.Mail.contactOf(messages.find(m=>m.sender===sender)),label:(sender||'PokéNav')+' × '+n
+      })));
+    }
+    if(notes.length){
+      (state.awayReceipts??=[]).push(...notes);
+      returnSummary=$('return-note').open?notes:state.awayReceipts.slice();
     }
     Storage.save(state);
     reconciling=false;
-    returnSummary=state.activeIdleSession?[...returnSummary,...notes]:notes;
     if(notes.length) { renderProfileUI(); syncPokenavUnreadBadge(); showReturnNote(); }
     pendingReturn={away,now,after:now+900};
   }
@@ -4254,7 +4272,24 @@
     const panel=$('return-note');
     const copy=$('return-copy');
     if(!panel.open) copy.replaceChildren();
-    copy.insertAdjacentHTML('beforeend',returnSummary.join(''));
+    for(const {title,rows} of returnSummary){
+      const section=document.createElement('section'),heading=document.createElement('h3');
+      heading.textContent=title;section.append(heading);
+      for(const row of rows){
+        const line=document.createElement('div'),label=document.createElement('span');
+        line.className='reward-row';label.textContent=row.label;
+        if(row.sender){
+          const tag=document.createElement('span');tag.className='return-sender';tag.dataset.sender=row.sender;line.append(tag);
+        }
+        if(row.speciesId||row.item){
+          const icon=new Image(32,32);icon.alt='';
+          const src=row.speciesId?Data.getFallbackSpriteUrl(row.speciesId,row.shiny,row.form):GbaAssets.getItemIconUrl(row.item);
+          if(src){icon.src=src;line.append(icon)}
+        }
+        line.append(label);section.append(line);
+      }
+      copy.append(section);
+    }
     for (const icon of copy.querySelectorAll('[data-sender]:empty')) inboxUI.portrait(icon,icon.dataset.sender);
     if(activeIdleSummaryEncounters.length) {
       renderIdleEncounters(activeIdleSummaryEncounters,copy,panel);
@@ -4467,7 +4502,8 @@
       });
     });
     state.foragingPackages = [];
-    Storage.save(state);
+    // The return path saves the credit and its receipt together below.
+    if(!quiet||!reconciling)Storage.save(state);
     if (quiet) { syncForagePouchButton(); return; }
     syncForagePouchButton();
     renderProfileUI();
@@ -6284,7 +6320,7 @@
 
       for (let i = mapSpawns.length - 1; i >= 0; i--) {
         const s = mapSpawns[i];
-        if (!s || s.teleportingOut || s.encounter.landmarkId) continue;
+        if (!s || fieldDuel===s || s.teleportingOut || s.encounter.landmarkId) continue;
         const sid = s.encounter.speciesId;
         if(s.living&&(now<state.repelUntil||s.emergeFrom||s.playGreeting||s.living.until<=now))delete s.living;
         const cosLatS = Math.max(0.2, Math.cos((s.lat * Math.PI) / 180));
@@ -8095,47 +8131,53 @@
       state.pokedex[e.speciesId]?.caught&&['abundant','common'].includes(e.species.rarityTier)&&
       !e.shiny&&!e.rage&&!e.nestId&&!e.fieldMove&&!e.guardedLoot&&!e.landmarkId&&
       !s.isLeader&&!s.groupId&&!s.carryingBall&&!s.isMigration&&!s.isOverheadFlock&&!s.isSentinel&&
-      (!e.size||e.size.code==='M')&&['idle','walking','wandering'].includes(s.moveState)&&
+      !e.lesson&&!e.fieldSource&&!s.teleportingOut&&(!e.size||['M','NORMAL'].includes(e.size.code))&&['idle','moving','walking','wandering'].includes(s.moveState)&&
       s.marker&&isPointVisibleInMapViewport(s.lat,s.lon)&&WorldApi.haversineMeters(walker.lat,walker.lon,s.lat,s.lon)<=65;
   }
   function tryPartnerBattle(mon){
-    if(fieldDuel||!partnerMarker||partnerState==='sleep'||!maySimulateField())return false;
-    const s=mapSpawns.find(s=>safeFieldTarget(mon,s));
-    if(!s)return false;
+    if(!mon||fieldDuel||!partnerMarker||partnerPickupAnim||!maySimulateField())return;
+    if(state.fieldBattles===false)return showToast('Turn on Partner field battles in your partner’s summary.');
+    if((mon.friendship??70)<Progression.BOND_BATTLE)return showToast('Friendship needed for Battle · '+(mon.friendship??70)+'/'+Progression.BOND_BATTLE);
+    if(partnerState==='sleep')return showToast('Your partner is sleeping.');
+    if(mon.status||mon.hp<mon.maxHp*.65)return showToast('Heal your partner before a field battle.');
+    if(mon.level>=100)return showToast('Your partner has finished training.');
+    const distance=s=>WorldApi.haversineMeters(partnerLat,partnerLon,s.lat,s.lon);
+    const nearby=mapSpawns.filter(s=>safeFieldTarget(mon,s)).sort((a,b)=>distance(a)-distance(b));
+    if(!nearby.length)return showToast('Look for a weaker, common Pokémon you’ve caught before within 65 m.');
+    const s=nearby.find(spawn=>PokeEco.Journey.fieldWin(mon,spawn.encounter));
+    if(!s)return showToast('Your partner backed off. These matchups look risky.');
+    runFieldDuel(mon,s);
+  }
+  async function runFieldDuel(mon,s){
     const target=s.encounter.species.name;
-    fieldDialogue({kind:'partner'},mon.nickname||Data.SPECIES_BY_ID[mon.speciesId].name,
-      ['Challenge '+target+' here on the map? A win earns half XP. You won’t catch it.'],'Battle',async()=>{
-        if(fieldDuel||!mapSpawns.includes(s)||!safeFieldTarget(mon,s))return;
-        const hero=partnerMarker.getElement().querySelector('canvas'),enemy=s.marker.getElement().querySelector('canvas');
-        if(!hero||!enemy)return;
-        fieldDuel=true;
-        partnerHeadingRad=Math.atan2((s.lon-partnerLon)*Math.cos(partnerLat*Math.PI/180),s.lat-partnerLat);
-        s.headingRad=partnerHeadingRad+Math.PI;
-        const valid=()=>!document.hidden&&getLeadPartner()===mon&&mapSpawns.includes(s)&&!partnerPickupAnim&&
-          !isAnyUiOverlayOpen()&&safeFieldTarget(mon,s);
-        const fast=matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const pos=map.project([s.lon,s.lat]),from=map.project([partnerLon,partnerLat]);
-        const dx=pos.x-from.x,dy=pos.y-from.y,sign=dx>0?1:-1;
-        const run=hero.animate([{translate:'0 0'},{translate:(dx-sign*20)+'px '+dy+'px',offset:.65},{translate:dx+'px '+dy+'px'}],{duration:fast?0:1000,fill:'forwards'});
-        try{
-          await run.finished;
-          if(!valid())return;
-          if(!PokeEco.Journey.fieldWin(mon,s.encounter))return showToast('Your partner backed off. That matchup looks risky.');
-          SoundFx?.playFieldMove('rock_smash');
-          await enemy.animate([{translate:'0 0'},{translate:(sign*14)+'px -6px'},{opacity:0}],{duration:fast?0:560}).finished;
-          if(!valid())return;
-          const awards=Combat.victoryAwards(state.party,mon,s.encounter,false,state.battleExpShare!==false,true);
-          removeMapSpawn(s.id);
-          for(const award of awards)applyBattleXp(award.mon,award.xp);
-          savePersistedSpawns();Storage.save(state);
-          showToast(target+' defeated'+(awards.length?' · +'+awards[0].xp+' XP'+(awards.length>1?' each':''):''));
-        }finally{
-          run.cancel();
-          await hero.animate([{translate:dx+'px '+dy+'px'},{translate:'0 0'}],fast?0:760).finished;
-          fieldDuel=false;
-        }
-      });
-    return true;
+    const hero=partnerMarker.getElement(),enemy=s.marker.getElement().querySelector('canvas');
+    if(!hero||!enemy)return;
+    fieldDuel=s;
+    partnerHeadingRad=Math.atan2((s.lon-partnerLon)*Math.cos(partnerLat*Math.PI/180),s.lat-partnerLat);
+    s.headingRad=partnerHeadingRad+Math.PI;
+    const valid=()=>!document.hidden&&getLeadPartner()===mon&&mapSpawns.includes(s)&&!partnerPickupAnim&&
+      !isAnyUiOverlayOpen()&&safeFieldTarget(mon,s);
+    const fast=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const pos=map.project([s.lon,s.lat]),from=map.project([partnerLon,partnerLat]);
+    const dx=pos.x-from.x,dy=pos.y-from.y,sign=dx>0?1:-1;
+    const run=hero.animate([{translate:'0 0'},{translate:(dx-sign*20)+'px '+dy+'px',offset:.65},{translate:dx+'px '+dy+'px'}],{duration:fast?0:1000,fill:'forwards'});
+    try{
+      await run.finished;
+      if(!valid())return;
+      SoundFx?.playFieldMove('rock_smash');
+      await enemy.animate([{translate:'0 0'},{translate:(sign*14)+'px -6px'},{opacity:0}],{duration:fast?0:560}).finished;
+      if(!valid())return;
+      const awards=Combat.victoryAwards(state.party.includes(mon)?state.party:[...state.party,mon],mon,s.encounter,false,state.battleExpShare!==false,true);
+      removeMapSpawn(s.id);
+      for(const award of awards)applyBattleXp(award.mon,award.xp);
+      savePersistedSpawns();Storage.save(state);
+      showToast(target+' defeated'+(awards.length?' · +'+awards[0].xp+' XP'+(awards.length>1?' each':''):''));
+    }finally{
+      run.cancel();
+      try{
+        await hero.animate([{translate:dx+'px '+dy+'px'},{translate:'0 0'}],fast?0:760).finished;
+      }finally{fieldDuel=false}
+    }
   }
   function partnerCanFlash(){
     if(!state.started || Opening.guided(state) || partnerPickupAnim || !isFlashAllowedNow() ||
@@ -8335,7 +8377,6 @@
     if(fieldDuel)return;
     if (SoundFx) SoundFx.playCry(partner.speciesId, { volume: 0.38, pitchSpread: 0.065 });
     if (partnerPickupAnim) return;
-    if(state.fieldBattles&&!partnerAbilityTarget&&!isAnyUiOverlayOpen()&&tryPartnerBattle(partner))return;
     // 2. If Partner ran over to a nearby interactive Rock/Bush/Tree/Dirt Patch to prompt an MO, clicking Partner uses it!
     if (partnerAbilityTarget && partnerAbilityTarget.asset) {
       const targetAsset = partnerAbilityTarget.asset;
@@ -8483,6 +8524,7 @@
 
   // Use elapsed time so the partner moves at the same pace across frame rates.
   function stepAndRenderPartnerSprite(now) {
+    if(fieldDuel)return;
     if ($('playground')?.open) return;
     if (!partnerMarker || !PmdSprites) return;
     const partner = getLeadPartner();
@@ -8867,9 +8909,9 @@
       return '<div class="world-asset-pin shadow-hide-pin" title="' + tipS + '"><div class="shadow-hide-orb">' + itemIconImg('dusk_ball', 26) + '</div></div>';
     }
     const url = GbaAssets ? GbaAssets.getWorldAssetUrl(asset.kind, asset.subType, assetAnimFrame) : '';
-    const sz = asset.kind === 'item_ball' ? 33
+    const sz = asset.kind === 'item_ball' ? 38
       : asset.kind === 'headbutt_tree' ? 48
-      : asset.kind === 'water_ripple' ? 42
+      : asset.kind === 'water_ripple' ? 46
       : asset.kind === 'rain_puddle' ? 38
       : asset.kind === 'ocean_wave' ? 50
       : 40;
@@ -11388,12 +11430,15 @@
         const unit=ripple?PokeEco.NestScene.projectedWidth(map,lon,lat,pt,4)/34:
           flat?2**(map.getZoom()-17.5)*.82:
           PokeEco.NestScene.projectedWidth(map,lon,lat,pt,small?3:5.5)/32;
-        pin.style.setProperty('--map-zoom-scale',Math.max(small ? .65 : .28,unit).toFixed(3));
+        // Preserve an interactive footprint even when perspective shrinks the projected metres.
+        const ambient=kind==='rain_puddle'||kind==='ocean_wave';
+        const floor=small?1.14:ripple?1.32:ambient?0.28:0.94;
+        pin.style.setProperty('--map-zoom-scale',Math.max(floor,unit).toFixed(3));
         pin.style.setProperty('--perspective','1');
         if(ripple){
           const angle=pitch*Math.PI/180;
           const tilt=Math.cos(angle)+(pt.y-centerY)*Math.sin(angle)/focalPx;
-          pin.firstElementChild.style.transform='scaleY('+Math.max(.19,Math.min(1,tilt)).toFixed(3)+')';
+          pin.firstElementChild.style.transform='scaleY('+Math.max(.72,Math.min(1,tilt)).toFixed(3)+')';
         }
       }
       const fade=story ? Opening.storyOpacity(dist) : smoothFade ? computeSmoothFade(dist,pickup) : 1;
@@ -16955,8 +17000,7 @@
       send.onclick=()=>{
         modal.hidden=true;switchTab('play');
         requestAnimationFrame(()=>{
-          if(!state.fieldBattles||partnerPickupAnim||!tryPartnerBattle(mon))
-            showToast('No safe challenge nearby. Look for a weaker Pokémon you already caught.');
+          tryPartnerBattle(mon);
         });
       };
       care.append(send);
@@ -18191,7 +18235,7 @@
 
   function maybeScheduleAutoBattleTurn() {
     const b = activeBattle;
-    if (!b?.autoMode || b.ended || b.busy) return;
+    if (!b?.autoMode || b.ended || b.busy || b.nextFoe!=null) return;
     clearTimeout(b.autoTimer);
     b.autoTimer = setTimeout(() => {
       if (activeBattle !== b || !b.autoMode || b.busy || b.ended) return;
@@ -18502,7 +18546,12 @@
     const list = $('battle-pkmn-list');
     if (!list || !activeBattle) return;
     list.innerHTML = '';
-    if ($('btn-bat-pkmn-back')) $('btn-bat-pkmn-back').hidden = !!activeBattle.forcedSwitch;
+    const between=activeBattle.nextFoe!=null;
+    $('btn-bat-pkmn-back').hidden=!!activeBattle.forcedSwitch;
+    $('btn-bat-pkmn-back').textContent=between?'Keep battling':'Back';
+    const next=between&&activeBattle.foeTeam[activeBattle.nextFoe];
+    $('battle-menu-pkmn').querySelector('strong').textContent=next?
+      'Next up · '+(next.nickname||Data.SPECIES_BY_ID[next.speciesId].name)+' — Switch?':'Switch Pokémon';
 
     (state.party || []).forEach(function (mon, idx) {
       Combat.ensureCombatState(mon);
@@ -18921,8 +18970,39 @@
     };
   }
 
+  // A trainer's replacement is a break between turns. Neither side gets
+  // an extra attack, and entry abilities see the actual incoming matchup.
+  function sendNextTrainerMon(b,index=b.playerIdx){
+    if(activeBattle!==b||b.ended||b.nextFoe==null)return;
+    const next=b.nextFoe,switching=index!==b.playerIdx;
+    if(switching&&!state.party[index]?.hp)return;
+    delete b.nextFoe;
+    setTurnBusy(b,true);
+    showBattleSubmenu('main');
+    const delay=switching?BallFx.send($('enc-partner-back'),b.playerUnit.mon.caughtBall||'poke_ball',0,true):0;
+    function enter(){
+      if(activeBattle!==b||b.ended)return;
+      if(switching){
+        PokeEco.Abilities.leave(b.playerUnit);
+        b.playerIdx=index;b.playerUnit=Combat.createBattleUnit(state.party[index],true);
+      }
+      b.foeIdx=next;
+      b.foeUnit=Combat.createBattleUnit(b.foeTeam[next],false);
+      if(switching)enterImposter(b.playerUnit,b.foeUnit);
+      if(b.playerUnit.mon.hp>0)enterImposter(b.foeUnit,b.playerUnit);
+      const messages=PokeEco.Abilities.enter(b,env,switching?undefined:b.foeUnit);
+      setBattleLog([b.trainerName+' sent out '+b.foeUnit.name+'!',switching?'Go, '+b.playerUnit.name+'!':'',...messages].join(' '));
+      updateBattleHudDom();
+      const duration=Math.max(sendBattleMon(b,'foe')||0,switching?sendBattleMon(b,'player',180)||0:0);
+      if(b.playerUnit.mon.hp<=0){
+        setTimeout(()=>{if(activeBattle===b)checkBattleOutcomeAfterTurn()},duration);
+      }else finishSendOut(b,duration);
+    }
+    if(delay)setTimeout(enter,delay);else enter();
+  }
+
   function checkBattleOutcomeAfterTurn(extraLogs) {
-    if (!activeBattle || activeBattle.ended) return;
+    if (!activeBattle || activeBattle.ended || activeBattle.nextFoe!=null) return;
     const b = activeBattle;
     if(!(b.mode==='trainer'&&partyWipedOut())&&Opening.health(state))Storage.save(state);
     const p = b.playerUnit;
@@ -18954,18 +19034,15 @@
         const nextFoeIdx = b.foeTeam.findIndex(function (m) { return m.hp > 0; });
         if (nextFoeIdx !== -1) {
           b.switchCooldown = 0;
-          b.foeIdx = nextFoeIdx;
-          b.foeUnit = Combat.createBattleUnit(b.foeTeam[nextFoeIdx], false);
-          if(p.mon.hp>0)enterImposter(b.foeUnit,b.playerUnit);
-          PokeEco.Abilities.enter(b,env,b.foeUnit);
-          setBattleLog(f.name + ' fainted! ' + xpLine + ' ' + b.trainerName + ' sent out ' + b.foeUnit.name + '!');
-          updateBattleHudDom();
-          showBattleSubmenu('main');
-          const duration=sendBattleMon(b,'foe');
-          if(p.mon.hp<=0){
-            setTurnBusy(b,true);
-            setTimeout(()=>{if(activeBattle===b)checkBattleOutcomeAfterTurn()},duration||0);
-          }else finishSendOut(b,duration);
+          b.nextFoe=nextFoeIdx;
+          if(!b.autoMode&&p.mon.hp>0&&state.party.some((m,i)=>i!==b.playerIdx&&m?.hp>0)){
+            const next=b.foeTeam[nextFoeIdx];
+            const name=next.nickname||Data.SPECIES_BY_ID[next.speciesId].name;
+            setBattleLog(b.trainerName+' is about to send out '+name+'. Switch '+p.name+'?');
+            setTurnBusy(b,false);
+            renderBattlePkmnMenu();showBattleSubmenu('pkmn');
+            $('battle-top-controls').hidden=true;
+          }else sendNextTrainerMon(b);
           return;
         }
 
@@ -19151,7 +19228,7 @@
   }
 
   function runBattlePlayerMove(moveSlot) {
-    if (!activeBattle || activeBattle.busy || activeBattle.ended) return;
+    if (!activeBattle || activeBattle.busy || activeBattle.ended || activeBattle.nextFoe!=null) return;
     const b = activeBattle;
     setTurnBusy(b,true);
     if (b.switchCooldown) b.switchCooldown--;
@@ -19167,7 +19244,7 @@
       PokeEco.battleMotion.attack(true,{type:move.type,category:move.cat||'physical',effect:1});
       setBattleLog(move.name+'! A critical hit!',f);
       updateBattleHudDom();Storage.save(state);
-      setTimeout(()=>{if(activeBattle===b)setTurnBusy(b,false);},460);
+      setTimeout(()=>{if(activeBattle===b)setTurnBusy(b,false);}, PokeEco.moveEffects.remaining(460));
       return;
     }
     if (p.mon.speciesId===351 || f.mon.speciesId===351) updateBattleHudDom();
@@ -19186,7 +19263,7 @@
     updateBattleHudDom();
 
     setTimeout(function () {
-      if (!activeBattle || activeBattle.ended) return;
+      if (activeBattle!==b || b.ended) return;
       if (p.mon.hp <= 0 || f.mon.hp <= 0) {
         checkBattleOutcomeAfterTurn();
         return;
@@ -19199,12 +19276,12 @@
       Storage.save(state);
       setTimeout(function () {
         checkBattleOutcomeAfterTurn();
-      }, 420);
-    }, 580);
+      }, PokeEco.moveEffects.remaining(420));
+    }, PokeEco.moveEffects.remaining(580));
   }
 
   function runBattleUseMedicine(medId, target) {
-    if (!activeBattle || activeBattle.busy || activeBattle.ended) return;
+    if (!activeBattle || activeBattle.busy || activeBattle.ended || activeBattle.nextFoe!=null) return;
     const it = Data.ITEMS[medId];
     const b = activeBattle;
     const p = b.playerUnit;
@@ -19231,14 +19308,15 @@
       setBattleLog(logs.join(' '), p);
       updateBattleHudDom();
       Storage.save(state);
-      setTimeout(function () { checkBattleOutcomeAfterTurn(); }, 420);
-    }, 580);
+      setTimeout(function () { checkBattleOutcomeAfterTurn(); }, PokeEco.moveEffects.remaining(420));
+    }, PokeEco.moveEffects.remaining(580));
   }
 
   function runBattleSwitchPokemon(newIdx) {
     if (!activeBattle || activeBattle.busy || activeBattle.ended) return;
     if(!state.party[newIdx]||state.party[newIdx].hp<=0||newIdx===activeBattle.playerIdx)return;
     const b = activeBattle;
+    if(b.nextFoe!=null)return sendNextTrainerMon(b,newIdx);
     const wasForced = b.forcedSwitch;
     if(!wasForced&&PokeEco.Abilities.trapped(b.playerUnit,b.foeUnit)){
       b.autoMode=false;showBattleSubmenu('main');setBattleLog('Your Pokémon can’t switch while trapped.');return;
@@ -19281,7 +19359,7 @@
         setBattleLog(logs.join(' '), p);
         updateBattleHudDom();
         Storage.save(state);
-        setTimeout(function () { if(activeBattle===b)checkBattleOutcomeAfterTurn(); }, 420);
+        setTimeout(function () { if(activeBattle===b)checkBattleOutcomeAfterTurn(); }, PokeEco.moveEffects.remaining(420));
       }, 580);
     }
   }
@@ -19396,6 +19474,7 @@
     document.querySelectorAll('[data-bat-back="1"]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         if (activeBattle && activeBattle.forcedSwitch) return;
+        if (activeBattle?.nextFoe!=null)return sendNextTrainerMon(activeBattle);
         if (!$('battle-menu-bag').hidden && $('battle-bag-list').querySelector('.battle-targets')) return renderBattleBagMenu();
         showBattleSubmenu('main');
       });

@@ -119,7 +119,7 @@
     const meter=el('progress');meter.max=target;meter.value=count;
     meter.setAttribute('aria-label',text);row.append(meter);parent.append(row);
   }
-  P.createMissionBoard=function({getState,refreshProfile,updateBadge,itemIconImg,openMaterials,meet,badgeEarned}){
+  P.createMissionBoard=function({getState,refreshProfile,updateBadge,itemIconImg,openMaterials,showOffer,meet,badgeEarned}){
     const list=document.getElementById('pokenav-missions-list');
     let mode='active',owner,feedback='';
     function syncRewards(){
@@ -137,9 +137,10 @@
       target.focus({preventScroll:true});
       target.scrollIntoView({block:'nearest'});
     }
+    const firstLook=new Set();
     function render(reset=false){
       const s=getState(),j=s.journey,log=Log.book(s);
-      if(reset||s!==owner){owner=s;mode='active';feedback=''}
+      if(reset||s!==owner){firstLook.clear();owner=s;mode='active';feedback=''}
       const host=document.getElementById('area-info-popup');
       const top=reset?0:host.scrollTop;
       const seen=log.seen;
@@ -300,10 +301,13 @@
             goal(body,objective(t),t.value,t.count);
             if(t.type==='walk'&&t.value<t.count)body.append(el('p','mission-note',
               'Walking and running count. Trail & Hike adds distance when you claim your walk. Fast travel doesn’t count.'));
-            if(t.type==='side'&&t.value<t.count&&!Object.keys(j.requests).length){
+            if(t.type==='side'&&t.value<t.count){
+              const pending=s.pokenavInbox.find(m=>m.sideInvite);
+              if(pending)action(body,'Review request from '+pending.sender,()=>showOffer(pending.contact));
+              if(pending||Object.keys(j.requests).length)continue;
               const sender=J.sideRoles.find(role=>J.canRequest(s,role));
               if(sender)action(body,'Get a sidequest from '+name(sender),()=>{if(J.canRequest(s,sender)&&J.offer(s,sender)){
-                refresh();list.querySelector('[data-mission="'+j.requests[sender].id+'"]')?.scrollIntoView({block:'nearest'});
+                refresh();showOffer(sender);
               }});
               else body.append(el('p','mission-note','Explore the map for '+Math.max(1,Math.ceil(J.requestWait(s)/60))+' more min to request a sidequest.'));
             }
@@ -363,6 +367,7 @@
         if(ancient.ready)turnIn(body,ancient.id,ancient.paid);
       }
       for(const {def,inst,readyToClaim} of Research.getOverview(s).active){
+        if(Progress.waiting(s,def.id))continue;
         const stage=Research.stageOf(inst),choice=def.id===Research.forecastStudy;
         const body=card(choice||def.id===Research.climateSurvey?sides:mains,def.id,(def.giver||'Professor Oak')+(stage?' · Step '+(stage.index+1)+'/'+def.steps.length:''),def.title,stage?.step.story||def.summary);
         for(const t of stage?[stage.step]:def.steps)goal(body,t.label,inst.progress[t.id],t.target);
@@ -416,6 +421,7 @@
         else reward(body,Progress.nextUnlock(s),'Next');
       }
       for(const [role,q] of Object.entries(j?.requests||{})){
+        if(Progress.waiting(s,q.id))continue;
         const body=card(sides,q.id,'Sidequest',name(role));
         if(!q.done){
           const del=action(body,'',btn=>{
@@ -434,12 +440,31 @@
         if(q.done)turnIn(body,q.id,role);
       }
       const sideCount=sides.childElementCount;
+      // Keep the highlight through refreshes in this visit. Forget retired
+      // ids so a repeatable study can be new again when it comes back.
+      const added=el('div','mission-group'),presented=[];
+      for(const box of [...mains.children,...sides.children]){
+        const id=box.dataset.mission;
+        if(!id)continue;
+        presented.push(id);
+        if(!log.presented?.includes(id))firstLook.add(id);
+        if(firstLook.has(id)){
+          box.classList.add('mission-new');
+          box.querySelector('header').classList.add('new-content');
+          added.append(box);
+        }
+      }
+      if(JSON.stringify(log.presented)!==JSON.stringify(presented)){
+        log.presented=presented;
+        P.Storage.save(s);
+      }
+      if(added.childElementCount)list.append(el('h3','mission-label','New'),added);
       const ready=el('div','mission-group');
       ready.append(...mains.querySelectorAll('.ready-to-claim'),...sides.querySelectorAll('.ready-to-claim'));
       if(ready.childElementCount)list.append(el('h3','mission-label','Ready to collect'),ready);
       if(mains.childElementCount)list.append(el('h3','mission-label','Main missions'),mains);
       if(sides.childElementCount)list.append(el('h3','mission-label','Sidequests · '+sideCount+'/3'),sides);
-      if(!ready.childElementCount&&!mains.childElementCount&&!sides.childElementCount)list.append(el('p','mission-info','Your next mission will appear here.'));
+      if(!added.childElementCount&&!ready.childElementCount&&!mains.childElementCount&&!sides.childElementCount)list.append(el('p','mission-info','Your next mission will appear here.'));
       host.scrollTop=top;
     }
     return {render,syncRewards,focus};

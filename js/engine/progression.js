@@ -293,7 +293,7 @@
     if(last<BOND_BATTLE&&level>=BOND_BATTLE){
       greeting='Have you noticed how '+name+' looks back at you before taking a brave little step forward? That’s what trust looks like.';
       tips.push(name+' is ready for a field battle! '+(save.fieldBattles===false?'You can turn on Partner field battles in the Pokémon summary. ':'')+
-        'Try Interact on the map near a weaker Pokémon you’ve caught before. I’ll be cheering for you both!');
+        'Tap your partner and choose Battle near a weaker Pokémon you’ve caught before. I’ll be cheering for you both!');
     }
     if(last<200&&level>=200){
       greeting='Oh, '+name+' knows your throwing arm so well by now. I wonder how many Poké Balls you two have thrown together!';
@@ -318,6 +318,7 @@
     if(extra?.starts)(save.missionMail??={})[extra.starts]=messageId;
   }
   function openMission(save,m){
+    if(m.sideInvite)return;
     PokeEco.Opening?.read(save,m);
     if(m.starts==='good_rod'||m.starts==='super_rod')(save.rodNotified??={})[m.starts]=true;
     if(m.leagueIdle)save.idleUnlocks=PokeEco.IdleModes.getModeList().map(mode=>mode.id);

@@ -57,3 +57,11 @@
 
 #pokenav-missions-list .mission-sheet.ready-to-claim header.new-content {background-image:none;border:0}
 #pokenav-missions-list .mission-sheet.ready-to-claim header.new-content :is(small,strong){color:inherit}
+
+#pokenav-missions-list .mission-new {border-color:#1872ce;box-shadow:0 0 0 2px #c1e5ff}
+#pokenav-missions-list .mission-new header.new-content {background:#1667b7;color:white}
+#pokenav-missions-list .mission-new header.new-content :is(small,strong){color:inherit}
+
+#thread-log .mission-offer {display:flex;flex-wrap:wrap;gap:8px}
+#thread-log .mission-offer :is(strong,span){flex-basis:100%}
+#thread-log .mission-offer button{flex:auto}

@@ -4,7 +4,7 @@
   'use strict';
   const {Progression:progress,Journey:league,Missions:research}=P;
   function book(s){
-    return s.missionLog??={serial:0,seen:0,results:[]};
+    return s.missionLog??={serial:0,seen:0,results:[],presented:[]};
   }
   function belongs(m){
     if(!m || m.exchange || m.id==='oak_assignment'||m.leagueIdle||m.nurseryEgg||m.caretakerReturn||m.reward)return false;
@@ -18,7 +18,39 @@
     log.results.length=Math.min(40,log.results.length);
     log.serial++;
   }
+  // A pending invitation reserves a slot. Its missionMail token blocks progress
+  // until the player explicitly accepts in the sender's conversation.
+  function respond(s,m,accept){
+    if(!m?.sideInvite||!s.pokenavInbox.includes(m)||s.missionMail?.[m.starts]!==m.id)return false;
+    const role=m.contact,q=s.journey?.requests?.[role];
+    const request=q?.id===m.starts;
+    if(!request&&s.fieldJobs?.[role]?.id!==m.starts&&!s.missions?.active?.some(x=>x.id===m.starts))return false;
+    if(!accept&&!request)return false;
+    m.sideInvite=false;
+    m.read=true;
+    m.accepted=accept;
+    if(accept){
+      progress.openMission(s,m);
+      const log=book(s);
+      log.latest=m.title;
+      log.latestRequest=request?{id:m.starts,sender:m.sender}:null;
+      log.serial++;
+    }else{
+      delete s.journey.requests[role];
+      delete s.missionMail[m.starts];
+    }
+    delete m.starts;
+    delete m.assignment;
+    return true;
+  }
   function receive(s,m,legacy=false){
+    if(m.sideInvite)return false;
+    if(!legacy&&m.starts&&!m.completed&&(m.starts.startsWith('favor_')||
+      [research.forecastStudy,research.climateSurvey].includes(m.starts)||
+      (m.contact!=='fossil_maniac'&&s.fieldJobs?.[m.contact]?.id===m.starts))){
+      m.sideInvite=true;
+      return false;
+    }
     if(!belongs(m))return false;
     const log=book(s);
     if(m.starts && s.missionMail?.[m.starts]===m.id)progress.openMission(s,m);
@@ -41,6 +73,13 @@
   // Stock and cash on historical receipts were already credited.
   function migrate(s){
     research.migrateSurvey(s);
+    // Older saves have already seen their current cards. Seed them once,
+    // before any new deliveries, so they don't crowd out fresh missions.
+    if(s.started&&s.missionLog?.migratedSave&&!s.missionLog.presented){
+      const ids=[...Object.values(s.journey?.requests||{}),...Object.values(s.fieldJobs||{}),...(s.missions?.active||[])];
+      s.missionLog.presented=['dex_main',...(s.journey?.phase?['kanto']:[]),
+        ...ids.filter(x=>x&&!progress.waiting(s,x.id)).map(x=>x.id)];
+    }
     if(!s.started||s.missionLog?.migratedSave)return;
     const log=book(s);
     const prior=log.serial;
@@ -175,5 +214,5 @@
     if(s.fieldJobs?.[token]?.id===id)return P.FieldJobs.claim(s,token,id);
     return false;
   }
-  P.MissionLog={book,receive,migrate,record,claim,ready,previews,leagueTitle};
+  P.MissionLog={book,respond,receive,migrate,record,claim,ready,previews,leagueTitle};
 })(window.PokeEco);

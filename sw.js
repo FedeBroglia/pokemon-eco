@@ -1,5 +1,5 @@
 // Keep offline hiking independent of map libraries, tiles and media.
-const CACHE_NAME='pokemon-eco-pwa-v67';
+const CACHE_NAME='pokemon-eco-pwa-v68';
 const shell=['./trail.html','./js/engine/trail.js'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const store=await caches.open(CACHE_NAME);

@@ -1290,3 +1290,5 @@ body:has(#enc-stage:is(.catch-absorbing,.catch-focus,.catch-result)) #btn-global
 
 .fish-photo .fish-place{display:flex;gap:8px;align-items:center;justify-content:center;min-height:40px;cursor:pointer;overflow-wrap:anywhere;font:18px/1.15 PokemonBW,sans-serif;color:#163955;margin:4px 0 -5px}
 .fish-photo .fish-place input{flex:none;width:18px;height:18px;accent-color:#14776b}
+
+#partner-actions #partner-battle { color:white; background:#bc403c; }

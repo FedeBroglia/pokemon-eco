@@ -19,7 +19,7 @@
     return true;
   }
   const HISTORY = 30;
-  const protectedMail = m => !m.read || m.nurseryEgg || (!m.claimed && (m.reward || m.caretakerReturn));
+  const protectedMail = m => m.sideInvite || !m.read || m.nurseryEgg || (!m.claimed && (m.reward || m.caretakerReturn));
   function recentMessages(inbox, kind, target) {
     let remaining = HISTORY;
     return inbox.filter(m => {
@@ -730,6 +730,25 @@
           if (!el.querySelector('button') && el !== focus) el.style.opacity = [.5,.67,.82][i];
         });
       }
+      if(!pending&&!inDex())for(const m of all){
+        if(!m.sideInvite||getState().missionMail?.[m.starts]!==m.id)continue;
+        const id=m.starts,q=getState().journey?.requests?.[current];
+        const offer=element('article','mission-preview mission-offer');
+        const answer=accept=>{
+          if(!P.MissionLog.respond(getState(),m,accept))return;
+          save();
+          if(accept)showMission(id);
+          else renderThread();
+        };
+        offer.append(element('strong','',q?.id===id?'Sidequest · '+P.Journey.describe(q.goal)+' × '+q.goal.count:m.title));
+        if(q?.id===id){
+          const prizes=q.reward.items.map(it=>it.qty+' × '+Data.ITEMS[it.item].name);
+          offer.append(element('span','','Reward · ₽'+q.reward.cash+' · '+prizes.join(', ')));
+          offer.append(button('Decline',()=>answer(false),''));
+        }
+        offer.append(button('Accept sidequest',()=>answer(true),'primary-btn new-content'));
+        log.append(offer);
+      }
       const links=!pending&&!inDex()?P.MissionLog.previews(getState(),current):[];
       for(const item of links){
         const preview=element('article','mission-preview');
@@ -840,7 +859,7 @@
       }
     };
     return {
-      portrait, openMaterials,
+      portrait, open, openMaterials,
       receive(message) {
         if (!current || thread.hidden || view!=='messages' || !thread.getClientRects().length ||
             contactOf(message)!==current) return false;

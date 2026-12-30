@@ -1,5 +1,5 @@
 // Local Ruby/Sapphire effect sheets and palettes selected in the motion preview.
-// Battle resolution owns the clock. Effects never hold up a turn or change its result.
+// Battle resolution owns the clock. Wait for visible effects before showing the next action.
 (function(P){
 'use strict';
 const {requestAnimationFrame,cancelAnimationFrame,performance,setTimeout}=P.clock||window;
@@ -239,6 +239,7 @@ function animate(now){
 }
 function add(node,paint,ms,delay,kind){
   const start=performance.now()+delay;
+  if(still())ms=Math.min(ms,330);
   node.className='move-overlay';node.dataset.motion=kind;node.setAttribute('aria-hidden','true');
   byId('enc-stage').append(node);
   jobs.add({node,paint,start,end:start+ms});
@@ -263,7 +264,7 @@ function statWave(player,down,delay){
     }
     Object.assign(aura.style,{left:(x-w/2)+'px',top:(y-h/2)+'px',width:w+'px',height:h+'px',
       backgroundPositionY:Math.round((down?1:-1)*t*w*1.5)+'px',opacity:.78*Math.min(1,t*6,(1-t)*5)});
-  },500,delay,down?'down':'up');
+  },820,delay,down?'down':'up');
 }
 function play(player,fx){
   if(fx.miss||!fx.effect||!['special','physical'].includes(fx.category))return;
@@ -283,7 +284,8 @@ function play(player,fx){
     if(fx.drain)shared('Absorption','251',x,y,X,Y,t);
     else if(travel)special(name,id,x,y,X,Y,t);
     else hit(name,id,X,Y,segment(t,.18,.84),player?1:-1);
-  },fx.drain?480:travel?435:355,0,fx.drain?'drain':name+'-'+fx.category);
+  },fx.drain?1160:travel?920:640,0,fx.drain?'drain':name+'-'+fx.category);
+  return fx.drain?160:travel?480:206;
 }
 const responses={heal:'heal',shield:'shield',confusion:'confusion'};
 function respond(player,kind,delay){
@@ -296,7 +298,7 @@ function respond(player,kind,delay){
     Object.assign(canvas.style,{left:b.x-edge/2+'px',top:b.y-edge/2+'px',width:edge+'px',height:edge+'px'});
     ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.clearRect(0,0,160,160);
     shared(kind,id,player?160:0,80,80,80,t);
-  },480,delay,kind);
+  },820,delay,kind);
 }
 const conditions={PAR:'par',BRN:'029',PSN:'122',FRZ:'frz',SLP:'slp'};
 function condition(holder,status){
@@ -322,5 +324,11 @@ function condition(holder,status){
   }
   requestAnimationFrame(paint);
 }
-P.moveEffects={warm,play,respond,condition,clear};
+function remaining(minimum){
+  let delay=minimum;
+  const now=performance.now();
+  for(const job of jobs)delay=Math.max(delay,job.end-now+35);
+  return delay;
+}
+P.moveEffects={remaining,warm,play,respond,condition,clear};
 })(window.PokeEco);
