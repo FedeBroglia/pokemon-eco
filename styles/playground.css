@@ -74,3 +74,9 @@ body:not(.dev-mode) #playground #dev-pause{display:none!important}
 #playground button[data-act=photo],#playground .pg-tray[data-action=photo] :is(button,a,label){font-family:PokemonBW,Garden,sans-serif;font-weight:400}
 
 .pg-stickers{display:flex;align-items:center;gap:4px;flex-basis:100%;overflow-x:auto}.pg-stickers button{flex-shrink:0}.pg-stickers img{image-rendering:pixelated}
+
+#playground .pg-stickers[hidden],#playground .pg-tools button[hidden]{display:none}
+#playground .pg-stickers button{width:auto!important;padding:5px 10px!important;display:flex;align-items:center;justify-content:center;gap:4px}
+#playground .pg-tray[data-action=photo]{max-height:74dvh}
+#playground .pg-tray[data-action=photo] canvas{height:40dvh;filter:drop-shadow(0 2px 4px #10283866)}
+#playground .pg-snooze{pointer-events:auto;cursor:pointer}

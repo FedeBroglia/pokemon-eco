@@ -17,7 +17,7 @@
       lively:[.83,.05,.35,.38],quiet:[1.18,.16,.26,.08],
       sleepy:[1.32,.38,.24,.08],curious:[.96,.07,.62,.14],steady:[1,.14,.32,.19]
     }[kind];
-    return {pace,rest,sniff,hop};
+    return {kind,pace,rest,sniff,hop};
   }
   const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
   const mix=(a,b,t)=>a+(b-a)*t;
@@ -70,7 +70,7 @@
     const wish=el('.pg-wish'),tray=el('.pg-tray'),exit=el('.pg-exit');
     const say=text=>el('.pg-note').textContent=text;
     const toys=[...new Map((options.toys||[]).filter(t=>t?.name&&t.icon).map(t=>[t.name,t])).values()];
-    const greeting=resting?name+' is resting. Try a gentle pat.':toys.length?'Stroke '+name+' or tap the ground to play fetch.':'Stroke '+name+' or say hello to a visitor.';
+    const greeting=resting?name+' has fainted. Heal your partner to play again.':toys.length?'Stroke '+name+' or tap the ground to play fetch.':'Stroke '+name+' or say hello to a visitor.';
     if(!toys.length)el('[data-act=fetch]').remove();
     else el('.pg-toy').replaceWith(image(toys[0].icon));
     for(const t of toys)if(t.icon)t.img=image(t.icon);
@@ -101,6 +101,7 @@
     exit.onclick=()=>root.close();
     say(hint());
     function sync(){
+      wakeButton.hidden=!sleeping;
       for(const btn of tools){
         const key=btn.dataset.act;
         btn.disabled=key!=='photo'&&key!=='journal'&&(!ready||mode!=='idle'||resting||sleeping||holding());
@@ -109,6 +110,12 @@
       if(mode!=='idle'||armed||!tray.hidden||sleeping||holding())wish.hidden=true;
     }
     const place=options.place;
+    const personal=memories.tastes??={};
+    const seed=Array.from(String(mon.uid||mon.speciesId)).reduce((a,ch)=>(a*31+ch.charCodeAt(0))>>>0,13);
+    if(place&&!personal.place)personal.place=place;
+    if(toys.length&&!personal.toy)personal.toy=(personality.kind==='lively'&&toys.find(t=>/branch|twig/i.test(t.name))||toys[seed%toys.length]).name;
+    personal.touch??=seed%2?'scratches':'pats';
+    selected=toys.find(t=>t.name===personal.toy)||selected;
     if(place){
       const visits=memories.visits??=[];
       let here=visits.find(v=>v.place===place);
@@ -121,6 +128,8 @@
     function journal(){
       sheet('journal',name+'’s memories');
       const lines=[];
+      if((memories[personal.touch]||0)>=2)lines.push('Loves '+personal.touch);
+      if(personal.toy&&(personal.fetches||0)>=2)lines.push('Favorite toy · '+personal.toy);
       if(memories.visits?.length)lines.push('Favorite play spot · '+memories.visits[0].place);
       if(memories.longestHike)lines.push('Longest hike · '+(memories.longestHike/1000).toFixed(2)+' km');
       for(const [leader,date] of Object.entries(memories.wins||{}))lines.push('Beat '+leader+' together · '+date);
@@ -180,8 +189,7 @@
     }
     function nudge(){
       const now=performance.now();
-      if(now-nudgeAt<220)return;
-      if(now-nudgeAt>6000)nudges=0;
+      if(!sleeping||resting||mode!=='idle')return;
       nudgeAt=now;
       if(++nudges<2){say(name+' stirs. One more gentle nudge…');return}
       sleeping=false;options.sleep?.(false);awakeAt=now;nudges=0;
@@ -194,12 +202,17 @@
       parcel.hidden=true;act('gift',text,1.12);sparkle(hit.x,hit.y-hit.height,12);
     }
     parcel.onclick=receive;
+    snooze.onclick=nudge;
+    const wakeButton=document.createElement('button');
+    wakeButton.textContent='Nudge';
+    wakeButton.onclick=nudge;
+    el('.pg-tools').prepend(wakeButton);sync();
     function pet(x=hit.x,y=hit.y-hit.height*.62){
-      if(holding())return receive();
       if(sleeping)return nudge();
+      if(holding())return receive();
       if(mode==='idle'){
         act('pet',resting?name+' settles in.':name+' leans into your hand.',.94);
-        if(!resting){remember('pats');P.SoundFx?.playEffect('stroke',.24)}
+        if(!resting){remember('pats');if(personal.touch==='pats')sparkle(x,y,4);P.SoundFx?.playEffect('stroke',.24)}
       }
       lastStroke=performance.now();
       sparkle(x,y,5);
@@ -233,6 +246,7 @@
       flight={air,span,rebound};
       leg=Math.max(1000*span+180,map?rules.duration(rules.distance(anchor,goal)):1300+range*5);
       returning=null;target=null;delivery=null;
+      if(selected.name===personal.toy)personal.fetches=(personal.fetches||0)+1;
       act('fetch','Go get it, '+name+'!',1.05);
     }
     function visit(other){
@@ -355,73 +369,14 @@
           link.href=pic.toDataURL('image/png');link.download=name+'-play.png';
           link.textContent='Save PNG';
           sheet('photo','Field photo');
-          const original=document.createElement('canvas');
-          original.width=pic.width;original.height=pic.height;
-          original.getContext('2d').drawImage(pic,0,0);
           const details=[],owner=options.owner;
-          let gold=false,drag;
-          const stickers=[];
-          function previewPhoto(exportPNG=true){
-            ctx.drawImage(original,0,0);
-            for(const {img,x,y} of stickers){
-              const size=pic.width*.15;
-              ctx.drawImage(img,x-size/2,y-size/2,size,size);
-            }
-            const label=details.filter(d=>d.input.checked).map(d=>d.text).join('  ·  ');
-            const unit=pic.width/360;
-            if(label){
-              ctx.fillStyle='#0a2338bc';ctx.fillRect(0,pic.height-39*unit,pic.width,39*unit);
-              ctx.fillStyle='white';ctx.textAlign='center';ctx.font=19*unit+'px PokemonBW, Garden, sans-serif';
-              ctx.fillText(label,pic.width/2,pic.height-15*unit,pic.width-32*unit);
-            }
-            if(gold){
-              ctx.strokeStyle='#f7c961';ctx.lineWidth=12*unit;ctx.strokeRect(0,0,pic.width,pic.height);
-              ctx.fillStyle='#fff3b3';
-              for(const x of [13*unit,pic.width-13*unit])for(const y of [13*unit,pic.height-13*unit]){
-                ctx.save();ctx.translate(x,y);ctx.rotate(Math.PI/4);ctx.fillRect(-5*unit,-5*unit,10*unit,10*unit);ctx.restore();
-              }
-            }
-            if(exportPNG)link.href=pic.toDataURL('image/png');
-          }
-          tray.append(pic);
-          if(toys.length){
-            const picker=document.createElement('div'),undo=document.createElement('button');
-            picker.className='pg-stickers';undo.textContent='Undo sticker';
-            undo.onclick=()=>{stickers.pop();previewPhoto()};
-            picker.append(undo);
-            for(const toy of toys){
-              const add=document.createElement('button'),img=new Image();
-              add.title=img.alt=toy.name;img.src=toy.icon;img.width=26;
-              add.append(img);picker.append(add);
-              add.onclick=()=>{
-                if(!img.naturalWidth)return;
-                stickers.push({img,x:pic.width/2,y:pic.height/2});previewPhoto();
-                say('Drag your keepsake anywhere on the photo.');
-              };
-            }
-            tray.append(picker);
-            function position(e){
-              const box=pic.getBoundingClientRect(),scale=Math.min(box.width/pic.width,box.height/pic.height);
-              return {x:(e.clientX-box.left-box.width/2)/scale+pic.width/2,y:(e.clientY-box.top-box.height/2)/scale+pic.height/2};
-            }
-            pic.style.touchAction='none';
-            pic.onpointerdown=e=>{
-              const {x,y}=position(e);
-              drag=stickers.slice().reverse().find(t=>Math.hypot(x-t.x,y-t.y)<.11*pic.width);
-              if(drag)pic.setPointerCapture(e.pointerId);
-            };
-            pic.onpointermove=e=>{
-              if(!drag)return;
-              const {x,y}=position(e);
-              drag.x=Math.max(0,Math.min(pic.width,x));drag.y=Math.max(0,Math.min(pic.height,y));
-              previewPhoto(false);
-            };
-            pic.onlostpointercapture=()=>{drag=null;previewPhoto()};
-          }
+          let gold=false;
+          const refreshPhoto=P.InstantPhoto.edit(pic,tray,link,options.toys||[],details,!reduced&&!owner?.reduceMotion);
+          function previewPhoto(){refreshPhoto(gold)}
           for(const [caption,text] of [['Partner',name+' Lv. '+mon.level],['Date',new Date().toLocaleDateString()],['Place',place]]){
             if(!text)continue;
             const input=document.createElement('input'),label=document.createElement('label');
-            input.type='checkbox';input.onchange=previewPhoto;label.append(input,caption);tray.append(label);details.push({input,text});
+            input.type='checkbox';input.onchange=previewPhoto;label.append(input,caption);tray.append(label);details.push({input,text,place:caption==='Place'});
           }
           if(owner){
             const frame=document.createElement('button');
@@ -462,6 +417,7 @@
     canvas.onpointerdown=e=>{
       if(!e.isPrimary||e.button!==0)return;
       if(!tray.hidden)return reset();
+      if(sleeping&&hit&&tray.hidden&&Math.abs(e.clientX-hit.x)<Math.max(hit.width*.65,42)&&Math.abs(e.clientY-hit.y+hit.height*.5)<Math.max(hit.height*.7,48))return nudge();
       if(!ready||mode!=='idle')return;
       const {clientX:x,clientY:y}=e;
       const other=field&&!armed&&!sleeping&&!holding()&&!resting?field.hit(x,y):null;
@@ -493,7 +449,7 @@
       Object.assign(gesture,{x:e.clientX,y:e.clientY,dx,dy,last:now});
       if(gesture.turned>=2&&mode==='pet'&&!resting){
         mode='scratch';say('That’s the spot! '+name+' loves the scratches.');
-        cry(1.14);remember('scratches');P.SoundFx?.playEffect('scratch',.28);
+        cry(1.14);remember('scratches');if(personal.touch==='scratches')sparkle(e.clientX,e.clientY,5);P.SoundFx?.playEffect('scratch',.28);
       }
       if(now-lastStroke>65)pet(e.clientX,e.clientY);
     };
@@ -659,7 +615,15 @@
     }
     function idlePlan(now,home){
       const roll=Math.random();
-      if(now-awakeAt>55000&&roll<personality.rest){nap();return}
+      const preference=Math.random()<.30?personality.kind:null;
+      if(preference==='quiet'||preference==='sleepy'&&now-awakeAt<55000||preference==='steady'&&personal.place===place&&Math.random()<.4){
+        ambient={kind:'look',at:now,until:range(5000,8500),heading:Math.PI/2};
+        say(preference==='steady'?name+' remembers this spot.':lookText());return;
+      }
+      if(preference==='lively'){
+        ambient={kind:'hop',at:now,until:3500,heading:Math.PI};say(name+' is ready for a run!');return;
+      }
+      if(now-awakeAt>55000&&(roll<personality.rest||preference==='sleepy')){nap();return}
       wish.hidden=true;
       if(!reduced&&flightAnim&&Math.random()<.24){
         ambient={kind:'fly',at:now,until:5400};
@@ -680,10 +644,11 @@
         const spots=[...field.neighbors(),...field.curiosity()].flatMap(other=>{
           const pt=[other.lon,other.lat],d=rules.distance(anchor,pt);
           if(d<3||d>30||!inRange(pt))return [];
-          const score=Math.random()*(outOfView(pt)?4:1)*(other===lastVisit ? .12 : 1);
+          const favorite=preference==='curious'&&other.encounter&&!options.owner?.pokedex?.[other.encounter.speciesId]?.caught||preference==='steady'&&field.trainer(other);
+          const score=(favorite?4:1)*Math.random()*(outOfView(pt)?4:1)*(other===lastVisit ? .12 : 1);
           return [{other,pt,score}];
         }).sort((a,b)=>b.score-a.score);
-        if(Math.random()<.54+personality.sniff*.46){
+        if(preference==='curious'||preference==='steady'||Math.random()<.54+personality.sniff*.46){
           for(const {other,pt} of spots.slice(0,6)){
             if(field.water(pt)!==swimming)continue;
             const dest=rules.approach(anchor,pt,map.getBearing(),other.encounter?5:4,p=>inRange(p)&&reachable(p));
@@ -915,7 +880,7 @@
       }
       if(!field&&frame&&!zoom)zoom=Math.min(4,Math.min(150,w*.36,h*.22)/Math.max(26,frame.width,frame.foot-frame.top));
       const scale=field?field.scale(y-bounds.top):mix(startScale,zoom||1,1-(1-arrival)**3)*clamp(1+(y-home.y)/h*1.6,.42,1.25);
-      if(!ready&&arrival===1&&frame&&(!map||!map.isMoving())){
+      if(!ready&&arrival===1&&frame&&(!map||!map.isMoving()||now-entered>1600)){
         ready=true;requestNext();sync();
         const available=P.PmdSprites.getAvailableAnims(fieldId);
         flightAnim=(P.PmdSprites.OVERHEAD_FLIGHT_ANIMS[fieldId]||[]).find(a=>!['Walk','Idle'].includes(a)&&available.includes(a));
@@ -973,7 +938,7 @@
       }
       parcel.hidden=!((holding()||carrying)&&tray.hidden);
       parcel.disabled=mode!=='idle';
-      snooze.hidden=!(sleeping||resting);
+      snooze.hidden=!sleeping;
       for(const tag of [parcel,snooze])if(!tag.hidden){
         tag.style.left=Math.round(x)+'px';
         tag.style.top=Math.round(y-height-lift-9)+'px';

@@ -28,6 +28,14 @@
     ITEMS[id]={id,name,desc,category:'held',price:0,icon:'assets/items/'+id+'.png'};
     HELD_ITEM_IDS.push(id);
   }
+  for(const [id,name,art,desc] of [
+    ['sea_incense','Sea Incense','wave_incense','Allows Marill and Azumarill to have Azurill Eggs.'],
+    ['lax_incense','Lax Incense','odd_incense','Allows Wobbuffet to have Wynaut Eggs.'],
+    ['destiny_knot','Destiny Knot','focus_band','Five of a hatchling’s six individual values come from its parents.']
+  ]){
+    ITEMS[id]={id,name,desc,category:'held',price:0,icon:'assets/items/'+art+'.png'};
+    HELD_ITEM_IDS.push(id);
+  }
   const holdable=[...new Set([...HELD_ITEM_IDS,'golden_berry'])];
   function restoreBadges(s){
     if(!s.bag)return;

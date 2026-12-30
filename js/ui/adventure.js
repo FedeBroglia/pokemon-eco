@@ -1,4 +1,4 @@
-// Local keepsakes. Journal entries retain relative trail geometry, never GPS fixes.
+// Local keepsakes. Recording an illustrated trail saves one map origin plus relative checkpoint offsets.
 (function(P){
   'use strict';
   const day=()=>P.Storage.getTodayKey();
@@ -8,7 +8,7 @@
     a.recent.unshift({...entry,date:day()});
     a.recent.length=Math.min(a.recent.length,48);
     let maps=0;
-    for(const r of a.recent)if(r.points&&++maps>12)delete r.points;
+    for(const r of a.recent)if(r.points&&++maps>12){delete r.points;delete r.origin}
   }
   function fishingSize(id,height,code){
     if(code==='M')return 'typical';
@@ -51,8 +51,10 @@
     const entry={kind:'trail',meters:t.meters,minutes:Math.floor(t.elapsed/60000),
       sightings:res.manualEncounters.map(e=>({id:e.speciesId,index:e.routeIndex,shiny:e.shiny}))};
     if(t.points?.length>1){
-      entry.place=catchScene(env||{}).place;
+      entry.scene=catchScene(env||{});
+      entry.place=entry.scene.place;delete entry.scene.place;
       const first=t.points[0],scale=111320*Math.cos(first.lat*Math.PI/180);
+      entry.origin=[first.lon,first.lat];entry.elevation=env?.elevationM;
       entry.points=t.points.map(v=>[Math.round((((v.lon-first.lon+540)%360)-180)*scale),Math.round((v.lat-first.lat)*111320),+!!v.gap]);
     }
     add(s,entry);
@@ -249,22 +251,36 @@
     }).catch(err=>{roomArt=null;throw err});
   }
   function drawPiece(c,tiles,p,x,y){
-    c.drawImage(tiles.art.get(p.key),x*16,y*16);
+    c.drawImage(tiles.art.get(p.key),16*x,16*y);
   }
-  const overlap=(x,y,w,h,a,b,p)=>x<a+p.w&&x+w>a&&y<b+p.h&&y+h>b;
+  function overlap(x,y,w,h,[a,b],p){
+    return x<a+p.w&&x+w>a&&y<b+p.h&&y+h>b;
+  }
   function fits(layout,p,x,y){
-    if(!Number.isInteger(x)||!Number.isInteger(y)||x<1||y<1||x+p.w>19||y+p.h>10||
-       (x===1&&y<=2&&y+p.h>2))return false;
+    const {w,h}=p;
+    if(!Number.isInteger(x)||!Number.isInteger(y)||x<1||y<1||x+w>19||y+h>10||
+       (x===1&&y<=2&&y+h>2))return false;
     return !pieces.some(q=>q!==p&&layout[q.key]&&
       (q.layer===p.layer||q.layer&&p.layer&&!isDesk(q)&&!isDesk(p))&&
-      overlap(x,y,p.w,p.h,...layout[q.key],q));
+      overlap(x,y,w,h,layout[q.key],q));
+  }
+  // Earlier test builds saved a scale and turn. Keep original positions
+  // where possible and return any displaced furniture to the storage tray.
+  function roomLayout(saved={}){
+    const layout={};
+    for(const p of pieces){
+      if(!saved[p.key])continue;
+      const [x,y]=saved[p.key];
+      if(fits(layout,p,x,y))layout[p.key]=[x,y];
+    }
+    return layout;
   }
   async function editRoom(modal,pic,state,redraw){
     const tiles=await loadRoom();
     if(!modal.open||modal.classList.contains('editing'))return;
     const count=Math.floor((state.baseGarden?.minutes??(state.gardenBlooms||0)*120)/240);
     const available=pieces.filter(p=>p.level<=count);
-    let layout={...state.baseGarden?.layout},page=0,drag=null,selected=null;
+    let layout=roomLayout(state.baseGarden?.layout),page=0,drag=null,selected=null;
     const history=[],perPage=10;
     const panel=el('section',null,'room-editor'),msg=el('p'),tray=el('div',null,'room-tray');
     const bar=el('div',null,'room-pager'),title=el('strong'),buttons=el('div',null,'room-controls');
@@ -314,6 +330,9 @@
     bar.append(title);
     const next=button(bar,'›',()=>{page++;show()},'More decorations');
     const undo=button(buttons,'Undo',()=>{layout=history.pop();show()});
+    const tools=el('div',null,'room-store');tools.hidden=true;
+    panel.prepend(tools);
+    button(tools,'Store',()=>{if(selected)place(selected,null)});
     const listeners=new AbortController();
     const done=()=>{
       stopSwing();listeners.abort();panel.remove();target.remove();ghost.remove();modal.classList.remove('editing');redraw();
@@ -336,7 +355,7 @@
       return [...groups.values()];
     }
     function show(note){
-      selected=null;
+      selected=null;tools.hidden=true;
       const stored=stacks();
       const pages=Math.max(1,Math.ceil(stored.length/perPage));
       page=Math.max(0,Math.min(page,pages-1));
@@ -359,6 +378,7 @@
     }
     function select(p){
       selected=selected===p?null:p;
+      tools.hidden=!selected||!layout[selected.key];
       for(const b of tray.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.key===selected?.key));
       msg.textContent=selected?selected.name+' · Tap a spot in the room.':'Drag into the room or back into storage.';
       redraw({layout,selected});
@@ -381,7 +401,7 @@
       if(!source&&e.target!==pic)return;
       const {u,v}=at(e);
       const p=source?available.find(q=>q.key===source.dataset.key):
-        available.filter(q=>layout[q.key]&&overlap(Math.floor(u),Math.floor(v),1,1,...layout[q.key],q))
+        available.filter(q=>layout[q.key]&&overlap(Math.floor(u),Math.floor(v),1,1,layout[q.key],q))
           .sort((a,b)=>b.layer-a.layer)[0];
       if(!p&&!selected)return;
       e.preventDefault();
@@ -391,13 +411,13 @@
     }
     function move(e){
       if(!drag||e.pointerId!==drag.id||!drag.p)return;
-      const {p,source}=drag;
+      const {p,source}=drag,box=p;
       if(!drag.moving){
         if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4)return;
         drag.moving=true;
         const draft={...layout};delete draft[p.key];redraw({layout:draft});
         source?.classList.add('dragging');
-        ghost.width=p.w*16;ghost.height=p.h*16;
+        ghost.width=box.w*16;ghost.height=box.h*16;
         drawPiece(ghost.getContext('2d'),tiles,p,0,0);ghost.hidden=false;
       }
       const {u,v,unit,r}=at(e),over=within(r,e)&&v<10.5,storage=!source&&within(panel.getBoundingClientRect(),e);
@@ -405,15 +425,16 @@
       const y=source?Math.max(1,Math.min(10-p.h,Math.round(v-drag.dy))):Math.round(v-drag.dy);
       const ok=over&&fits(layout,p,x,y);
       drag.target=over?[x,y]:null;drag.store=storage;
-      const hang=!!source&&!still;
+      const hang=!still;
+      ghost.style.transformOrigin=drag.dx*unit+'px '+drag.dy*unit+'px';
       drag.pointerX=e.clientX;drag.pointerY=e.clientY;
-      const size={width:p.w*unit+'px',height:p.h*unit+'px'};
+      const size={width:box.w*unit+'px',height:box.h*unit+'px'};
       target.hidden=!over;
       target.dataset.drop=ok?'valid':'invalid';
       if(over)Object.assign(target.style,{...size,left:r.left+x*unit+'px',top:r.top+y*unit+'px'});
       Object.assign(ghost.style,{...size,
-        left:(hang?e.clientX-p.w*unit/2:r.left+(over?x:u-drag.dx)*unit)+'px',
-        top:(hang?e.clientY+6:r.top+(over?y:v-drag.dy)*unit)+'px'});
+        left:(hang?e.clientX-drag.dx*unit:r.left+(over?x:u-drag.dx)*unit)+'px',
+        top:(hang?e.clientY-drag.dy*unit:r.top+(over?y:v-drag.dy)*unit)+'px'});
       if(hang&&!frame)lift(drag,18+p.h*unit*.48);
       tray.classList.toggle('receiving',storage);
       msg.textContent=storage?'Release to put away.':over&&!ok?'Choose a clear spot.':p.name;
@@ -429,7 +450,8 @@
         if(store)return place(p,null);
         return target?place(p,...target):show();
       }
-      if(!source&&selected){
+      if(!source&&p)select(p);
+      else if(!source&&selected){
         const {u,v}=at(e);place(selected,Math.floor(u),Math.floor(v));
       }else if(p)select(p);
     }
@@ -445,7 +467,7 @@
     const seed=extra?Math.floor((s.activeIdleSession?.startedAt||0)/1000):base.seed||0;
     const {team,visitors}=company(s,minutes,seed);
     const count=Math.floor(minutes/240);
-    const layout=edit?.layout||base.layout||{};
+    const layout=edit?.layout||roomLayout(base.layout);
     const special=s.baseVisitor?.speciesId;
     const mons=[...team.map(m=>[m.speciesId,m.shiny,m.form]),...visitors.map(id=>[id,false])];
     if(special)mons.push([special,s.baseVisitor?.shiny]);
@@ -470,7 +492,7 @@
     const placed=pieces.filter(p=>p.level<=count&&layout[p.key]).sort((a,b)=>a.layer-b.layer);
     for(const p of placed){
       const [x,y]=layout[p.key];
-      drawPiece(c,tiles,p,x,y);
+      drawPiece(c,tiles,p,...layout[p.key]);
       if(edit?.selected===p){c.strokeStyle='#fff';c.strokeRect(x*16+.5,y*16+.5,p.w*16-1,p.h*16-1)}
     }
     const spots=[[160,99],[106,106],[214,106],[112,142],[207,142],[160,58],[61,57]].slice(0,team.length);
@@ -485,7 +507,7 @@
       for(let u=32;u<=288;u+=8)for(let v=48;v<=156;v+=8){
         const cost=(a-u)**2+(b-v)**2;
         if(cost>=best||occupied.some(([i,j,s])=>Math.abs(u-i)<(s+size)/2+3&&v>j-s-2&&j>v-size-2)||
-          placed.some(p=>p.layer&&overlap((u-size/2)/16,(v-size)/16,size/16,size/16,...layout[p.key],p)))continue;
+          placed.some(p=>p.layer&&overlap((u-size/2)/16,(v-size)/16,size/16,size/16,layout[p.key],p)))continue;
         x=u;y=v;best=cost;
       }
       occupied.push([x,y,size]);
@@ -501,61 +523,45 @@
     c.drawImage(tiles.art.get('flowers'),305-size/2,199-size,size,size);
     label(c,'Secret Base   ·   '+Math.floor(minutes/60)+' h   ·   '+Math.min(count,prizes.length)+'/'+prizes.length+' sets',10,192);
   }
-  async function mapPic(c,entry,showPlace){
-    c.save();c.scale(1.5,1.2);grass(c);
-    for(let i=0;i<21;i++)tree(c,9+(i*73)%302,i%2?30+i%13:171-i%16);
-    c.restore();
-    const pts=entry.points,xs=pts.map(v=>v[0]),ys=pts.map(v=>v[1]);
-    const x0=Math.min(...xs),y0=Math.min(...ys),w=Math.max(...xs)-x0,h=Math.max(...ys)-y0;
-    const scale=Math.min(392/(w||1),138/(h||1));
-    const path=pts.map(([x,y,gap])=>[Math.round(240+(x-x0-w/2)*scale),Math.round(123-(y-y0-h/2)*scale),gap]);
-    for(const [color,weight] of [['#405c46',9],['#fff1be',6],['#cb6536',2]]){
-      c.beginPath();c.lineJoin=c.lineCap='round';c.lineWidth=weight;c.strokeStyle=color;
-      path.forEach(([x,y,gap],i)=>{if(!i||gap)c.moveTo(x,y);else c.lineTo(x,y)});c.stroke();
+  function printOptions(modal,entry,onChange){
+    const settings={},drawer=el('details',null,'map-print'),form=el('fieldset');
+    drawer.append(el('summary','Map options'),form);
+    modal.append(drawer);
+    const atlas=P.TrailAtlas,closed=atlas.loop(entry),lineControls=[];
+    function updateControls(){
+      for(const field of lineControls)field.disabled=closed&&!settings.showLoop;
     }
-    for(const [x,y] of path)paint(c,x-1,y-1,3,3,'#fffbe9');
-    for(const [x,y,col] of [[...path[0].slice(0,2),'#28827c'],[...path.at(-1).slice(0,2),'#d94942']]){
-      paint(c,x-5,y-5,11,11,'#fffbed');paint(c,x-3,y-3,7,7,col);
-    }
-    const mons=entry.sightings.slice(0,12).sort((a,b)=>a.index-b.index);
-    const images=await Promise.all(mons.map(m=>sprite(m.id,m.shiny)));
-    const groups=new Map();
-    mons.forEach((m,i)=>{
-      if(!path[m.index])return;
-      if(!groups.has(m.index))groups.set(m.index,[]);
-      groups.get(m.index).push(i+1);
-    });
-    c.save();c.textAlign='center';
-    const used= [path[0],path.at(-1)].map(([x,y])=>[x,y,12]);
-    for(const [index,nums] of groups){
-      const [x,y]=path[index],w=nums.length===1?18:37;
-      let px=x,py=y;
-      for(let i=0;i<48;i++){
-        px=Math.max(22,Math.min(458,x+Math.round(Math.sin(i*2.4)*9*Math.sqrt(i))));
-        py=Math.max(40,Math.min(206,y+Math.round(Math.cos(i*2.4)*9*Math.sqrt(i))));
-        if(!used.some(([a,b,r])=>Math.abs(a-px)<(r+w)/2+2&&Math.abs(b-py)<18))break;
+    function setting(key,title,values,initial){
+      const label=el('label',title),field=el(values?'select':'input');
+      if(values){
+        for(const [text,value] of values)field.add(new Option(text,value));
+        field.value=initial;
+      }else{
+        field.type='checkbox';field.checked=initial;
       }
-      used.push([px,py,w]);
-      c.strokeStyle='#203f46';c.lineWidth=1;c.beginPath();c.moveTo(x,y);c.lineTo(px,py);c.stroke();
-      paint(c,px-w/2-1,py-9,w+2,18,'#fff6d5');paint(c,px-w/2,py-8,w,16,'#20434a');
-      label(c,nums.length>1?nums[0]+'–'+nums.at(-1):nums[0],px,py+4,10);
+      settings[key]=initial;
+      if(['dots','line','count'].includes(key))lineControls.push(field);
+      field.onchange=()=>{
+        settings[key]=values?field.value:field.checked;
+        updateControls();
+        onChange();
+      };
+      label.append(field);form.append(label);
     }
-    paint(c,0,224,480,120,'#e1edd1');
-    const cols=Math.min(6,mons.length);
-    mons.forEach((m,i)=>{
-      const x=(i%cols+.5)*(480/cols),y=225+Math.floor(i/cols)*59;
-      paint(c,x-37,y+2,74,55,'#f9f6dd');
-      drawMon(c,images[i],x,y+43,40);
-      c.fillStyle='#20434a';c.font='bold 10px sans-serif';
-      c.fillText((i+1)+' '+(m.shiny?'★':'')+P.Data.SPECIES_BY_ID[m.id].name,x,y+54,71);
-    });
-    c.restore();
-    paint(c,0,0,480,26,'#20434a');
-    label(c,showPlace&&entry.place?entry.place:'TRAIL & HIKE',12,18,14);
-    label(c,entry.date,372,18,11);
-    paint(c,0,344,480,24,'#20434a');
-    label(c,(entry.meters/1000).toFixed(2)+' km    ·    '+entry.minutes+' min    ·    '+path.length+' checkpoints',12,360);
-    label(c,'TRAIL & HIKE',377,360,11,'#ffda86');
+    setting('line','Line',[['Ribbon','ribbon'],['Dashes','dash'],['Dots','dots'],['Ink','ink']],'dots');
+    setting('color','Route color',Object.entries(atlas.colors),atlas.colors.Poppy);
+    if(closed&&entry.points.length>2)setting('showLoop','Show recorded loop',null,false);
+    setting('angle','Orientation',[['Best fit','auto'],['North up',0],['East up',90],['South up',180],['West up',-90]],'auto');
+    setting('count','Checkpoint count',null,false);
+    setting('dots','Checkpoint dots',null,false);
+    updateControls();
+    if(entry.scene){
+      setting('weather','Start weather',null,true);
+      setting('particles','Particles',null,true);
+    }
+    setting('grain','Texture',[['Very soft',0],['Soft',30],['Full',100]],30);
+    setting('saturation','Saturation',[['Muted',45],['Soft',65],['Full',100]],65);
+    return {settings,form};
   }
   function paintCatch(c,img,r){
     const temp=canvas(img.naturalWidth,img.naturalHeight),tc=temp.getContext('2d');
@@ -688,7 +694,7 @@
     if(showLocation)photoLocation(c,r,18+width);
   }
   function view(r,state,startEditing=false){
-    const modal=el('dialog',null,'adventure-dialog'),pic=r.kind==='fish'?canvas(1332,834):r.kind==='trail'?canvas(1440,1104):canvas(960,600),ctx=pic.getContext('2d');
+    const modal=el('dialog',null,'adventure-dialog'),pic=r.kind==='fish'?canvas(1332,834):r.kind==='trail'?canvas(960,720):canvas(960,600),ctx=pic.getContext('2d');
     const save=el('a','Save PNG','primary-btn'),close=el('button','Close','primary-btn');
     let includePlace;
     if(r.kind==='fish'){
@@ -696,7 +702,9 @@
       modal.setAttribute('aria-label','Fishing photo · '+P.Data.SPECIES_BY_ID[r.id].name);
       pic.setAttribute('aria-label',P.Data.SPECIES_BY_ID[r.id].name+' · '+r.height.toFixed(2)+' m');
     }
+    if(r.origin)modal.append(el('small','Map data © OpenStreetMap contributors · OpenFreeMap'));
     modal.append(pic);
+    const print=r.kind==='trail'?printOptions(modal,r,()=>redraw()):null;
     const place=r.kind==='trail'?r.place:r.scene?.place;
     if(place){
       const choice=el('label',null,'fish-place');
@@ -710,18 +718,31 @@
     ctx.scale(3,3);ctx.imageSmoothingEnabled=false;
     let version=0;
     const edit=el('button','Decorate','primary-btn');
+    const error=el('p');modal.append(error);error.hidden=true;
+    function waitForPrint(waiting){
+      if(!print)return;
+      print.form.disabled=waiting;
+      if(includePlace)includePlace.disabled=waiting;
+      save.hidden=waiting;
+    }
     function redraw(draft){
       const v=++version;
-      const draw=r.kind==='fish'?portrait(ctx,r,includePlace?.checked):r.kind==='trail'?mapPic(ctx,r,includePlace?.checked):gardenPic(ctx,state,0,draft);
-      draw.then(()=>{
+      waitForPrint(true);error.hidden=true;
+      const draw=r.kind==='fish'?portrait(ctx,r,includePlace?.checked):print?P.TrailAtlas.draw(r,includePlace?.checked,print.settings):gardenPic(ctx,state,0,draft);
+      draw.then(result=>{
         if(!modal.open||v!==version||draft)return;
+        if(print){ctx.drawImage(result,0,0,320,240);waitForPrint(false)}
         if(includePlace)includePlace.disabled=false;
         save.href=pic.toDataURL('image/png');save.download=(r.kind==='fish'?'fishing-'+P.Data.SPECIES_BY_ID[r.id].name+'-'+r.height.toFixed(2)+'m':r.kind)+'-'+r.date+'.png';save.hidden=false;
         if(r.kind==='garden'){
           edit.disabled=false;
           if(startEditing){startEditing=false;edit.click()}
         }
-      }).catch(()=>modal.prepend(el('p','Couldn’t draw this keepsake. Try again when the artwork is available.')));
+      }).catch(()=>{
+        if(!modal.open||v!==version)return;
+        waitForPrint(false);save.hidden=true;
+        error.hidden=false;error.textContent='Couldn’t load this keepsake. Check your connection and reopen it.';
+      });
     }
     if(r.kind==='garden'){
       modal.classList.add('room');modal.insertBefore(edit,save);edit.disabled=true;

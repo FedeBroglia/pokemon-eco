@@ -1909,14 +1909,14 @@
     }
   }
 
-  function applyFireRedTexturesToMap(map,refresh=false) {
+  function applyFireRedTexturesToMap(map,refresh=false,{stillWater=false}={}) {
     const ow=PokeEco.FireRedAssetsBundle?.overworld;
     const palette=PokeEco.Grass.current();
     if(!map || !ow || !palette || !map.getLayer('fr-background'))return;
     const {shallow,deep}=PokeEco.Grass.waterColors(palette.lat);
     map.setPaintProperty('fr-water','fill-color','rgb('+deep.join(',')+')');
     map.setPaintProperty('fr-waterway','line-color','rgb('+deep.map((v,i)=>Math.round((v+shallow[i])/2)).join(',')+')');
-    installShallows(map);
+    if(!stillWater)installShallows(map);
     updateGround(map);
     springFlowers(map,palette);
     const specs=[
@@ -1942,6 +1942,7 @@
       {id:'fr-tex-airport',url:ow.tex_airport,layers:['fr-aeroway']}
     ];
     for(const spec of specs){
+      if(stillWater&&spec.modifier==='water')continue;
       if(!spec.url || (refresh?!spec.modifier:map.hasImage(spec.id)))continue;
       paintTexture(map,spec,palette).catch(err=>console.warn('Map texture unavailable',spec.id,err));
     }

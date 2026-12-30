@@ -12,7 +12,7 @@
     P.Progression.queueContact(s,key,who,subject,body,extra,responseDelay);
   }
   const waiting=(s,key=id)=>P.Progression.waiting(s,key);
-  const taskText={
+  const taskText={nursery:'{c}',
     walk:'Explore on foot (m)',win:'Win a wild or Trainer battle',wild:'Defeat wild Pokémon',typed:'Catch {c} Pokémon',effective:'Land super effective hits',
     hook:'Reel in Pokémon',excellentCast:'Make Excellent casts',useMove:'Land {c} attacks',level:'Gain levels across your party',
     evolvedWin:'Win with an evolved Pokémon',harvest:'Harvest berry trees',nest:'Activate grass nests',status:'Inflict a status in separate battles',
@@ -549,12 +549,13 @@
     if(s.missionMail)delete s.missionMail[token];
     if(!discard){
       j.favorsPaid=(j.favorsPaid||0)+1;
+      if(q.nursery)P.Nursery.finish(s);
       const prize=reward(s,q.reward);
       const result=describe(q.goal)+' · '+q.goal.count+'/'+q.goal.count+'\n'+q.thanks;
       message(s,token+'_paid',s.contacts[role],P.MissionLog?'Sidequest complete':'Thank you!',P.MissionLog?result:q.thanks+'\nReceived '+prize+'.',
         {contact:role,cash:q.reward.cash,attachments:q.reward.items,completed:token});
       const log=(s.fieldJobHistory??={})[role]??=[];
-      log.unshift({id:token,title:'Sidequest',detail:describe(q.goal)+' × '+q.goal.count,reward:prize});
+      log.unshift({id:token,title:q.title||'Sidequest',detail:describe(q.goal)+' × '+q.goal.count,reward:q.customReward||prize});
       if(log.length>30)log.pop();
       if(role==='bug_catcher') s.bugSurveyPage=(s.bugSurveyPage||0)+1;
     }
@@ -609,10 +610,13 @@
       }
     }
     // A trainer or service waiting on the map is not an open conversation.
+    if(s.friendshipIntroduced&&P.Nursery?.offer(s))return true;
     return scheduledRequest(s,rng);
   }
   // Simulate on copies. Only a decisive win may remove the live target.
-  function fieldWin(mon,enc){
+  function fieldWin(mon,enc){return !!fieldDuel(mon,enc)}
+  function fieldDuel(mon,enc){
+    const turns=[];
     const C=P.Combat;
     const a=C.createBattleUnit(structuredClone(mon),true),b=C.createBattleUnit(C.createWildBattleMon(structuredClone(enc)),false);
     C.imposter(a,b);
@@ -622,8 +626,11 @@
       const move=C.chooseAiMove(a,b);
       if(!move.pp||!P.CombatData.MOVES[move.id]?.power)return false;
       C.executeSingleAction(a,b,move,{});
-      if(b.mon.hp<=0)return a.mon.hp>0;
-      C.executeSingleAction(b,a,C.chooseAiMove(b,a),{});
+      turns.push({player:true,move:move.id});
+      if(b.mon.hp<=0)return a.mon.hp>0&&turns;
+      const counter=C.chooseAiMove(b,a);
+      C.executeSingleAction(b,a,counter,{});
+      turns.push({player:false,move:counter.id});
       if(a.mon.status||a.mon.hp<a.mon.maxHp*.6)return false;
     }
     return false;
@@ -638,5 +645,5 @@
     })}));
   }
 
-  P.Journey={elapseRequests,chooseRoute,counters,practiceSpecies,trainingEncounter,collections,honors,migrate,onRead,currentMatch,greet,lostMatch,fieldWin,bands,leaders,init,tick,record,view,win,advance,question,answer,offer,canRequest,requestWait,resolve,describe,sideRoles};
+  P.Journey={elapseRequests,chooseRoute,counters,practiceSpecies,trainingEncounter,collections,honors,migrate,onRead,currentMatch,greet,lostMatch,fieldWin,fieldDuel,bands,leaders,init,tick,record,view,win,advance,question,answer,offer,canRequest,requestWait,resolve,describe,sideRoles};
 })(window.PokeEco);

@@ -40,8 +40,8 @@
   function calcStats(mon) {
     const lv = Math.max(1, Math.min(100, Number(mon.level) || 5));
     const base = getBaseStatsForMon(mon);
-    // Keep the midrange baseline identical for every individual.
-    const baseline = 15;
+    // Older saves and ordinary encounters keep their original stat baseline.
+    const iv=key=>mon.family?(mon.ivs?.[key]??15):15;
     const nMod = NATURE_MODS[mon.nature] || null;
 
     function natMult(stat) {
@@ -51,14 +51,14 @@
       return 1.0;
     }
 
-    const maxHp = mon.speciesId === 292 ? 1 : Math.floor(((2 * base.hp + baseline) * lv) / 100) + lv + 10;
+    const maxHp = mon.speciesId === 292 ? 1 : Math.floor(((2 * base.hp + iv('hp')) * lv) / 100) + lv + 10;
     return {
       maxHp: mon.gymTrained && maxHp>1 ? Math.ceil(maxHp*(mon.gymHpFactor||1.35)) : maxHp,
-      atk: Math.max(5, Math.floor((Math.floor(((2 * base.atk + baseline) * lv) / 100) + 5) * natMult('atk'))),
-      def: Math.max(5, Math.floor((Math.floor(((2 * base.def + baseline) * lv) / 100) + 5) * natMult('def'))),
-      spa: Math.max(5, Math.floor((Math.floor(((2 * base.spa + baseline) * lv) / 100) + 5) * natMult('spa'))),
-      spd: Math.max(5, Math.floor((Math.floor(((2 * base.spd + baseline) * lv) / 100) + 5) * natMult('spd'))),
-      spe: Math.max(5, Math.floor((Math.floor(((2 * base.spe + baseline) * lv) / 100) + 5) * natMult('spe')))
+      atk: Math.max(5, Math.floor((Math.floor(((2 * base.atk + iv('atk')) * lv) / 100) + 5) * natMult('atk'))),
+      def: Math.max(5, Math.floor((Math.floor(((2 * base.def + iv('def')) * lv) / 100) + 5) * natMult('def'))),
+      spa: Math.max(5, Math.floor((Math.floor(((2 * base.spa + iv('spa')) * lv) / 100) + 5) * natMult('spa'))),
+      spd: Math.max(5, Math.floor((Math.floor(((2 * base.spd + iv('spd')) * lv) / 100) + 5) * natMult('spd'))),
+      spe: Math.max(5, Math.floor((Math.floor(((2 * base.spe + iv('spe')) * lv) / 100) + 5) * natMult('spe')))
     };
   }
 

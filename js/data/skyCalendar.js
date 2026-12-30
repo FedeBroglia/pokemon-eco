@@ -107,6 +107,78 @@
     ['Geminids',112,33,'2026-12-14T14:00Z','2027-12-14T20:00Z']
   ].flatMap(([name,ra,dec,...dates])=>dates.map(utc=>({name,ra,dec,
     peak:Date.parse(utc)+(utc.length===10?43200000:0),hours:utc.length===10?24:18})));
+  // 2028–35 estimates at the solar longitude of each 2027 IMO peak.
+  for(const [name,...dates] of [
+  [
+    "Quadrantids",
+    "2028-01-04",
+    "2029-01-03",
+    "2030-01-03",
+    "2031-01-04",
+    "2032-01-04",
+    "2033-01-03",
+    "2034-01-03",
+    "2035-01-04"
+  ],
+  [
+    "Eta Aquariids",
+    "2028-05-05",
+    "2029-05-05",
+    "2030-05-06",
+    "2031-05-06",
+    "2032-05-05",
+    "2033-05-05",
+    "2034-05-06",
+    "2035-05-06"
+  ],
+  [
+    "Southern Delta Aquariids",
+    "2028-07-30",
+    "2029-07-30",
+    "2030-07-31",
+    "2031-07-31",
+    "2032-07-30",
+    "2033-07-30",
+    "2034-07-31",
+    "2035-07-31"
+  ],
+  [
+    "Perseids",
+    "2028-08-12",
+    "2029-08-12",
+    "2030-08-13",
+    "2031-08-13",
+    "2032-08-12",
+    "2033-08-12",
+    "2034-08-13",
+    "2035-08-13"
+  ],
+  [
+    "Leonids",
+    "2028-11-17",
+    "2029-11-17",
+    "2030-11-17",
+    "2031-11-18",
+    "2032-11-17",
+    "2033-11-17",
+    "2034-11-17",
+    "2035-11-18"
+  ],
+  [
+    "Geminids",
+    "2028-12-14",
+    "2029-12-14",
+    "2030-12-14",
+    "2031-12-14",
+    "2032-12-14",
+    "2033-12-14",
+    "2034-12-14",
+    "2035-12-14"
+  ]
+]){
+    const parent=showers.find(s=>s.name===name);
+    for(const date of dates)showers.push({...parent,peak:Date.parse(date)+43200000,hours:24,estimated:true});
+  }
   function visible(s,env,t){
     const r=Math.PI/180;
     const angle=280.46061837+360.98564736629*(t/86400000-10957.5)+env.lon-s.ra;
@@ -184,7 +256,7 @@
         (solar?'Look for Solrock and unusual daytime visitors.':'Look for Lunatone and Ghost types at night.'));
     }
     if(c.shower){
-      notes.push(timing('The '+c.shower.name+' peak',c.shower.d)+'. '+
+      notes.push(timing('The '+c.shower.name+(c.shower.estimated?' estimated peak':' peak'),c.shower.d)+'. '+
         (Math.abs(env.lat-c.shower.dec)<90?'Look for Clefairy, Solrock and Lunatone at night.':'This shower stays below our horizon.'));
     }
     if(c.valentine)notes.push(timing('Valentine’s Day',c.valentine.d)+'. Fairy types and pink Pokémon are gathering.');

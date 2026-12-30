@@ -306,6 +306,9 @@
       ? WorldApi.getSolarLunarSkyState(new Date(), this.lat, this.lon, this.utcOffsetSec)
       : { sunAltDeg: 35, sunAzDeg: 180, moonAltDeg: -20, moonAzDeg: 0, moonCycle: 0.5, moonIllum: 100 };
 
+    const event=PokeEco.SkyLight?.sample(this);
+    if(event?.sun)Object.assign(astro,{sunAltDeg:event.sun.alt,sunAzDeg:event.sun.az,moonAltDeg:-90});
+    if(event?.moon)Object.assign(astro,{moonAltDeg:event.moon.alt,moonAzDeg:event.moon.az,moonCycle:.5});
     const preview=this.conditionPreview;
     if(preview?.time){
       // Keep the sample sun or moon above the horizon even from the wrong time zone.
@@ -317,15 +320,29 @@
       if(preview.cycle!=null)astro.moonCycle=preview.cycle;
     }
     tintHorizon(ctx,sw,horizonY,this.time,this.citySky||PokeEco.GbaAssets?.inCity?.(this.groundMap));
+    // Shade the sky before painting the Sun, so the corona keeps its white rim.
+    if(event?.id==='solar'){
+      const shadow=ctx.createLinearGradient(0,0,0,horizonY);
+      shadow.addColorStop(0,'rgba(9,16,55,'+(.58*event.strength)+')');
+      shadow.addColorStop(1,'rgba(66,48,79,'+(.12*event.strength)+')');
+      ctx.fillStyle=shadow;ctx.fillRect(0,0,sw,horizonY);
+    }
     // 1. Twinkling Pixel Stars at Night (when not heavily overcast)
     if (this.time === 'night' && this.weather !== 'rain' && this.weather !== 'cloudy') {
       if(PokeEco.Meteors?.active(this)){
         ctx.fillStyle='rgba(67,52,154,.24)';ctx.fillRect(0,0,sw,horizonY);
         if(!global.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
           const clock=Date.now(),period=preview?.id==='meteor'?2500:17000,n=Math.floor(clock/period),p=clock%period/900;
-          if(p<1)for(let i=0;i<14;i++){
-            ctx.fillStyle='rgba(222,240,255,'+((1-i/14)*Math.sin(p*Math.PI))+')';
-            ctx.fillRect(Math.floor(sw*(.15+(n*17%49)/100+p*.26)-2*i),Math.floor(horizonY*(.08+p*.7)-i),2,1);
+          if(p<1){
+            // Draw earlier positions on the same ray as the moving head.
+            const dx=(n%2===0?1:-1)*sw*.27,dy=horizonY*.7;
+            const steps=Math.max(1,Math.abs(dx),dy),tail=Math.min(Math.ceil(steps*p),n%4===0?32:20);
+            const x0=sw*(.32+(n*17%37)/100),y0=horizonY*.08;
+            for(let i=tail;i>=0;i--){
+              const u=p-i/steps;
+              ctx.fillStyle='rgba(226,243,255,'+((1-i/(tail+1))*Math.sin(p*Math.PI))+')';
+              ctx.fillRect(Math.round(x0+dx*u),Math.round(y0+dy*u),2,i<3||n%4===0?2:1);
+            }
           }
         }
       }
@@ -355,10 +372,12 @@
           for (let px = -r - 4; px <= r + 4; px++) {
             const dist = Math.hypot(px, py);
             if (dist <= r + 4 && dist > r) {
-              ctx.fillStyle = isLow ? 'rgba(251, 146, 60, 0.30)' : 'rgba(254, 240, 138, 0.28)';
+              const corona=event?.id==='solar'?event.strength:0;
+              const glow=(1-(dist-r)/5)*(.45+.55*corona);
+              ctx.fillStyle='rgba(255,255,250,'+glow+')';
               ctx.fillRect(sx + px, sy + py, 1, 1);
             } else if (dist <= r) {
-              ctx.fillStyle = preview?.id==='solar'&&dist<r-1?'#282943':dist <= r * 0.55 ? '#fffbeb' : (isLow ? '#fb923c' : '#fde047');
+              ctx.fillStyle = event?.id==='solar'&&Math.hypot(px/r-event.dx,py/r-event.dy)<=event.radius?'#282943':dist <= r * .8 ? '#ffffff' : (isLow ? '#fff3da' : '#fffff5');
               ctx.fillRect(sx + px, sy + py, 1, 1);
             }
           }
@@ -393,7 +412,7 @@
             if (lit) {
               // Subtle pixel moon craters
               const crater = ((px * 3 + py * 5) & 7) === 0;
-              ctx.fillStyle = this.bloodMoon ? (crater ? '#bc493a' : '#fa8355') : crater
+              ctx.fillStyle = event?.id==='blood' ? 'rgba('+Math.round((crater?81:115)+(crater?107:135)*event.copper)+','+Math.round((crater?100:136)-(crater?27:5)*event.copper)+','+Math.round((crater?127:179)-(crater?69:94)*event.copper)+','+baseAlpha+')' : event?.id==='lunar'&&px<r*(event.strength*2-1)?(crater?'#51647f':'#7388b3'):crater
                 ? ('rgba(203, 213, 225, ' + baseAlpha.toFixed(2) + ')')
                 : ('rgba(248, 250, 252, ' + baseAlpha.toFixed(2) + ')');
               ctx.fillRect(mx + px, my + py, 1, 1);
@@ -648,8 +667,7 @@
     ctx.imageSmoothingEnabled = false;
     regionalLayer(ctx,w,h,this.tick,this.regional);
     fieldHints(this,ctx,w,h,this.tick);
-    const eclipse={solar:'rgba(31,46,93,.32)',lunar:'rgba(115,156,208,.15)',blood:'rgba(180,59,22,.20)'}[this.conditionPreview?.id];
-    if(eclipse){ctx.fillStyle=eclipse;ctx.fillRect(0,0,w,h)}
+    PokeEco.SkyLight?.tint(ctx,w,h,this,PokeEco.SkyLight.sample(this));
 
     if (this.weather === 'rain') {
       ctx.fillStyle = this.thunderstorm ? 'rgba(20, 35, 65, 0.16)' : 'rgba(30, 55, 95, 0.09)';

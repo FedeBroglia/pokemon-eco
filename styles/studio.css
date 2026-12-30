@@ -1,0 +1,33 @@
+@font-face{font-family:PokemonBW;src:url('../assets/fonts/pokemon-b-w.otf.woff2')}*{box-sizing:border-box}body{margin:0;background:#e3eedf;color:#173e43;font:23px PokemonBW,sans-serif}main{max-width:1240px;margin:auto;padding:3vw}h1{font-size:44px;line-height:1;margin:0 0 16px}section{background:#fffdf4;border-radius:18px;padding:20px;box-shadow:0 5px 0 #bfd1bd;display:grid;gap:14px;align-content:start}article{display:grid;grid-template-columns:280px 1fr;gap:20px;align-items:start}input,button,select,#save{font:inherit;accent-color:#177b70}select,button,#save{display:block;width:100%;text-align:center;text-decoration:none;border:2px solid #98bab0;border-radius:9px;padding:9px;color:inherit;background:#f6fbf6}button,#save{cursor:pointer;background:#176961;color:white;border-color:#176961}button:hover,#save:hover{background:#104e54}label>*{display:block;width:100%;margin-top:4px}canvas{width:100%;display:block;border-radius:14px;image-rendering:pixelated}small{font-size:18px}label output{display:inline}#status{margin:6px 0;font-size:20px}[hidden]{display:none!important}@media(max-width:760px){article{grid-template-columns:1fr}section{grid-template-columns:1fr 1fr;padding:12px}label:first-child{grid-column:1/-1}main{padding:12px}h1{font-size:32px}}
+.atlas{padding:20px 3vw}
+.atlas h1{font-size:38px;margin-bottom:12px}
+.atlas article{grid-template-columns:minmax(260px,298px) minmax(0,1fr)}
+.atlas .settings{gap:10px;padding:16px 18px;font-size:21px;grid-template-columns:minmax(0,1fr)}
+.atlas .settings>*{min-width:0}
+.atlas .settings :is(select,button,a){padding:6px 4px;font-size:20px}
+.atlas .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.atlas .pair label,.atlas select{min-width:0;max-width:100%}
+.atlas .checks{display:flex;gap:20px;align-items:center}
+.atlas .checks label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.atlas input{margin:3px 0}
+.atlas input[type=checkbox]{width:18px;height:18px}
+.atlas .print{position:sticky;top:12px;min-width:0}
+.atlas .print small{color:#425f5d}
+.atlas output{color:#0c7665}
+@media(max-width:760px){
+ .atlas{padding:12px}.atlas h1{font-size:30px}
+ .atlas article{display:flex;flex-direction:column;gap:10px}
+ .atlas .print{width:100%;order:-1;background:#e3eedf;top:0;z-index:1;padding:4px 0}
+ .atlas .print canvas{max-height:38vh;object-fit:contain}
+ .atlas .settings{width:100%;grid-template-columns:1fr 1fr;gap:10px}
+ .atlas .print small{display:none}
+ .atlas .settings>:is(.pair,.checks,#rotation,label:has(#step),label:has(#amount)){grid-column:1/-1}
+ .atlas .pair label:first-child{grid-column:auto}
+ .atlas #status{font-size:17px;text-align:center}
+}
+.atlas #inks{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:2px;grid-column:1/-1}
+.atlas #inks button{width:28px;height:28px;padding:0;border:3px solid #fffef1;border-radius:50%;box-shadow:0 1px 2px #133f4944}
+.atlas #inks button[aria-pressed=true]{outline:2px solid #163f47}
+.atlas #inks button:focus-visible{outline:3px dashed #173e43;outline-offset:1px}
+.atlas .checks[hidden]{display:none}
+.atlas select:disabled{opacity:.55}

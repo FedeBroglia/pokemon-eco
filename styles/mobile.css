@@ -1300,3 +1300,27 @@ body:has(#enc-stage:is(.catch-absorbing,.catch-focus,.catch-result)) #btn-global
 
 #pokenav-idle-list.mode-grid button.idle-lesson{min-height:44px}
 #pokenav-idle-list.mode-grid button:last-child:not(.idle-lesson){grid-column:1/-1}
+
+.room-store:not([hidden]){display:flex;gap:4px;justify-content:center;flex-wrap:wrap}
+.room-store button,.nursery-panel button,.nursery-panel select,.nursery-panel a{font:20px/1.1 PokemonBW,sans-serif;border:2px solid #226283;color:#174362;background:#ecfaff;border-radius:9px;padding:8px;cursor:pointer}
+.nursery-panel{font:22px/1.12 PokemonBW,sans-serif;max-height:84dvh;width:min(92vw,420px);overflow:auto;overscroll-behavior:contain;padding:16px;border:4px solid #3788b6;border-radius:16px;background:#fbfdf6;color:#183e55}
+.nursery-panel::backdrop{background:#07213999}
+.nursery-panel h2{margin:0 64px 12px 0;font-size:27px}
+.nursery-panel h3,.nursery-panel p{margin:12px 0}
+.nursery-panel select,.nursery-panel a,.nursery-panel button{width:100%;display:block;margin:6px 0;text-align:center}
+.nursery-panel button:not(:disabled),.nursery-panel a{background:#246892;color:white;text-decoration:none}
+.nursery-panel .nursery-close{width:auto;position:absolute;top:4px;right:8px}
+.nursery-panel button:disabled{opacity:.5}
+
+.map-print,.map-print+.fish-place{font:20px/1.15 PokemonBW,sans-serif}
+.map-print summary{cursor:pointer;color:#125578;padding:9px 0}
+.map-print fieldset{border:0;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.map-print label,.map-print+.fish-place{display:flex;gap:6px;align-items:center;justify-content:center}
+.map-print label{border-radius:8px;background:#e0efeb;padding:7px;flex-wrap:wrap}
+.map-print select{width:100%;font:inherit;color:#163955;background:#fff;border:1px solid #8bb5b0;border-radius:6px;padding:4px}
+.map-print input,.map-print+.fish-place input{accent-color:#14776b;width:18px;height:18px;flex:none}
+.map-print+.fish-place{margin:9px auto 0}
+.adventure-dialog:has(.map-print){max-height:94dvh;overflow-y:auto}
+
+.map-print~a.primary-btn:not([hidden]){padding:7px 4px;background:#14776b;color:white;border:2px solid #124b51;vertical-align:middle}
+.map-print~button{vertical-align:middle}

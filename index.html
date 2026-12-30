@@ -13,7 +13,7 @@
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="styles/main.css?v=field4" />
-  <link rel="stylesheet" href="styles/mobile.css?v=idle6" />
+  <link rel="stylesheet" href="styles/mobile.css?v=atlas8" />
   <link rel="stylesheet" href="styles/journey.css?v=field4" />
   <link rel="stylesheet" href="styles/recovery.css?v=field5" />
   <link rel="preload" href="assets/ball-fx/poke.png" as="image" />
@@ -21,7 +21,7 @@
   <link rel="preload" href="assets/ball-fx/gold.png" as="image" />
   <link rel="stylesheet" href="styles/training.css?v=field4">
   <link rel="stylesheet" href="styles/interface.css?v=field4">
-  <link rel="stylesheet" href="styles/playground.css?v=idle6">
+  <link rel="stylesheet" href="styles/playground.css?v=review7">
   <link rel="stylesheet" href="styles/living.css?v=field4">
   <link rel="stylesheet" href="styles/missions.css?v=field4">
 </head>
@@ -455,7 +455,7 @@
             <label><input type="checkbox" id="notify-partner"> Partner updates</label>
             <label><input type="checkbox" id="notify-encounter"> Wild activity</label>
             <label><input type="checkbox" id="notify-level"> Level-ups</label>
-            <label><input type="checkbox" id="notify-progress"> Mission progress</label>
+            <label><input type="checkbox" id="notify-progress"> Completed objectives</label>
             <label><input type="checkbox" id="notify-chime"> Notification sounds</label>
             <label><input type="checkbox" role="switch" id="show-song-popup"> Music announcements</label>
           </fieldset></details>
@@ -1532,17 +1532,19 @@
   <script defer src="js/engine/gameClock.js?v=field4"></script>
   <script defer src="js/engine/storage.js?v=field4"></script>
   <script defer src="js/engine/abilities.js?v=field4"></script>
-  <script defer src="js/engine/combat.js?v=field4"></script>
+  <script defer src="js/engine/combat.js?v=review7"></script>
   <script defer src="js/engine/missions.js?v=idle6"></script>
-  <script defer src="js/engine/distanceService.js?v=field4"></script>
-  <script defer src="js/data/skyCalendar.js?v=field4"></script>
+  <script defer src="js/engine/distanceService.js?v=review7"></script>
+  <script defer src="js/data/skyCalendar.js?v=review7"></script>
   <script defer src="js/engine/conditions.js?v=field4"></script>
   <script defer src="js/engine/worldApi.js?v=field4"></script>
   <script defer src="js/engine/walker.js?v=field4"></script>
   <script defer src="js/engine/grass.js?v=field4"></script>
   <script defer src="js/data/desertAreas.js?v=field4"></script>
-  <script defer src="js/engine/gbaAssets.js?v=field4"></script>
-  <script defer src="js/engine/weatherFx.js?v=field4"></script>
+  <script defer src="js/engine/gbaAssets.js?v=atlas9"></script>
+  <script defer src="js/engine/astronomy.browser.min.js"></script>
+  <script defer src="js/engine/skyLight.js?v=atlas8"></script>
+  <script defer src="js/engine/weatherFx.js?v=atlas8"></script>
   <script defer src="js/engine/partnerMotion.js?v=field4"></script>
   <script defer src="js/engine/pmdSprites.js?v=field4"></script>
   <script defer src="js/data/localEffects.js?v=field4"></script>
@@ -1553,9 +1555,12 @@
   <script defer src="js/engine/fieldRules.js?v=field5"></script>
   <script defer src="js/data/kanto.js?v=idle6"></script>
   <script defer src="js/data/technicalMachines.js?v=field4"></script>
-  <script defer src="js/engine/training.js?v=field4"></script>
-  <script defer src="js/engine/journey.js?v=idle6"></script>
-  <script defer src="js/engine/ecology.js?v=field4"></script>
+  <script defer src="js/engine/training.js?v=review7"></script>
+  <script defer src="js/data/nurseryData.js?v=review7"></script>
+  <script defer src="js/engine/nursery.js?v=review7"></script>
+  <script defer src="js/ui/nursery.js?v=review7"></script>
+  <script defer src="js/engine/journey.js?v=review7"></script>
+  <script defer src="js/engine/ecology.js?v=review7"></script>
   <script defer src="js/engine/trail.js"></script>
   <script defer src="js/engine/idleModes.js?v=idle6"></script>
   <script defer src="js/engine/oak.js?v=field4"></script>
@@ -1570,10 +1575,10 @@
   <script defer src="js/ui/ballFx.js?v=idle6"></script>
   <script defer src="js/ui/typeIcons.js?v=field4"></script>
   <script defer src="js/ui/moveEditor.js?v=field4"></script>
-  <script defer src="js/engine/missionLog.js?v=field4"></script>
+  <script defer src="js/engine/missionLog.js?v=review7"></script>
   <script defer src="js/ui/inscription.js?v=field4"></script>
-  <script defer src="js/ui/missions.js?v=idle6"></script>
-  <script defer src="js/ui/inbox.js?v=idle6"></script>
+  <script defer src="js/ui/missions.js?v=review7"></script>
+  <script defer src="js/ui/inbox.js?v=review7"></script>
   <script defer src="js/data/encounterTerrain.js?v=field4"></script>
   <script defer src="js/ui/paintTrail.js?v=field4"></script>
   <script defer src="js/ui/encounterScene.js?v=field4"></script>
@@ -1583,11 +1588,13 @@
   <script defer src="js/ui/nestScene.js?v=field4"></script>
   <script defer src="js/ui/noticeQueue.js?v=field4"></script>
   <script defer src="js/engine/partnerPlay.js?v=field4"></script>
-  <script defer src="js/ui/playground.js?v=idle6"></script>
+  <script defer src="js/ui/instantPhoto.js"></script>
+  <script defer src="js/ui/playground.js?v=review7"></script>
   <script defer src="js/engine/living.js?v=field4"></script>
   <script defer src="js/data/fishingPoses.js?v=field4"></script>
-  <script defer src="js/ui/adventure.js?v=idle6"></script>
-  <script defer src="js/ui/app.js?v=idle6"></script>
+  <script defer src="js/ui/trailAtlas.js?v=atlas9"></script>
+  <script defer src="js/ui/adventure.js?v=atlas9"></script>
+  <script defer src="js/ui/app.js?v=atlas8"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

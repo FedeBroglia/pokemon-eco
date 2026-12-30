@@ -664,8 +664,12 @@
     const gift = state.partnerGift;
     return gift ? {...gift, phase:gift.phase==='waiting'?'waiting':'returning'} : null;
   }
+  function fieldFind(asset){
+    if(asset.subType==='meteorite_fragment')return {kind:'item',item:Data.ITEMS.meteorite_fragment,qty:1};
+    return Ecology.rollGroundItemBall(state,asset.offshore,env);
+  }
   function carryFieldBall(asset,name,inPlay=false){
-    const found=Ecology.rollGroundItemBall(state,asset.offshore,env);
+    const found=fieldFind(asset);
     const coins=found.kind==='coins'?found.coins:0;
     const contents=coins?'₽'+coins.toLocaleString():found.qty+'× '+found.item.name;
     beginPartnerGift({phase:inPlay?'waiting':'returning',delivery:{
@@ -1005,7 +1009,7 @@
       (input||form.lastChild).focus();
     });
   }
-  let progressOwner, progressSnapshot, progressFrame, missionSerial=0, pendingClaims=new Set();
+  let progressOwner, progressFrame, missionSerial=0, pendingClaims=new Set();
   function queueMissionProgress(save){
     if(save!==state||progressFrame)return;
     progressFrame=requestAnimationFrame(()=>{
@@ -1014,8 +1018,6 @@
     });
   }
   function refreshMissionProgress(){
-    const current=Progression.missionCounters(state);
-    const gains=Progression.missionGains(progressOwner===state?progressSnapshot:null,current);
     if(progressOwner&&progressOwner!==state)notices.reset();
     const log=state.missionLog;
     const changed=progressOwner===state && log?.serial>missionSerial;
@@ -1027,7 +1029,6 @@
     for(const id of pendingClaims)if(!nextClaims.has(id))notices.cancel('claim:'+id);
     pendingClaims=nextClaims;
     progressOwner=state;
-    progressSnapshot=current;
     const targetFor=key=>{
       const rod=key.match(/^(old|good|super)_rod/);
       if(rod)return rod[0];
@@ -1037,34 +1038,18 @@
       if(key==='badges'||/^(trainees|road|task|start|visit|intro|battle)_/.test(key)||key===Journey.view(state)?.key)return 'kanto';
       return key;
     };
-    if(fresh.length){
+    if(fresh.length&&state.alerts?.progress!==false){
       for(const item of fresh)notices.clearGoals(targetFor(item.id));
       for(const item of fresh)notices.send({key:'claim:'+item.id,mission:targetFor(item.id),hold:true,heading:'✓ Ready in Missions',msg:item.title,
         variant:'accomplished',allowInEncounter:true,league:true,after:Date.now()+1200,priority:4,duration:4800,ttl:300000});
-    }else if(changed && log.seen<log.serial){
+    }else if(changed && !result && log.seen<log.serial){
       const invite=!result&&log.latestRequest;
       notices.send({key:invite?'request:'+invite.id:'mission-log',mission:result?'completed':invite?.id||'active',hold:true,
         heading:result?'✓ Mission update':invite?'New sidequest':'New mission',
         msg:invite?'You accepted '+invite.sender+'’s request.':(result?.title||log.latest||'Check Missions'),priority:4,variant:result?'accomplished':'progress',
         allowInEncounter:true,league:true,after:Date.now()+1200,duration:4600,ttl:300000});
     }
-    if(!gains.length)return;
-    const byMission=new Map();
-    for(const [key,row] of gains){
-      const done=row.value===row.target||key.startsWith('trainees_');
-      if(fresh.some(item=>targetFor(item.id)===targetFor(key))||done&&(changed&&result||key==='badges'))continue;
-      if(!done&&state.alerts?.progress===false)continue;
-      const league=key==='badges'||key.startsWith('trainees_')||row.finish==='League step complete';
-      // Alternate counters and multi-part rod goals share one visible mission row.
-      const group=key.match(/^(?:task_\d+_\d+|(?:old|good|super)_rod|road_\d+_-1)_/)?.[0]||key;
-      if(!done&&byMission.get(group)?.priority===4)continue;
-      byMission.set(group,{key:'goal:'+group,mission:targetFor(key),hold:true,league,after:league?Date.now()+2200:0,
-        variant:done?'accomplished':'progress',
-        heading:done?'✓ '+(row.finish||'Objective complete'):'Mission progress',
-        msg:row.label+' · '+row.value+'/'+row.target,priority:done?4:2,
-        duration:done?4600:3300,ttl:league?300000:done?60000:13000,quiet:!done});
-    }
-    for(const notice of byMission.values())notices.send(notice);
+    // Partial counters are visible on the mission card only.
   }
   function showToast(msg, variant, itemIconId, opts) {
     if (!msg) return;
@@ -4786,7 +4771,7 @@
         const label=document.createElement('label');
         routeChoice=document.createElement('input');
         routeChoice.type='checkbox';
-        label.append(routeChoice,' Save my route on this device for an illustrated map. The PNG shows the trail shape without coordinates.');
+        label.append(routeChoice,' Keep my GPS route on this device for a map. Viewing it loads online map tiles. The exported route may reveal my location.');
         card.append(label);
         const note=document.createElement('p');card.append(note);
         note.textContent='Checking offline availability…';
@@ -4969,7 +4954,7 @@
       config: config || {}
     };
     if(hike)Object.assign(state.activeIdleSession.startEnvSnapshot, Object.fromEntries(
-      ['weather','tempC','humidity','time','utcOffsetSec','rainHistory','windKmh','soilMoisture','dust','elevationM'].map(k=>[k,env[k]])));
+      ['weather','thunderstorm','tempC','humidity','time','utcOffsetSec','rainHistory','windKmh','soilMoisture','dust','elevationM'].map(k=>[k,env[k]])));
     if(!Storage.save(state)){if(hike)Trail.remove(hike.id);state.activeIdleSession=null;return showToast('Session could not be saved. Check device storage.')}
     if ($('area-info-popup')) $('area-info-popup').hidden = true;
     syncIdleLockOverlay();
@@ -8188,17 +8173,28 @@
     if(!mon||fieldDuel||!partnerMarker||partnerPickupAnim||!maySimulateField())return;
     if(state.fieldBattles===false)return showToast('Turn on Partner field battles in your partner’s summary.');
     if((mon.friendship??70)<Progression.BOND_BATTLE)return showToast('Friendship needed for Battle · '+(mon.friendship??70)+'/'+Progression.BOND_BATTLE);
-    if(partnerState==='sleep')return showToast('Your partner is sleeping.');
+
     if(mon.status||mon.hp<mon.maxHp*.65)return showToast('Heal your partner before a field battle.');
     if(mon.level>=100)return showToast('Your partner has finished training.');
+    if(partnerState==='sleep'){
+      partnerState='idle';partnerAnimStartedAt=partnerStateChangedAt=Date.now();
+      fieldDuel=true;
+      const el=partnerMarker.getElement();
+      el.animate([{translate:'0 0'},{translate:'0 -7px'},{translate:'0 0'}],{duration:420}).finished.catch(()=>{}).then(()=>{
+        fieldDuel=false;
+        if(getLeadPartner()===mon)tryPartnerBattle(mon);
+      });
+      return;
+    }
     const distance=s=>WorldApi.haversineMeters(partnerLat,partnerLon,s.lat,s.lon);
     const nearby=mapSpawns.filter(s=>safeFieldTarget(mon,s)).sort((a,b)=>distance(a)-distance(b));
     if(!nearby.length)return showToast('Look for a weaker, common Pokémon you’ve caught before within 65 m.');
-    const s=nearby.find(spawn=>PokeEco.Journey.fieldWin(mon,spawn.encounter));
+    let turns;
+    const s=nearby.find(spawn=>(turns=Journey.fieldDuel(mon,spawn.encounter)));
     if(!s)return showToast('Your partner backed off. These matchups look risky.');
-    runFieldDuel(mon,s);
+    runFieldDuel(mon,s,turns);
   }
-  async function runFieldDuel(mon,s){
+  async function runFieldDuel(mon,s,turns){
     const target=s.encounter.species.name;
     const hero=partnerMarker.getElement(),enemy=s.marker.getElement().querySelector('canvas');
     if(!hero||!enemy)return;
@@ -8210,11 +8206,20 @@
     const fast=matchMedia('(prefers-reduced-motion: reduce)').matches;
     const pos=map.project([s.lon,s.lat]),from=map.project([partnerLon,partnerLat]);
     const dx=pos.x-from.x,dy=pos.y-from.y,sign=dx>0?1:-1;
-    const run=hero.animate([{translate:'0 0'},{translate:(dx-sign*20)+'px '+dy+'px',offset:.65},{translate:dx+'px '+dy+'px'}],{duration:fast?0:1000,fill:'forwards'});
+    const stop=dx-sign*26;
+    const run=hero.animate([{translate:'0 0'},{translate:stop+'px '+dy+'px'}],{duration:fast?0:650,fill:'forwards'});
     try{
       await run.finished;
       if(!valid())return;
-      SoundFx?.playFieldMove('rock_smash');
+      for(const turn of turns){
+        if(!valid())return;
+        const actor=turn.player?hero:enemy,other=turn.player?enemy:hero;
+        const offset=(turn.player?1:-1)*sign*13;
+        if(!fast)await actor.animate([{translate:'0 0'},{translate:offset+'px -5px'},{translate:'0 0'}],{duration:240,composite:'add'}).finished;
+        if(!valid())return;
+        SoundFx?.playFieldMove('rock_smash');
+        await other.animate([{filter:'brightness(1)'},{filter:'brightness(2.4)'},{filter:'brightness(1)'}],fast?0:150).finished;
+      }
       await enemy.animate([{translate:'0 0'},{translate:(sign*14)+'px -6px'},{opacity:0}],{duration:fast?0:560}).finished;
       if(!valid())return;
       const awards=Combat.victoryAwards(state.party.includes(mon)?state.party:[...state.party,mon],mon,s.encounter,false,state.battleExpShare!==false,true);
@@ -8225,7 +8230,7 @@
     }finally{
       run.cancel();
       try{
-        await hero.animate([{translate:dx+'px '+dy+'px'},{translate:'0 0'}],fast?0:760).finished;
+        await hero.animate([{translate:stop+'px '+dy+'px'},{translate:'0 0'}],fast?0:760).finished;
       }finally{fieldDuel=false}
     }
   }
@@ -8359,7 +8364,7 @@
         collectFieldBerries(t);
         return {text:name+' picked some berries!',icon:GbaAssets.getItemIconUrl(t.subType)};
       }
-      if(Math.random()<.04){
+      if(t.subType!=='meteorite_fragment'&&Math.random()<.04){
         t.partnerSkipped=true;
         return {text:'That Poké Ball moved! '+name+' backed away.',pitch:.84};
       }
@@ -8712,7 +8717,7 @@
             if (ga.kind === 'berry_tree') {
               collectFieldBerries(ga,true);
             } else if (ga.kind === 'item_ball') {
-              if (Math.random() < 0.04) {
+              if (ga.subType!=='meteorite_fragment'&&Math.random() < 0.04) {
                 ga.partnerSkipped = true;
                 partnerEmoteSymbol = '!';
                 partnerEmoteUntil = now + 2400;
@@ -8958,7 +8963,7 @@
       const tipS = escapeHtml('Eerie Shadow Wisp — Use Flash to flush out what is hiding inside!');
       return '<div class="world-asset-pin shadow-hide-pin" title="' + tipS + '"><div class="shadow-hide-orb">' + itemIconImg('dusk_ball', 26) + '</div></div>';
     }
-    const url = GbaAssets ? GbaAssets.getWorldAssetUrl(asset.kind, asset.subType, assetAnimFrame) : '';
+    const url = asset.subType==='meteorite_fragment'?Data.ITEMS.meteorite_fragment.icon:GbaAssets ? GbaAssets.getWorldAssetUrl(asset.kind, asset.subType, assetAnimFrame) : '';
     const sz = asset.kind === 'item_ball' ? 38
       : asset.kind === 'headbutt_tree' ? 48
       : asset.kind === 'water_ripple' ? 46
@@ -8971,7 +8976,7 @@
       cut_bush: asset.linkedEncounter ? 'Shaking Bush — A startled Pokémon darted inside! Use Cut!' : 'Cut-Plant — Click to use Cut!',
       smash_rock: asset.linkedEncounter ? 'Trembling Boulder — A startled Pokémon hid inside! Use Rock Smash!' : 'Cracked Boulder — Click to use Rock Smash!',
       water_ripple: asset.linkedEncounter ? 'Splashing Ripple — A startled Pokémon dove in here! Cast your Rod!' : 'Water Ripples — Click to cast your Fishing Rod!',
-      item_ball: 'Overworld Poké Ball — Click to pick up item!',
+      item_ball: asset.subType==='meteorite_fragment'?'Meteorite Fragment':'Overworld Poké Ball — Click to pick up item!',
       dig_patch: asset.linkedEncounter ? 'Fresh Burrow — A startled Pokémon dug underground! Use Dig!' : 'Soft Dirt Patch — Click to use Dig!',
       rain_puddle: 'Rain Puddle',
       ocean_wave: 'Ocean Surf Wave'
@@ -9224,7 +9229,9 @@
       spec = { kind: 'water_ripple', wantWater: true };
     } else if (requestedKind === 'item_ball') {
       const onW = !env.onBridge && !!(env.onWater || env.biome === 'freshwater' || env.biome === 'saltwater');
-      spec = { kind: 'item_ball', wantWater: onW };
+      const shower=!onW&&PokeEco.Meteors?.active(env);
+      const fragment=!onW&&Data.ITEMS.meteorite_fragment&&Math.random()<(shower?.name ? .25 : .004);
+      spec = { kind: 'item_ball', wantWater: onW,subType:fragment?'meteorite_fragment':null };
     } else if (requestedKind === 'dig_patch' && !env.onBridge && (env.onWater || env.biome === 'freshwater' || env.biome === 'saltwater')) {
       return null;
     } else {
@@ -10160,7 +10167,7 @@
     if (asset.kind === 'item_ball') {
       removeWorldAsset(asset);
       // 4% rare Ambush Camouflage: Voltorb (82%) or Electrode (18%)!
-      if (Math.random() < 0.04) {
+      if (asset.subType!=='meteorite_fragment'&&Math.random() < 0.04) {
         const ambushId = Math.random() < 0.18 ? 101 : 100;
         const enc = Ecology.createSpecialEncounter(ambushId, env, 'Disguised as an Overworld Poké Ball!');
         if (enc) {
@@ -10178,7 +10185,7 @@
   }
 
   function awardFieldBall(asset) {
-      const found = Ecology.rollGroundItemBall(state,asset.offshore,env);
+      const found=fieldFind(asset);
       let msg = '';
       let icoId = null;
       if (found.kind === 'coins') {
@@ -10898,7 +10905,7 @@
   function openCaretakerModal(npc,intensive=false) {
     if(state.journey?.count>=5&&!state.journey.unlocks.eggs){
       state.journey.unlocks.eggs=true;
-      Progression.addMessage(state,'nursery_lesson',state.contacts.caretaker,'Care Centre eggs',PokeEco.Kanto.unlocks[4].text+' I’ll let you know when I have one for you.',{contact:'caretaker'});
+      Progression.addMessage(state,'nursery_lesson',state.contacts.caretaker,'Care Centre eggs',PokeEco.Kanto.unlocks[4].text+' Ask me about the Nursery in this chat if you’d like to introduce two of your Pokémon.',{contact:'caretaker'});
       Storage.save(state);syncPokenavUnreadBadge();
     }
     const modal = $('caretaker-modal');
@@ -16239,6 +16246,7 @@
 
 
     const gearFieldCards = [
+      bagItemTile('meteorite_fragment','Meteorite Fragment',state.bag.meteorite_fragment),
       bagItemTile('chef_bait','Chef’s Bait',state.bag.chef_bait),
 
       state.bag.poke_flute ? '<div class="bag-item-tile">' + itemIconImg('poke_flute',38) + '<strong>Poké Flute</strong>Inspect Snorlax, then tap the flute</div>' : '',
@@ -16512,6 +16520,7 @@
       heldItem: null,
       note: 'Hatched from a ' + (egg.eggSize || egg.rarityTier || 'Mystery') + ' Egg!'
     };
+    PokeEco.Nursery?.hatch(state,egg,mon);
     const dest = Storage.addCaughtPokemon(state, mon);
     state.eggs.splice(idx, 1);
     PokeEco.FieldJobs.record(state,'hatch',{id:sp.id});

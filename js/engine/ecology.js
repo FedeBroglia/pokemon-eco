@@ -2067,7 +2067,7 @@
     if(cap<=min)return Math.max(floor,cap);
     // Split normal. The lower tail always reaches level 2. Sample only legal
     // levels so evolved species don't pile up at a clamped minimum.
-    const peak=Math.min(cap,hi*.76+(boosted?1:0)+(leader?2:0));
+    const peak=Math.min(cap,hi*(env.badges>=3 ? .89 : .76)+(boosted?1:0)+(leader?2:0));
     const lower=Math.max(1.65,peak*.44), upper=Math.max(1.05,(max-peak)*.38);
     const weights=[];
     let total=0;

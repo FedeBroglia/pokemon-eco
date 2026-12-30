@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><link rel="icon" href="assets/icons/icon-192.png"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="styles/studio.css?v=atlas8"><title>The Sky Above · Preview</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>#view{height:min(76vh,665px);min-height:400px;position:relative;border-radius:18px;overflow:hidden;isolation:isolate;background:linear-gradient(#368ccf,#f5de9a 40%)}#view.night{background:linear-gradient(#051632,#3b537a 48%)}#view>canvas,#map{position:absolute;inset:0;height:100%;width:100%;pointer-events:none}#map{z-index:2}.cloud-shadow-canvas{z-index:3}.weather-fx-canvas{z-index:4}.night #map{filter:brightness(.52) saturate(.68) hue-rotate(38deg)}section small{grid-column:1/-1}</style>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="js/data/skyCalendar.js"></script>
+<script src="js/data/firered_assets_bundle.js"></script>
+<script src="js/engine/worldApi.js"></script>
+<script src="js/engine/grass.js"></script>
+<script src="js/engine/gbaAssets.js"></script>
+<script src="js/engine/astronomy.browser.min.js"></script>
+<script src="js/engine/skyLight.js?v=atlas8"></script>
+<script src="js/engine/weatherFx.js?v=atlas8"></script>
+<main><h1>The Sky Above</h1><article>
+<section>
+<label>Preview<select id="event"><option value="solar">Solar eclipse</option><option value="lunar">Lunar eclipse</option><option value="blood">Blood Moon</option><option value="meteor">Meteor shower</option></select></label>
+<label id="progress">Phase · <output id="value">Peak</output><input type="range" min="-100" max="100" value="0" id="phase"></label>
+<label>Cloud cover<input type="range" min="0" max="100" value="4" id="cover"></label>
+<label>Camera tilt<input type="range" min="72" max="85" value="84" id="tilt"></label>
+<button id="play">Play eclipse</button>
+<small>Simulated conditions over the game map. Your save, weather and encounter rolls stay unchanged.</small>
+</section><div><div id="view"><div id="map"></div></div><p id="status"></p></div></article></main>
+<script>
+const $=id=>document.getElementById(id),P=PokeEco,world=$('view'),fx=new P.WeatherOverlay(world);
+const [lon,lat]=[-73.9709,40.7737];P.Grass.start(lat,lon);
+const map=new maplibregl.Map({container:'map',style:P.GbaAssets.createFireRedMapStyle('day',false,0),interactive:false,zoom:17,center:[lon,lat],bearing:5,pitch:84,maxPitch:85});
+map.on('load',()=>P.GbaAssets.applyFireRedTexturesToMap(map));
+let playing;
+function update(){
+ const id=$('event').value,phase=+$('phase').value/100,cloud=+$('cover').value,dark=id!=='solar',meteor=id==='meteor';
+ $('progress').hidden=$('play').hidden=meteor;
+ $('value').value=Math.abs(phase)<.04?'Peak':phase>0?'Departure':'Approach';
+ world.classList.toggle('night',dark);
+ fx.setEnv({time:dark?'night':'day',conditionPreview:{calendar:true,id,phase,time:true,cycle:.5},lat,lon,cloudCoverPct:cloud,weather:cloud>75?'cloudy':cloud>25?'partly_cloudy':'clear'});
+ if(map.getPitch()!==+$('tilt').value)map.setPitch(+$('tilt').value);
+ fx.setCamera(5,+$('tilt').value,0,map);
+ $('status').textContent={solar:'Cool twilight · The Moon crosses the Sun',lunar:'Silver-blue light · The Moon enters Earth’s shadow',blood:'Copper light · Lunar totality',meteor:'Look for streaks every few seconds in a clear sky'}[id];
+}
+function stop(){cancelAnimationFrame(playing);playing=0;$('play').textContent='Play eclipse'}
+$('play').onclick=()=>{if(playing)return stop();const t=performance.now();$('play').textContent='Pause';
+ function go(){let f=Math.min(1,(performance.now()-t)/12000);$('phase').value=Math.round(200*f-100);update();if(f<1)playing=requestAnimationFrame(go);else stop()}go()};
+for(const id of ['event','phase','cover','tilt'])$(id).oninput=()=>{stop();update()};
+update();
+</script></html>

@@ -82,9 +82,11 @@
     const live=['live_gps','joystick'].includes(source) && !state.activeIdleSession?.trailId &&
       Number.isFinite(speedMs) && speedMs>=0 && speedMs<4.17;
     const hike=state.activeIdleSession?.walk;
+    if(live&&source==='live_gps')PokeEco.Nursery?.walk(state,distM);
     if(live)PokeEco.Journey?.record(state,'walk',{amount:distM});
     if(source==='idle_trail_hike'&&hike?.phase==='pending'&&hike.id&&d.lastLeagueTrail!==hike.id){
       d.lastLeagueTrail=hike.id;
+      PokeEco.Nursery?.walk(state,Math.min(distM,hike.meters));
       PokeEco.Journey?.record(state,'walk',{amount:Math.min(distM,hike.meters)});
     }
 

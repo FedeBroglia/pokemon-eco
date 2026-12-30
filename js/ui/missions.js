@@ -89,6 +89,7 @@
   // The standalone practice page uses the same keyboard and clues.
   P.renderInscription=inscription;
   function objective(t){
+    if(t.type==='nursery')return t.condition;
     const c=t.condition;
     return ({
       win:'Win a wild or Trainer battle after the tutorial',
@@ -124,7 +125,7 @@
     let mode='active',owner,feedback='';
     function syncRewards(){
       const s=getState(),log=s.missionLog;
-      const ready=!!(s.started&&(log?.serial>log?.seen||Progress.researchBalance(s)||Log.ready(s).length));
+      const ready=!!(s.started&&(log?.newQuestSerial>log?.seen||Log.ready(s).length));
       document.getElementById('pokenav-mission-dot').hidden=!ready;
       document.querySelector('[data-pnav="missions"]').classList.toggle('new-content',ready);
     }
@@ -422,7 +423,7 @@
       }
       for(const [role,q] of Object.entries(j?.requests||{})){
         if(Progress.waiting(s,q.id))continue;
-        const body=card(sides,q.id,'Sidequest',name(role));
+        const body=card(sides,q.id,q.title||'Sidequest',name(role));
         if(!q.done){
           const del=action(body,'',btn=>{
             if(btn.getAttribute('aria-pressed')!=='true'){
@@ -436,7 +437,8 @@
         const pitch=q.message||q.goal.message;
         if(pitch&&!q.done)body.append(el('p','mission-note','“'+pitch+'”'));
         goal(body,objective(q.goal),q.stats[q.goal.type],q.goal.count);
-        reward(body,q.reward);
+        if(q.nursery)action(body,'Nursery',()=>P.NurseryUI.open(s,refresh));
+        reward(body,q.customReward||q.reward);
         if(q.done)turnIn(body,q.id,role);
       }
       const sideCount=sides.childElementCount;

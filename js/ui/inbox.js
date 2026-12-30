@@ -652,6 +652,10 @@
         const restore=button('Restore a fossil',()=>P.restoreResearchFossil?.(),'contact-action');
         restore.disabled=!!pending;choices.append(restore);
       }
+      if(current==='caretaker'&&P.NurseryUI&&getState().journey?.unlocks?.eggs){
+        $('thread-composer').hidden=false;
+        choices.append(button('Nursery',()=>P.NurseryUI.open(getState(),()=>{save();renderThread()}),'contact-action'));
+      }
       if(P.meetContact && ['caretaker','nurse_joy'].includes(current)){
         const visit=button(current==='caretaker'?'Meet nearby':'Call Nurse',askVisit,'contact-action');
         visit.disabled=!!pending;choices.append(visit);
@@ -759,7 +763,7 @@
         offer.append(element('strong','',q?.id===id?'Sidequest · '+P.Journey.describe(q.goal)+' × '+q.goal.count:m.title));
         if(q?.id===id){
           const prizes=q.reward.items.map(it=>it.qty+' × '+Data.ITEMS[it.item].name);
-          offer.append(element('span','','Reward · ₽'+q.reward.cash+' · '+prizes.join(', ')));
+          offer.append(element('span','','Reward · '+(q.customReward||'₽'+q.reward.cash+' · '+prizes.join(', '))));
           offer.append(button('Decline',()=>answer(false),''));
         }
         offer.append(button('Accept sidequest',()=>answer(true),'primary-btn new-content'));

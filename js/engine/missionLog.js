@@ -34,7 +34,7 @@
       const log=book(s);
       log.latest=m.title;
       log.latestRequest=request?{id:m.starts,sender:m.sender}:null;
-      log.serial++;
+      log.newQuestSerial=++log.serial;
     }else{
       delete s.journey.requests[role];
       delete s.missionMail[m.starts];
@@ -64,7 +64,7 @@
     }else if(m.starts||m.assignment===research.forecastStudy){
       log.latest=m.title;
       log.latestRequest=m.starts?.startsWith('favor_')?{id:m.starts,sender:m.sender}:null;
-      log.serial++;
+      log.newQuestSerial=++log.serial;
     }
     if(legacy&&!m.read)log.migrated=true;
     return true;
@@ -135,6 +135,7 @@
   }
   function ready(s){
     if(!s.started||P.Opening.guided(s))return [];
+    P.Nursery?.sync(s);
     const rows=[],j=s.journey;
     if(j?.version===6){
       const trained=j.phase==='task'&&P.Kanto.gyms[j.count]?.steps[j.step]?.goal?.type==='trained';

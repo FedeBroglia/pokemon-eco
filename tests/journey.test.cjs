@@ -277,10 +277,11 @@ test('a rage task persists and requires the exact target',()=>{
   F.record(s,'pacify',{job:id,id:21});F.record(s,'catch',{id:19});assert(!F.claim(s,'oak',id));
   F.record(s,'pacify',{job:id,id:19});assert(F.claim(s,'oak',id));assert(!F.claim(s,'oak',id));
 });
-test('meteor visibility uses local sky and verified calendar years only',()=>{
+test('meteor visibility uses local sky and distinguishes later estimates',()=>{
   const sky=PokeEco.Meteors,t=Date.parse('2027-08-13T09:00Z'),env={time:'night',lat:60,lon:0};
   assert.equal(sky.active(env,t).name,'Perseids');assert(!sky.active({...env,lat:-60},t));
-  assert(!sky.active({...env,time:'day'},t));assert(!sky.active(env,Date.parse('2030-08-13T09:00Z')));
+  assert(!sky.active({...env,time:'day'},t));assert(sky.active(env,Date.parse('2030-08-13T09:00Z')).estimated);
+  assert(!sky.active(env,Date.parse('2036-08-13T09:00Z')));
   assert.match(sky.report(env,t),/Perseids/);
   assert.match(sky.report(env,Date.parse('2026-06-21')),/summer solstice/);
   assert.match(sky.report(env,Date.parse('2026-08-12')),/solar eclipse/);
