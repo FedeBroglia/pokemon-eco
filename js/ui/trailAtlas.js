@@ -102,6 +102,9 @@
     });
   }
   // Soften the terrain separately. Share the weather wash with the sprite layer.
+  function condition(sky){
+    return sky.monsoon?'storm':sky.fog?'fog':sky.dust?'dust':sky.weather;
+  }
   function paper(c,entry,opts){
     const area=c.getImageData(0,0,W,H).data;
     if(opts.grain<100){
@@ -131,12 +134,12 @@
       const g=t.createLinearGradient(0,0,0,H);g.addColorStop(0,top);g.addColorStop(1,base);
       t.fillStyle=g;t.fillRect(0,0,W,H);
     }
-    const time={dawn:['#f7a79250','#ffebac2b'],dusk:['#6434815c','#ff9c4258'],night:['#0b1c50aa','#192c5690']};
+    const time={dawn:['#f7a79233','#ffebac1c'],dusk:['#6434813a','#ff9c4237'],night:['#0b1c5070','#192c565e']};
     const weather={clear:['#fff5b514','#fff7ee1a'],partly_cloudy:['#52719b10','#f5fadd08'],
       cloudy:['#48597230','#c4c9cd18'],rain:['#11285759','#50669048'],storm:['#08173c8b','#233b6660'],
       fog:['#e1edf04b','#dde7e732'],snow:['#dceafa43','#ffffff34'],dust:['#ac602066','#f8bc6b73'],
       windy:['#699cb330','#c5e5da26']};
-    const kind=sky.monsoon?'storm':sky.fog?'fog':sky.dust?'dust':sky.weather;
+    const kind=condition(sky);
     const twilightDust=kind==='dust'&&(sky.time==='dawn'||sky.time==='dusk');
     if(kind==='partly_cloudy'||kind==='cloudy'){
       const noise=P.WeatherOverlay.cloudNoise,overcast=kind==='cloudy';
@@ -336,5 +339,5 @@
       return land;
     }finally{clearTimeout(timer);map?.remove();map=null;div.remove()}
   }
-  P.TrailAtlas={colors,draw:render,sketch:render,locations,view,loop,route};
+  P.TrailAtlas={condition,colors,draw:render,sketch:render,locations,view,loop,route};
 })(window.PokeEco);

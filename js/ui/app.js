@@ -3570,6 +3570,7 @@
 
       if (changed) {
         env.time = nextTime;
+        recordHikeSky();
         env.moon = nextMoon.id;
         env.moonName = nextMoon.name;
         env.moonWindowLabel = nextMoon.windowLabel || '';
@@ -3613,6 +3614,7 @@
         env.sunrise = w.sunrise;
         env.sunset = w.sunset;
         localForecast=weatherSnapshot(env);applySimulation();
+        recordHikeSky();
         syncControlsFromEnv();
         recomputeAndRender();
         if (walker) renderWalkerTelemetry(walker.getSnapshot('Periodic weather refreshed (30m cache · no map tiles fetched)'));
@@ -3979,7 +3981,21 @@
   // population simulation. Never replay the player's route or elapsed battles.
   let pendingReturn=null, returnSummary=[];
   let surroundingsLoaded=false, nextVisitorCheck=0, lastVisitorPoint=null;
-  const fieldStart=()=>Date.now()+5000;
+  // The location fix and the starter choice can arrive in either order.
+  // Start the full delay at the later event, including on a slow GPS fix.
+  function fieldStart(){
+    $('map-window').classList.add('player-only');
+    return Date.now()+Math.max(5000,Math.round((debugConfig.startupGraceSec||0)*1000));
+  }
+  function readyForField(now){
+    if(!fieldReady||!state.started||now<firstWildAt)return false;
+    if($('map-window').classList.contains('player-only')){
+      $('map-window').classList.remove('player-only');
+      populateWorldAssetsAround(walker.lat,walker.lon,true);
+      updateVisitors(true);
+    }
+    return true;
+  }
   let firstWildAt=Infinity, reconciling=false;
   function snapshotSurroundings() {
     if(trip||!surroundingsLoaded || !walker || !state.started) return;
@@ -4050,7 +4066,7 @@
   }
   function updateVisitors(moved=false) {
     if(Opening.guided(state))return;
-    if(!surroundingsLoaded || !walker || !state.started || !lastTableResult?.rows.length) return;
+    if(Date.now()<firstWildAt || !surroundingsLoaded || !walker || !state.started || !lastTableResult?.rows.length) return;
     const now=Date.now(), here={lat:walker.lat,lon:walker.lon};
     const plan=PokeEco.arrivals(nextVisitorCheck,now);
     const fresh=moved && (!lastVisitorPoint || WorldApi.haversineMeters(here.lat,here.lon,lastVisitorPoint.lat,lastVisitorPoint.lon)>100);
@@ -4801,6 +4817,11 @@
       worker.postMessage('check-trail',[channel.port2]);
     });
   }
+  function recordHikeSky(){
+    const session=state?.activeIdleSession;
+    if(!session?.trailId||simulation||trailRecord()?.phase!=='active')return;
+    if(PokeEco.Adventure.rememberSky(session,env))Storage.save(state);
+  }
   function trailRecord(){
     try{return Trail.read(Trail.session(state)?.trailId)}catch{return null}
   }
@@ -4844,7 +4865,7 @@
         }
         const result=finishIdleSession(false,true);
         if(result){
-          PokeEco.Adventure.hike(state,t,result,session.startEnvSnapshot);
+          PokeEco.Adventure.hike(state,t,result,session.startEnvSnapshot,session.skies);
           const finds=result.manualEncounters.map(({species,routeEnv,...enc},i)=>({...enc,trailKey:t.id+'-'+i}));
           state.trailDiscoveries=finds.concat(state.trailDiscoveries||[]);
         }
@@ -4870,7 +4891,9 @@
       trailStatus='Checking GPS…';
       const next=await Trail.capture(t,action);
       trailStatus=next.notice||(navigator.onLine?'Checkpoint saved.':'Your PokéNav saved your progress offline.');
-      restoreTrail();Storage.save(state);
+      restoreTrail();
+      if(action==='resume')recordHikeSky();
+      Storage.save(state);
       if(next.phase==='pending')showToast(navigator.onLine?'Hike saved. Tap Claim hike rewards when ready.':'Your PokéNav saved this hike. Claim your rewards when you’re back online.');
     }catch(e){trailStatus=e.message;if(!state.activeIdleSession)showToast(e.message)}
     finally{trailBusy=false;syncIdleLockOverlay()}
@@ -4953,6 +4976,10 @@
       },
       config: config || {}
     };
+    if(hike&&hike.points){
+      state.activeIdleSession.skies=[];
+      if(!simulation)PokeEco.Adventure.rememberSky(state.activeIdleSession,env);
+    }
     if(hike)Object.assign(state.activeIdleSession.startEnvSnapshot, Object.fromEntries(
       ['weather','thunderstorm','tempC','humidity','time','utcOffsetSec','rainHistory','windKmh','soilMoisture','dust','elevationM'].map(k=>[k,env[k]])));
     if(!Storage.save(state)){if(hike)Trail.remove(hike.id);state.activeIdleSession=null;return showToast('Session could not be saved. Check device storage.')}
@@ -5488,15 +5515,14 @@
   }
 
   function startMapSpawner() {
-    if (!Number.isFinite(firstWildAt)) firstWildAt=fieldStart();
-    const graceMs = Math.max(5000, Math.round((debugConfig.startupGraceSec || 3.5) * 1000));
-    spawnGraceUntil = Date.now() + graceMs;
+    spawnGraceUntil=firstWildAt;
+    const graceMs=Math.max(0,firstWildAt-Date.now());
 
     // Restore persisted wild Pokémon right away so reloading NEVER rerolls spawns!
     let restoredCount=0;
     if(state.started) setTimeout(()=>{
       if(!document.hidden && !hasHydratedSpawns) restoredCount=restorePersistedSpawns();
-    },5000);
+    },graceMs);
 
     // Gently seed 1–2 initial wild Pokémon whenever none were restored (retries cleanly if an overlay was open at boot!)
     setTimeout(function () {
@@ -5600,6 +5626,7 @@
         GbaAssets.tickWater(map,true,waterMotion.matches,env,Date.now(),walker);
         fieldScenery?.(env,encounterScene.active||nestScene.active||!!activeEncounter||!!fishingSession||fieldMoves.active,waterMotion.matches,heightOrigin,camConfig.terrain3d,walker);
       }
+      if(now<firstWildAt)return;
       const playing=$('playground')?.open;
       if(careScene || !PmdSprites || (isAnyUiOverlayOpen() && !playing && !encounterScene.observing && !fishingSession && !fieldMoves.active))return;
       if(!playing && !encounterScene.observing && state.started && !fieldMoves.active && !fishingSession) displayLevelNotice();
@@ -6295,6 +6322,7 @@
         flight.tick(now);
       }
       if(activeEncounter?.lesson||$('encounter-box').classList.contains('guided-catch'))coachCatch();
+      if(!readyForField(now)){lastOpeningTick=now;return;}
       if(tickOpening(now))return;
       if(careScene)return;
       if (!hasHydratedSpawns && state.started && now>=firstWildAt) restorePersistedSpawns();
@@ -6992,7 +7020,7 @@
 
   function spawnWildOnMap(userTriggered, tileBounds, customOpts) {
     if(Opening.guided(state)&&!customOpts?.encounter?.lesson)return null;
-    if (!fieldReady || (!userTriggered && !customOpts?.fieldMove && Date.now()<firstWildAt)) return;
+    if (!fieldReady || Date.now()<firstWildAt) return;
     if (!walker) return null;
     const opts = customOpts || null;
     if (!opts && (!lastTableResult || !lastTableResult.rows.length)) return null;
@@ -8579,7 +8607,7 @@
 
   // Use elapsed time so the partner moves at the same pace across frame rates.
   function stepAndRenderPartnerSprite(now) {
-    if(fieldDuel)return;
+    if(now<firstWildAt||fieldDuel)return;
     if ($('playground')?.open) return;
     if (!partnerMarker || !PmdSprites) return;
     const partner = getLeadPartner();
@@ -9208,6 +9236,7 @@
   }
 
   function spawnOneWorldAsset(lat, lon, requestedKind) {
+    if(Date.now()<firstWildAt)return null;
     if(Opening.guided(state))return;
     if (!map || !GbaAssets) return null;
     let spec = null;
@@ -9407,7 +9436,7 @@
     populateWorldAssetsAround(walker.lat, walker.lon, false);
   }
   function populateWorldAssetsAround(lat, lon, forceReset) {
-    if(!state.started||Opening.guided(state))return;
+    if($('map-window').classList.contains('player-only')||!state.started||Opening.guided(state))return;
     if (!map || !GbaAssets) return;
     clearTimeout(transitAssetsTimer);
     transitAssetsTimer = null;
@@ -11790,6 +11819,7 @@
       zIndex: 200,
       flat: false
     });
+    mapMarker.getElement().dataset.player='true';
 
     // Live GBA Weather Particle Overlay (Rain, Lightning, Snow, Sunbeams, Wind Leaves, Fog, Clouds!)
     const playContainer = $('tab-play') || el;
@@ -12325,6 +12355,7 @@
       PokeEco.Grass.start(walker.lat,walker.lon);
       document.body.classList.remove('awaiting-location');
       $('location-gate').hidden = true;
+      firstWildAt=fieldStart();
       initMapWindow();
       startMapSpawner();
       startPeriodicEnvRefresh();
@@ -12914,6 +12945,7 @@
       env.utcOffsetSec = typeof w.utcOffsetSec === 'number' ? w.utcOffsetSec : Math.round(lon / 15) * 3600;
 
       env.time = WorldApi.getTimeOfDay(now, w.sunrise, w.sunset, env.utcOffsetSec, lon);
+      recordHikeSky();
       env.moon = moon.id;
       env.moonName = moon.name;
       env.moonWindowLabel = moon.windowLabel || '';

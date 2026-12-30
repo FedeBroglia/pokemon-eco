@@ -54,3 +54,29 @@ test('Checkpoint dots can be hidden without removing endpoints or changing the r
     assert.deepEqual(counts,[3,2]);
   }
 });
+
+require('../js/ui/adventure');
+test('Route photos keep distinct observed skies together, without the location or fallback weather',()=>{
+  const {rememberSky,hike}=PokeEco.Adventure;
+  const start={time:'dawn',weather:'rain',locality:'Sarria',elevationM:457};
+  const session={trailId:'walk',config:{recordRoute:false}};
+  assert.equal(rememberSky(session,start),false);
+  session.config.recordRoute=true;
+  assert(rememberSky(session,start));
+  assert(!rememberSky(session,start));
+  assert(!rememberSky(session,{weatherSource:'Offline Fallback',time:'night',weather:'clear'}));
+  assert(rememberSky(session,{time:'day',weather:'clear'}));
+  assert.deepEqual(session.skies,[{time:'dawn',weather:'rain'},{time:'day',weather:'clear'}]);
+  const state={},walk={points:[{lon:1,lat:2},{lon:1.01,lat:2}],meters:1110,elapsed:900000};
+  PokeEco.Storage={getTodayKey:()=>'test'};
+  const results={manualEncounters:[{speciesId:25,routeIndex:1,shiny:true}]};
+  hike(state,walk,results,start,session.skies);
+  const print=state.adventure.recent[0];
+  assert.deepEqual(print.skies,session.skies);
+  assert.equal(print.place,'Sarria');
+  assert.deepEqual(print.sightings,[{id:25,index:1,shiny:true}]);
+  hike(state,walk,results,start);
+  assert.equal(state.adventure.recent[0].scene.time,'dawn');
+  hike(state,walk,results,start,[]);
+  assert.equal(state.adventure.recent[0].scene,undefined);
+});

@@ -1324,3 +1324,19 @@ body:has(#enc-stage:is(.catch-absorbing,.catch-focus,.catch-result)) #btn-global
 
 .map-print~a.primary-btn:not([hidden]){padding:7px 4px;background:#14776b;color:white;border:2px solid #124b51;vertical-align:middle}
 .map-print~button{vertical-align:middle}
+
+/* Keep all non-player markers out of the first field frame, including restored pins. */
+#tab-play #map-window.player-only .maplibregl-marker:not([data-player]){
+  display:none!important;
+  pointer-events:none!important;
+}
+
+.map-print .map-section{grid-column:1/-1;text-align:center;color:#124b51;padding:5px 0}
+.map-print input[type=range]{width:100%;margin:0}
+.map-print .map-value{color:#146957}
+.map-print .map-choice{justify-content:flex-start;flex-wrap:nowrap;gap:4px;cursor:pointer}
+.map-print .map-choice img{width:32px;height:32px;image-rendering:pixelated;object-fit:contain}
+.map-print .map-choice input{flex-shrink:0;margin:0}
+.map-print .map-choice span{min-width:0;overflow-wrap:anywhere}
+.map-print .map-choice:has(:checked){background:#c9e7ec}
+.map-print .map-choice input:not(:checked)~img{opacity:.45}

@@ -47,12 +47,28 @@
     add(s,entry);
     return record;
   }
-  function hike(s,t,res,env={}){
+  // Save only distinct combinations actually observed during this walk.
+  // No coordinates, forecast extrapolation or synthetic weather history.
+  function rememberSky(session,env){
+    if(!session?.trailId||!session.config?.recordRoute||!env?.time||!env.weather||
+       env.sourceMode==='Manual Override'||/^Offline/i.test(env.weatherSource||''))return false;
+    const scene=catchScene(env);
+    delete scene.place;
+    const skies=session.skies??=[];
+    if(skies.some(s=>s.time===scene.time&&P.TrailAtlas.condition(s)===P.TrailAtlas.condition(scene)))return false;
+    skies.push(scene);
+    return true;
+  }
+  function hike(s,t,res,env={},skies){
     const entry={kind:'trail',meters:t.meters,minutes:Math.floor(t.elapsed/60000),
       sightings:res.manualEncounters.map(e=>({id:e.speciesId,index:e.routeIndex,shiny:e.shiny}))};
     if(t.points?.length>1){
       entry.scene=catchScene(env||{});
       entry.place=entry.scene.place;delete entry.scene.place;
+      if(skies?.length){
+        entry.skies=skies.slice();
+        entry.scene=entry.skies[0];
+      }else if(skies)delete entry.scene;
       const first=t.points[0],scale=111320*Math.cos(first.lat*Math.PI/180);
       entry.origin=[first.lon,first.lat];entry.elevation=env?.elevationM;
       entry.points=t.points.map(v=>[Math.round((((v.lon-first.lon+540)%360)-180)*scale),Math.round((v.lat-first.lat)*111320),+!!v.gap]);
@@ -530,6 +546,7 @@
     const atlas=P.TrailAtlas,closed=atlas.loop(entry),lineControls=[];
     function updateControls(){
       for(const field of lineControls)field.disabled=closed&&!settings.showLoop;
+      if(form.elements.particles)form.elements.particles.disabled=!settings.weather;
     }
     function setting(key,title,values,initial){
       const label=el('label',title),field=el(values?'select':'input');
@@ -540,6 +557,8 @@
         field.type='checkbox';field.checked=initial;
       }
       settings[key]=initial;
+      field.name=key;
+      if(key==='sky')label.classList.add('map-section');
       if(['dots','line','count'].includes(key))lineControls.push(field);
       field.onchange=()=>{
         settings[key]=values?field.value:field.checked;
@@ -551,17 +570,43 @@
     setting('line','Line',[['Ribbon','ribbon'],['Dashes','dash'],['Dots','dots'],['Ink','ink']],'dots');
     setting('color','Route color',Object.entries(atlas.colors),atlas.colors.Poppy);
     if(closed&&entry.points.length>2)setting('showLoop','Show recorded loop',null,false);
-    setting('angle','Orientation',[['Best fit','auto'],['North up',0],['East up',90],['South up',180],['West up',-90]],'auto');
     setting('count','Checkpoint count',null,false);
     setting('dots','Checkpoint dots',null,false);
-    updateControls();
-    if(entry.scene){
-      setting('weather','Start weather',null,true);
+    const skies=entry.skies?.length?entry.skies:entry.scene?[entry.scene]:[];
+    if(skies.length){
+      const title=s=>String(s||'').replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
+      const options=skies.map((sky,i)=>[[title(atlas.condition(sky)),title(sky.time)].filter(Boolean).join(' · '),i]);
+      if(options.length>1)setting('sky','Along the trail',options,0);
+      else form.append(el('strong',options[0][0],'map-section'));
+      setting('weather','Filter',null,true);
       setting('particles','Particles',null,true);
     }
-    setting('grain','Texture',[['Very soft',0],['Soft',30],['Full',100]],30);
-    setting('saturation','Saturation',[['Muted',45],['Soft',65],['Full',100]],65);
-    return {settings,form};
+    function slider(key,title,initial){
+      const label=el('label',title),field=el('input'),value=el('span',initial+'%','map-value');
+      field.type='range';field.min=0;field.max=100;field.value=settings[key]=initial;
+      field.setAttribute('aria-label',title);
+      field.oninput=()=>{value.textContent=field.value+'%'};
+      field.onchange=()=>{settings[key]=Number(field.value);onChange()};
+      label.append(value,field);form.append(label);
+    }
+    slider('grain','Texture',30);
+    slider('saturation','Saturation',65);
+    const picks=entry.sightings.map(()=>true);
+    if(picks.length)form.append(el('strong','Discoveries to show','map-section'));
+    entry.sightings.forEach((m,i)=>{
+      const label=el('label',null,'map-choice'),box=el('input'),icon=el('img');
+      box.type='checkbox';box.checked=true;
+      icon.src=P.Data.getFallbackSpriteUrl(m.id,m.shiny,m.form);icon.alt='';
+      const name=P.Data.SPECIES_BY_ID[m.id]?.name||'#'+m.id;
+      label.append(box,icon,el('span',(m.shiny?'★ ':'')+name));form.append(label);
+      box.onchange=()=>{picks[i]=box.checked;onChange()};
+    });
+    updateControls();
+    // Keep the original checkpoint indices and journal intact when hiding sightings.
+    function selected(){
+      return {...entry,scene:skies[settings.sky||0],sightings:entry.sightings.filter((_,i)=>picks[i])};
+    }
+    return {settings,form,selected};
   }
   function paintCatch(c,img,r){
     const temp=canvas(img.naturalWidth,img.naturalHeight),tc=temp.getContext('2d');
@@ -728,10 +773,16 @@
     function redraw(draft){
       const v=++version;
       waitForPrint(true);error.hidden=true;
-      const draw=r.kind==='fish'?portrait(ctx,r,includePlace?.checked):print?P.TrailAtlas.draw(r,includePlace?.checked,print.settings):gardenPic(ctx,state,0,draft);
+      const draw=r.kind==='fish'?portrait(ctx,r,includePlace?.checked):print?P.TrailAtlas.draw(print.selected(),includePlace?.checked,print.settings):gardenPic(ctx,state,0,draft);
       draw.then(result=>{
         if(!modal.open||v!==version||draft)return;
-        if(print){ctx.drawImage(result,0,0,320,240);waitForPrint(false)}
+        if(print){
+          ctx.drawImage(result,0,0,320,240);waitForPrint(false);
+          const wanted=print.selected().sightings.length;
+          if(result.drawn<wanted){
+            error.hidden=false;error.textContent=result.drawn+' of '+wanted+' discoveries fit. Try selecting fewer Pokémon.';
+          }
+        }
         if(includePlace)includePlace.disabled=false;
         save.href=pic.toDataURL('image/png');save.download=(r.kind==='fish'?'fishing-'+P.Data.SPECIES_BY_ID[r.id].name+'-'+r.height.toFixed(2)+'m':r.kind)+'-'+r.date+'.png';save.hidden=false;
         if(r.kind==='garden'){
@@ -776,5 +827,5 @@
     const partner=P.Storage.partner(s);
     if(partner?.playground?.garden?.length)group('Secret Base memories · '+(partner.nickname||P.Data.SPECIES_BY_ID[partner.speciesId].name),partner.playground.garden);
   }
-  P.Adventure={company,fish,fishingSize,portrait,hike,garden,journal,view,gardenPic};
+  P.Adventure={rememberSky,company,fish,fishingSize,portrait,hike,garden,journal,view,gardenPic};
 })(window.PokeEco);
