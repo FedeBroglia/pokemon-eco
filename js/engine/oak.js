@@ -83,9 +83,9 @@
   }
 
   function where(sp, rows, registered,env,save) {
-    if(sp.id===235&&save&&!PokeEco.Missions?.paintUnlocked(save))return [save.journey?.count>=7?
+    if(sp.id===235&&save&&!PokeEco.Missions?.paintUnlocked(save))return [save.journey?.count>=4?
       'Smeargle? I’m studying some curious marks on leaves. Once we finish A Brush with Color, your PokéNav will be able to spot its trails.':
-      'Smeargle paints with its tail! Come see me after you earn the Volcano Badge. I could use your help tracking down its work.'];
+      'Smeargle paints with its tail! Come see me after you earn the Rainbow Badge. I could use your help tracking down its work.'];
     if(sp.id===235)return [sp.name+'? I’ve seen its work!',...Ecology.habitatClues(sp)];
     if (PokeEco.FieldRules.paused(sp.id)) return [sp.name+' is keeping out of sight. I have no confirmed sightings to share.'];
     if(PokeEco.FieldRules.eggOnly(sp.id)) return [registered?recognition(sp):'Ah, '+sp.name+'!', ...Ecology.habitatClues(sp)];
@@ -118,6 +118,8 @@
         : 'I see ' + name + ' around here quite often!';
     }
     // Keep the initial sighting and habitat together. Follow up with field clues.
+    const sky=PokeEco.Sky?.clue(sp,{...env,devMode:save?.devMode,badges:save?.journey?.count??env?.badges??0});
+    if(sky)hints.unshift(sky);
     const [first, ...details] = hints;
     if(registered)opening=recognition(sp)+' '+opening;
     const intro = [opening, first].filter(Boolean).join(' ');

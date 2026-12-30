@@ -151,7 +151,7 @@ body.eco-still :is(#pokenav-unread-dot,#pokenav-inbox-count,.contact-tile .conta
   background:var(--action)!important;color:white!important
 }
 #enc-stage :is(#btn-bat-run,#btn-enc-flee) {color:var(--danger)!important}
-#enc-stage #btn-enc-flee::before {display:none}
+#enc-stage #btn-enc-flee.field-icon::before {width:20px;height:20px;margin-right:3px}
 #enc-stage :is(.battle-cmd-btn,.enc-drawer-fab):disabled {filter:grayscale(1);opacity:.62}
 #field-move .move-status,#fishing-minigame .fishing-top,#enc-stage .enc-wild-hud,#enc-stage #bat-ply-hud {
   background:#284b62!important;color:#fff!important;border:2px solid #b9d3d4!important;box-shadow:0 3px #203e50!important;border-radius:11px!important
@@ -199,14 +199,21 @@ body.eco-still .new-content{outline-offset:-3px}
 #tab-trainer .badge-slot img{width:38px;height:38px;image-rendering:pixelated}
 #tab-trainer .badge-slot:disabled img{filter:brightness(0);opacity:.76}
 @media(prefers-reduced-motion:reduce){#trainer-rescue[open]>*{transition:none}}
-#encounter-box:not(.guided-catch) #enc-stage .enc-top-bar {grid-template-columns:minmax(0,min(262px,100% - 174px)) minmax(0,1fr)}
-#enc-stage #battle-top-controls [role=switch]::before{display:none!important}
+#encounter-box:not(.guided-catch) #enc-stage .enc-top-bar {grid-template-columns:minmax(0,min(262px,100% - 194px)) minmax(0,1fr)}
+#enc-stage #battle-top-controls button[role=switch].field-icon{width:137px;gap:2px;padding:3px}
+#enc-stage #battle-top-controls [role=switch].field-icon::before{flex:none;width:18px;height:18px;margin:0}
+@media(max-width:380px){#enc-stage #battle-top-controls button[role=switch].field-icon{width:121px;font-size:15px}}
+@media(max-width:380px){
+  #encounter-box:not(.guided-catch) #enc-stage .enc-top-bar{grid-template-columns:minmax(0,1fr) 169px}
+}
+@media(max-width:349px){
+  #enc-stage #battle-top-controls button[role=switch].field-icon{width:74px;font-size:0}
+  #encounter-box:not(.guided-catch) #enc-stage .enc-top-bar{grid-template-columns:minmax(0,1fr) 122px}
+}
 #enc-stage #battle-top-controls [role=switch]{border-color:var(--ink)!important}
 #encounter-box.guided-catch #enc-stage #battle-top-controls{display:none!important}
 #tab-trainer .badge-slot:disabled span:has(img){background:transparent;box-shadow:none}
-@media(max-width:360px){
-  #encounter-box:not(.guided-catch) #enc-stage .enc-top-bar {grid-template-columns:minmax(0,100% - 161px) minmax(0,1fr)}
-}
+
 
 
 .review-mission .mission-route {display:block;width:100%;margin-top:7px;white-space:normal;min-height:44px}

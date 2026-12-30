@@ -593,18 +593,29 @@
       }
     }
     if(!water&&layer.groundMap?.project&&Number.isFinite(e.lat)&&Number.isFinite(e.lon)){
-      const power=e.osmTags?.includes('power')||event==='electric';
+      const power=event==='electric'||(e.osmTags?.includes('power')&&
+        e.rawOsmTags?.some(tag=>/power=(substation|plant|generator|transformer)\b/.test(tag)));
       for(let i=0;i<2;i++){
-        const p=(t+i*129)%238;
+        const p=(t+i*381)%760;
         if(p>16||!(power||e.soilMoisture>=.32))continue;
-        const a=Math.floor((t+i*129)/238)*2.4+i;
+        const a=Math.floor((t+i*381)/760)*2.4+i;
         const pt=layer.groundMap.project([e.lon+.00026*Math.sin(a),e.lat+.00026*Math.cos(a)]);
         const x=Math.round(pt.x),y=Math.round(pt.y);
         if(y<horizon)continue;
         ctx.globalAlpha=.8*Math.sin(Math.PI*p/16);
         ctx.fillStyle=power?'#ffca45':'#cbf6ff';
         if(power)for(let k=0;k<5;k++)ctx.fillRect(x+(k%3)*2,y-2*k,3,2);
-        ctx.fillRect(x-3,y,8,2);ctx.fillRect(x,y-3,2,7);
+        if(power)ctx.fillRect(x-3,y,8,2);else ctx.fillRect(x-2,y,5,1);
+      }
+    }
+    if(!water&&e.time==='night'&&!e.thunderstorm&&event!=='fireflies'&&
+        ['park','forest','grassland','wetland','garden'].includes(e.biome)){
+      ctx.fillStyle='#fff7a2';
+      for(let i=0;i<7;i++){
+        const x=Math.round(w*(.07+.14*i)+13*Math.sin(t*.015+i*4));
+        const y=Math.round(h*(.55+(i*7%9)*.043)+9*Math.cos(t*.023+i));
+        ctx.globalAlpha=Math.max(0,Math.sin(t*.03+i*8))*.75;
+        ctx.fillRect(x,y,2,2);ctx.globalAlpha*=.18;ctx.fillRect(x-2,y-2,6,6);
       }
     }
     if(['bloom','spores','fireflies','dragons','outbreak'].includes(event)){
@@ -776,5 +787,6 @@
     }
   };
 
+  WeatherOverlay.cloudNoise=fbmCloud;
   PokeEco.WeatherOverlay = WeatherOverlay;
 })(window);

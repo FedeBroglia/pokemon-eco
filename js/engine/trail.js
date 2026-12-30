@@ -21,8 +21,18 @@
       },fail,{enableHighAccuracy:true,maximumAge:0,timeout:12000});
     });
   }
-  function start(p,id=crypto.randomUUID()){
-    return write({id,last:p,phase:'active',revision:0,meters:0,checkpoints:1,elapsed:0,since:Date.now(),saved:Date.now()});
+  function checkpoint(t,p,gap=false){
+    if(!t.points)return;
+    const points=t.points.slice();
+    const prev=points.at(-1);
+    // Thin a long recording while preserving breaks and the reward counters.
+    if(points.length>=768){
+      t.points=points.filter((v,i)=>i%2===0||i===points.length-1).map((v,i)=>i&&points[i*2-1]?.gap?{...v,gap:true}:v);
+    }else t.points=points;
+    t.points.push({lat:p.lat,lon:p.lon,...(gap&&prev?{gap:true}:{})});
+  }
+  function start(p,id=crypto.randomUUID(),record=false){
+    return write({id,...(record?{points:[{lat:p.lat,lon:p.lon}]}:{}),last:p,phase:'active',revision:0,meters:0,checkpoints:1,elapsed:0,since:Date.now(),saved:Date.now()});
   }
   function distance(a,b){
     const rad=Math.PI/180,x=(b.lat-a.lat)*rad,y=(b.lon-a.lon)*rad;
@@ -58,6 +68,7 @@
     const next={...t,revision:t.revision+1,saved:now,notice:''};
     if(action==='resume'){
       if(!p)throw Error('Wait for a GPS fix to continue.');
+      checkpoint(next,p,true);
       return {...next,phase:'active',last:p,since:now,checkpoints:t.checkpoints+1};
     }
     if(p&&t.phase==='active'&&p.at>t.last.at){
@@ -65,6 +76,7 @@
       if(m>Math.max(20,p.accuracy+t.last.accuracy)){
         if(m>dt/300)next.notice='Vehicle-speed stretch skipped. Tracking resumes here.';
         else addStretch(t,next,m,dt);
+        checkpoint(next,p,m>dt/300);
         next.last=p;next.checkpoints++;
       }
     }

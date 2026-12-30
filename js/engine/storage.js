@@ -490,6 +490,10 @@
     entry.seen = true;
     if (o.shiny) entry.shinySeen = true;
     if (o.caught) {
+      if(speciesId===201&&/^[A-Z]$/.test(o.form)){
+        entry.lastLetter=o.form;
+        (entry.letters??={})[o.form]=!!(entry.letters[o.form]||o.shiny);
+      }
       if(!entry.caught&&!o.silentStarter)PokeEco.Journey?.record(state,'dex');
       if (!entry.caught && !o.silentStarter) (state.pendingDiscoveries ||= []).push(speciesId);
       if (o.starter) entry.starterOnly = true;
@@ -524,6 +528,12 @@
     }
   }
 
+  function partner(state){
+    if(!state.partnerUid)return state.party?.[0]||null;
+    const find=m=>m.uid===state.partnerUid;
+    return state.party?.find(find)||state.box?.find(find)||state.party?.[0]||null;
+  }
+
   function addCaughtPokemon(state, mon) {
     if (state.party.length < 6) {
       state.party.push(mon);
@@ -539,9 +549,6 @@
     if (idx === -1) return false;
     const mon = state.party.splice(idx, 1)[0];
     state.box.push(mon);
-    if (state.partnerUid === uid && state.party.length) {
-      state.partnerUid = state.party[0].uid;
-    }
     save(state);
     return true;
   }
@@ -569,6 +576,7 @@
       if (idx === -1) return false;
       if (state.box[idx].isStarter || state.box[idx].favorite) return false;
       state.box.splice(idx, 1);
+      if(state.partnerUid===uid)state.partnerUid=state.party[0]?.uid||null;
     }
     save(state);
     return true;
@@ -702,6 +710,7 @@
   }
 
   PokeEco.Storage = {
+    partner,
     careStays,welcomeHome,
     boxView,
     makeUid: makeUid,

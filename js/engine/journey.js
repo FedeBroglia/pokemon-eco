@@ -76,8 +76,23 @@
   function migrate(s){
     if(!s?.started||!s.opening)return;
     const j=init(s);
+    // Keep the prototype invitation out of the inbox while Fly is shelved.
+    // Retain it with its original read state for a later return.
+    if(j.unlocks?.fly&&!unlocks[6].enabled&&!j.savedFlightInvite){
+      const at=s.pokenavInbox?.findIndex(m=>m?.id==='oak_fly')??-1;
+      if(at>=0)j.savedFlightInvite=s.pokenavInbox.splice(at,1)[0];
+    }else if(unlocks[6].enabled&&P.Sky&&j.savedFlightInvite){
+      (s.pokenavInbox??=[]).push(j.savedFlightInvite);
+      delete j.savedFlightInvite;
+    }
     P.Training?.restoreBadges(s);
     if(j.version===6){
+      // Old saves may already have badges but no corresponding contacts.
+      if(!j.contactRosterChecked){
+        s.contacts??={};
+        for(let i=0;i<j.count&&i<gyms.length;i++)s.contacts['leader_'+i]??=gyms[i].name;
+        j.contactRosterChecked=true;
+      }
       // An unclaimed completed leg stays complete if its distance target increases.
       if((j.phase==='road'||j.phase==='start')&&j.alerted){
         j.stats.walk=goals(j).find(t=>t.type==='walk').count;
@@ -188,6 +203,11 @@
       P.Combat.healPartyFull(s.party);
       victory.team=s.party.map(m=>({id:m.speciesId,level:m.level}));
       victory.date=P.Storage.getTodayKey();
+      const partner=s.party.find(m=>m.uid===s.partnerUid);
+      if(partner){
+        const book=partner.playground??={};
+        (book.wins??={})[g.name]=victory.date;
+      }
     }
     if(P.MissionLog){
       j.victory=victory;
@@ -485,6 +505,7 @@
     leader_5:['moon_stone','linking_cord'],
     leader_6:['fire_stone','sun_stone'],
     leader_7:['kings_rock','metal_coat'],
+    fisherman:['water_stone','deep_sea_scale','deep_sea_tooth'],
     swimmer:['deep_sea_tooth','deep_sea_scale','water_stone'],
     hiker:['moon_stone','sun_stone','metal_coat'],
     breeder:['linking_cord','moon_stone'],
@@ -504,7 +525,7 @@
     const items=first?{poke_ball:7}:{[gift.item]:gift.qty};
     if(['typed','species','source','size','different','night','peaceful'].includes(goal.type))
       items.poke_ball=Math.max(items.poke_ball||0,goal.count*scheduler.bonusPerCatch+scheduler.baseBalls);
-    const cash=pool.cashMin+Math.floor(rng()*(pool.cashMax-pool.cashMin+1));
+    const cash=Math.round((pool.cashMin+Math.floor(rng()*(pool.cashMax-pool.cashMin+1)))*(j.count>=4 ? .8 : 1));
     if(role==='leader_1')items.fishing_lure=(items.fishing_lure||0)+5;
     // Roll once, when the request is issued. Reopening it cannot reroll the prize.
     if(rng()<.01)items.rare_candy=1;
@@ -516,6 +537,8 @@
     const pitch=goal.message||(roadPractice?'Let’s get a few wild battles in before the next Gym.':pool.message);
     const q=j.requests[role]={message:pitch,id:'favor_'+(++j.serial),goal,stats:{},seen:[],reward,thanks:goal.thanks||pool.thanks};
     j.sideClock=j.rollClock=0;
+    delete j.offerFraction;
+    j.lastSender=role;
     message(s,q.id,s.contacts[role],'A request',pitch,{contact:role,assignment:q.id,starts:q.id});
     return true;
   }
@@ -537,17 +560,43 @@
     }
     return true;
   }
+  // Count active sessions, but issue requests only on a free map tick.
+  // A saved fraction keeps the next window stable across reloads and slot changes.
+  function elapseRequests(s,seconds){
+    const j=s?.journey;
+    if(!s?.started||!s.opening||j?.version!==6||P.Opening.guided(s)||s.activeIdleSession)return;
+    const dt=Math.min(2,Math.max(0,seconds));
+    j.sideClock=(j.sideClock||0)+dt;
+    if(slots(s)<scheduler.limit)j.rollClock=(j.rollClock||0)+dt;
+  }
+  function scheduledRequest(s,rng){
+    const j=s.journey,used=slots(s);
+    if(used>=scheduler.limit||requestWait(s)>0)return false;
+    if(firstBrock(j)&&s.contacts.leader_0)return offer(s,'leader_0',rng);
+    const [min,max]=scheduler.minutesByOccupiedSlots[used];
+    if(j.rollClock<min*60)return false;
+    j.offerFraction??=rng();
+    if(j.rollClock<(min+(max-min)*j.offerFraction)*60)return false;
+    const candidates=roles.filter(r=>eligible(s,r));
+    if(!candidates.length)return false;
+    const senders=candidates.length>1?candidates.filter(r=>r!==j.lastSender):candidates;
+    return offer(s,senders[Math.floor(rng()*senders.length)],rng);
+  }
   function tick(s,seconds,rng=Math.random){
     if(!s?.started||!s.opening||P.Opening.guided(s)||s.activeIdleSession)return false;
     migrate(s);
     const j=s.journey,dt=Math.min(2,Math.max(0,seconds));
     j.seconds+=dt;
     if(j.phase==='waiting'&&j.seconds>=start.minutes*60){assign(s,'start');return true}
-    j.rollClock+=dt;j.sideClock+=dt;
+    elapseRequests(s,dt);
     const u=j.unlocks;
     if(j.count>=2&&!u.fossil){
       u.fossilTime=(u.fossilTime||0)+dt;
       if(u.fossilTime>=unlocks[1].minutes*60)u.fossil=true;
+    }
+    if(unlocks[6].enabled&&P.Sky&&j.count>=7&&!u.fly&&P.Progression?.addMessage){
+      u.fly=true;
+      P.Progression.addMessage(s,'oak_fly','Professor Oak','Take to the skies',unlocks[6].text.replace('[Name]',s.trainerName||'Trainer'),{contact:'oak'});
     }
     if(j.count>=1&&!u.idle){
       u.idleTime=(u.idleTime||0)+dt;
@@ -558,13 +607,8 @@
         return true;
       }
     }
-    if(currentMatch(s)||P.Opening.visitor(s)||slots(s)>=scheduler.limit)return false;
-    if(firstBrock(j)&&s.contacts.leader_0)return offer(s,'leader_0',rng);
-    if(j.rollClock<scheduler.minimum*60)return false;
-    j.rollClock=0;
-    const candidates=roles.filter(r=>eligible(s,r));
-    if(!candidates.length||rng()*100>=scheduler.chances[slots(s)])return false;
-    return offer(s,candidates[Math.floor(rng()*candidates.length)],rng);
+    // A trainer or service waiting on the map is not an open conversation.
+    return scheduledRequest(s,rng);
   }
   // Simulate on copies. Only a decisive win may remove the live target.
   function fieldWin(mon,enc){
@@ -584,7 +628,7 @@
     return false;
   }
   // More regions and Elite Four honors can add a collection without changing Kanto level caps.
-  const collections=[{id:'kanto',label:'Kanto Badges',slots:leaders.map(([leader,badge],i)=>({leader,badge,icon:'assets/field/league-emblems.svg#gym'+i}))}];
+  const collections=[{id:'kanto',label:'Kanto Badges',slots:leaders.map(([leader,badge])=>({leader,badge,icon:'assets/eco-icons/'+badge.toLowerCase()+'.png'}))}];
   function honors(s){
     const j=s.journey||{};
     return collections.map(c=>({...c,slots:c.slots.map((slot,i)=>{
@@ -593,5 +637,5 @@
     })}));
   }
 
-  P.Journey={chooseRoute,counters,practiceSpecies,trainingEncounter,collections,honors,migrate,onRead,currentMatch,greet,lostMatch,fieldWin,bands,leaders,init,tick,record,view,win,advance,question,answer,offer,canRequest,requestWait,resolve,describe,sideRoles};
+  P.Journey={elapseRequests,chooseRoute,counters,practiceSpecies,trainingEncounter,collections,honors,migrate,onRead,currentMatch,greet,lostMatch,fieldWin,bands,leaders,init,tick,record,view,win,advance,question,answer,offer,canRequest,requestWait,resolve,describe,sideRoles};
 })(window.PokeEco);

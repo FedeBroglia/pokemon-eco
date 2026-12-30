@@ -547,6 +547,33 @@
   }
 
 
+  // Themed share of ordinary land encounters. Only mix species which
+  // survived the usual eligibility, evolution, calendar and editor checks.
+  const museumPool={201:5,63:4,81:4,177:3,343:4,92:2,355:2,137:1};
+  const ruinsPool={201:6,177:4,343:5,355:4,104:3,74:3,92:3,302:2,95:2,337:1,338:1,344:1};
+  function blendHeritage(rows,pool,share){
+    const local=rows.filter(r=>pool[r.species.id]&&r.weight>0);
+    if(local.length<2)return;
+    const score=r=>pool[r.species.id]*Math.pow(r.weight,.18);
+    const total=rows.reduce((v,r)=>v+r.weight,0);
+    const unit=total*share/(1-share)/local.reduce((v,r)=>v+score(r),0);
+    for(const r of local){
+      r.weight+=score(r)*unit;
+      r.reasons.push(pool===museumPool?'Museum exhibits':share>.5?'Ancient ruin complex':'Ruins');
+    }
+  }
+  function unownLetter(env={}){
+    const articles=/^(the|a|an|el|la|las|los|un|una|unos|unas|le|les|l|o|os|as|il|lo|gli|i|der|die|das)$/;
+    for(const name of [env.localName??env.areaName,env.locality,env.areaName,env.catchRegion,env.catchCountry]){
+      if(!name||/^(unnamed|offline fallback|manual |open (fresh|salt|lake|ocean)|unknown)/i.test(name))continue;
+      const words=String(name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().match(/[a-z]+/g)||[];
+      while(words.length>1&&articles.test(words[0]))words.shift();
+      if(words.length)return words[0][0].toUpperCase();
+    }
+    // Stable local fallback for unnamed places and unsupported alphabets.
+    const cell=Math.floor((env.lat||0)*100)*31+Math.floor((env.lon||0)*100);
+    return String.fromCharCode(65+Math.abs(cell)%26);
+  }
   function computeSpawnTable(env, date = new Date()) {
     // Use the map's calendar, including trips across the date line.
     const localDate=new Date(+date+1000*PokeEco.WorldApi.getLocalTimeInfo(date,env.utcOffsetSec,env.lon).offsetSec);
@@ -669,6 +696,7 @@
       calendar.valentine&&(sp.types.includes('Fairy')||pink.includes(sp.id)||[311,312].includes(sp.id));
     const skyGuest=id=>!onOpenWater&&((meteor&&[35,337,338].includes(id))||
       (solarVisitors&&[359,228,198,338].includes(id))||(lunarVisitors&&[200,355,92,337].includes(id)));
+    const site=!onOpenWater&&(osmTags.includes('ruins')?ruinsPool:osmTags.includes('museum')?museumPool:null);
     const rows = [];
 
     speciesList.forEach(function (sp) {
@@ -693,7 +721,7 @@
           const salt = biome==='saltwater' || biome==='beach' || (biome!=='freshwater' && osmTags.includes('lighthouse'));
           if (!sp.biomes.includes(salt ? 'saltwater' : 'freshwater')) return;
         }
-        if (sp.id===201 && !osmTags.some(t=>t==='ruins'||t==='museum')) return;
+        if (sp.id===201 && !site) return;
         if (sp.id===321 && biome!=='saltwater') return;
         if (!celestial && !festive && [313,314,337,353,354].includes(sp.id) && time!=='night') return;
       }
@@ -705,6 +733,7 @@
         if (tag === 'restaurant' && [83, 90, 98, 122, 129].includes(sp.id)) return false;
         return osmTags.includes(tag);
       });
+      if(site?.[sp.id]&&!matchedOsm.length)matchedOsm.push(site===museumPool?'museum':'ruins');
       const underground = !onOpenWater && (biome === 'cave' || osmTags.includes('tunnel') || osmTags.includes('cave_entrance'));
       const caveResident = underground && (sp.biomes.includes('cave') || sp.types.includes('Ground') || sp.types.includes('Rock'));
       const osmHit = matchedOsm.length > 0;
@@ -1246,6 +1275,7 @@
         for(const r of passing){r.weight+=bonus;r.reasons.push('Passing seasonal visitors · 2% shared');}
       }
     }
+    if(site)blendHeritage(rows,site,site===museumPool?.23:osmTags.includes('large_ruins')?.64:.4);
     if(env.badges!=null)limitSpecies(rows);
     let totalWeight = 0;
     for (let i = 0; i < rows.length; i++) totalWeight += rows[i].weight;
@@ -2072,9 +2102,10 @@
   function createEncounterFromTable(tableResult, env, catchCombo, leader, encounterDate, source) {
     const hit = rollSampleSpawn(tableResult);
     if (!hit || hit.species.evolutionOnly || hasTrait(hit.species,'fossil_revival_only') || PokeEco.FieldRules.blockedInWild(hit.species.id,source)) return null;
-    const sp = hit.species.id===351 ? PokeEco.Data.weatherSpecies(351,env) : hit.species;
-    if(!eligibleWild(sp,env,encounterDate))return null;
-    const level=fieldLevel(sp,env,hit.weatherBoost,leader);
+    const sp = hit.species.id===201 ? {...hit.species,form:unownLetter(env)} : hit.species.id===351 ? PokeEco.Data.weatherSpecies(351,env) : hit.species;
+    const skyDragon=source==='sky'&&sp.id===149&&env?.badges>=8;
+    if(!skyDragon&&!eligibleWild(sp,env,encounterDate))return null;
+    const level=skyDragon?evolutionFloor(149):fieldLevel(sp,env,hit.weatherBoost,leader);
 
     // Apply Exact Let's Go Catch Combo shiny rolls!
     const combo = getCatchComboBonus(catchCombo, sp.id);
@@ -2085,6 +2116,7 @@
 
     return {
       speciesId: sp.id,
+      ...(sp.id===201?{form:sp.form}:{}),
       species: sp,
       level: level,
       gender: rollGender(sp.genderRate),
@@ -2525,7 +2557,8 @@
     return speciesId;
   }
   function createSpecialEncounter(speciesId,env,reasonText,source) {
-    const sp = PokeEco.Data.SPECIES_BY_ID[fieldSpecies(speciesId,env)];
+    const skyDragon=source==='sky'&&speciesId===149&&env?.badges>=8;
+    const sp = PokeEco.Data.SPECIES_BY_ID[skyDragon?149:fieldSpecies(speciesId,env)];
     if (!sp) return null;
     const fakeTable = {
       totalWeight: 1,
@@ -2815,7 +2848,7 @@
       return { type: 'item', item: PokeEco.Data.ITEMS[id], qty: 1, text: 'Fished up 1× ' + PokeEco.Data.ITEMS[id].name + '!' };
     }
 
-    const pool = fishingPool(rodId,env);
+    const pool = fishingPool(rodId,env).filter(([id])=>id!==369||!env.lockRelicanth);
     const sid = pickWeightedId(pool);
     const rodName = PokeEco.Data.ITEMS[rodId] ? PokeEco.Data.ITEMS[rodId].name : 'Old Rod';
     return { type: 'encounter', encounter: createSpecialEncounter(sid, env, 'Hooked with ' + rodName + '!') };
@@ -2848,7 +2881,7 @@
       return {kind:'item',item:PokeEco.Data.ITEMS[id],qty:1};
     }
     if (tierRoll < 0.40) {
-      return { kind: 'item', item: PokeEco.Data.ITEMS.poke_ball, qty: Math.random() < 0.5 ? 1 : 2 };
+      return { kind: 'item', item: PokeEco.Data.ITEMS.poke_ball, qty: Math.random() < (save?.bag?.poke_ball>10 ? .90 : .50) ? 1 : 2 };
     }
     if (tierRoll < 0.60) {
       return { kind: 'item', item: PokeEco.Data.ITEMS[save?.battleKit?'potion':'poke_ball'], qty: 1 };
@@ -3016,6 +3049,8 @@
     if(runner(sp))clues.push('It likes to keep pace with Trainers on the move. Try a brisk walk.');
     if(flashVisitors.has(sp.id)||lightType(sp))clues.push('The light from Flash draws it closer at night or in fog.');
     if(sp.id===143)clues.push('Look for a sleeping Snorlax by a bridge. You’ll need the Poké Flute from The Sound of Sleep to wake it.');
+    if(sp.id===201&&save?.missions?.completed?.includes('moving_letters'))return ['Try a museum or a sprawling ruin. Look at the first letter of the place’s name! Since we deciphered those letters, you might also spot Unown on dry land elsewhere, especially at night.'];
+    if(sp.id===369&&save&&PokeEco.Missions&&!PokeEco.Missions.canMeetRelicanth(save))return ['A scale from a Claw Fossil could tell us how to approach this Pokémon. Help the Fossil Maniac with his fourth investigation.'];
     if(sp.id===369&&save?.relicanthSurvey)clues.unshift('That fossil research paid off! Take your Super Rod to the coast and try a fishing spot.');
     const waters=env.biome==='saltwater'||env.biome==='beach'?['saltwater','freshwater']:['freshwater','saltwater'];
     for(const biome of waters){
@@ -3041,7 +3076,7 @@
       131: 'Lapras only visits on Friday. Look along the coast or try fishing with a Super Rod that day.',
       143: 'Snorlax loves a nap on a bridge. Look along the span and near either end.',
       185: 'Some little trees stay perfectly still in the wind. Try Cut, especially after rain!',
-      201: 'Look for old writing at ruins and museums after dark.',
+      201: 'Look near old writing in museums or ruins. The larger the ruins, the better your chances, especially after dark.',
       214: 'Try Headbutt on a tree in warm woodland. You might even find Pinsir nearby.',
       226: 'Look for Remoraid beside it out at sea.',
       290: 'Try Dig at an ordinary patch of loose soil. When Nincada evolves in your party, leave a space and carry a spare Poké Ball.',
@@ -3173,7 +3208,7 @@
     createRandomEgg: createRandomEgg,
     partyLevel, wildLevel,
     fieldLevel, eligibleWild, rareSample, climatePreference,
-    createEncounterFromTable: createEncounterFromTable,
+    unownLetter, createEncounterFromTable: createEncounterFromTable,
     createSpecialEncounter: createSpecialEncounter,
     createStarterPokemon: createStarterPokemon,
     computeCatchBallInfo: computeCatchBallInfo,

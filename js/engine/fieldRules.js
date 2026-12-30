@@ -220,7 +220,16 @@
     }
     return pools;
   }
-  function chooseTrainer(pool,roll=Math.random()) {
+  function chooseTrainer(pool,roll=Math.random(),previous) {
+    // Move 75% of the last victor's class weight to other eligible visitors.
+    // Preserve the total probability (including the possibility of no visitor).
+    if(previous&&pool[previous]){
+      const rest=Object.values(pool).reduce((n,w)=>n+w,0)-pool[previous];
+      if(rest>1e-8){
+        const extra=pool[previous]*.75/rest;
+        pool=Object.fromEntries(Object.entries(pool).map(([id,w])=>[id,w*(id===previous ? .25:1+extra)]));
+      }
+    }
     for(const [key,p] of Object.entries(pool)) if((roll-=p)<0) return key;
     return null;
   }

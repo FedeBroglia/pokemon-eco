@@ -528,15 +528,15 @@ test('winter turf stays green, trees keep their bark, and foam sits over water w
 });
 
 test('Nurse visit fee scales every other badge and stops at eight',()=>{
-  assert.equal(P.nurseFee({}),2000);
+  assert.equal(P.nurseFee({}),800);
   assert.deepEqual(Array.from({length:10},(_,count)=>P.nurseFee({journey:{count}})),
-    [2000,2000,2500,2500,3000,3000,3500,3500,4000,4000]);
+    [800,800,1000,1000,1200,1200,1400,1400,1600,1600]);
 });
 
 test('trainer losses are capped, charged once, and leave wild encounters free',()=>{
   const battle={mode:'trainer',foeTeam:[{level:8},{level:12}],trainerNpc:{gym:{final:false}}};
   const s={pokedollars:10000};
-  assert.deepEqual(Combat.trainerPrize(battle.foeTeam),{coins:300,balls:3});
+  assert.deepEqual(Combat.trainerPrize(battle.foeTeam),{coins:300,balls:2});
   assert.equal(Combat.trainerPenalty(s,battle),150);
   assert.equal(Combat.trainerPenalty(s,{...battle,mode:'wild'}),0);
   battle.trainerNpc.gym.final=true;
@@ -773,7 +773,7 @@ test('Farewell supplies are unique and a wiped team with balls still gets medica
   assert(P.fieldAid(s));assert.equal(s.opening.nurse,'intro');assert(!P.fieldAid(s));
   assert.equal(s.bag.poke_ball,18);
 });
-test('Sidequests never grant vouchers, old balances remain spendable and trades protect the last specimen',()=>{
+test('Sidequests never grant vouchers, old balances remain spendable and spare exchanges are disabled',()=>{
   let s=invitation();s.bag={leaf_stone:3};s.pokedollars=4000;
   for(let i=1;i<=10;i++)s.pokedex[i]={caught:true};
   s.journey.count=1;assert.equal(P.researchBalance(s),0);
@@ -795,13 +795,12 @@ test('Sidequests never grant vouchers, old balances remain spendable and trades 
   }finally{if(old===undefined)delete global.localStorage;else global.localStorage=old;}
   assert(P.exchangeMaterial(s,'linking_cord','',P.materialCost(s,'')));
   s=JSON.parse(JSON.stringify(s));assert.equal(P.researchBalance(s),0);
-  assert(P.exchangeMaterial(s,'fire_stone','leaf_stone',P.materialCost(s,'leaf_stone')));
-  assert.equal(s.bag.leaf_stone,1);assert.equal(s.pokedollars,4150);
-  s.bag.leaf_stone++;assert.equal(P.materialCost(s,'leaf_stone'),null);
-  s.journey.count=4;const quote=P.materialCost(s,'leaf_stone');
-  assert(P.exchangeMaterial(s,'moon_stone','leaf_stone',quote));
-  assert(!P.exchangeMaterial(s,'moon_stone','leaf_stone',quote));
-  assert.equal(s.pokedollars,1150);assert.equal(s.bag.leaf_stone,1);
+  for(const count of [1,4,8]){
+    s.journey.count=count;
+    assert.equal(P.materialCost(s,'leaf_stone'),null);
+    assert(!P.exchangeMaterial(s,'moon_stone','leaf_stone',{qty:2,cash:0}));
+  }
+  assert.equal(s.pokedollars,4150);assert.equal(s.bag.leaf_stone,3);
   assert.equal(P.researchBalance(s),0);
 });
 test('Three simultaneous Care Centre stays have separate offers and only one offer per stay',()=>{

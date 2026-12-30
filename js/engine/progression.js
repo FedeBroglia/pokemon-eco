@@ -130,7 +130,7 @@
     if (!save?.started || !save.bag) return false;
     const inventory = Object.keys(save.bag).filter(id => (id.endsWith('_stone') || id === 'linking_cord' || id === 'prism_scale') && save.bag[id]>0).sort().join(',');
     const conditions = inventory + '/' + env?.time;
-    const partner=save.party?.find(m=>m.uid===save.partnerUid)||save.party?.[0];
+    const partner=PokeEco.Storage.partner(save)||save.party?.[0];
     if(save.everstoneGifted==null)save.everstoneGifted=!!(save.bag.everstone||[...(save.party||[]),...(save.box||[])].some(m=>m?.everstoneGifted||m?.everstoneEvolved||m?.heldItem==='everstone')||save.pokenavInbox?.some(m=>m.id?.startsWith('everstone_gift_')));
     const removed = new Set((save.pokenavInbox || []).filter(m=>m.evolutionReport).map(m=>m.monUid));
     let changed = false;
@@ -331,7 +331,7 @@
     if(goal)goal.startedAt=Date.now();
     if(job)job.acceptedBadge=save.journey?.count||0;
     if(job?.key==='friend'){
-      const partner=save.party.find(mon=>mon.uid===save.partnerUid)||save.party[0];
+      const partner=PokeEco.Storage.partner(save)||save.party[0];
       job.partner=partner?.uid;job.bond=partner?.friendship??70;
     }
     if(research&&m.firstForm){
@@ -552,7 +552,7 @@
   }
   function nurseFee(save){
     const badges=Math.max(0,save.journey?.count||0);
-    return 2000+500*Math.min(4,Math.floor(badges/2));
+    return 800+200*Math.min(4,Math.floor(badges/2));
   }
   // Evolution research is separate from Mart stock. Use a permanent receipt,
   // never the amount in the bag or the presence of a message.
@@ -561,19 +561,13 @@
     return Math.max(0,s.supplyVouchers||0);
   }
   function materialCost(s,source){
-    if(!source)return researchBalance(s)>0 ? {qty:0,cash:0}:null;
-    if(!(s.journey?.count>=1)||!materials.includes(source))return null;
-    const owned=s.bag[source]||0;
-    if(owned>=3)return {qty:2,cash:0};
-    if(owned>=2&&s.journey.count>=4)return {qty:1,cash:3000};
-    return null;
+    return !source&&researchBalance(s)>0 ? {qty:0,cash:0}:null;
   }
   function exchangeMaterial(s,target,source,quote){
     if(!s?.started||!materials.includes(target)||source===target||s.opening?.stage!=='free')return false;
     const cost=materialCost(s,source);
     if(!cost||quote?.qty!==cost.qty||quote.cash!==cost.cash||s.pokedollars<cost.cash)return false;
-    if(source)s.bag[source]-=cost.qty;
-    else s.supplyVouchers--;
+    s.supplyVouchers--;
     s.pokedollars-=cost.cash;
     addStock(s,target,1);
     return true;

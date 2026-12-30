@@ -254,10 +254,10 @@
       const y = s.action ? h*(battle ? -.035 : .025) : s.fishing ? -h*.06 : h*0.04 + (battle ? base*0.84 - rise : base);
       const padding = {top:Math.max(0,2*y),bottom:Math.max(0,-2*y),left:2*x,right:0};
       const arc = drift ? s.side * (.65 + Math.random()*1.45) : 0;
-      const zoom = Math.max(20.05,s.home.zoom+1.9) + (drift ? (Math.random()-.5)*.09 : 0);
+      const zoom = (s.air?s.home.zoom+1.05:Math.max(20.05,s.home.zoom+1.9)) + (drift ? (Math.random()-.5)*.09 : 0);
       s.drifting=drift;
       const destination={center:s.point,zoom:Math.min(zoom,map.getMaxZoom()),padding,
-        pitch:s.home.pitch===0?0:Math.min(map.getMaxPitch?.()??85,Math.max(s.home.pitch,battle?77:75)),
+        pitch:s.air?Math.min(70,s.home.pitch+5):s.home.pitch===0?0:Math.min(map.getMaxPitch?.()??85,Math.max(s.home.pitch,battle?77:75)),
         bearing:s.home.bearing+arc};
       if(!drift&&!s.action&&!s.fishing){
         // A stopped ease can emit moveend halfway to the target. Never let
@@ -458,7 +458,7 @@
       map.stop();
       const home = {center:map.getCenter(),zoom:map.getZoom(),pitch:map.getPitch(),
         bearing:map.getBearing(),padding:map.getPadding()};
-      const s = current = {map,point,home,battle,action,overlay,fishing,paint:!!target.paint||target.encounter?.speciesId===235,focus:false,pinned:false,maxZoom:map.getMaxZoom(),undo:[],marker:target.marker?.getElement()};
+      const s = current = {map,point,home,battle,air:!!target.encounter?.airborne,action,overlay,fishing,paint:!!target.paint||target.encounter?.speciesId===235,focus:false,pinned:false,maxZoom:map.getMaxZoom(),undo:[],marker:target.marker?.getElement()};
       s.done = () => restore(s);
       s.pinBall = () => pinBall(s);
       s.resize = () => { if (current === s && !s.leaving) frame(s,0); };
@@ -508,7 +508,7 @@
           document.body.classList.add('field-playing');
           s.undo.push(()=>document.body.classList.remove('field-playing'));
         }
-        if (!reduced() && !fishing && !s.tufts && !['scope-view','wake-scene','playground'].includes(action?.id)) {
+        if (!reduced() && !s.air && !fishing && !s.tufts && !['scope-view','wake-scene','playground'].includes(action?.id)) {
           const types=target.encounter?.species?.types || [];
           const water=types.includes('Water');
           const accent = !['water','pond'].includes(name) && water ? (biome==='freshwater'?'pond':'water') :

@@ -1,0 +1,15 @@
+#playground .pg-tools {grid-template-columns:repeat(5,minmax(0,1fr))}
+#playground .pg-tools:has(button:first-child[data-act=eat]) {grid-template-columns:repeat(4,minmax(0,1fr))}
+#playground .pg-tools [data-act=journal]{--pg-color:#796392}
+#playground [data-act=journal] svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+#playground .pg-tray[data-action=journal] div{flex-basis:100%;padding:5px;border-top:1px solid #20737344;text-align:left}
+#playground .pg-tray[data-action=photo] label{display:flex;align-items:center;gap:3px}
+.partner-search{width:100%;border:2px solid var(--teal);font:inherit;padding:8px;box-sizing:border-box;margin:8px 0;border-radius:9px}
+@media(prefers-reduced-motion:no-preference){
+ body:not(.eco-still) .wild-sprite-canvas:is([data-activity=groom],[data-activity=sniff],[data-activity=drink]){animation:investigate 1.55s ease-in-out infinite;transform-origin:50% 92%}
+ body:not(.eco-still) .wild-sprite-canvas[data-activity=greet]{animation:greet .68s ease-in-out 2}
+ body:not(.eco-still) .wild-sprite-canvas[data-activity=rival]{animation:bristle .38s ease-in-out 6}
+}
+@keyframes investigate{50%{rotate:9deg;scale:1 .93}}
+@keyframes greet{50%{translate:0 -8px}}
+@keyframes bristle{30%{translate:-3px 0}70%{translate:3px 0}}

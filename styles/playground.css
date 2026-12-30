@@ -70,3 +70,5 @@ body:not(.dev-mode) #playground #dev-pause{display:none!important}
 /* Play temporarily calms the encounter. The original field event survives. */
 .field-playing .angry-mon canvas{filter:none}
 .field-playing .angry-mon::before,.field-playing .alert-aggro{display:none}
+
+#playground button[data-act=photo],#playground .pg-tray[data-action=photo] :is(button,a,label){font-family:PokemonBW,Garden,sans-serif;font-weight:400}

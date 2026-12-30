@@ -345,3 +345,8 @@ Run `node --test tests/field.test.cjs`, `node --check` on changed scripts and `g
 - [ ] Check that the Poké Flute prompt can be cancelled. Test the wake-up delay with sound, muted audio and missing audio. Confirm one encounter per use.
 - [ ] Test a steady sky, a change, a return to the first sky and an older survey with duplicate readings. Keep raw weather keys off mission cards.
 - [ ] Check that Smeargle’s paint stays on the route across camera rotation and disappears during close-ups.
+
+- [ ] For fishing photos test the first catch, tied sizes, a new record for a single species, non-fishing catches, a shiny specimen, off-frame framing, journal reopening and PNG export. Verify both trainer hand masks against the supplied Fishing Studio poses. See [[Fishing-and-Inscription-Art]].
+- [ ] Reopen a fishing photo after changing place and weather. Test a long accented name, an unnamed area, an older record and the location checkbox. Check that hiding the place changes the saved PNG and leaves the journal intact. Keep GPS coordinates out of the photo record.
+- [ ] Check partner keepsakes by displayed name in both the collection and Partner Play. Multiple gifts share one temporary icon. Preserve old saves when replacing the art. See [[Fishing-and-Inscription-Art]].
+- [ ] For The Moving Letters, check the teaser fade before Koga, persistent sites after the invitation, direct Dig and Rock Smash loot, borrowed tools, saved partial translations and the original mission on older saves. Include shiny and regular Eat sheet resolution in field sprite checks.

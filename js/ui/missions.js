@@ -14,6 +14,80 @@
     parent.append(btn);
     return btn;
   }
+  function inscription(body,stage,submit,inst,saveDraft=()=>{}){
+    const last=stage.last, panel=el('section','ruin-tablet');
+    const glyph=(letter,alt)=>{
+      const img=el('img');img.src=Data.getGen5AnimatedUrl(201,false,false,letter);img.alt=alt;return img;
+    };
+    const id=stage.step.id;
+    if(id==='trace'&&!inst?.traced)return;
+    const assembled=id==='tablet'||id==='fragments';
+    if(assembled){
+      P.inscribedStone(panel,id==='tablet'?6:inst.progress.fragments,Research.inscriptionWords);
+    }else if(last){
+      const map=el('ol','ruin-places');
+      for(const name of ['El Estanque','The Cloister','Las Huellas','La Orilla'])map.append(el('li','',name));
+      panel.append(map);
+    }else{
+      const row=el('div','ruin-row');
+      for(const letter of id==='trace'?'DIG':'ENOTS')row.append(glyph(letter,'Copied symbol'));
+      panel.append(row);
+    }
+    body.append(panel);
+    if(stage.done)return;
+    const key=el('details','ruin-key'),alphabet=el('div');
+    key.append(el('summary','','Curator’s alphabet'),alphabet);
+    for(const letter of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'){
+      const cell=el('span','',letter);cell.prepend(glyph(letter,''));alphabet.append(cell);
+    }
+    const report=el('img');
+    report.src='assets/items/unown_report.png';report.alt='';
+    key.querySelector('summary').prepend(report);
+    if(id==='fragments'){panel.append(key);return}
+    if(id==='trace'||id==='tablet'){
+      const field=el('input','inscription-text'),hint=el('p');
+      field.maxLength=80;
+      field.autocomplete='off';field.spellcheck=false;
+      field.placeholder=id==='trace'?'Enter the three letters':'Enter your translation';
+      field.setAttribute('aria-label',field.placeholder);
+      field.value=inst.draft||'';
+      field.oninput=()=>{inst.draft=field.value;hint.textContent=''};
+      field.onchange=saveDraft;
+      hint.setAttribute('role','status');
+      panel.append(field);
+      function check(){
+        if(!field.value.trim()){field.focus();return}
+        if(submit(field.value))return;
+        inst.attempts=(inst.attempts||0)+1;
+        hint.textContent=inst.attempts<2?'The letters haven’t moved. Try reading them again.':
+          id==='trace'?'The curator thinks the first mark is a D.':'The first word appears again on the fifth stone. It begins with T.';
+        saveDraft();
+      }
+      action(panel,'Translate',check,'ruin-erase');
+      field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();check()}};
+      panel.append(hint,key);
+      return;
+    }
+    const output=el('div','ruin-slots'),choices=el('div','symbol-options ruin-keys'),hint=el('p');
+    const length=last?4:5;
+    let guess='';
+    const show=()=>{output.textContent=guess.padEnd(length,'_').split('').join(' ')};
+    output.setAttribute('aria-live','polite');hint.setAttribute('role','status');
+    for(const letter of last?'OHACEILR':'OSRTENAL'){
+      const b=action(choices,last?'':letter,()=>{
+        if(guess.length===length)guess='';
+        hint.textContent='';guess+=letter;show();
+        if(guess.length===length&&!submit(guess)){
+          hint.textContent=last?'The seals are still. Skip El, The, Las and La.':'The water ripples. Read from right to left.';
+        }
+      },'ruin-keycap');
+      if(last){b.append(glyph(letter,''));b.setAttribute('aria-label',letter)}
+    }
+    const undo=action(panel,'Erase',()=>{guess=guess.slice(0,-1);show();hint.textContent=''},'ruin-erase');
+    show();panel.append(output,choices,undo,hint,key);
+  }
+  // The standalone practice page uses the same keyboard and clues.
+  P.renderInscription=inscription;
   function objective(t){
     const c=t.condition;
     return ({
@@ -131,7 +205,7 @@
           if(!Log.claim(s,id,token))return render();
           const records=log.results.filter(r=>r.serial>before);
           const target=id==='kanto'?'kanto':Progress.rods[id]?Progress.nextRod(s):
-            [Research.sleepStudy,Research.stripeStudy,Research.paintStudy,"ancient_notes"].includes(id)?id:s.fieldJobs?.[token]?.id||null;
+            [Research.sleepStudy,Research.stripeStudy,Research.paintStudy,Research.relicStudy,Research.symbolStudy,"ancient_notes"].includes(id)?id:s.fieldJobs?.[token]?.id||null;
           feedback='';
           refresh();
           if(badges!==j?.count)badgeEarned?.();
@@ -292,7 +366,19 @@
         const stage=Research.stageOf(inst),choice=def.id===Research.forecastStudy;
         const body=card(choice||def.id===Research.climateSurvey?sides:mains,def.id,(def.giver||'Professor Oak')+(stage?' · Step '+(stage.index+1)+'/'+def.steps.length:''),def.title,stage?.step.story||def.summary);
         for(const t of stage?[stage.step]:def.steps)goal(body,t.label,inst.progress[t.id],t.target);
-        if(def.id===Research.paintStudy){
+        if(def.id===Research.symbolStudy){
+          if(stage.step.id==='trace'&&inst.intro&&!inst.traced)body.prepend(el('p','',inst.intro));
+          if(stage.step.eventType==='decode_letters'||stage.step.id==='fragments')inscription(body,stage,word=>{
+            if(getState()!==s||!s.missions.active.includes(inst)||Research.stageOf(inst).index!==stage.index)return false;
+            if(!Research.readInscription(s,inst,word))return false;
+            refresh();focus(def.id);return true;
+          },inst,()=>P.Storage.save(s));
+          reward(body,'Meet Unown beyond ruins and museums');
+          if(stage.done)turnIn(body,def.id,stage.index,stage.last?'Follow the signal':'Continue research');
+        }else if(def.id===Research.relicStudy){
+          reward(body,'Depth guide · Relicanth encounters');
+          if(stage?.done)turnIn(body,def.id,stage.index,stage.last?'Save depth guide':'Continue research');
+        }else if(def.id===Research.paintStudy){
           reward(body,'Smeargle paint trails on mapped footpaths');
           if(stage?.done)turnIn(body,def.id,stage.index,stage.last?'Unlock paint trails':'Continue research');
         }else if(def.id===Research.stripeStudy){
@@ -347,9 +433,13 @@
         reward(body,q.reward);
         if(q.done)turnIn(body,q.id,role);
       }
+      const sideCount=sides.childElementCount;
+      const ready=el('div','mission-group');
+      ready.append(...mains.querySelectorAll('.ready-to-claim'),...sides.querySelectorAll('.ready-to-claim'));
+      if(ready.childElementCount)list.append(el('h3','mission-label','Ready to collect'),ready);
       if(mains.childElementCount)list.append(el('h3','mission-label','Main missions'),mains);
-      if(sides.childElementCount)list.append(el('h3','mission-label','Sidequests · '+sides.childElementCount+'/3'),sides);
-      if(!mains.childElementCount&&!sides.childElementCount)list.append(el('p','mission-info','Your next mission will appear here.'));
+      if(sides.childElementCount)list.append(el('h3','mission-label','Sidequests · '+sideCount+'/3'),sides);
+      if(!ready.childElementCount&&!mains.childElementCount&&!sides.childElementCount)list.append(el('p','mission-info','Your next mission will appear here.'));
       host.scrollTop=top;
     }
     return {render,syncRewards,focus};

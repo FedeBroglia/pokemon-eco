@@ -215,10 +215,10 @@ test('Paint decorates the mapped route without changing its points or drifting b
  assert.equal(layers.at(-1).id,'eco-paint-flecks');
 });
 
-test('Smeargle trails require both reports after Blaine and honor completed saves',()=>{
+test('Smeargle trails require both reports after Erika and honor completed saves',()=>{
  const s=S.createDefaultSave();s.started=true;PokeEco.Opening.attach(s,true);s.opening.stage='free';
- s.journey.count=6;s.journey.seconds=900;assert(!M.checkPaint(s));assert(!M.paintUnlocked(s));
- s.journey.count=7;s.journey.seconds=119;assert(!M.checkPaint(s));
+ s.journey.count=3;s.journey.seconds=900;assert(!M.checkPaint(s));assert(!M.paintUnlocked(s));
+ s.journey.count=4;s.journey.seconds=119;assert(!M.checkPaint(s));
  s.journey.seconds++;assert(M.checkPaint(s));assert(!M.checkPaint(s));
  for(const id of [1,1,10,13,19])M.recordWildCatch(s,{},D.SPECIES_BY_ID[id],env,false);
  assert(!L.claim(s,M.paintStudy,0));

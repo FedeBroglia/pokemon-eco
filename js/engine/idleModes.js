@@ -88,8 +88,8 @@
     },
     social:{id:'social',name:'Friends',kind:'stationary',icon:'poffin',minDurationMinutes:30,defaultTargetMinutes:30,maxDurationMinutes:60,dailyLimit:1,
       costNote:'Once daily · 30 min',desc:'Enjoy time with friends while your partner gathers a picnic treat.'},
-    garden:{id:'garden',name:'Base garden',kind:'stationary',icon:'razz_berry',minDurationMinutes:120,defaultTargetMinutes:120,maxDurationMinutes:120,dailyLimit:1,
-      costNote:'Once daily · 2 hours',desc:'Close the game. Grow a flower in your Secret Base garden and harvest berries.'}
+    garden:{id:'garden',name:'Secret Base',kind:'stationary',icon:'razz_berry',minDurationMinutes:120,defaultTargetMinutes:120,maxDurationMinutes:1440,dailyLimit:1,
+      costNote:'Once daily · 2 hours or more',desc:'Leave the game to furnish your tree hideout. Your team will move in over time. After 8 hours away in one visit, a rare guest may be waiting for you!'}
   };
 
   const STUDY_VISITORS = [63,96,137,122,280,287,307,358]; // Abra, Drowzee, Porygon, Mr. Mime
@@ -252,8 +252,10 @@
     const sampleEnvs = [];
     for (let i = 0; i < sampleCount; i++) {
       const frac = sampleCount === 1 ? 0 : (i / (sampleCount - 1));
-      const sLat = startLat + (endLat - startLat) * frac;
-      const sLon = startLon + (endLon - startLon) * frac;
+      const stop = session.walk?.points;
+      const mark = stop?.[Math.round(frac*(stop.length-1))];
+      const sLat = mark?.lat ?? (startLat + (endLat - startLat) * frac);
+      const sLon = mark?.lon ?? (startLon + (endLon - startLon) * frac);
       const sampleEnv = Object.assign({},session.walk?session.startEnvSnapshot:envNow,{lat:sLat,lon:sLon});
       // Reuse cached OSM biome/tags from session start or current env cleanly (zero extra Overpass hammering!)
       const cached=WorldApi.cachedHabitat?.(sLat,sLon);
@@ -263,6 +265,8 @@
         sampleEnv.osmTags = Array.isArray(session.startEnvSnapshot.osmTags) ? session.startEnvSnapshot.osmTags.slice() : (envNow.osmTags || []);
         sampleEnv.nearWater = !!session.startEnvSnapshot.nearWater;
         sampleEnv.areaName = session.startEnvSnapshot.areaName || envNow.areaName;
+        sampleEnv.localName=session.startEnvSnapshot.localName;
+        sampleEnv.locality=session.startEnvSnapshot.locality;
       }
       sampleEnvs.push(sampleEnv);
     }
@@ -284,6 +288,8 @@
       const enc = Ecology.createEncounterFromTable(table, sEnv, state.catchCombo,false,session.walk?.finished);
       if (enc) {
         enc.wildBehavior = Ecology.rollWildBehavior(sEnv, 'idle');
+        if(enc.speciesId===369&&!PokeEco.Missions?.canMeetRelicanth?.(state))continue;
+        if(session.walk?.points)enc.routeIndex=Math.round((k%sampleEnvs.length)*(session.walk.points.length-1)/Math.max(1,sampleEnvs.length-1));
         enc.routeEnv = sEnv;
         generated.push(enc);
       }
@@ -348,7 +354,7 @@
       highlights: []
     };
 
-    const partner = (state.party || []).find(function (m) { return m.uid === state.partnerUid; }) || (state.party && state.party[0]) || null;
+    const partner = PokeEco.Storage.partner(state) || (state.party && state.party[0]) || null;
 
     // 1. AUTO-CATCH (FIELD BRACELET)
     if(modeId==='garden'||modeId==='social'){
@@ -356,7 +362,7 @@
       const id=garden?'pinap_berry':'poffin', qty=garden?5:1;
       state.bag[id]=(state.bag[id]||0)+qty;
       result.itemsEarned.push({id,qty,name:Data.ITEMS[id].name});
-      if(garden)result.highlights.push('A new flower! Your garden has '+(state.gardenBlooms=(state.gardenBlooms||0)+1)+' blooms.');
+      if(garden)state.gardenBlooms=(state.gardenBlooms||0)+1;
       else result.highlights.push('Your partner saved you a treat from the picnic!');
       return result;
     }
@@ -408,7 +414,7 @@
           const fieldStamps = Ecology.computeEcologicalFieldStamps(enc, enc.routeEnv || envNow);
           const mon = {
             uid: Storage.makeUid(),
-            speciesId: sp.id,
+            speciesId: sp.id,form:enc.form,
             nickname: '',
             level: enc.level,
             xp: 0,
@@ -454,7 +460,7 @@
           });
           Storage.addCaughtPokemon(state, mon);
           global.PokeEco.Missions?.recordWildCatch(state, enc, sp, enc.routeEnv || envNow, mon.shiny);
-          Storage.recordDex(state, sp.id, { caught: true, wild:true, sizeCode:mon.sizeCode, gender:mon.gender, shiny: mon.shiny, heightMeters: mon.heightMeters, fieldStamps: fieldStamps });
+          Storage.recordDex(state, sp.id, { caught: true, form:enc.form, wild:true, sizeCode:mon.sizeCode, gender:mon.gender, shiny: mon.shiny, heightMeters: mon.heightMeters, fieldStamps: fieldStamps });
           state.stats.totalCatches = (state.stats.totalCatches || 0) + 1;
           if (mon.shiny) state.stats.shinyCatches = (state.stats.shinyCatches || 0) + 1;
           result.caughtMons.push({ speciesId: sp.id, name: sp.name, level: mon.level, shiny: mon.shiny, ballId: bid });

@@ -23,7 +23,7 @@
         ['different',3,'I’ve got three colors left! Catch three different Bug species.'],
         ['bugs',Math.min(9,2+Math.floor(n/2)),'Let’s count bugs! Catch Bug Pokémon. Repeats count too.']
       ];
-      const partner=s.party?.find(m=>m.uid===s.partnerUid) || s.party?.[0];
+      const partner=PokeEco.Storage.partner(s) || s.party?.[0];
       const canSearch=partner && ['cut','headbutt'].some(move=>Ecology.getPartnerMoStatus(partner,move).unlocked);
       task=choose(choices.filter(row=>row[0]!=='tree'||canSearch),previous?.key);
       title='Bug notebook · '+n;
@@ -133,7 +133,7 @@
     }
     const job=jobs[role]=issue(s,role);
     if(role==='bug_catcher' && notify) restorePage(s,job);
-    friendship(s,s.party?.find(m=>m.uid===s.partnerUid)||s.party?.[0]);
+    friendship(s,PokeEco.Storage.partner(s)||s.party?.[0]);
     if(notify) P.Progression.addMessage(s,'task_'+job.id,s.contacts[role],job.title,job.detail,{contact:role,starts:job.id,assignment:job.id});
     return true;
   }
@@ -240,13 +240,13 @@
     if(ongoing && j.stage===3)(s.fossilVisits??=[]).push(id);
     const next=s.fieldJobs[role]=ongoing?issue(s,role,j):null;
     if(!ongoing)(s.jobWait??={})[role]={due:Date.now()+30*60000,previous:{number:j.number,key:j.key}};
-    friendship(s,s.party?.find(m=>m.uid===s.partnerUid)||s.party?.[0]);
-    const note=j.items.claw_fossil?'A living fossil! I’ve marked a lead on Relicanth. Your next coastal Super Rod bite is worth investigating.':
+    friendship(s,PokeEco.Storage.partner(s)||s.party?.[0]);
+    const note=j.items.claw_fossil?'The Claw Fossil has an unusual scale stuck to it. I’ve sent it to Professor Oak. Choose Restore a fossil in our chat when you’re ready.':
       role==='chef'?'Fresh out of the kitchen! Enjoy your Poffin.':role==='oak'?'Thank you! I’ve added your observations to my notes.':
       role==='bug_catcher'?'WHOA! A whole page! Here, take '+j.reward+'!':
       role==='caretaker'?'Thank you for looking after them! Your reward is here — '+j.reward+'!':
-      id==='fossil_maniac_20'?'You uncovered Old Amber! Bring it to my workbench. I also have a new question. What did these ancient Pokémon look like fully grown? Show me an evolved specimen next time we meet.':
-      j.stage===3?'You found the '+j.reward+'! Bring it to me in the field to revive it.':'Excellent fieldwork! I have a new lead.';
+      id==='fossil_maniac_20'?'You uncovered Old Amber! Choose Restore a fossil in our chat. I also have a new question. What did these ancient Pokémon look like fully grown? Show me an evolved specimen next time we meet.':
+      j.stage===3?'You found the '+j.reward+'! Choose Restore a fossil in our chat to bring it back to life.':'Excellent fieldwork! I have a new lead.';
     P.Progression.addMessage(s,'finished_'+id,s.contacts[role],j.title,note,
       {contact:role,completed:id,attachments:Object.keys(j.items).map(item=>({item,qty:j.items[item]})),starts:next?.id,assignment:next?.id});
     balance(s);
@@ -272,5 +272,11 @@
     (s.ancientNotes??={shown:[],paid:0}).shown.push(id);
     return true;
   }
-  P.FieldJobs={fossilStudy,showAncient,chooseRoute,roles,limit,sideCount,balance,start,current,record,friendship,giveEgg,claim};
+  const fossilLineComplete=s=>!!s.fieldJobHistory?.fossil_maniac?.some(j=>j.id==='fossil_maniac_20');
+  function researchFossils(s){
+    return P.Data.FOSSILS.filter(it=>s.bag?.[it.id]>0&&!s.pokedex?.[it.revivesTo]?.caught&&
+      (s.fossilVisits?.length||s.fieldJobHistory?.fossil_maniac?.length));
+  }
+  const fossilVisitor=s=>fossilLineComplete(s)&&P.Data.FOSSILS.every(it=>s.pokedex?.[it.revivesTo]?.caught);
+  P.FieldJobs={fossilVisitor,researchFossils,fossilLineComplete,fossilStudy,showAncient,chooseRoute,roles,limit,sideCount,balance,start,current,record,friendship,giveEgg,claim};
 })(window.PokeEco);

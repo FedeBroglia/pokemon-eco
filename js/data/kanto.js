@@ -1717,7 +1717,7 @@ window.PokeEco.Kanto = {
           },
           "training": {
             "offset": 5,
-            "hp": 1.28,
+            "hp": 1.21,
             "aceStep": 1
           }
         }
@@ -1975,7 +1975,7 @@ window.PokeEco.Kanto = {
           },
           "training": {
             "offset": 4,
-            "hp": 1.18,
+            "hp": 1.16,
             "aceStep": 1
           }
         }
@@ -2025,6 +2025,15 @@ window.PokeEco.Kanto = {
     {
       "gym": "gym3",
       "feature": "Traveling Chef",
+      "research": {
+        "gym": "gym3",
+        "feature": "A Brush with Color",
+        "sender": "Professor Oak",
+        "minutes": 2,
+        "trigger": "Complete Oak’s research to unlock Smeargle’s paint trails.",
+        "text": "Hello, [Name]! Congratulations on your Rainbow Badge! I’ve been sent some leaves with streaks of green paint on them. Whoever painted them left tiny paw prints beside the path. Could you help me find our artist? I’ve put my notes in Missions.",
+        "enabled": true
+      },
       "sender": "Traveling Chef",
       "minutes": 0,
       "trigger": "Appear after the next berry harvest. Introduce cooking and bait.",
@@ -2051,12 +2060,12 @@ window.PokeEco.Kanto = {
     },
     {
       "gym": "gym6",
-      "feature": "A Brush with Color",
+      "feature": "Fly",
       "sender": "Professor Oak",
-      "minutes": 2,
-      "trigger": "Complete Oak’s research to unlock Smeargle’s paint trails.",
-      "text": "Hello, [Name]! Congratulations on your Volcano Badge! I’ve been sent some leaves with streaks of green paint on them. Whoever painted them left tiny paw prints beside the path. Could you help me find our artist? I’ve put my notes in Missions.",
-      "enabled": true
+      "minutes": 0,
+      "trigger": "Earn the Volcano Badge.",
+      "text": "Hello, [Name]! Congratulations on your Volcano Badge! Your partner’s ready for a new adventure. If it can use Fly, look for a little cloud drifting by and tap it. Try climbing higher, too. Different Pokémon ride the winds up there! Once every 12 hours, you can use up to a minute of your remaining flight time to visit a spot you’ve flown to.",
+      "enabled": false
     },
     {
       "gym": "gym7",
@@ -2071,11 +2080,7 @@ window.PokeEco.Kanto = {
   "scheduler": {
     "minimum": 5,
     "limit": 3,
-    "chances": [
-      25,
-      12,
-      5
-    ],
+    "minutesByOccupiedSlots": [[5, 8], [9, 14], [15, 22]],
     "onePerSender": true,
     "readFirst": true,
     "delete": true,
@@ -2084,7 +2089,7 @@ window.PokeEco.Kanto = {
     "bonusPerCatch": 2,
     "baseBalls": 3,
     "request": "If no sidequest is available for the League checklist, ask a defeated Leader for one after the global five-minute gap. Count a sidequest completed during this leg, even if assigned earlier. When all slots are full, finish or delete a sidequest first.",
-    "notes": "No personal cooldown. One roll across all contacts per interval. No offline catch-up. Deleting a request gives no rewards and cannot force another roll."
+    "notes": "No personal cooldown. One scheduled request across all eligible contacts. Active play counts, with delivery on the map. No offline catch-up. Deleting a request gives no rewards and cannot force another roll."
   },
   "pools": [
     {
@@ -3325,6 +3330,26 @@ window.PokeEco.Kanto = {
           "qty": 1,
           "chance": 3
         }
+      ]
+    },
+    {
+      "id": "fisherman",
+      "name": "Fisherman",
+      "gate": "Contact after a victory and one Badge",
+      "message": "Hello again! I’m keeping a fishing log. Could you help me with the next page?",
+      "thanks": "That’s another page filled! Here’s a little something for your next outing.",
+      "enabled": true,
+      "tasks": [
+        {"type":"hook","count":4,"condition":"","weight":3},
+        {"type":"great","count":3,"condition":"","weight":2},
+        {"type":"different","count":3,"condition":"Water","weight":2}
+      ],
+      "cashMin": 150,
+      "cashMax": 320,
+      "rewards": [
+        {"item":"fishing_lure","qty":6,"chance":60},
+        {"item":"poke_ball","qty":4,"chance":30},
+        {"item":"great_ball","qty":2,"chance":10}
       ]
     }
   ],

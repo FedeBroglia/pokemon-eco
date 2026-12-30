@@ -381,3 +381,277 @@ test('Existing unclaimed weather surveys discard repeated snapshots and survive 
     assert.equal(saved.missions.active.find(x=>x.id===m.id).progress.samples,changes+1);
   }
 });
+
+test('Automatic requests survive a reload and a waiting Gym challenge without manual requests',()=>{
+  let s=player();
+  Object.assign(s.journey,{phase:'visit',count:2,unlocks:{idle:true,fossil:true}});
+  delete s.journey.contactRosterChecked;
+  assert(J.currentMatch(s));
+  for(let n=0;n<151;n++)J.tick(s,2,()=>.999);
+  assert.deepEqual(s.journey.requests,{});
+  s=JSON.parse(JSON.stringify(s));
+  for(let n=0;n<88;n++)J.tick(s,2,()=>0);
+  assert.equal(s.journey.serial,0);
+  J.tick(s,2,()=>0);
+  const q=s.journey.requests.leader_0;
+  assert(q);
+  assert.deepEqual(s.missionLog.latestRequest,{id:q.id,sender:'Brock'});
+  assert.equal(L.previews(s,'leader_0').some(r=>r.id===q.id),true);
+  assert(J.currentMatch(s));
+  assert(J.resolve(s,'leader_0',q.id,true));
+  for(let n=0;n<150;n++)J.tick(s,2,()=>0);
+  assert(s.journey.requests.leader_1);
+});
+test('Normal gameplay time advances requests, delivery waits for map and respects capacity after the League',()=>{
+  const s=player(),j=s.journey;
+  Object.assign(j,{phase:'done',count:8,masterAward:true,unlocks:{idle:true,fly:true,fossil:true}});
+  s.activeIdleSession={};
+  J.elapseRequests(s,2);assert.equal(j.sideClock,0);delete s.activeIdleSession;
+  for(let n=0;n<250;n++)J.elapseRequests(s,2);
+  assert.equal(j.serial,0);
+  J.tick(s,0,()=>.999);
+  assert.equal(j.serial,1);
+  for(const minutes of [14,22]){
+    const before=j.serial;
+    for(let n=0;n<minutes*30-1;n++)J.tick(s,2,()=>.999);
+    assert.equal(j.serial,before);
+    J.tick(s,2,()=>.999);
+    assert.equal(j.serial,before+1);
+  }
+  for(let n=0;n<900;n++)J.tick(s,2,()=>0);
+  assert.equal(Object.keys(j.requests).length,3);
+  assert.equal(j.serial,3);
+});
+test('Every contact trainer is represented, including the Fisherman alongside rod research',()=>{
+  const regular=Object.keys(P.roles).filter(role=>!P.trainers[role]?.visitor);
+  assert.deepEqual(J.sideRoles.slice().sort(),[...regular,...K.gyms.map((_,i)=>'leader_'+i)].sort());
+  const s=player(),j=s.journey;
+  s.contacts.fisherman='Fisherman Robby';s.bag.old_rod=1;
+  Object.assign(j,{phase:'road',count:2,sideClock:480,rollClock:480,unlocks:{idle:true}});
+  J.tick(s,1,()=>.999);
+  assert(j.requests.fisherman);
+  const rows=L.previews(s,'fisherman');
+  assert(rows.some(r=>r.id===j.requests.fisherman.id));
+  assert(rows.some(r=>r.id==='good_rod'));
+});
+
+test('The shelved Fly prototype never issues an invitation and preserves old mail privately',()=>{
+  for(const devMode of [false,true]){
+    const s=player(),j=s.journey;
+    s.devMode=devMode;
+    Object.assign(j,{count:7,phase:'road',unlocks:{idle:true,fossil:true}});
+    J.tick(s,2,()=>.999);
+    assert(!K.unlocks[6].enabled);
+    assert(!j.unlocks.fly);
+    assert(!s.pokenavInbox.some(m=>m.id==='oak_fly'));
+    const prior={id:'oak_fly',read:false};
+    s.pokenavInbox.push(prior,{id:'keep_me'});
+    j.unlocks.fly=true;
+    J.migrate(s);J.migrate(s);
+    assert.equal(j.savedFlightInvite,prior);
+    assert(!s.pokenavInbox.includes(prior));
+    assert(s.pokenavInbox.some(m=>m.id==='keep_me'));
+    assert.equal(j.count,7);
+  }
+});
+
+test('Relicanth study counts distinct species, then successful fishing, with manual stage claims',()=>{
+  const s=player();
+  assert(!M.canMeetRelicanth(s));assert(!M.checkRelic(s));
+  s.fieldJobHistory={fossil_maniac:[{id:'fossil_maniac_16'}]};
+  assert(M.checkRelic(s));assert(!M.checkRelic(s));
+  const caught=id=>M.recordEvent(s,'catch',{speciesId:id,types:Data.SPECIES_BY_ID[id].types});
+  for(const id of [74,7,7,7,54,60,72])caught(id);
+  assert(!L.claim(s,M.relicStudy,0));caught(79);
+  assert(L.claim(s,M.relicStudy,0));
+  for(const id of [74,95,111])caught(id);
+  assert(L.claim(s,M.relicStudy,1));assert(!M.canMeetRelicanth(s));
+  for(let i=0;i<5;i++)M.recordEvent(s,'land_fish',{speciesId:129});
+  assert(L.claim(s,M.relicStudy,2));assert(M.canMeetRelicanth(s));assert(s.relicanthSurvey);
+  assert(!L.claim(s,M.relicStudy,2));assert(!M.checkRelic(s));
+});
+test('Maniac only returns at random after all five fossil restorations',()=>{
+  const s=player(),f=Data.FOSSILS[0];
+  s.fieldJobHistory={fossil_maniac:[{id:'fossil_maniac_4'}]};s.bag[f.id]=1;
+  assert(F.researchFossils(s).includes(f));assert(!F.fossilVisitor(s));
+  s.fieldJobHistory.fossil_maniac.push({id:'fossil_maniac_20'});
+  assert(!F.fossilVisitor(s));
+  for(const it of Data.FOSSILS)s.pokedex[it.revivesTo]={caught:true};
+  assert(F.fossilVisitor(s));assert(!F.researchFossils(s).length);
+});
+
+require('../js/ui/adventure');
+test('Journal keeps personal bests, saves only opted-in route shapes, and remembers each partner',()=>{
+  const s=player(),A=PokeEco.Adventure;
+  assert(A.fish(s,129,{actualHeightM:1},false));
+  assert(!A.fish(s,129,{actualHeightM:.5},true));
+  assert.equal(s.adventure.records[129].height,1);
+  const walk={elapsed:1800000,meters:1800};
+  A.hike(s,walk,{manualEncounters:[]});
+  assert(!s.adventure.recent[0].points);
+  walk.points=[{lat:25,lon:179.999},{lat:25,lon:-179.999,gap:true}];
+  for(let i=0;i<15;i++)A.hike(s,walk,{manualEncounters:[]});
+  assert.equal(s.adventure.recent.filter(r=>r.points).length,12);
+  assert.deepEqual(s.adventure.recent[0].points,[[0,0,0],[202,0,1]]);
+  assert(!JSON.stringify(s.adventure).includes('"lat"'));
+  A.garden(s,120,s.party[0]);A.garden(s,120,s.party[0]);
+  assert.equal(s.baseGarden.minutes,240);
+  assert.equal(s.party[0].playground.garden.length,2);
+  assert.match(s.adventure.recent[0].note,/Pretty flowers/);
+});
+test('Beating a trainer makes a repeat less likely without changing population density',()=>{
+  const pick=PokeEco.FieldRules.chooseTrainer, pool={hiker:.2,swimmer:.2};
+  assert.equal(pick(pool,.1),'hiker');
+  assert.equal(pick(pool,.1,'hiker'),'swimmer');
+  assert.equal(pick(pool,.41,'hiker'),null);
+  assert.equal(pick({swimmer:.2},.1,'swimmer'),'swimmer');
+  assert.deepEqual(pool,{hiker:.2,swimmer:.2});
+});
+
+test('Moving Letters waits for Koga, banks fragments, requires both translations and unlocks roaming',()=>{
+  const s=player(),id=M.symbolStudy;
+  Object.assign(s.journey,{count:5,seconds:179});
+  assert(!M.checkSymbols(s));s.journey.seconds++;assert(M.checkSymbols(s));
+  assert(!M.checkSymbols(s));
+  const inst=M.fieldStudy(s),site={id:'rock',kind:'smash_rock'};
+  assert(!M.readInscription(s,inst,'DIG'));
+  assert(!M.markSite(inst,{id:'bush',kind:'cut_bush'},{}));
+  assert(M.markSite(inst,site,{},()=>1));
+  assert(M.inspectSite(s,site,true));
+  assert(!M.inspectSite(s,site,true));
+  assert(!M.readInscription(s,inst,'door'));
+  assert(M.readInscription(s,inst,'Dig!'));
+  assert(L.claim(s,id,0));assert.equal(inst.progress.fragments,1);
+  const a={id:'a',kind:'dig_patch'},b={id:'b',kind:'smash_rock'};
+  assert(!M.markSite(inst,a,{},()=>.8));
+  assert(!M.markSite(inst,a,{},()=>0));
+  assert(M.markSite(inst,b,{},()=>1));
+  assert(M.inspectSite(s,b,true));
+  assert(!M.markSite(inst,site,{},()=>0));
+  for(let i=0;i<4;i++){
+    const next={id:'piece'+i,kind:'dig_patch'};
+    assert(M.markSite(inst,next,{osmTags:['ruins']},()=>.8));
+    assert(M.inspectSite(s,next,true));
+  }
+  assert(!M.fieldStudy(s));assert(L.claim(s,id,1));
+  assert(!M.readInscription(s,inst,'STONE'));
+  assert(M.readInscription(s,inst,'The first word woke the world.'));
+  assert(L.claim(s,id,2));assert(!M.symbolRoll(s,{},()=>0));
+  assert(M.readInscription(s,inst,'echo'));assert(L.claim(s,id,3));
+  assert(!L.claim(s,id,3));assert(M.symbolRoll(s,{},()=>1));
+});
+test('Older four-step Moving Letters saves finish their original puzzles',()=>{
+  const s=player(),id=M.symbolStudy;
+  s.journey.count=5;s.journey.seconds=179;
+  assert(!M.checkSymbols(s));assert(!M.symbolRoll(s,{},()=>0));
+  s.journey.seconds++;
+  s.missions.active.push({id,stage:0,storyVersion:2,progress:{eyes:0,still:0,word:0,echo:0}});
+  assert(!M.fieldStudy(s));assert(!M.checkSymbols(s));
+  M.recordEvent(s,'decode_letters',{word:'LOOK'});
+  for(const speciesId of [1,1,4,7,16,19,20,21])M.recordEvent(s,'catch',{speciesId,gentle:true});
+  assert(!L.claim(s,id,0));M.recordEvent(s,'catch',{speciesId:22});
+  assert(L.claim(s,id,0));
+  M.recordEvent(s,'catch',{gentle:false,amount:4});assert(!L.claim(s,id,1));
+  M.recordEvent(s,'catch',{gentle:true,amount:6});assert(L.claim(s,id,1));
+  M.recordEvent(s,'decode_letters',{word:'LOOP'});assert(!L.claim(s,id,2));
+  M.recordEvent(s,'decode_letters',{word:'STONE'});assert(L.claim(s,id,2));
+  assert(!M.symbolRoll(s,{},()=>0));
+  M.recordEvent(s,'decode_letters',{word:'ECHO'});assert(L.claim(s,id,3));
+  assert(!M.symbolRoll(s,{onWater:true}));assert(M.symbolRoll(s,{},()=>1));
+  delete s.symbolLead;assert(!M.symbolRoll(s,{time:'day'},()=>.004));
+  assert(M.symbolRoll(s,{time:'night'},()=>.004));assert(!M.checkSymbols(s));
+});
+test('Base visitors respect a single stay, wait across claims and remain wild-capable species',()=>{
+  const A=PokeEco.Adventure,s=player(),pet=s.party[0];
+  assert.equal(A.company(s,0,5).visitors.length,0);
+  A.garden(s,479,pet);A.garden(s,120,pet);assert(!s.baseVisitor);
+  A.garden(s,480,pet);assert(s.baseVisitor);
+  const first=s.baseVisitor;A.garden(s,960,pet);
+  assert.equal(s.baseVisitor,first);
+  for(const id of [133,280,302,303,358,359,246,371,374]){
+    const e=E.createSpecialEncounter(id,{badges:6,partyLevel:32,biome:'park'});
+    assert.equal(e.speciesId,id);assert(!e.species.evolutionOnly&&!PokeEco.FieldRules.blockedInWild(id));
+  }
+  for(let i=0;i<5;i++)s.party.push(E.createStarterPokemon(7,{}));
+  assert.equal(A.company(s,900,7).team.length,6);
+  assert.equal(A.company(s,900,7).visitors.length,3);
+});
+
+test('Old inscriptions retain claimed stages and a pending reward',()=>{
+  const s=player(),id=M.symbolStudy;
+  s.missions.active.push({id,stage:2,progress:{eyes:5,still:4,word:1}});
+  assert(L.claim(s,id,3));assert(s.symbolLead);
+});
+test('Place initials are fixed for encounters, party and Pokédex, including accents and articles',()=>{
+  for(const [areaName,form] of [['The Abbey','A'],['La Ñusta','N'],['Los Árboles','A'],['El Bosque','B'],['Las Huellas','H'],['L’Église','E'],['Theodore Park','T']]){
+    const enc=E.createSpecialEncounter(201,{areaName,badges:5,biome:'park'});
+    assert.equal(enc.form,form);assert.equal(enc.species.form,form);
+    assert.equal(Combat.createBattleUnit(Combat.createWildBattleMon(enc),false).species.form,form);
+    const s=player();
+    PokeEco.Storage.recordDex(s,201,{form,caught:true});assert.equal(s.pokedex[201].lastLetter,form);
+    assert.equal(Data.getGen5AnimatedUrl(201,true,true,form),'assets/unown/'+form.toLowerCase()+'-back-shiny.png');
+  }
+  assert.equal(E.unownLetter({areaName:'Unnamed Area',locality:'La Paz'}),'P');
+  assert(!Data.SPECIES_BY_ID[201].form);
+});
+test('Heritage encounters are local and the mapped footprint changes the pool',()=>{
+  const site={type:'way',tags:{historic:'archaeological_site',name:'El Portal'},nodes:[1,2,3,4,1]};
+  const classify=(scale,lat)=>PokeEco.WorldApi.classifyOsmElements([site,...[[0,0],[0,1],[1,1],[1,0]].map(([x,y],i)=>({type:'node',id:i+1,lat:x*scale,lon:y*scale}))],lat,.0001);
+  const small=classify(.0004,.0002),large=classify(.002,.0002),far=classify(.002,.005);
+  assert.equal(large.areaName,'El Portal');assert(large.osmTags.includes('large_ruins'));
+  assert(!small.osmTags.includes('large_ruins')&&small.osmTags.includes('ruins'));
+  assert(!far.osmTags.includes('ruins'));
+  const chance=(osmTags,onWater=false)=>E.computeSpawnTable({osmTags,onWater,time:'night',biome:'urban',weather:'clear',tempC:21,badges:5},new Date(2026,4,12)).rows.find(r=>r.species.id===201)?.percent||0;
+  assert.equal(chance(far.osmTags),0);assert.equal(chance(large.osmTags,true),0);
+  assert(chance(['museum'])>0);assert(chance(large.osmTags)>chance(small.osmTags));
+});
+
+test('Fishing Studio has 150 placements and measures a strict record per species',()=>{
+  require('../js/data/fishingPoses');
+  const s=player(),A=PokeEco.Adventure;
+  assert.equal(Object.keys(PokeEco.FishingPoses).length,50);
+  for(const sizes of Object.values(PokeEco.FishingPoses)){
+    for(const size of ['small','typical','large']){
+      assert.equal(sizes[size].length,4);assert(sizes[size].every(Number.isFinite));assert(sizes[size][3]>0);
+    }
+  }
+  assert(PokeEco.FishingPoses[130].large[0]<0);
+  for(const [code,expected] of [['TINY ★','small'],['XXS','small'],['XS','small'],['M','typical'],['XL','large'],['XXL','large'],['HUGE ★','large']]){
+    assert.equal(A.fishingSize(129,.9,code),expected);
+  }
+  assert.equal(A.fishingSize(129,.8),'small');
+  assert(A.fish(s,129,{actualHeightM:.95},false));
+  assert(!A.fish(s,129,{actualHeightM:.95},true));
+  assert(!A.fish(s,129,{actualHeightM:.79},false));
+  assert(A.fish(s,90,{actualHeightM:.26},false));
+  assert(A.fish(s,129,{actualHeightM:1.06},true));
+  assert.equal(s.adventure.records[129].height,1.06);
+  assert.equal(s.adventure.records[90].height,.26);
+  assert.equal(s.adventure.recent[0].size,'large');
+  assert.equal(s.adventure.recent.length,5);
+});
+
+test('Fishing keepsakes save original conditions, with no coordinates or references to live weather',()=>{
+  const s=player(),A=PokeEco.Adventure;
+  const env={localName:'Lago Azul',areaName:'Another spot',locality:'San Martín',catchCountry:'Argentina',
+    time:'dusk',weather:'rain',thunderstorm:true,lat:18.12345,lon:-45.321,conditionPreview:{region:'highWater'}};
+  A.fish(s,129,{actualHeightM:.95},false,env);
+  Object.assign(env,{localName:'New place',weather:'clear',thunderstorm:false,time:'day',conditionPreview:null});
+  A.fish(s,129,{actualHeightM:.9},false,env);
+  const {records,recent}=JSON.parse(JSON.stringify(s.adventure));
+  assert.deepEqual(records[129].scene,{place:'Lago Azul, San Martín',time:'dusk',weather:'storm',highWater:true});
+  assert.deepEqual(recent[1].scene,records[129].scene);
+  assert.deepEqual(recent[0].scene,{place:'New place, San Martín',time:'day',weather:'clear'});
+});
+test('Fishing photo location skips unnamed areas, duplicate place names and GPS placeholders',()=>{
+  const s=player(),A=PokeEco.Adventure;
+  function spot(env){
+    A.fish(s,129,{actualHeightM:1},false,env);
+    return s.adventure.recent[0].scene?.place;
+  }
+  assert.equal(spot({areaName:'Unnamed Area',locality:'Valencia',catchRegion:'Valencia',catchCountry:'Spain'}),'Valencia, Spain');
+  assert.equal(spot({areaName:'Open Lake / Freshwater',waterName:'Lago Verde'}),'Lago Verde');
+  assert.equal(spot({areaName:'Offline Fallback (OSM unreachable)',locality:'-32.9395, -60.6710'}),undefined);
+  assert.equal(spot({areaName:'Manual Test Park'}),undefined);
+  assert.equal(spot(),undefined);
+});

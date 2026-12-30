@@ -88,7 +88,7 @@
     if(o.field<(o.nextStory||0))return;
     if(leader && (!bond || (match.intro && o.leaderAt<=s.bondIntro.at)))return leader;
     if(bond)return 'caretaker';
-    if(s.journey?.unlocks?.fossil&&(!s.contacts?.fossil_maniac||s.fossilVisits?.length))return 'fossil_maniac';
+    if(s.journey?.unlocks?.fossil&&!s.contacts?.fossil_maniac)return 'fossil_maniac';
     if(s.journey?.chef&&!s.contacts?.chef)return 'chef';
   }
   function healed(s,name){

@@ -31,6 +31,7 @@
       record(s,m.title,m.body,[],m.sender,m.id);
     }else if(m.starts||m.assignment===research.forecastStudy){
       log.latest=m.title;
+      log.latestRequest=m.starts?.startsWith('favor_')?{id:m.starts,sender:m.sender}:null;
       log.serial++;
     }
     if(legacy&&!m.read)log.migrated=true;
@@ -155,7 +156,7 @@
       record(s,'A Change in the Air','Thanks for keeping an eye on the sky! The changes you noticed match the sightings. The Pokémon appears to be Castform! I’ve never seen one myself, but they’re starting to turn up in the wild. Keep an eye out for the next ten minutes. You have a better chance of spotting one nearby.',[],'Professor Oak',id);
       return true;
     }
-    if([research.sleepStudy,research.stripeStudy,research.paintStudy].includes(id)){
+    if([research.sleepStudy,research.stripeStudy,research.paintStudy,research.relicStudy,research.symbolStudy].includes(id)){
       const m=s.missions.active.find(m=>m.id===id);
       const stage=m&&research.stageOf(m);
       if(!stage?.done||token!==stage.index)return false;
@@ -164,7 +165,7 @@
         record(s,research.getDefinition(id).title+' · Step '+(token+1),stage.step.report,[],'Professor Oak',id+'_stage_'+token);
       }else{
         if(!research.claimMissionReward(s,id))return false;
-        if(id===research.paintStudy)record(s,research.getDefinition(id).title,stage.step.report,[],'Professor Oak',id);
+        if(id===research.symbolStudy||id===research.paintStudy||id===research.relicStudy)record(s,research.getDefinition(id).title,stage.step.report,[],'Professor Oak',id);
         else if(id===research.stripeStudy)record(s,'Hidden in Plain Sight',stage.step.report,[{item:'devon_scope',qty:1}],'Professor Oak',id);
         else record(s,'The Sound of Sleep','Inspect a sleeping Snorlax, then tap the Poké Flute to play it.',[{item:'poke_flute',qty:1}],'Professor Oak','sleep_result');
       }

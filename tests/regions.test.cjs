@@ -284,3 +284,15 @@ test('legacy XP moves once, retaining levels, owned Kecleon, daycare and delayed
     assert.equal(PokeEco.Progression.deliverContacts(saved,Date.now()+30002),false);
   } finally { global.localStorage=old; }
 });
+
+test('Field activity selects a real sheet in the correct palette for every form',()=>{
+  for(const id of Object.keys(PokeEco.PmdAnimsBundle)){
+    for(const shiny of [false,true]){
+      const spec=PmdSprites.resolveAnimSpec(id,['Eat','Idle','Walk'],shiny);
+      const file=PmdSprites.getSheetUrl(id,spec.fileAnimName,shiny);
+      const png=fs.readFileSync(path.join(__dirname,'..',file));
+      assert.equal(png.readUInt32BE(16),spec.w*spec.durations.length,file);
+      assert.equal(png.readUInt32BE(20)%spec.h,0,file);
+    }
+  }
+});

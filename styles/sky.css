@@ -1,0 +1,78 @@
+.cloud-focus #fly-wisp:disabled{opacity:1;filter:none}
+.cloud-marker,.cloud-pin{width:0;height:0;pointer-events:none}
+.cloud-pin>span,.flight-shadow{position:absolute;width:70px;height:24px;background:#15243b54;pointer-events:none;
+  clip-path:polygon(0 34%,8% 34%,8% 17%,21% 17%,21% 0,79% 0,79% 17%,92% 17%,92% 34%,100% 34%,100% 66%,92% 66%,92% 83%,79% 83%,79% 100%,21% 100%,21% 83%,8% 83%,8% 66%,0 66%)}
+.flight-shadow{width:43px;height:28px}
+.rider-shadow{width:72px;height:42px}
+.air-shadows,.air-deck{pointer-events:none;position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+#sky-flight:not([data-stage=air]) :is(.air-shadows,.air-deck){display:none}
+#fly-wisp:disabled{pointer-events:none;opacity:1;filter:none}
+
+#fly-wisp{position:absolute;left:0;top:0;background:none;border:0;box-shadow:none;width:82px;height:52px;transform-origin:50% 100%;overflow:visible;pointer-events:auto;cursor:pointer}
+#fly-wisp i{position:absolute;inset:0;background:linear-gradient(#fff 48%,#def8ff 49% 70%,#9cc7eb 71%);clip-path:polygon(0 58%,12% 58%,12% 36%,29% 36%,29% 16%,41% 16%,41% 6%,57% 6%,57% 16%,67% 16%,67% 38%,84% 38%,84% 51%,94% 51%,94% 64%,100% 64%,100% 75%,88% 75%,88% 84%,10% 84%,10% 75%,0 75%)}
+#sky-flight,.air-black{position:fixed;inset:0;z-index:2100;overflow:hidden;touch-action:none;user-select:none}
+.air-black{background:black;opacity:1;transition:opacity .4s;animation:black-in 1s;z-index:9999}
+@keyframes black-in{from{opacity:0}}
+body.in-flight #tab-play>:not(#sky-backdrop,#map-window,#sky-horizon,#weather-palette-shader,.sky-celestial-canvas,.weather-fx-canvas),body.in-flight #map-window .maplibregl-marker:not(.cloud-marker){visibility:hidden!important}
+#sky-flight button{border:3px solid #193b55;background:#fdfaea;color:#173752;border-radius:12px;font:inherit;font-size:21px;padding:8px 18px;box-shadow:inset 0 -4px #ccd9df,0 3px #172d4e45;cursor:pointer}
+#sky-flight .air-prompt{position:absolute;bottom:10%;left:50%;transform:translateX(-50%);width:min(86%,380px);border:3px solid #16364a;border-radius:17px;padding:16px;background:#fffbed;text-align:center;color:#153954;font-size:23px;box-sizing:border-box}
+#sky-flight .air-prompt p{margin:0 0 14px}
+#sky-flight .air-prompt button{width:45%;margin:0 2%}
+#sky-flight .air-prompt button:first-of-type{color:white;background:#16836d;box-shadow:inset 0 -4px #106156}
+#sky-flight:not([data-stage=ask]) .air-prompt,
+#sky-flight:not([data-stage=air]) :is(.air-controls,.air-flock,.air-glow,.air-dust,.air-stop),
+#sky-flight:not(:is([data-stage=air],[data-stage=visit])) .air-hud,
+#sky-flight:not(:is([data-stage=air],[data-stage=launch],[data-stage=land],[data-stage=visit])) .air-rider,
+#sky-flight[data-stage=visit] .air-rider{display:none}
+#sky-flight:is([data-stage=air],[data-stage=visit]){pointer-events:none}
+.air-hud,.air-flock{position:absolute;inset:0;z-index:4;pointer-events:none}
+.air-flock{z-index:auto}
+.air-hud{z-index:1100}
+.air-hud>*,.air-flock button{pointer-events:auto}
+#sky-flight .air-stop{position:absolute;top:calc(max(18px,env(safe-area-inset-top)) + 70px);left:50%;transform:translateX(-50%);white-space:nowrap;background:#dcfff1;font-size:18px;padding:7px 12px}
+.air-glow,.air-dust{position:absolute;inset:0;pointer-events:none}
+.air-dust{opacity:0}
+.air-dust i{position:absolute;top:0;left:0;transform-origin:left center;background:white;width:2px;height:2px}
+.air-glow{background:#c9ebff16;transition:background-color 2.5s ease}
+[data-level="1"] .air-glow{background:#bedfff2b}
+[data-level="2"] .air-glow{background:#bedaf555}
+.air-rider{position:absolute;z-index:715;left:50%;top:53%;pointer-events:none}
+.air-rider canvas,.air-flock canvas{position:absolute;image-rendering:pixelated;left:50%;top:50%;transform:translate(-50%,-82%);pointer-events:none}
+.air-rider canvas:first-child{width:160px}
+.air-rider canvas:last-child{width:80px;transform:translate(-50%,-100%)}
+@media(prefers-reduced-motion:no-preference){
+ body:not(.eco-still) [data-stage=air] .air-rider{animation:ride-wind 2.9s ease-in-out infinite}
+}
+@keyframes ride-wind{0%,100%{translate:0 -3px}50%{translate:0 4px}}
+[data-stage=launch] .air-rider canvas:first-child{animation:fly-pickup 1.45s linear}
+[data-stage=launch] .air-rider canvas:last-child{animation:fly-trainer 1.45s linear}
+[data-stage=land] .air-rider{transition:top 1s;top:67%}
+@keyframes fly-pickup{0%{left:-62vw;top:-15vh}48%{left:0;top:10vh}80%{left:62vw;top:-10vh}81%{left:-62vw;top:-10vh}100%{left:0;top:0}}
+@keyframes fly-trainer{0%,47%{left:0;top:16vh}48%{left:0;top:10vh}80%{left:62vw;top:-10vh}81%{left:-62vw;top:-10vh}100%{left:0;top:0}}
+#sky-flight .air-flock button{position:absolute;transform:translate(-50%,-50%);width:64px;height:66px;box-shadow:none;background:transparent;border:none}
+.air-flock canvas{width:133px;transform:translate(-50%,-79%);filter:drop-shadow(0 2px 1px #20354a60)}
+.air-clock,.air-controls{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:16px}
+.air-clock{top:max(18px,env(safe-area-inset-top));background:#163855df;border:2px solid #ecfcff;border-radius:17px;color:white;padding:5px 5px 5px 15px;white-space:nowrap;font-size:22px}
+.air-clock strong{font-size:26px;min-width:47px}
+.air-controls{bottom:max(8%,env(safe-area-inset-bottom));gap:24px}
+#sky-flight .air-controls button{border-radius:50%;height:57px;width:57px;padding:0}
+#sky-flight .air-controls button:disabled{opacity:.45}
+.air-stick{width:120px;height:120px;border-radius:50%;border:3px solid #faffff;box-shadow:0 0 0 3px #183851,0 6px 0 #14375154,inset 0 4px 0 #122c4633;background:#20466e88;display:grid;place-items:center;touch-action:none}
+.air-stick i{width:52px;height:52px;border-radius:50%;background:#59caea;border:3px solid #163656;box-shadow:inset 0 -7px #3183bf,inset 0 4px #99efff,0 4px #16365640}
+@media(prefers-reduced-motion:reduce){#sky-flight *{animation:none!important;transition:none!important}}
+
+body.sky-meeting :is(#enc-wild-shadow,.enc-pixel-shadow){visibility:hidden!important}
+body.eco-still #sky-flight *{animation:none!important;transition:none!important}
+@media (max-height:510px){.air-controls{bottom:3%;transform:translateX(-50%) scale(.72);transform-origin:bottom}.air-rider{top:60%}.air-clock{top:5px}}
+
+@media(prefers-reduced-motion:no-preference){
+  body.sky-meeting:not(.eco-still) #enc-wild-center.is-flying:not(.knocked-out,.enc-wild-breakout,.enc-escape-fly,.enc-escape-dash,.enc-escape-stretch,.enc-escape-teleport,.enc-wild-happy){
+    animation:sky-drift 1.8s ease-in-out infinite alternate;
+  }
+}
+@keyframes sky-drift{from{translate:0 -6px}to{translate:0 6px}}
+body.sky-meeting #map-window .cloud-marker{visibility:hidden!important}
+
+body:has(#sky-flight[data-stage=visit]:not([hidden])) #toast-stack{top:calc(max(18px,env(safe-area-inset-top)) + 75px)!important}
+.air-flock .air-thunderhead{pointer-events:none;position:absolute;width:192px;height:84px;filter:none;image-rendering:pixelated}
+body.in-flight #map-window .maplibregl-control-container{visibility:hidden}

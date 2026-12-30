@@ -41,7 +41,7 @@
   };
   // Optional project-supplied sounds. Empty slots never make a network request.
   for (const [key,path] of Object.entries(PokeEco.localEffects || {})) {
-    if (path && Object.hasOwn(OFFICIAL_SFX_URLS,key)) OFFICIAL_SFX_URLS[key] = path;
+    if (path && (Object.hasOwn(OFFICIAL_SFX_URLS,key)||path.startsWith('assets/audio/effects/'))) OFFICIAL_SFX_URLS[key] = path;
   }
   const cryBufferCache = new Map();
   const cryFetchInFlight = new Map();

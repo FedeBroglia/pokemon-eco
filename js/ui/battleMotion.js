@@ -93,6 +93,7 @@
     const target=document.getElementById(player?'enc-wild-center':'enc-partner-observer');
     const still=P.shortMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;
     const dx=player?1:-1;
+    P.moveEffects.play(player,fx);
     const physical=fx.category==='physical';
     if(!still) source.animate([
       {translate:'0 0'},{translate:(-5*dx)+'px '+(4*dx)+'px',offset:.23},
@@ -113,5 +114,29 @@
       {translate:(kick*dx)+'px '+(-kick*dx/2)+'px',filter:fx.miss?'none':'brightness(2)'},
       {translate:'0 0',filter:'none'}],{delay:100,duration:195});
   }
-  P.battleMotion={attack,traits,spriteScale,update, clear(){for(const img of sessions.keys())stop(img);}};
+  function snapshot(unit){
+    return {unit,mon:unit.mon,hp:unit.mon.hp,status:unit.mon.status,screen:unit.screen||0,stages:{...unit.stages},confused:!!unit.confusion};
+  }
+  function feedback(mark,player,absorbed=false){
+    const {unit,mon}=mark;
+    if(unit.mon!==mon||!mon.hp)return;
+    if(mon.status!==mark.status&&['PAR','PSN','BRN','FRZ','SLP'].includes(mon.status))
+      P.SoundFx?.playEffect(mon.status.toLowerCase(),.32);
+    const holder=document.getElementById(player?'enc-partner-observer':'enc-wild-center');
+    if(!holder)return;
+    const effects=new Set();
+    if(mon.hp>mark.hp)effects.add('heal');
+    if(unit.screen>mark.screen)effects.add('shield');
+    if(unit.confusion&&!mark.confused)effects.add('confusion');
+    for(const [key,n] of Object.entries(unit.stages)){
+      const delta=n-(mark.stages[key]||0);
+      if(delta)effects.add(delta>0?'up':'down');
+    }
+    let i=0;
+    for(const name of effects){
+      P.SoundFx?.playEffect(name==='heal'?'heal_move':name,.28);
+      if(!absorbed||name!=='heal')P.moveEffects.respond(player,name,80+i++*145);
+    }
+  }
+  P.battleMotion={snapshot,feedback,attack,traits,spriteScale,update, clear(){P.moveEffects.clear();for(const img of sessions.keys())stop(img);}};
 })(window.PokeEco);

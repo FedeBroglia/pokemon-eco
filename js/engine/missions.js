@@ -119,8 +119,16 @@
   }
 
   function stageOf(inst) {
-    const def = REGISTRY[inst?.id];
+    const def = definitionFor(inst);
     if (!def?.sequential) return null;
+    // Honor completed fieldwork and the old single inscription, including pending claims.
+    if(inst.id===symbolStudy&&inst.progress.echo===undefined&&def===legacySymbols){
+      const p=inst.progress;
+      if(p.eyes>=5)p.eyes=8;
+      if(p.still>=4)p.still=6;
+      p.echo=p.word?1:0;
+      if(p.echo)inst.stage=3;
+    }
     // Keep completed stages (including unclaimed steps) across the longer study.
     if (inst.id === sleepStudy && !inst.storyVersion) {
       const original = {research:1,night:3,sleep:2};
@@ -147,13 +155,14 @@
     const inst = ensureMissionState(state).active.find(m=>m.id===id);
     const current = stageOf(inst);
     if (!current?.done || current.index !== index || current.last) return false;
+    if(id===symbolStudy){delete inst.draft;delete inst.attempts}
     inst.stage++;
     return true;
   }
 
   function isMissionComplete(inst) {
     if (!inst) return false;
-    const def = REGISTRY[inst.id];
+    const def = definitionFor(inst);
     if (!def || !Array.isArray(def.steps) || !def.steps.length) return false;
     stageOf(inst);
     return def.steps.every(function (st) {
@@ -173,9 +182,10 @@
     const newlyCompleted = [];
 
     ms.active.forEach(function (inst) {
+      if(inst.id===symbolStudy&&inst.stage===0&&inst.progress?.trace!==undefined&&!inst.traced)return;
       if(inst.id===climateSurvey)return; // Only sampleWeather can verify a change.
-      if(state.opening&&![sleepStudy,forecastStudy,climateSurvey,stripeStudy,paintStudy].includes(inst.id))return;
-      const def = REGISTRY[inst.id];
+      if(state.opening&&![sleepStudy,forecastStudy,climateSurvey,stripeStudy,paintStudy,relicStudy,symbolStudy].includes(inst.id))return;
+      const def = definitionFor(inst);
       if (global.PokeEco.Progression?.waiting?.(state,inst.id)||!def || !Array.isArray(def.steps)) return;
       const wasComplete = isMissionComplete(inst);
       if (!inst.progress) inst.progress = {};
@@ -222,6 +232,8 @@
       state.forecastRollDay=PokeEco.Storage.getTodayKey();
     }
 
+    if(missionId===relicStudy)state.relicanthSurvey=true;
+    if(missionId===symbolStudy)state.symbolLead=true;
     if(missionId===climateSurvey)state.castformUntil=Date.now()+600000;
     ms.active.splice(idx, 1);
     PokeEco.FieldJobs?.balance(state);
@@ -247,8 +259,8 @@
   function getOverview(state) {
     const ms = ensureMissionState(state);
     return {
-      active: ms.active.filter(inst=>!state.opening||[sleepStudy,forecastStudy,climateSurvey,stripeStudy,paintStudy].includes(inst.id)).map(function (inst) {
-        const def = REGISTRY[inst.id] || null;
+      active: ms.active.filter(inst=>!state.opening||[sleepStudy,forecastStudy,climateSurvey,stripeStudy,paintStudy,relicStudy,symbolStudy].includes(inst.id)).map(function (inst) {
+        const def = definitionFor(inst) || null;
         return {
           inst: inst,
           def: def,
@@ -279,6 +291,128 @@
     ],
     reward:{items:{poke_flute:1}}
   });
+  const symbolStudy='moving_letters';
+  const legacySymbols={
+    id:symbolStudy,title:'The Moving Letters',giver:'Professor Oak',sequential:true,
+    summary:'Decipher the writing that keeps moving in the ruins.',
+    steps:[
+      {id:'eyes',eventType:'catch',target:8,distinct:true,label:'Catch 8 different species',
+       story:'The curator found eight marks on a sealed door in the ruins. Each has a tiny circle in its center. I’d like to compare them with the eyes of eight different Pokémon. Your PokéNav will take a close-up with each catch.',
+       report:'When I put your pictures beside the rubbing, all eight circles turned to face them. Those marks can see us!'},
+      {id:'still',eventType:'catch',filter:{gentle:true},target:6,label:'Catch 6 Pokémon without battling',
+       story:'The marks vanish at the first sound of a battle. Let’s see what happens if we stay quiet. I’ll leave a recorder by the door while you practice catching Pokémon without battling.',
+       report:'I heard a click each time you made a quiet catch. On the sixth click the door opened. There’s a pool inside, and writing beneath the surface…'},
+      {id:'word',eventType:'decode_letters',filter:{word:'STONE'},target:1,label:'Read the reflection in the pool',
+       story:'Five letters drifted across the water. The last one in the reflection was the first one carved on the wall. Can you read the original word?',
+       report:'STONE! A slab slid aside. There’s a map underneath it, with four place names carved around the edge.'},
+      {id:'echo',eventType:'decode_letters',filter:{word:'ECHO'},target:1,label:'Unlock the map’s four seals',
+       story:'A note says, “Each place gives its first letter. Leave the little words at the door.” Tap the four matching symbols in map order.',
+       report:'ECHO… Did you hear it answer? The letters are Pokémon called Unown! Their shapes echo the names of the places where they appear. Your PokéNav has picked up a signal nearby. Look on dry land, especially at night.'}
+    ]
+  };
+  const inscriptionWords=['THE','FIRST','WORD','WOKE','THE','WORLD'];
+  registerMission({
+    id:symbolStudy,title:'The Moving Letters',giver:'Professor Oak',sequential:true,
+    summary:'Help the museum curator piece together an inscription that won’t stay still.',
+    steps:[
+      {id:'trace',eventType:'decode_letters',filter:{word:'DIG'},target:1,label:'Copy the marks at a rock or dig site and translate them',
+       story:'Look for a ring of dark marks around a cracked rock or a patch of soft earth. Tap the site to copy them. The curator’s alphabet will help you read them.',
+       report:'DIG! I wonder what’s buried under those marks. Try Dig on soft earth or Rock Smash on a cracked rock. I’ll ask the curator to clear her workbench.'},
+      {id:'fragments',eventType:'inscribed_fragment',target:6,label:'Recover six inscribed fragments',
+       story:'Each marked site holds part of the same stone tablet. Look for the marks on ordinary ground, especially near museums and ruins. Use Dig or Rock Smash. If your team hasn’t learned the move, borrow the curator’s trowel to uncover just the fragment.',
+       report:'All six pieces fit together! The letters have stopped moving. Can you read what they say?'},
+      {id:'tablet',eventType:'decode_letters',filter:{word:inscriptionWords.join('')},target:1,label:'Translate the six words on the tablet',
+       story:'Some letters cross the cracks. Fit the pieces together and read each line from left to right. The same symbol always stands for the same letter.',
+       report:'“The first word woke the world.” There’s another line on the back! “When the first voice fell silent, the mountains gave its word back.” And here’s a map with four names…'},
+      {id:'echo',eventType:'decode_letters',filter:{word:'ECHO'},target:1,label:'Unlock the four seals in map order',
+       story:'The curator found a note beside the map. “Each place gives its first letter. Leave the little words at the door.” Tap the four matching symbols in order.',
+       report:'ECHO! One of the letters just slipped off the tablet! These are Pokémon called Unown. Their shapes echo the names of the places they visit. Your PokéNav has picked up a signal nearby. Try looking on dry land.'}
+    ]
+  });
+  // Keep the original four steps for saves already working on the reflection puzzle.
+  function definitionFor(inst){
+    if(inst?.id===symbolStudy && inst.progress?.trace===undefined)return legacySymbols;
+    return REGISTRY[inst?.id];
+  }
+  function fieldStudy(s){
+    const inst=s.missions?.active?.find(m=>m.id===symbolStudy);
+    return inst?.progress?.trace!==undefined && inst.stage<2 && inst.progress.fragments<6 &&
+      !PokeEco.Progression?.waiting?.(s,symbolStudy) ? inst : null;
+  }
+  function siteKey(a){return a.staticId||a.id}
+  function markSite(inst,asset,env,roll=Math.random){
+    const k=siteKey(asset);
+    if(!inst||!k||asset.used||asset.linkedEncounter||!['smash_rock','dig_patch'].includes(asset.kind))return false;
+    const sites=inst.sites??={};
+    if(!Object.hasOwn(sites,k)){
+      const heritage=env.osmTags?.some(t=>['ruins','large_ruins','museum'].includes(t));
+      const marked=!inst.assignedFirst||inst.lastMiss||roll()<(heritage?.85:.6);
+      sites[k]=marked;inst.assignedFirst=true;inst.lastMiss=!marked;
+      const keys=Object.keys(sites);
+      if(keys.length>192)delete sites[keys[0]];
+    }
+    return sites[k]===true;
+  }
+  function inspectSite(s,asset,collect=false){
+    const inst=fieldStudy(s),k=siteKey(asset);
+    if(!inst||!k||inst.sites?.[k]!==true)return false;
+    inst.traced=true;
+    if(collect){
+      inst.sites[k]='spent';
+      // A direct field action can precede translation. Bank the fragment now.
+      if(inst.stage===0)inst.progress.fragments++;
+      else recordEvent(s,'inscribed_fragment',{site:k});
+    }
+    return true;
+  }
+  function readInscription(s,inst,text){
+    if(!s.missions?.active?.includes(inst)||inst.id!==symbolStudy)return false;
+    const stage=stageOf(inst);
+    if(stage.done||stage.step.eventType!=='decode_letters'||(stage.step.id==='trace'&&!inst.traced))return false;
+    const word=String(text).toUpperCase().replace(/[^A-Z]/g,'');
+    if(!word||/[0-9]/.test(text))return false;
+    recordEvent(s,'decode_letters',{word});
+    return stageOf(inst).done;
+  }
+  function checkSymbols(s){
+    const j=s.journey;
+    if(!s.started||!(j?.count>=5)||(j.count===5&&!(j.seconds>=180))||
+       s.missions?.active?.some(m=>m.id===symbolStudy)||!startMission(s,symbolStudy))return false;
+    const inst=s.missions.active.find(m=>m.id===symbolStudy);
+    inst.intro='Hello, '+(s.trainerName||'Trainer')+'! '+(s.sawInscriptions?'Remember those marks you saw around the rocks?':'Have you noticed any strange marks on the ground lately?')+' A museum curator sent me a rubbing from an old chamber yesterday. This morning, the marks had moved to the edge of the paper! If you see any that stay put as you get closer, tap them. I’d love to see what your PokéNav picks up.';
+    PokeEco.Progression.addMessage(s,'oak_symbols','Professor Oak',REGISTRY[symbolStudy].title,inst.intro,{contact:'oak',missionId:symbolStudy});
+    announceResearch(s,symbolStudy);return true;
+  }
+  function symbolRoll(s,env,roll=Math.random){
+    if(!s.missions?.completed?.includes(symbolStudy)||env.onWater||['freshwater','saltwater'].includes(env.biome))return false;
+    return !!s.symbolLead||roll()<(env.time==='night'?.005:.0025);
+  }
+  const relicStudy='living_fossil';
+  const canMeetRelicanth=s=>!!(s.pokedex?.[369]?.caught||s.missions?.completed?.includes(relicStudy));
+  registerMission({
+    id:relicStudy,title:'Beneath the Ancient Sea',giver:'Professor Oak',sequential:true,
+    summary:'Trace a scale found on the Claw Fossil to a living Pokémon.',
+    steps:[
+      {id:'scales',eventType:'catch',filter:{types:['Water']},distinct:true,target:5,
+       label:'Catch 5 different Water species',
+       story:'I’d like to compare that old scale with the ones we see today. Could you bring me five different Water Pokémon?',
+       report:'None of these match. This scale has a layer of stone on it. What if its owner lives among the rocks?'},
+      {id:'stone',eventType:'catch',filter:{types:['Rock']},distinct:true,target:3,
+       label:'Catch 3 different Rock species',
+       story:'Let’s compare the markings with the armor of three different Rock Pokémon.',
+       report:'Those ridges protect a Pokémon from pressure. I think we’re looking for a fish that lives deep below the surface!'},
+      {id:'soundings',eventType:'land_fish',target:5,label:'Reel in 5 Pokémon with any rod',
+       story:'Try five successful bites. Your PokéNav will record the pull on the line. Items won’t give us a reading.',
+       report:'It’s Relicanth! I’ve sent a depth guide to your PokéNav. You can approach one in the wild now. For a sure lead, reel in a catch with a Super Rod at the coast.'}
+    ]
+  });
+  function checkRelic(s){
+    if(!s.started||canMeetRelicanth(s)||(!s.relicanthSurvey&&!s.fieldJobHistory?.fossil_maniac?.some(r=>r.id==='fossil_maniac_16'))||
+      s.missions?.active?.some(m=>m.id===relicStudy)||!startMission(s,relicStudy))return false;
+    PokeEco.Progression.addMessage(s,'oak_relic','Professor Oak',REGISTRY[relicStudy].title,
+      'Hello, '+(s.trainerName||'Trainer')+'! Our fossil expert sent me a scale found beside the Claw Fossil. It’s fresh! Could a Pokémon from that ancient sea still be swimming around today? I’ve sent you a field study.',{contact:'oak',missionId:relicStudy});
+    announceResearch(s,relicStudy);return true;
+  }
   const paintStudy='brush_with_color';
   registerMission({
     id:paintStudy,title:'A Brush with Color',giver:'Professor Oak',sequential:true,
@@ -296,8 +430,8 @@
   });
   function paintUnlocked(s){return !!s?.missions?.completed?.includes(paintStudy)}
   function checkPaint(s){
-    const j=s.journey,invite=PokeEco.Kanto?.unlocks?.[6];
-    if(!s.started||!invite?.enabled||!(j?.count>=7)||(j.count===7&&!(j.seconds>=invite.minutes*60))||
+    const j=s.journey,invite=PokeEco.Kanto?.unlocks?.[3]?.research;
+    if(!s.started||!invite?.enabled||!(j?.count>=4)||(j.count===4&&!(j.seconds>=invite.minutes*60))||
       paintUnlocked(s)||s.missions?.active?.some(m=>m.id===paintStudy))return false;
     if(!startMission(s,paintStudy))return false;
     PokeEco.Progression.addMessage(s,'oak_paint_study','Professor Oak',REGISTRY[paintStudy].title,
@@ -461,7 +595,7 @@
   }
 
   PokeEco.Missions = {
-    sleepStudy, stripeStudy,checkStripe,checkSleep, paintStudy,checkPaint,paintUnlocked, climateSurvey, migrateSurvey, sampleWeather, forecastStudy, observeCastform, recordWildCatch, stageOf, advanceStage,
+    symbolStudy, checkSymbols, symbolRoll, inscriptionWords, fieldStudy, markSite, inspectSite, readInscription, relicStudy, checkRelic, canMeetRelicanth, sleepStudy, stripeStudy,checkStripe,checkSleep, paintStudy,checkPaint,paintUnlocked, climateSurvey, migrateSurvey, sampleWeather, forecastStudy, observeCastform, recordWildCatch, stageOf, advanceStage,
     ensureMissionState: ensureMissionState,
     registerMission: registerMission,
     getDefinition: getDefinition,

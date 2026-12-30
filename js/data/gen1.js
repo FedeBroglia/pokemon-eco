@@ -408,6 +408,7 @@
   }
 
   function getGen5AnimatedUrl(id, shiny, back, form) {
+    if(id===201&&/^[A-Z]$/.test(form))return 'assets/unown/'+form.toLowerCase()+(back?'-back':'')+(shiny?'-shiny':'')+'.png';
     const base = 'assets/battle/';
     const dir = (back ? 'back/' : '') + (shiny ? 'shiny/' : '');
     return base + dir + id + (id===351 && form ? '-'+form : '') + '.gif';
@@ -417,7 +418,8 @@
     return getGen5AnimatedUrl(id, shiny, false);
   }
 
-  function getFallbackSpriteUrl(id, shiny) {
+  function getFallbackSpriteUrl(id, shiny, form) {
+    if(id===201&&form)return getGen5AnimatedUrl(id,shiny,false,form);
     return shiny ? 'assets/pokemon/shiny/' + id + '.gif' : 'assets/pokemon/' + id + '.png';
   }
 
@@ -457,7 +459,7 @@
   const ITEMS = {
     poke_ball:     { id: 'poke_ball',     name: 'Poké Ball',     category: 'ball', price: 200,  mult: 1.0, desc: 'Standard capsule (1.0×).' },
     great_ball:    { id: 'great_ball',    name: 'Great Ball',    category: 'ball', price: 600,  mult: 1.5, desc: 'Higher catch rate (1.5×).' },
-    ultra_ball:    { id: 'ultra_ball',    name: 'Ultra Ball',    category: 'ball', price: 1200, mult: 2.0, desc: 'High-performance ball (2.0×).' },
+    ultra_ball:    { id: 'ultra_ball',    name: 'Ultra Ball',    category: 'ball', price: 1400, mult: 2.0, desc: 'High-performance ball (2.0×).' },
     premier_ball:  { id: 'premier_ball',  name: 'Premier Ball',  category: 'ball', price: 200,  mult: 1.0, desc: 'Commemorative white ball (1.0×).' },
     quick_ball:    { id: 'quick_ball',    name: 'Quick Ball',    category: 'ball', price: 1000, mult: 1.0, desc: '5.0× catch rate on the very first throw!' },
     timer_ball:    { id: 'timer_ball',    name: 'Timer Ball',    category: 'ball', price: 1000, mult: 1.0, desc: 'Grows stronger with each throw (up to 4.0×).' },
@@ -502,7 +504,7 @@
     leaf_stone:    { id: 'leaf_stone',    name: 'Leaf Stone',    category: 'stone', stone: 'leaf',    price: 2100, desc: 'Evolves Gloom, Weepinbell, Exeggcute, or Nuzleaf.' },
     moon_stone:    { id: 'moon_stone',    name: 'Moon Stone',    category: 'stone', stone: 'moon',    price: 2400, desc: 'Evolves Nidorina, Nidorino, Clefairy, Jigglypuff or Skitty.' },
     linking_cord:  { id: 'linking_cord',  name: 'Linking Cord',  category: 'trade', price: 2500, desc: 'Evolves certain Pokémon. Some must hold a special item when you use the cord.' },
-    honey_lure:    { id: 'honey_lure',    name: 'Honey Lure',    category: 'lure',     price: 500,  desc: 'Draws extra encounters in your habitat.' },
+    honey_lure:    { id: 'honey_lure',    name: 'Honey Lure',    category: 'lure',     price: 900,  desc: 'Draws extra encounters in your habitat.' },
     fishing_lure:  { id: 'fishing_lure',  name: 'Fishing Hook',  category: 'field',    price: 120,  desc: 'One hook consumed (1× per cast) when fishing at Water Ripples.' },
     repel:         { id: 'repel',         name: 'Repel',         category: 'field',    price: 350,  desc: 'Wild Pokémon give you room for 30 minutes. Tap one to meet it.' },
     potion:        { id: 'potion',        name: 'Potion',        category: 'medicine', price: 200,  healHp: 20,  desc: 'Restores 20 HP to a single Pokémon in battle or Storage.' },
@@ -512,7 +514,7 @@
     antidote: { id: 'antidote', name: 'Antidote', category: 'medicine', price: 100, cureStatus: 'PSN', desc: 'Cures poison in one Pokémon.' },
     awakening: { id: 'awakening', name: 'Awakening', category: 'medicine', price: 150, cureStatus: 'SLP', desc: 'Wakes a sleeping Pokémon.' },
     paralyze_heal: { id: 'paralyze_heal', name: 'Paralyze Heal', category: 'medicine', price: 150, cureStatus: 'PAR', desc: 'Cures paralysis in one Pokémon.' },
-    max_potion: { id: 'max_potion', name: 'Max Potion', category: 'medicine', price: 2200, healFull: true, desc: 'Fully restores the HP of one conscious Pokémon.' },
+    max_potion: { id: 'max_potion', name: 'Max Potion', category: 'medicine', price: 2600, healFull: true, desc: 'Fully restores the HP of one conscious Pokémon.' },
     super_repel: { id: 'super_repel', name: 'Super Repel', category: 'field', price: 600, desc: 'Wild Pokémon give you room for two hours. Tap one to meet it.' },
     fishing_lure_pack: { id: 'fishing_lure_pack', name: 'Hook Pack', category: 'field', price: 500, desc: 'Adds five Fishing Hooks to Field Gear. Use one per cast at ripples.' },
     hyper_potion:  { id: 'hyper_potion',  name: 'Hyper Potion',  category: 'medicine', price: 1200, healHp: 120, desc: 'Restores 120 HP to a single Pokémon in battle or Storage.' },

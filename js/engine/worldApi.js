@@ -388,7 +388,7 @@
     const forecastUrl =
       'https://api.open-meteo.com/v1/forecast?latitude=' + lat.toFixed(4) +
       '&longitude=' + lon.toFixed(4) +
-      '&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m,cloud_cover,rain,snowfall,precipitation' +
+      '&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,rain,snowfall,precipitation' +
       '&hourly=uv_index,snow_depth,soil_moisture_0_to_1cm,rain' +
       '&daily=sunrise,sunset&timezone=auto&forecast_days=1&past_days=3';
 
@@ -445,6 +445,7 @@
           thunderstorm: w.thunderstorm,
           tempC: typeof cur.temperature_2m === 'number' ? Math.round(cur.temperature_2m * 10) / 10 : 20,
           humidity: typeof cur.relative_humidity_2m === 'number' ? Math.round(cur.relative_humidity_2m) : 55,
+          windFromDeg: cur.wind_direction_10m,
           windKmh: typeof cur.wind_speed_10m === 'number' ? Math.round(cur.wind_speed_10m) : 8,
           windGustKmh: typeof cur.wind_gusts_10m === 'number' ? Math.round(cur.wind_gusts_10m) : 12,
           cloudCoverPct: typeof cur.cloud_cover === 'number' ? Math.round(cur.cloud_cover) : 30,
@@ -710,7 +711,35 @@
       return !!b && haversineMeters(lat, lon, Math.max(b.minlat, Math.min(b.maxlat, lat)),
         Math.max(b.minlon, Math.min(b.maxlon, lon))) <= radius;
     }
-    let areaName = null;
+    // Only the immediate site changes the encounter pool, not every landmark
+    // returned by a multi-block map query. Respect holes in mapped complexes.
+    let heritageName='',heritageRank=-1;
+    function heritage(el,ruin) {
+      const b=el.bounds;
+      const rings=inner=>stitchWaysToRings(el.members.filter(m=>m.type==='way'&&
+        (m.role==='inner')===inner&&wayMap[m.ref]).map(m=>wayMap[m.ref].nodes),nodeMap);
+      const path=el.nodes?.map(id=>nodeMap[id]);
+      const polygon=path?.length>=4&&path.every(Boolean)&&el.nodes[0]===el.nodes.at(-1);
+      const outer=polygon?[path]:el.members?rings(false):[];
+      const holes=el.members?rings(true):[];
+      if(hasPoint&&holes.some(r=>pointInRing(lat,lon,r)))return;
+      const inside=insidePark(el);
+      if(!inside && !(outer.length?outer.some(r=>minDistanceToWayMeters(lat,lon,r)<=45):nearEntrance(el,45)))return;
+      const area=r=>{
+        const [a,o]=r[0];
+        return Math.abs(r.reduce((sum,[y,x],i)=>{
+          const [v,u]=r[(i+1)%r.length];
+          return sum+(x-o)*(v-a)-(u-o)*(y-a);
+        },0))*0.5*111320**2*Math.cos(a*Math.PI/180);
+      };
+      const size=outer.length?outer.reduce((n,r)=>n+area(r),0)-holes.reduce((n,r)=>n+area(r),0):
+        b?haversineMeters(b.minlat,b.minlon,b.maxlat,b.minlon)*haversineMeters(b.minlat,b.minlon,b.minlat,b.maxlon):0;
+      osmTags[ruin?'ruins':'museum']=true;
+      if(ruin&&size>=10000)osmTags.large_ruins=true;
+      const rank=(inside?10:0)+(ruin?2:0)+(size>=10000?1:0);
+      if(el.tags.name&&rank>heritageRank){heritageName=el.tags.name;heritageRank=rank}
+    }
+    let areaName = null, localName='';
 
     // Index node coordinates & ways so we can run exact Point-in-Polygon water checks
     const nodeMap = {};
@@ -746,7 +775,9 @@
         if (t[k]) recordRaw(k, t[k]);
       });
 
-      if (!areaName && t.name && (t.leisure === 'park' || t.natural || t.landuse || t.tourism || t.railway)) {
+      if(!localName&&t.name&&(t.leisure==='park'||t.natural||t.landuse||t.tourism||t.railway)&&
+          t.tourism!=='museum'&&insidePark(el))localName=t.name;
+      if (!areaName && t.name && t.tourism!=='museum' && (t.leisure === 'park' || t.natural || t.landuse || t.tourism || t.railway)) {
         areaName = t.name;
       }
 
@@ -904,7 +935,7 @@
       }
       if (parkTag && insidePark(el)) {
         parkDensity = true;
-        if (t.name) parkName = t.name;
+        if (t.name) parkName = localName = t.name;
       }
 
       // --- 15 Biome Classifications ---
@@ -957,9 +988,9 @@
       if ((t.bridge && t.bridge !== 'no') || t.man_made === 'bridge' || t.bridge_structure) osmTags.bridge = true;
       if (t.tourism === 'viewpoint' || t.historic === 'monument') osmTags.viewpoint = true;
       if (t.landuse === 'cemetery' || t.amenity === 'grave_yard') osmTags.cemetery = true;
-      if (t.historic === 'ruins' || t.historic === 'archaeological_site') osmTags.ruins = true;
+      if (t.historic === 'ruins' || t.historic === 'archaeological_site'||t.ruins==='yes') heritage(el,true);
       if (t.amenity === 'place_of_worship' || t.historic === 'castle') osmTags.place_of_worship = true;
-      if (t.tourism === 'museum') osmTags.museum = true;
+      if (t.tourism === 'museum') heritage(el,false);
       if(t.amenity==='place_of_worship'||['temple','church'].includes(t.building))osmTags.worship=true;
       if(['arboretum','botanical_garden'].includes(t.leisure)||['botanical','arboretum'].includes(t['garden:type']))osmTags.botanical=true;
       if (t.tourism === 'zoo') osmTags.zoo = true;
@@ -1090,7 +1121,8 @@
       nestAreas:trails.length ? nestAreas.concat({kind:'trails',trails,rivers}) : nestAreas,
       parkDensity: parkDensity,
       parkName: parkName,
-      areaName: areaName || (parkName ? parkName : 'Unnamed Area'),
+      localName:heritageName||bridgeName||localName,
+      areaName: heritageName || localName || areaName || (parkName ? parkName : 'Unnamed Area'),
       source: sourceLabel || 'OpenStreetMap Live'
     };
   }
@@ -1126,10 +1158,10 @@
   }
 
   function cachedHabitat(lat,lon){
-    const entry=Object.values(loadOsmCache()).find(c=>c.habitatVersion===4&&Date.now()-c.ts<7*86400000&&haversineMeters(lat,lon,c.lat,c.lon)<=65);
+    const entry=Object.values(loadOsmCache()).find(c=>c.habitatVersion===5&&Date.now()-c.ts<7*86400000&&haversineMeters(lat,lon,c.lat,c.lon)<=65);
     if(!entry)return null;
-    const {biome,osmTags,nearWater,areaName}=entry.data;
-    return {biome,osmTags:osmTags||[],nearWater,areaName};
+    const {biome,osmTags,nearWater,areaName,localName}=entry.data;
+    return {biome,osmTags:osmTags||[],nearWater,areaName,localName};
   }
   function fetchOsmBiome(lat,lon){
     const key='osm:'+Math.round(lat*3000)+':'+Math.round(lon*3000);
@@ -1145,7 +1177,7 @@
     const keys = Object.keys(cache);
     for (let i = 0; i < keys.length; i++) {
       const entry = cache[keys[i]];
-      if (entry && entry.habitatVersion === 4 && entry.lat !== undefined && entry.lon !== undefined && now - entry.ts < maxAge) {
+      if (entry && entry.habitatVersion === 5 && entry.lat !== undefined && entry.lon !== undefined && now - entry.ts < maxAge) {
         if (haversineMeters(lat, lon, entry.lat, entry.lon) <= 65) {
           telemetry.osmCacheHits += 1;
           const copy = Object.assign({}, entry.data);
@@ -1202,7 +1234,7 @@
         '[out:json][timeout:10];(' +
         'nwr["tunnel"="yes"](' + b + ');nwr["waterway"](' + bw + ');nwr["water"](' + bw + ');nwr["natural"](' + bw + ');' +
         'nwr["boundary"~"^(national_park|nature_reserve|regional_park|protected_area)$"](' + b + ');nwr["leisure"](' + b + ');nwr["landuse"](' + b + ');nwr["amenity"](' + b + ');' +
-        'nwr["tourism"](' + b + ');nwr["historic"](' + b + ');nwr["power"](' + b + ');' +
+        'nwr["tourism"](' + b + ');nwr["historic"](' + b + ');nwr["ruins"="yes"](' + b + ');nwr["power"](' + b + ');' +
         'nwr["man_made"](' + b + ');nwr["shop"](' + b + ');nwr["railway"](' + b + ');' +
         ');out tags bb;';
 
@@ -1230,7 +1262,7 @@
       .catch(function () { return tryOverpassFallback(); })
       .then(function (pack) {
         const result = classifyOsmElements(pack.elements, lat, lon, pack.source);
-        cache[cellKey] = { ts: Date.now(), lat: lat, lon: lon, data: result, habitatVersion: 4 };
+        cache[cellKey] = { ts: Date.now(), lat: lat, lon: lon, data: result, habitatVersion: 5 };
         saveOsmCache(cache);
         return result;
       })

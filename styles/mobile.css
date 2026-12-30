@@ -734,7 +734,8 @@ select[data-generation] { max-width:100%; min-width:0; min-height:36px; padding:
 
 /* The RSE Pinap and Iapapa trees use the same ripe frame. */
 .berry-plant { position:relative; width:40px; height:62px; }
-.berry-plant .world-asset-img { position:absolute; bottom:0; width:40px; height:80px; object-fit:cover; object-position:0 50%; }
+.berry-plant .world-asset-img { position:absolute; bottom:0; width:50px; height:100px; object-fit:cover; object-position:0 50%; }
+.berry-plant[data-stage=pinap_berry] .world-asset-img{object-fit:contain;object-position:center bottom;width:80px;height:80px;left:-20px}
 .berry-plant[data-stage=flower] .world-asset-img { object-position:40% 50%; }
 .berry-plant img.harvested { transform-origin:50% 90%; animation:berry-pick .48s ease-out forwards; }
 @keyframes berry-pick {
@@ -743,7 +744,7 @@ select[data-generation] { max-width:100%; min-width:0; min-height:36px; padding:
   56% { transform:rotate(-6deg); opacity:1; }
   100% { transform:scale(.76); opacity:0; }
 }
-.berry-plant:is([data-stage=soil],[data-stage=sprout]) .world-asset-img { height:40px; }
+.berry-plant:is([data-stage=soil],[data-stage=sprout]) .world-asset-img { height:50px; }
 /* The map camera frames the ripple at 44% of the viewport. */
 #fishing-minigame {
   position:fixed; inset:0; z-index:5000; touch-action:manipulation; user-select:none;
@@ -847,8 +848,8 @@ body.dev-mode .fishing-top{left:58px;max-width:calc(100vw - 126px)}
 .field-impact.headbutt_tree .world-asset-img {
   visibility:visible; transform-origin:50% 100%; animation:tree-impact .8s ease-out forwards;
 }
-.cut-sapling .world-asset-img {height:32px!important; object-fit:cover;object-position:0 50%;}
-.cut-sapling .breaking-frames {width:32px;height:32px;}
+.cut-sapling .world-asset-img {height:40px!important; object-fit:cover;object-position:0 50%;}
+.cut-sapling .breaking-frames {width:40px;height:40px;}
 .breaking-frames {
   display:block; position:absolute; width:42px; height:42px;
   background:var(--season-cut,url(../assets/field/cuttable_tree.png)) 0 0/400% 100% no-repeat;
@@ -1170,8 +1171,8 @@ body:has(#enc-stage:is(.catch-absorbing,.catch-focus,.catch-result)) #btn-global
   border:3px solid #255267;border-radius:9px;box-shadow:0 4px #163c4844}
 #enc-stage:has(.caught-disguise) #enc-battle-deck{visibility:hidden;pointer-events:none}
 @media(prefers-reduced-motion:no-preference){
-  .caught-disguise:not(.still) img{animation:disguise-fold .48s ease-in forwards}
-  .caught-disguise.revealed:not(.still) img{animation:ditto-unfold .56s ease-out both}
+  .caught-disguise:not(.still) img{animation:disguise-fold 1.35s ease-in forwards}
+  .caught-disguise.revealed:not(.still) img{animation:ditto-unfold 1.05s ease-out both}
 }
 @keyframes disguise-fold{
   45%{transform:scale(1.08,.92);filter:brightness(1.4)}
@@ -1191,24 +1192,101 @@ body:has(#enc-stage:is(.catch-absorbing,.catch-focus,.catch-result)) #btn-global
 .field-observing:has(#field-move:not([hidden])) #map-window .partner-sprite-pin{visibility:hidden!important}
 .field-observing #map-window .maplibregl-marker.fishing-angler,
 .field-observing #map-window .maplibregl-marker.fishing-spot{visibility:visible!important}
-.status-motes{position:absolute;z-index:4;bottom:var(--foot-offset,20px);left:50%;transform:translateX(-50%);width:clamp(78px,28vw,138px);height:clamp(68px,14dvh,124px);pointer-events:none;image-rendering:pixelated}
-#enc-partner-observer .status-motes{bottom:10%;width:76%;height:78%}
+.status-motes,.move-overlay{position:absolute;pointer-events:none;image-rendering:pixelated}
+.status-motes{z-index:4}
+.move-overlay{z-index:14;top:0;left:0;width:100%;height:100%;mask-size:100% 100%;mask-repeat:no-repeat;background-size:50% auto}
 #enc-stage:is(.catch-absorbing,.catch-result,.catch-focus) .status-motes,.knocked-out .status-motes{display:none}
-.status-motes i{display:block;position:absolute;top:29%;left:3%;animation:mote-rise 2.6s steps(14) infinite;animation-delay:-.2s}
-.status-motes i:nth-child(2){top:63%;left:84%;animation-delay:-1.47s}
-.status-motes i:nth-child(3){top:8%;left:72%;animation-delay:-2.15s}
-.status-motes i:nth-child(4){top:72%;left:15%;animation-delay:-.83s}
-.status-motes[data-effect=PAR] i{width:15px;height:21px;background:#ffe447;clip-path:polygon(55% 0,100% 0,61% 40%,100% 40%,16% 100%,39% 55%,0 55%);animation-name:mote-zap;animation-duration:1.84s}
-.status-motes[data-effect=PAR] i:first-child{animation-delay:0s}
-.status-motes[data-effect=PAR] i:nth-child(2){animation-delay:-.46s}
-.status-motes[data-effect=PAR] i:nth-child(3){animation-delay:-.92s}
-.status-motes[data-effect=PAR] i:nth-child(4){animation-delay:-1.38s}
-.status-motes[data-effect=PAR]{filter:drop-shadow(1px 1px #ab6320) drop-shadow(-1px -1px #fffbbb)}
-.status-motes[data-effect=SLP] i{color:white;font:700 18px/1 monospace;text-shadow:2px 2px #34517b}
-.status-motes[data-effect=PSN] i{width:10px;height:10px;border:2px solid #8c448d;background:#df83eb;box-shadow:inset 2px 2px #fff8ff;border-radius:35%}
-.status-motes[data-effect=BRN] i{background:#ffbe42;box-shadow:0 3px #e93f20,3px 0 #ff7820,-3px -1px #ff7820,1px -4px #ff7820;width:6px;height:9px}
-.status-motes[data-effect=FRZ] i{background:#e9ffff;width:4px;height:12px;box-shadow:0 1px #458ad4}
-.status-motes[data-effect=FRZ] i:after{content:'';position:absolute;left:-4px;top:4px;width:12px;height:4px;background:inherit;box-shadow:0 1px #458ad4}
-@keyframes mote-rise{0%,65%,100%{opacity:0}15%,45%{opacity:1}0%{translate:1px 9px}65%,100%{translate:-5px -20px}}
-@keyframes mote-zap{0%,30%,100%{opacity:0}4%,10%,17%,25%{opacity:1;translate:0 0}8%,14%,21%,28%{opacity:.45;translate:4px -4px}}
-@media(prefers-reduced-motion:reduce){.status-motes i{animation:none;opacity:.85}.status-motes i:nth-child(n+3){display:none}}
+
+.wild-default{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;font-size:20px;background:#e1f1ee;color:#173957;border-radius:10px}
+.wild-default select{font:inherit;border:2px solid #145263;background:#fffdf0;color:#173957;border-radius:7px;padding:6px}
+#entry-tabs button:disabled{opacity:.42;filter:grayscale(1);cursor:default}
+
+.adventure-dialog{width:min(92vw,600px);padding:12px;border:3px solid #163955;border-radius:12px;margin:auto;background:#fffbed;color:#163955;text-align:center}
+.adventure-dialog::backdrop{background:#0c2439b3}
+.adventure-dialog canvas,#idle-lock-icon[data-scene="garden"] canvas{display:block;width:100%;height:auto;border-radius:7px;image-rendering:pixelated}
+.adventure-dialog .primary-btn{display:inline-block;width:44%;margin:10px 2% 0;text-decoration:none;box-sizing:border-box}
+.adventure-dialog [hidden]{display:none}
+#idle-lock-overlay .idle-lock-card{max-height:92dvh;overflow:auto}
+#pokenav-journal-body .journal-entry{display:block;width:100%;margin:5px 0;padding:8px;text-align:left;background:#eef5ef;color:#183649;font:inherit;border:1px solid #bdd8cf;border-radius:6px}
+#pokenav-journal-body>button{margin:8px 0}
+
+.inscription{display:block;max-width:100%;margin:8px auto;background:#ead4a2;border:2px solid #986d48;border-radius:7px;image-rendering:pixelated}
+.symbol-options{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+
+.adventure-dialog.room{max-height:92dvh;overflow:auto}
+.adventure-dialog.room .primary-btn{width:31%;margin:9px 1% 0;padding-inline:2px;font-size:clamp(15px,4vw,20px)}
+.adventure-dialog.room.editing>.primary-btn{display:none}
+.room.editing>canvas,.room-tray button{touch-action:none;user-select:none;-webkit-touch-callout:none;cursor:grab}
+.room-editor{font:20px/1.1 PokemonBW,sans-serif}
+.room-editor p{display:flex;align-items:center;justify-content:center;min-height:2.2em;margin:2px 0;color:#22516b}
+.room-pager{display:flex;align-items:center;justify-content:space-between;background:#245674;border-radius:8px 8px 0 0;color:#fff;padding:4px 6px}
+.room-pager button{background:#e0f3ff;color:#174976;border:0;border-radius:6px;width:42px;height:34px;font:25px/1 system-ui;cursor:pointer}
+.room-pager button:disabled{opacity:.32}
+.room-tray{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(2,clamp(44px,8dvh,74px));gap:5px;padding:7px;border-radius:0 0 8px 8px;background:#c6e4ef}
+.room-tray button{position:relative;display:grid;place-items:center;overflow:hidden;background:#f7fcff;border:2px solid #89b9cd;border-radius:7px;padding:0}
+.room-tray button canvas{width:min(100%,7dvh,60px);pointer-events:none}
+.room-tray button small{position:absolute;right:1px;bottom:1px;background:#1c5476;color:white;font:16px/1 PokemonBW,sans-serif;border-radius:5px;padding:1px 4px;pointer-events:none}
+.room-tray button.dragging{opacity:.35}
+.room-tray button[aria-pressed=true]{background:#beecfc;border-color:#15648d}
+.room-tray span{grid-area:1/1/3/6;align-self:center}
+.room-tray.receiving{outline:3px solid #2c9268;background:#cdfad9}
+.adventure-dialog canvas.room-ghost{position:fixed;transform-origin:50% -6px;pointer-events:none;z-index:5;image-rendering:pixelated;border-radius:2px;filter:drop-shadow(0 3px 1px #10243060)}
+.room-target{position:fixed;z-index:4;pointer-events:none;outline:2px solid #eaffcb;background:#abec786b;box-shadow:0 0 0 3px #11462980}
+.room-target[hidden]{display:none}
+.room-target[data-drop=invalid]{outline:2px solid #bc3933;background:#f35c4d6b}
+.adventure-dialog canvas.room-ghost[hidden]{display:none}
+@media(max-height:600px) and (orientation:landscape){
+ .adventure-dialog.room.editing{display:grid;width:95vw;grid-template-columns:1.15fr 1fr;gap:10px;align-items:center}
+ .room-editor p{font-size:16px}
+}
+.room-controls button:disabled{opacity:.45}
+.room-controls button:last-child{background:#287754}
+
+.ruin-tablet{margin:10px 0 6px;padding:9px;border-radius:9px;border:2px solid #94714b;background:linear-gradient(#f8eac5,#e7cc95);color:#44392c;text-align:center;box-shadow:inset 0 0 0 2px #fffc}
+.ruin-row,.ruin-key>div{display:flex;flex-wrap:wrap;justify-content:center;align-items:center}
+.inscribed-stone{display:block;width:100%;max-width:480px;margin:auto;image-rendering:pixelated}
+.inscribed-stone[hidden]{display:none}
+.ruin-tablet img{image-rendering:pixelated;object-fit:contain;display:block}
+.ruin-row img{width:20%;max-width:68px}
+.ruin-places{display:grid;grid-template-columns:1fr 1fr;gap:6px;text-align:left;padding:0;list-style-position:inside;margin:5px auto}
+.ruin-slots{font-size:1.6em;color:#344457;line-height:1.4;letter-spacing:2px}
+.ruin-tablet .ruin-keys{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.ruin-tablet .ruin-keycap,.ruin-tablet .ruin-erase{background:#fff8df;border:2px solid #86623b;box-shadow:0 2px #86623b;border-radius:6px;color:#45341e;font:inherit;min-height:40px;padding:0;margin:0;cursor:pointer}
+.ruin-tablet .ruin-keycap{font-size:1.28em}
+.ruin-keycap img{margin:auto;width:44px;height:44px}
+.ruin-tablet .ruin-erase{margin-top:9px;padding:0 18px;min-height:32px}
+.ruin-tablet p:empty{display:none}
+.ruin-key summary{margin:10px 0 2px;cursor:pointer}
+.ruin-key span{width:14%;font-size:17px}
+.ruin-key img{width:100%}
+#unown-records{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:10px;color:#174976}
+#unown-records button{font:inherit;min-height:34px;min-width:34px;padding:4px 8px;border:2px solid #79b6e6;border-radius:7px;background:#e0f3ff;color:#144a81;box-shadow:0 2px #79b6e6;cursor:pointer}
+#unown-records button[aria-pressed=true]{background:#175da8;color:#fff;border-color:#134b88;box-shadow:0 2px #134b88}
+#unown-records button:focus-visible{outline:2px solid #175da8;outline-offset:3px}
+
+.summary-buttons{display:flex;gap:8px}
+#btn-fishing-photo[hidden]{display:none}
+#btn-fishing-photo:not([hidden]){flex:2;min-width:0;background:#14776b;border-color:#0c514e;color:#fff}
+#btn-fishing-photo:not([hidden])+#btn-battle-summary-ok{flex:3;min-width:0}
+#battle-summary-body .fishing-measurement{display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:#164363;font-size:18px}
+.fishing-measurement strong{color:#633511;background:#ffdc78;border:2px solid #dc9e38;border-radius:6px;padding:2px 7px}
+
+/* Inscribed field sites use the same supplied letter sprites as the curator's key. */
+.ruin-marks{position:absolute;left:50%;top:78%;width:92px;height:86px;transform:translate(-50%,-50%) scaleY(.56);pointer-events:none;transition:opacity .38s}
+.asset-flat .ruin-marks{top:50%;transform:translate(-50%,-50%)}
+.ruin-marks img{position:absolute;width:38px;height:38px;filter:brightness(0);image-rendering:pixelated}
+.ruin-marks img:nth-child(1){left:0;top:0;rotate:-32deg}
+.ruin-marks img:nth-child(2){right:0;top:0;rotate:32deg}
+.ruin-marks img:nth-child(3){bottom:0;left:27px}
+.ruin-key summary img{display:inline-block;width:27px;height:27px;vertical-align:middle;margin-right:4px}
+.inscription-text{display:block;width:100%;box-sizing:border-box;border:2px solid #926838;border-radius:6px;font:inherit;font-size:19px;color:#41321e;background:#fffbed;padding:9px;margin:10px auto 0}
+.ruin-tablet .inscription-text+.ruin-erase{width:100%;min-height:38px}
+
+.adventure-dialog.fish-photo a.primary-btn:not([hidden]){padding:7px 5px;background:#14776b;color:white;border:2px solid #124b51;vertical-align:middle}
+.adventure-dialog.fish-photo button{vertical-align:middle}
+.adventure-dialog.fish-photo{max-height:96dvh;overflow:auto}
+
+.ruin-marks.traceable img{pointer-events:auto;cursor:pointer}
+
+.fish-photo .fish-place{display:flex;gap:8px;align-items:center;justify-content:center;min-height:40px;cursor:pointer;overflow-wrap:anywhere;font:18px/1.15 PokemonBW,sans-serif;color:#163955;margin:4px 0 -5px}
+.fish-photo .fish-place input{flex:none;width:18px;height:18px;accent-color:#14776b}

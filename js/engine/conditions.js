@@ -50,7 +50,7 @@
   };
   const choices=Object.assign({},...Object.values(groups));
   const codes={clear:0,partly_cloudy:2,cloudy:3,windy:2,rain:63,snow:73,fog:45};
-  const keys='weather weatherLabel weatherSource wmoCode tempC rainMm cloudCoverPct thunderstorm snowDepthM humidity windKmh windGustKmh uvIndex soilMoisture pollen pm10 dust rainHistory lastRainAt'.split(' ');
+  const keys='weather weatherLabel weatherSource wmoCode tempC rainMm cloudCoverPct thunderstorm snowDepthM humidity windKmh windFromDeg windGustKmh uvIndex soilMoisture pollen pm10 dust rainHistory lastRainAt'.split(' ');
   const clock='time moon moonName moonWindowLabel moonIlluminationPct season astroEvent birthdayActive anniversaryActive'.split(' ');
   const snapshot=(o,fields=keys)=>Object.fromEntries(fields.map(k=>[k,o[k]]));
   function patch(id,base,custom={},now=Date.now()){

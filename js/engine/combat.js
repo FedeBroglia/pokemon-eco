@@ -234,7 +234,7 @@
     return {
       mon: mon, item:mon.heldItem,
       isPlayer: !!isPlayer,
-      species: sp,
+      species: mon.speciesId===201&&mon.form?{...sp,form:mon.form}:sp,
       name: mon.nickname || (sp ? sp.name : 'Pokémon'),
       level: mon.level || 5,
       stats: stats,
@@ -290,7 +290,7 @@
       uid: 'wild_' + (enc.speciesId || 1) + '_' + Date.now(),
       ability:enc.ability||PokeEco.Data.SPECIES_BY_ID[enc.speciesId]?.abilities?.[0]?.name,gender:enc.gender,
       sizeCode: enc.size?.code || 'M',
-      speciesId: enc.speciesId,
+      speciesId: enc.speciesId,form:enc.form,
       nickname: '',
       level: enc.level || 5,
       shiny: !!enc.shiny,
@@ -413,6 +413,7 @@
     if (mv.id!=='struggle' && moveSlot && moveSlot.pp>0)moveSlot.pp=Math.max(0,moveSlot.pp-(A.has(defender,'Pressure')&&!mv.healPct&&mv.statChange?.target!=='self'?2:1));
     logs.push(attacker.name + ' used ' + mv.name + '!');
     fx.category=mv.cat || 'status';
+    fx.type=mv.type;
 
     if(mv.id==='reflect'){
       attacker.screen=5;return logs.concat('Reflect softened physical attacks!');
@@ -535,6 +536,7 @@
       logs.push('Liquid Ooze spoiled the drain!');
     }else if (mv.drainPct && hpLost > 0 && attacker.mon.hp > 0 && attacker.mon.hp < attacker.mon.maxHp) {
       const drained = Math.min(attacker.mon.maxHp - attacker.mon.hp, Math.max(1, Math.floor(hpLost * mv.drainPct / 100)));
+      fx.drain=true;
       attacker.mon.hp += drained;
       logs.push(attacker.name + ' drained ' + drained + ' HP!');
     }
@@ -740,7 +742,7 @@
 
   function trainerPrize(team){
     const level=Math.max(5,Math.round(team.reduce((sum,m)=>sum+m.level,0)/team.length));
-    return {coins:120+level*18,balls:level>=16?4:level>=10?3:2};
+    return {coins:120+Math.min(level,18)*18+Math.max(0,level-18)*9,balls:level>=16?1:2};
   }
   function trainerPenalty(save,battle){
     if(battle.mode!=='trainer' || !battle.trainerNpc || !battle.foeTeam?.length)return 0;

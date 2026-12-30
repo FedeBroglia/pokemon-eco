@@ -238,7 +238,7 @@
       const specimen = Data.ITEMS[attachment.item];
       if (!sp && !specimen) return;
       const image = element('img','field-photo' + (attachment.silhouette ? ' mystery-photo' : ''));
-      const specimenPhoto = !attachment.qty && current==='fossil_maniac' && ['old_amber','dome_fossil'].includes(attachment.item);
+      const specimenPhoto = !attachment.qty && current==='fossil_maniac' && ['old_amber','dome_fossil','helix_fossil','root_fossil','claw_fossil'].includes(attachment.item);
       if (specimenPhoto) image.classList.add('specimen-photo');
       const item = specimenPhoto ? 'assets/specimens/'+attachment.item+'.png' : specimen && ((!attachment.qty && specimen.art) || GbaAssets.getItemIconUrl(specimen.id));
       image.alt = item ? Data.ITEMS[attachment.item].name : attachment.silhouette ? 'Pokémon silhouette' : sp.name;
@@ -556,7 +556,7 @@
         const top=element('div','supply-top');
         const exit=button('×',()=>panel.close(),'supply-close');
         exit.setAttribute('aria-label','Close');
-        top.append(element('strong','',redeem?'Sidequest reward':'Exchange spares'),element('span','','₽'+s.pokedollars.toLocaleString()),exit);
+        top.append(element('strong','','Sidequest reward'),element('span','','₽'+s.pokedollars.toLocaleString()),exit);
         panel.replaceChildren(top);
         const name=id=>Data.ITEMS[id].name;
         function tile(id,action){
@@ -565,17 +565,9 @@
           el.append(element('strong','',name(id)),element('small','','Owned ×'+(s.bag[id]||0)));
           return el;
         }
-        if(source===null){
-          panel.append(element('p','',s.journey.count>=4?
-            'Trade two spares for one item. If you have just one spare, I can exchange it for ₽3,000. You always keep your last copy.':
-            'Trade two spares for one item. You always keep your last copy.'));
-          const list=element('div','shop-grid');
-          for(const id of Progression.materials)if(Progression.materialCost(s,id))list.append(tile(id,()=>draw(id)));
-          if(list.childElementCount)panel.append(list);
-          else panel.append(element('p','help-text','No spare materials to exchange yet.'));
-        }else if(cost){
-          const back=button('← Back',()=>target?draw(source):redeem?panel.close():draw());
-          const payment=source?cost.qty+' × '+name(source)+(cost.cash?' + ₽'+cost.cash.toLocaleString():''):'1 sidequest reward';
+        if(cost){
+          const back=button('← Back',()=>target?draw(source):panel.close());
+          const payment='1 sidequest reward';
           panel.append(back,element('p','','Use '+payment+' for one item.'));
           if(!target){
             const list=element('div','shop-grid');
@@ -594,11 +586,11 @@
             confirm.disabled=s.pokedollars<cost.cash;
             panel.append(pic,element('p','',Data.ITEMS[target].desc),confirm);
           }
-        }else return redeem?panel.close():draw();
+        }else return panel.close();
         panel.scrollTop=0;
         exit.focus({preventScroll:true});
       }
-      draw(redeem?'':null);
+      draw('');
       panel.showModal();
     }
     function renderActions() {
@@ -640,10 +632,9 @@
       if (lookup) return;
       choices.replaceChildren();
       $('thread-topics').querySelector('.topic-question').textContent='What would you like to talk about?';
-      if(current==='oak'&&Progression.materials.some(id=>Progression.materialCost(getState(),id))&&!P.Opening.guided(getState())){
-        const supplies=button('Exchange spare items',()=>openMaterials(),'contact-action');
-        supplies.disabled=!!pending;
-        choices.append(supplies);
+      if(current==='fossil_maniac'&&P.FieldJobs.researchFossils(getState()).length){
+        const restore=button('Restore a fossil',()=>P.restoreResearchFossil?.(),'contact-action');
+        restore.disabled=!!pending;choices.append(restore);
       }
       if(P.meetContact && ['caretaker','nurse_joy'].includes(current)){
         const visit=button(current==='caretaker'?'Meet nearby':'Call Nurse',askVisit,'contact-action');

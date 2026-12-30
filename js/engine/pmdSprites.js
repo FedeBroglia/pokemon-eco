@@ -128,7 +128,9 @@
     return Object.keys(entry.anims);
   }
 
-  function resolveAnimSpec(speciesId, preferredList) {
+  // These supplied shiny sheets omit Eat. Keep their own palette during field behavior.
+  const noShinyEat=new Set([26,132,161,171,191,203,225,274,327,346,361]);
+  function resolveAnimSpec(speciesId, preferredList, shiny=false) {
     const entry = getSpeciesAnimData(speciesId);
     const prefs = Array.isArray(preferredList) ? preferredList : [preferredList];
     const fallbacks = prefs.concat(['Idle', 'Walk', 'Sleep']);
@@ -154,6 +156,7 @@
         fileAnim = raw.copyOf;
         raw = entry.anims[raw.copyOf];
       }
+      if(shiny && fileAnim==='Eat' && noShinyEat.has(Number(speciesId))) continue;
       if (raw && raw.w && raw.h) {
         const durs = Array.isArray(raw.d) && raw.d.length ? raw.d : [10];
         let totalTicks = 0;
@@ -327,12 +330,28 @@
 
   }
 
+  const glyphs=new Map();
+  function drawGlyph(canvas,opts){
+    const url=PokeEco.Data.getGen5AnimatedUrl(201,opts.shiny,false,opts.form);
+    if(!glyphs.has(url)){
+      const img=new Image();img.src=url;glyphs.set(url,img);
+    }
+    const img=glyphs.get(url);
+    if(!img.naturalWidth)return false;
+    const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
+    lastPaint.delete(canvas);c.clearRect(0,0,w,h);c.imageSmoothingEnabled=false;
+    const y=h-12,lift=opts.animPrefs?.[0]==='Sleep'?0:8+Math.round(2*Math.sin((opts.elapsedMs||0)/400));
+    if(!opts.noShadow)drawShadow(c,w,y,10,.9,false,lift);
+    c.drawImage(img,Math.round((w-64)/2),y-52-lift);
+    return {top:y-42-lift,width:34,foot:y-lift,shadowRadius:10,animUsed:'Idle',fileAnimUsed:'Idle',rows:1,cols:1};
+  }
   function drawSpriteFrame(canvas, opts) {
     if (!canvas || !opts) return false;
+    if(opts.speciesId===201&&/^[A-Z]$/.test(opts.form))return drawGlyph(canvas,opts);
     // Both supplied stripe sheets use the 32x40 Walk grid. The normal Idle
     // sheet is 32x48. Hold a walking pose at rest to keep the mask exact.
-    const spec = resolveAnimSpec(opts.speciesId, opts.stripe ? ['Walk'] : opts.animPrefs || ['Idle', 'Walk']);
-    if (!spec) return false;
+    const spec = resolveAnimSpec(opts.speciesId, opts.stripe ? ['Walk'] : opts.animPrefs || ['Idle', 'Walk'], opts.shiny);
+    if (!spec || (opts.flightOnly&&(!opts.animPrefs.includes(spec.animName)||['Walk','Idle','Sleep'].includes(spec.fileAnimName)))) return false;
 
     const sheetName=opts.stripe&&opts.animPrefs?.[0]!=='Walk'?'Idle':spec.fileAnimName;
     const sheet = getOrLoadSheet(opts.speciesId, sheetName, !opts.stripe&&!!opts.shiny, spec.w, spec.h,opts.stripe);
@@ -357,7 +376,8 @@
 
     // Only reuse a still grounded frame. Animated lift, shiny effects and
     // burrowing must keep painting even when the same source frame repeats.
-    const steady = opts.elevationMode==='grounded' && !opts.shiny && !opts.noShadow;
+    const asleep=['Sleep','EventSleep'].includes(opts.animPrefs?.[0]);
+    const steady = opts.elevationMode==='grounded' && !opts.shiny && !opts.noShadow && !asleep && !opts.animatedSurface;
     const old = lastPaint.get(canvas);
     if (steady && old && old.sheet===sheet && old.frame===frameIdx && old.row===rowIdx &&
         old.cw===cw && old.ch===ch && old.result.animUsed===spec.animName) return old.result;
@@ -419,7 +439,12 @@
 
     if(!opts.noShadow&&!opts.stripe)drawShadow(ctx,cw,shadowCy,baseRxPx,shadowPulse,isBurrowed,liftPx);
 
-    ctx.drawImage(sheet.img, sx, sy, spec.w, spec.h, dx, dy, dw, dh);
+    // Compress around the grounded feet, leaving the pixel shadow stationary.
+    const breath=asleep&&!globalThis.document?.body?.classList?.contains('eco-still')?
+      Math.round(dh*.027*(1+Math.sin((opts.elapsedMs||0)/715))):0;
+    opts.waterWake?.(ctx,cw/2,shadowCy,false,opts.surfaceScale);
+    ctx.drawImage(sheet.img, sx, sy, spec.w, spec.h, dx, dy+breath, dw, dh-breath);
+    opts.waterWake?.(ctx,cw/2,shadowCy,true,opts.surfaceScale);
 
     // Animated golden pixel sparkles around SHINY Pokémon in the overworld!
     if (!opts.stripe&&opts.shiny) {
@@ -457,7 +482,7 @@
 
   // Preload common animations for a species (Walk, Idle, Sleep) so transitions are instant!
   function preloadAnimation(speciesId, shiny, name) {
-    const spec = resolveAnimSpec(speciesId, [name]);
+    const spec = resolveAnimSpec(speciesId, [name], shiny);
     if (spec) getOrLoadSheet(speciesId, spec.fileAnimName, !!shiny, spec.w, spec.h);
     return spec;
   }

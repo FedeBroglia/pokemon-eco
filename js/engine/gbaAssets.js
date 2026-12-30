@@ -912,18 +912,6 @@
   ];
 
   // Original 16px field icons. Inventory keys remain compatible with earlier saves.
-  const blukGrid = [
-    '...........kkk..','......kk..kglk..','.....klgkkggk...','......kgdggkkk..',
-    '....kkkdddggglk.','...kHHbkkbkkkk..','..kHbbbkHbbbk...','..kbbbsbbbbbsk..',
-    '...ksskbbsssk...','..kHbbskkkbk....','..kbbbkHbbbsk...','...ksskbbbssk...',
-    '....kkbkkssk....','.....kbbskk.....','......ksk.......','.......k........'
-  ];
-  const sitrusGrid = [
-    '.........kk.....','...kkkk.kdk.....','...klggkdkkkk...', '....kggggggglk..',
-    '.....kkddkkkk...','....kHHbyyyykk..','...kHHbyyyybysk.','..kHbyyyybbbyyk.',
-    '..kbyyybbyybyyk.','..kyyybbyyyyysk.','..kyybyyyybyssk.','...kyyybbbyssk..',
-    '....kyyyysssk...','.....kssssk.....','......kkkk......','................'
-  ];
   const shellGrid = [
     '......kkkk......','.....kHHHHk.....','....kHHHHbbk....','...kHHHHbyybk...',
     '...kHHHHbyybk...','..kHbbHHHbbbsk..','..kbyybHHHHHsk..','.kHbyybHHHHHssk.',
@@ -931,20 +919,18 @@
     '..ksyybHHHsssk..','...kbbssssssk...','....kkkkkkkk....','................'
   ];
   function getItemIconUrl(itemId) {
-    if(itemId==='forked_branch'||itemId==='polished_stone')return 'assets/playground/'+itemId+'.svg';
+    const gift=PokeEco.Keepsakes?.url(itemId);
+    if(gift)return gift;
     const disc=PokeEco.Training?.machine(itemId);
     if(disc)return disc.icon;
     const icon=PokeEco.Data?.ITEMS?.[itemId]?.icon;
     if(icon?.startsWith('assets/items/'))return icon;
-    if(itemId==='devon_scope')return 'assets/items/silph_scope.png';
-    itemId=({aim_berry:'pinap_berry',chef_bait:'poffin',fishing_lure:'poke_ball',fishing_lure_pack:'poke_ball'})[itemId]||itemId;
+    if(itemId==='devon_scope')return 'assets/items/devon_scope.png';
+    const ecoIcon=({aim_berry:'focus_berry',chef_bait:'chef_bait',poffin:'poffin',silver_berry:'silver_berry',
+      golden_berry:'golden_berry',fishing_lure:'fishing_hook',fishing_lure_pack:'fishing_hook',research_trowel:'research_trowel'})[itemId];
+    if(ecoIcon)return 'assets/eco-icons/'+ecoIcon+'.png';
     if (PokeEco.LocalItemIcons?.[itemId]) return PokeEco.LocalItemIcons[itemId];
-    if (itemId === 'fishing_lure_pack') itemId = 'fishing_lure';
     const leaf = { k: '#342440', H: '#fffce2', g: '#7cc54b', d: '#327741', l: '#d6f889' };
-    if (itemId === 'silver_berry') return cachedGrid(itemId, blukGrid,
-      { ...leaf, b: '#8084ed', s: '#5348a0' }, 2);
-    if (itemId === 'golden_berry') return cachedGrid(itemId, sitrusGrid,
-      { ...leaf, y: '#ffd155', b: '#eda142', s: '#b86236' }, 2);
     if (itemId && itemId.startsWith('shell_')) {
       const [b, y] = itemId === 'shell_Large' ? ['#ae5c24','#ffc24b'] :
         itemId === 'shell_Medium' ? ['#375894','#62bbd7'] : ['#327741','#86cc66'];
@@ -983,7 +969,7 @@
       return cachedGrid('ast_pollen_' + f, POLLEN_FRAMES[f], WORLD_PAL, 2);
     }
     if (kind === 'berry_tree') {
-      // Use a leafy, unfruited frame for both crops. The Pinap sheet starts with a bare stalk.
+      if(subType==='pinap_berry')return 'assets/eco-icons/pinap_plant.png';
       if (subType === 'soil') return 'assets/field/dirt_pile.png';
       return subType === 'sprout' ? 'assets/field/sprout.png' : 'assets/field/razz.png';
     }
@@ -1008,7 +994,7 @@
     if (!canvas) return false;
     const useMode = mode || 'normal';
     const isGirl = gender === 'girl';
-    const baseKey = useMode === 'surf_fish' ? 'fish' : useMode;
+    const baseKey = useMode === 'surf_fish' ? 'fish' : useMode==='fly'?'surf':useMode;
     const sheetKey = isGirl ? ('green_' + baseKey) : baseKey;
     // Have the mounted pose decoded before stepping onto water.
     if(useMode==='normal')getOfficialRedSheet(isGirl?'green_surf':'surf');
@@ -1031,7 +1017,12 @@
     let frameIndex = 0;
     let flipX = false;
 
-    if (useMode === 'surf') {
+    if(useMode==='fly'){
+      // The last three cells contain only the seated rider.
+      fw=32;
+      frameIndex=d==='down'?6:d==='up'?7:8;
+      flipX=d==='right';
+    } else if (useMode === 'surf') {
       // Official FireRed red_surf.png (288x32 = 9 frames of 32x32):
       // 0 & 1 = Facing DOWN, 2 & 3 = Facing UP, 4 & 5 = Facing LEFT (flip horizontally for RIGHT)!
       fw = 32;
@@ -1114,7 +1105,7 @@
       return true;
     }
 
-    if (useMode !== 'surf') {
+    if (useMode !== 'surf' && useMode!=='fly') {
       // Crisp 2x2 pixel-art shadow snugly directly beneath Red's shoes!
       const px = 2;
       const rx = useMode === 'bike' ? 8 : 5;

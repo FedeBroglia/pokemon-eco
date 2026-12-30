@@ -42,6 +42,7 @@
           <button data-act="fetch"><i class="pg-toy"></i>Fetch</button>
           <button data-act="eat"><img src="assets/items/razz_berry.png" alt="">Treat</button>
           <button data-act="spin"><svg viewBox="0 0 24 24"><path d="M20 8a9 9 0 1 0 0 9M20 3v6h-6"/></svg>Spin</button>
+          <button data-act="journal"><svg viewBox="0 0 24 24"><path d="M4 3h16v18H4zM8 3v18M11 8h6M11 12h4"/></svg>Diary</button>
           <button data-act="photo"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg>Photo</button>
         </div>
       </div>`;
@@ -65,7 +66,7 @@
     };
     heart.src=heartURL;
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const resting=mon.hp===0,memories=mon.playground||{},particles=[];
+    const resting=mon.hp===0,memories=mon.playground??={},particles=[];
     const wish=el('.pg-wish'),tray=el('.pg-tray'),exit=el('.pg-exit');
     const say=text=>el('.pg-note').textContent=text;
     const toys=[...new Map((options.toys||[]).filter(t=>t?.name&&t.icon).map(t=>[t.name,t])).values()];
@@ -102,10 +103,31 @@
     function sync(){
       for(const btn of tools){
         const key=btn.dataset.act;
-        btn.disabled=key!=='photo'&&(!ready||mode!=='idle'||resting||sleeping||holding());
+        btn.disabled=key!=='photo'&&key!=='journal'&&(!ready||mode!=='idle'||resting||sleeping||holding());
         btn.setAttribute('aria-pressed',String((key==='fetch'&&armed)||tray.dataset.action===key));
       }
       if(mode!=='idle'||armed||!tray.hidden||sleeping||holding())wish.hidden=true;
+    }
+    const place=options.place;
+    if(place){
+      const visits=memories.visits??=[];
+      let here=visits.find(v=>v.place===place);
+      if(!here){here={place,count:0};visits.push(here)}
+      if(here.day!==P.Storage.getTodayKey()){
+        here.day=P.Storage.getTodayKey();here.count++;
+        visits.sort((a,b)=>b.count-a.count);visits.splice(16);save();
+      }
+    }
+    function journal(){
+      sheet('journal',name+'’s memories');
+      const lines=[];
+      if(memories.visits?.length)lines.push('Favorite play spot · '+memories.visits[0].place);
+      if(memories.longestHike)lines.push('Longest hike · '+(memories.longestHike/1000).toFixed(2)+' km');
+      for(const [leader,date] of Object.entries(memories.wins||{}))lines.push('Beat '+leader+' together · '+date);
+      for(const m of memories.met||[])lines.push('Met '+m.species+' · '+m.place+' · '+m.day);
+      for(const text of lines.length?lines:['Go exploring together to make memories.']){
+        const row=document.createElement('div');row.textContent=text;tray.append(row);
+      }
     }
     function remember(key){
       mon.playground=memories;
@@ -173,7 +195,7 @@
       if(sleeping)return nudge();
       if(mode==='idle'){
         act('pet',resting?name+' settles in.':name+' leans into your hand.',.94);
-        if(!resting)remember('pats');
+        if(!resting){remember('pats');P.SoundFx?.playEffect('stroke',.24)}
       }
       lastStroke=performance.now();
       sparkle(x,y,5);
@@ -304,19 +326,81 @@
       function capture(){
         if(!root.open||photoId!==id)return;
         try{
-          if(map)ctx.drawImage(map.getCanvas(),0,0,pic.width,pic.height);
+          if(map){
+            const ground=map.getCanvas();
+            ctx.save();
+            ctx.filter=getComputedStyle(ground).filter||'none';
+            ctx.drawImage(ground,0,0,pic.width,pic.height);
+            ctx.restore();
+            // WebGL snapshots omit the CSS layers used by the field.
+            for(const id of ['weather-palette-shader','elevation-tint-overlay']){
+              const layer=document.getElementById(id);
+              if(!layer)continue;
+              const css=getComputedStyle(layer),colors=css.backgroundImage.match(/rgba?\([^)]+\)/g);
+              if(!colors||!Number(css.opacity))continue;
+              ctx.save();
+              ctx.globalAlpha=Number(css.opacity);
+              ctx.globalCompositeOperation=css.mixBlendMode==='normal'?'source-over':css.mixBlendMode;
+              const shade=ctx.createLinearGradient(0,0,0,pic.height);
+              colors.forEach((color,i)=>shade.addColorStop(i/Math.max(1,colors.length-1),color));
+              ctx.fillStyle=shade;ctx.fillRect(0,0,pic.width,pic.height);ctx.restore();
+            }
+          }
           ctx.drawImage(freeze,0,0);
           const link=document.createElement('a');
           link.href=pic.toDataURL('image/png');link.download=name+'-play.png';
           link.textContent='Save PNG';
           sheet('photo','Field photo');
-          tray.append(pic,link);
+          const original=document.createElement('canvas');
+          original.width=pic.width;original.height=pic.height;
+          original.getContext('2d').drawImage(pic,0,0);
+          const details=[],owner=options.owner;
+          let gold=false;
+          function previewPhoto(){
+            ctx.drawImage(original,0,0);
+            const label=details.filter(d=>d.input.checked).map(d=>d.text).join('  ·  ');
+            const unit=pic.width/360;
+            if(label){
+              ctx.fillStyle='#0a2338bc';ctx.fillRect(0,pic.height-39*unit,pic.width,39*unit);
+              ctx.fillStyle='white';ctx.textAlign='center';ctx.font=19*unit+'px PokemonBW, Garden, sans-serif';
+              ctx.fillText(label,pic.width/2,pic.height-15*unit,pic.width-32*unit);
+            }
+            if(gold){
+              ctx.strokeStyle='#f7c961';ctx.lineWidth=12*unit;ctx.strokeRect(0,0,pic.width,pic.height);
+              ctx.fillStyle='#fff3b3';
+              for(const x of [13*unit,pic.width-13*unit])for(const y of [13*unit,pic.height-13*unit]){
+                ctx.save();ctx.translate(x,y);ctx.rotate(Math.PI/4);ctx.fillRect(-5*unit,-5*unit,10*unit,10*unit);ctx.restore();
+              }
+            }
+            link.href=pic.toDataURL('image/png');
+          }
+          tray.append(pic);
+          for(const [caption,text] of [['Partner',name+' Lv. '+mon.level],['Date',new Date().toLocaleDateString()],['Place',place]]){
+            if(!text)continue;
+            const input=document.createElement('input'),label=document.createElement('label');
+            input.type='checkbox';input.onchange=previewPhoto;label.append(input,caption);tray.append(label);details.push({input,text});
+          }
+          if(owner){
+            const frame=document.createElement('button');
+            function caption(){frame.textContent=owner.goldFrame?(gold?'Remove gold frame':'Use gold frame'):'Unlock gold frame · ₽15,000'}
+            caption();frame.disabled=!owner.goldFrame&&owner.pokedollars<15000;
+            frame.onclick=()=>{
+              if(!owner.goldFrame){
+                if(owner.pokedollars<15000||!options.valid()||!confirm('Unlock the gold frame for all your partner photos for ₽15,000?'))return;
+                owner.pokedollars-=15000;owner.goldFrame=true;save();options.refresh?.();
+              }
+              gold=!gold;caption();previewPhoto();
+            };
+            tray.append(frame);
+          }
+          tray.append(link);
           say('Your photo is ready.');
         }catch{say('Couldn’t take a picture here. Try again.')}
       }
       if(map){map.once('render',capture);map.triggerRepaint()}else capture();
     }
     function choose(key){
+      if(key==='journal')return journal();
       if(key==='photo')return photo();
       if(!ready||mode!=='idle'||sleeping||holding())return;
       settleIdle();
@@ -366,7 +450,7 @@
       Object.assign(gesture,{x:e.clientX,y:e.clientY,dx,dy,last:now});
       if(gesture.turned>=2&&mode==='pet'&&!resting){
         mode='scratch';say('That’s the spot! '+name+' loves the scratches.');
-        cry(1.14);remember('scratches');
+        cry(1.14);remember('scratches');P.SoundFx?.playEffect('scratch',.28);
       }
       if(now-lastStroke>65)pet(e.clientX,e.clientY);
     };
@@ -538,8 +622,9 @@
         ambient={kind:'fly',at:now,until:5400};
         say(name+' takes a short flight.');return;
       }
-      if(field&&!swimming&&!field.aquatic&&Math.random()<.32&&!field.water(anchor)){
-        const shore=rules.findShore(anchor,true,field.water,inRange,6);
+      const drinkChance=field?.weather()?.drinkChance??.32;
+      if(field&&!swimming&&!field.aquatic&&Math.random()<drinkChance&&!field.water(anchor)){
+        const shore=rules.findShore(anchor,true,field.water,inRange,drinkChance>.4?14:6);
         if(shore){
           startWalk('drink',shore.near,now);ambient.face=shore.far;
           say(name+' heads to the water.');return;
@@ -651,6 +736,13 @@
       return {x,y,heading,tilt,lift,walking,flying};
     }
     function paired(t,mood,direction,now,gesture){
+      if(t.encounter){
+        const species=P.Data.SPECIES_BY_ID[t.encounter.speciesId]?.name;
+        const met=memories.met??=[],day=P.Storage.getTodayKey();
+        if(species&&!met.some(m=>m.species===species&&m.day===day)){
+          met.unshift({species,place:place||'Out exploring',day});met.splice(12);save();
+        }
+      }
       const node=t.marker?.getElement()?.querySelector('.wild-sprite-canvas,.trainer-npc-sprite');
       const picks={happy:['bounce','bounce','nuzzle','bow'],wary:['flinch','retreat','flinch'],curious:['bow','peek','bounce'],sleep:['bow']};
       const pool=picks[mood],kind=gesture||pool[Math.floor(Math.random()*pool.length)];
@@ -745,7 +837,7 @@
         if(back===1){
           if(visiting){done=true;target=null;visitPath=null;carrying=false;if(holding())say(hint())}
           else{
-            mode='return';started=now;cry(1.16);remember('games');
+            mode='return';started=now;cry(1.16);remember('games');P.SoundFx?.playEffect('fetch_jump',.32);
             say(name+' brought it back!');
           }
         }
@@ -771,7 +863,7 @@
         lift=age>670?Math.abs(Math.sin(Math.PI*clamp((age-670)/1030)*2))*8:0;
         done=age>2280;
       }
-      const frame=P.PmdSprites.drawSpriteFrame(sprite,{speciesId:fieldId,shiny:!!mon.shiny,headingRad:heading,
+      const frame=P.PmdSprites.drawSpriteFrame(sprite,{speciesId:fieldId,form:mon.form,shiny:!!mon.shiny,headingRad:heading,
         noShadow:true,animPrefs:anim==='Sleep'?['Sleep','EventSleep','Idle','Walk']:[anim,'Idle','Walk'],
         elapsedMs:reduced?0:(mode==='idle'?now:age)*(anim==='Walk'?.77:.86),elevationMode:'grounded'});
       if(!frame&&!hit){
@@ -801,7 +893,10 @@
         if(Math.hypot(x-at.x,y-at.y)<26)rustle(p,now);
       }
       c.save();c.translate(Math.round(x),Math.round(y));c.scale(scale,scale);
-      P.PmdSprites.drawShadow(c,0,0,frame?.shadowRadius||14);c.restore();
+      if(!swimming)P.PmdSprites.drawShadow(c,0,0,frame?.shadowRadius||14);
+      c.restore();
+      const wake=swimming&&!reduced&&map?P.Living.splash(map,foot,scale,now,anim==='Walk',actor):null;
+      wake?.(c,x,y,false);
       function drawToy(){
         const f=toy.drop||0;
         const prop=delivery||selected;
@@ -817,8 +912,9 @@
       const behind=toy&&(toy.behind||toy.ground<y);
       if(behind)drawToy();
       c.save();c.translate(Math.round(x),Math.round(y-lift));c.rotate(tilt);
-      c.scale(scale,scale*(reduced?1:1+.017*Math.sin(now/340)));
+      c.scale(scale,scale*(reduced?1:sleeping?1+.042*Math.sin(now/760):1+.017*Math.sin(now/340)));
       c.drawImage(sprite,-80,-188);c.restore();
+      wake?.(c,x,y,true);
       if(toy&&!behind)drawToy();
       if(mode==='eat'&&foodImg.naturalWidth){
         const size=Math.round(45*(1-clamp((age-450)/280)));

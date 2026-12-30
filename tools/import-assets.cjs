@@ -54,7 +54,7 @@ for (const {id} of [...Data.SPECIES_LIST, ...forms.map((_,i)=>({id:'0351/000'+(i
     const file = variant+'/'+id+'.ogg';
     put('assets/cries/'+file,fs.readFileSync(root+'/pokemon-cries/cries/pokemon/'+file));
   }
-  const poses = [['Walk'],['Idle'],['Sleep'],['Hop','Idle','Walk'],['Sleep','EventSleep','Idle','Walk']];
+  const poses = [['Walk'],['Idle'],['Sleep'],['Eat','Idle','Walk'],['Hop','Idle','Walk'],['Sleep','EventSleep','Idle','Walk']];
   if (PmdSprites.OVERHEAD_FLIGHT_ANIMS[id]) poses.push(PmdSprites.OVERHEAD_FLIGHT_ANIMS[id]);
   for (const shiny of [false,true]) {
     for (const back of [false,true]) {
@@ -68,7 +68,7 @@ for (const {id} of [...Data.SPECIES_LIST, ...forms.map((_,i)=>({id:'0351/000'+(i
     const source = pmd+'/sprite/'+dir;
     const names = new Set();
     for (const prefs of poses) {
-      const spec = PmdSprites.resolveAnimSpec(id,prefs);
+      const spec = PmdSprites.resolveAnimSpec(id,prefs,shiny);
       const name = spec.fileAnimName;
       if (names.has(name)) continue;
       const file = dir+'/'+name+'-Anim.png';
@@ -88,6 +88,11 @@ for (const [source,dest] of [['pmd-sprites/LICENSE.md','ground/LICENSE.md'],
   ['pokeapi-selected/LICENCE.txt','battle/LICENCE.txt'],['pokemon-cries/LICENSE','cries/LICENSE']]) {
   put('assets/'+dest,read(root+'/'+source)+'\n');
 }
+
+for (const name of ['helix-fossil','root-fossil','claw-fossil'])
+  put('assets/specimens/'+name.replaceAll('-','_')+'.png',fs.readFileSync(sprites+'/items/underground/'+name+'.png'));
+for (const name of ['unown-report','stone-plate','devon-scope'])
+  put('assets/items/'+name.replaceAll('-','_')+'.png',fs.readFileSync(sprites+'/items/'+name+'.png'));
 
 // FireRed reuses a few indexed sheets with different palettes for each item.
 // Preserve the supplied artwork, transparency and compressed pixel data.
