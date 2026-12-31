@@ -13,7 +13,7 @@
   <title>Pokémon Eco — FireRed Overworld &amp; Ecology RPG</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="styles/main.css?v=field4" />
-  <link rel="stylesheet" href="styles/mobile.css?v=field11" />
+  <link rel="stylesheet" href="styles/mobile.css?v=field12" />
   <link rel="stylesheet" href="styles/journey.css?v=field4" />
   <link rel="stylesheet" href="styles/recovery.css?v=field5" />
   <link rel="preload" href="assets/ball-fx/poke.png" as="image" />
@@ -928,19 +928,24 @@
     <!-- Mainline-Style Expanding Action & Summary Menu Modal for Clicked Storage Pokémon -->
     <div id="storage-mon-modal" class="encounter-modal" hidden>
       <div class="dex-detail-card fr-window-blue">
-        <div class="encounter-head">
-          <button type="button" id="member-back" aria-label="Return to Pokémon">←</button><strong id="st-modal-title">Pokémon Summary</strong>
+        <div id="member-scroll">
+          <div class="encounter-head">
+            <button type="button" id="member-back" aria-label="Return to Pokémon">←</button><strong id="st-modal-title" aria-live="polite">Pokémon Summary</strong>
+          </div>
+          <div class="dex-detail-hero">
+            <img id="st-modal-sprite" class="dex-detail-sprite" alt="Pokémon" />
+            <div id="st-modal-meta" class="dex-detail-meta"></div>
+          </div>
+          <div id="member-actions"></div>
+          <nav class="eco-tabs" id="member-tabs"><button type="button" aria-pressed="true">SUMMARY</button><button type="button" aria-pressed="false">MOVES</button><button type="button" aria-pressed="false">CARE</button></nav>
+          <section id="move-editor" aria-label="Moves"></section>
+          <div id="st-modal-body" class="dex-detail-body"></div>
+          <div id="st-modal-actions" class="action-cell" style="margin-top:12px; gap:6px;"></div>
         </div>
-        <div class="dex-detail-hero">
-          <img id="st-modal-sprite" class="dex-detail-sprite" alt="Pokémon" />
-          <div id="st-modal-meta" class="dex-detail-meta"></div>
-        </div>
-        <div id="member-gallery"><button type="button" id="member-prev" aria-label="Previous Pokémon">‹</button><span id="member-count" aria-live="polite"></span><button type="button" id="member-next" aria-label="Next Pokémon">›</button></div>
-        <div id="member-actions"></div>
-        <nav class="eco-tabs" id="member-tabs"><button type="button" aria-pressed="true">SUMMARY</button><button type="button" aria-pressed="false">MOVES</button><button type="button" aria-pressed="false">CARE</button></nav>
-        <section id="move-editor" aria-label="Moves"></section>
-        <div id="st-modal-body" class="dex-detail-body"></div>
-        <div id="st-modal-actions" class="action-cell" style="margin-top:12px; gap:6px;"></div>
+        <nav id="member-gallery" aria-label="Browse Pokémon" hidden>
+          <button type="button" id="member-prev" aria-label="Previous Pokémon">‹</button>
+          <button type="button" id="member-next" aria-label="Next Pokémon">›</button>
+        </nav>
       </div>
     </div>
   </main>
@@ -1213,6 +1218,7 @@
           <div id="cast-ring" class="pogo-target-outer"><div id="cast-ring-inner" class="pogo-target-ring"></div></div>
       <img id="fishing-waves" alt="">
       <img id="fishing-float" alt="">
+      <div id="fishing-drop" hidden></div>
       <img id="fishing-alert" src="assets/field/alert.png" alt="">
     </div>
     <canvas id="fishing-player" width="72" height="80" aria-hidden="true"></canvas>
@@ -1533,8 +1539,8 @@
   <script defer src="js/data/combatData.js?v=field4"></script>
   <script defer src="js/engine/gameClock.js?v=field4"></script>
   <script defer src="js/engine/storage.js?v=field11"></script>
-  <script defer src="js/engine/abilities.js?v=field4"></script>
-  <script defer src="js/engine/combat.js?v=field11"></script>
+  <script defer src="js/engine/abilities.js?v=field12"></script>
+  <script defer src="js/engine/combat.js?v=field12"></script>
   <script defer src="js/engine/missions.js?v=idle6"></script>
   <script defer src="js/engine/distanceService.js?v=review7"></script>
   <script defer src="js/data/skyCalendar.js?v=review7"></script>
@@ -1549,7 +1555,7 @@
   <script defer src="js/engine/weatherFx.js?v=atlas8"></script>
   <script defer src="js/engine/partnerMotion.js?v=field4"></script>
   <script defer src="js/engine/pmdSprites.js?v=field4"></script>
-  <script defer src="js/data/localEffects.js?v=field11"></script>
+  <script defer src="js/data/localEffects.js?v=field12"></script>
   <script defer src="js/data/musicMap.js?v=field4"></script>
   <script defer src="js/engine/bgm.js?v=field4"></script>
   <script defer src="js/engine/bgmManager.js?v=field4"></script>
@@ -1573,7 +1579,7 @@
   <script defer src="js/vendor/earcut/dist/earcut.min.js"></script>
   <script defer src="js/engine/fieldScenery.js?v=field4"></script>
   <script defer src="js/ui/moveEffects.js?v=field11"></script>
-  <script defer src="js/ui/battleMotion.js?v=field11"></script>
+  <script defer src="js/ui/battleMotion.js?v=field12"></script>
   <script defer src="js/ui/ballFx.js?v=idle6"></script>
   <script defer src="js/ui/typeIcons.js?v=field4"></script>
   <script defer src="js/ui/moveEditor.js?v=field4"></script>
@@ -1583,8 +1589,8 @@
   <script defer src="js/ui/inbox.js?v=review7"></script>
   <script defer src="js/data/encounterTerrain.js?v=field4"></script>
   <script defer src="js/ui/paintTrail.js?v=field4"></script>
-  <script defer src="js/ui/encounterScene.js?v=field4"></script>
-  <script defer src="js/ui/fieldMoves.js?v=field4"></script>
+  <script defer src="js/ui/encounterScene.js?v=field12"></script>
+  <script defer src="js/ui/fieldMoves.js?v=field12"></script>
   <script defer src="js/engine/fieldReturn.js?v=field4"></script>
   <script defer src="js/engine/nests.js?v=field4"></script>
   <script defer src="js/ui/nestScene.js?v=field4"></script>
@@ -1596,7 +1602,7 @@
   <script defer src="js/data/fishingPoses.js?v=field4"></script>
   <script defer src="js/ui/trailAtlas.js?v=atlas10"></script>
   <script defer src="js/ui/adventure.js?v=atlas10"></script>
-  <script defer src="js/ui/app.js?v=field11"></script>
+  <script defer src="js/ui/app.js?v=field12"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

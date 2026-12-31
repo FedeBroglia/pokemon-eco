@@ -1348,8 +1348,10 @@ body:has(#enc-stage:is(.catch-absorbing,.catch-focus,.catch-result)) #btn-global
 #storage-mon-modal #st-modal-sprite{-webkit-user-drag:none;user-select:none}
 #member-gallery:not([hidden]),#member-actions{display:flex;align-items:center;justify-content:center;gap:8px}
 #member-gallery button,#member-actions button{border-radius:8px;min-height:40px;border:1px solid #305570;font:19px PokemonBW,sans-serif}
-#member-gallery button{min-width:48px;background:#e3f4ff;color:#16374b;font-size:26px}
-#member-gallery span{min-width:60px;text-align:center}
+#storage-mon-modal .dex-detail-card.fr-window-blue{display:flex;flex-direction:column;overflow:hidden}
+#member-scroll{overflow-y:auto;overscroll-behavior:contain;min-height:0}
+#member-gallery:not([hidden]){flex:none;margin-top:12px;justify-content:space-between}
+#member-gallery button{min-width:60px;min-height:44px;background:#e3f4ff;color:#16374b;font-size:26px}
 #member-actions:empty{display:none}
 #member-actions button{flex:1;background:#176388;color:white;padding:5px}
 
@@ -1357,3 +1359,23 @@ body:has(#enc-stage:is(.catch-absorbing,.catch-focus,.catch-result)) #btn-global
 .duel-icon img{width:27px;height:27px;image-rendering:pixelated}
 .in-duel .duel-icon{display:flex}
 .in-duel :is(.partner-emote,.partner-rare-bubble,.bond-heart,.partner-parcel){display:none!important}
+
+#fishing-minigame[data-phase=reward] :is(#fishing-alert,#fishing-float,.cast-line),
+#fishing-minigame[data-phase=reward]::before{display:none!important}
+#fishing-drop{
+  position:absolute;width:max-content;z-index:4;color:#fff;font:32px PokemonBW,sans-serif;
+  text-shadow:2px 2px #24364a,-2px -2px #24364a,2px -2px #24364a,-2px 2px #24364a;
+  transform:translate(-50%,-100%);pointer-events:none;
+}
+#fishing-drop.coins{color:#ffde5b}
+#fishing-drop img{position:static;display:block;width:min(18vw,14dvh,82px);transform:none;image-rendering:pixelated;filter:drop-shadow(0 4px #15354e55)}
+@media(prefers-reduced-motion:no-preference){
+  #fishing-drop{animation:reel-up .65s ease-out both}
+  #fishing-drop.coins{animation:move-coins 1.2s ease-out both}
+}
+@keyframes reel-up{
+  0%{transform:translate(-50%,-20%) scale(.5);opacity:0}
+  42%{transform:translate(-50%,-175%);opacity:1}
+  72%,100%{transform:translate(-50%,-100%)}
+  87%{transform:translate(-50%,-115%)}
+}

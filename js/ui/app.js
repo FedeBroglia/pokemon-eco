@@ -1780,7 +1780,7 @@
     memberPage=i;
     tabSelection('member-tabs',i);
     $('storage-mon-modal').dataset.page=i;
-    $('storage-mon-modal').querySelector('.dex-detail-card').scrollTop=0;
+    $('member-scroll').scrollTop=0;
   }
   function bindInterface(){
     $('btn-settings').onclick=()=>openSettings(true);
@@ -9833,6 +9833,8 @@
     fishingSession = null;
     redIsFishing = false;
     $('fishing-minigame').hidden = true;
+    $('fishing-drop').hidden=true;
+    $('fishing-drop').replaceChildren();
     syncUniversalBackButton();
     updateRedSpriteDom(Date.now());
     syncActiveMusicContext();
@@ -10031,6 +10033,24 @@
     marker.getElement().firstElementChild.animate([{scale:'.35'},{scale:'1.6',opacity:0}],500);
     setTimeout(()=>marker.remove(),510);
   }
+  function showFishingDrop(session,reward) {
+    // The catch is credited synchronously. This pause only holds the camera for the reveal.
+    clearTimeout(session.timer);
+    fishingPhase('reward',reward.text||'You reeled something in!','Done');
+    const drop=$('fishing-drop'),item=reward.item||reward.treasure;
+    drop.replaceChildren();
+    drop.className=reward.type;
+    if(item){
+      const img=new Image();
+      img.alt=item.name;
+      const icon=GbaAssets.getItemIconUrl(item.id);
+      if(icon){img.src=icon;drop.append(img);}
+      else drop.textContent=item.name;
+    }else drop.textContent='+'+reward.coins.toLocaleString()+'₽';
+    drop.hidden=false;
+    SoundFx?.playFieldMove('item_pickup');
+    session.timer=setTimeout(()=>{if(fishingSession===session)cancelFishingMinigame()},1250);
+  }
   function handleFishingReelClick() {
     const session = fishingSession;
     if (!session) return;
@@ -10050,12 +10070,13 @@
       SoundFx?.playFieldMove('fish_miss');
       return fishingPhase('ready',session.bait?'Too soon! Hook and bait saved.':'Too soon! Use the same hook.','Recast');
     }
+    if(session.phase==='reward')return cancelFishingMinigame();
     if(session.phase!=='bite')return;
     if(session.pullAgain)return session.pullAgain();
-    const {asset, rodId} = session;
-    cancelFishingMinigame();
+    const {asset,rodId,relic,outcome:res}=session;
+    if(['item','coins','treasure'].includes(res.type))showFishingDrop(session,res);
+    else cancelFishingMinigame();
     removeWorldAsset(asset);
-    const {relic,outcome:res}=session;
     if(relic && res.encounter) {state.relicanthSurvey=false; Storage.save(state);}
     if(res.encounter){
       const prior=state.stats.hooked??Object.values(state.rodLog||{}).reduce((n,r)=>n+(r.landed||0),0);
@@ -16974,7 +16995,6 @@
     selectedMember=mon;
     const roster=inParty?state.party:state.box;
     $('member-gallery').hidden=roster.length<2;
-    $('member-count').textContent=(roster.indexOf(mon)+1)+' / '+roster.length;
     showTeam(inParty?0:1);
     const isPartner = state.partnerUid === mon.uid;
     const nextXp = Ecology.xpForNextLevel(mon.level);
@@ -18846,6 +18866,7 @@
 
   function openBattleSession(cfg) {
     PokeEco.moveEffects.warm();
+    for(const key of ['block','shield','frz','par','psn','brn','slp','confusion'])SoundFx?.primeEffect?.(key);
     if (!Combat || !CombatData || !state || !state.started) return;
     const choice = cfg.mode==='wild' ? state.party.findIndex(m=>m.uid===cfg.wildEncounter?.leadUid && m.hp>0) : -1;
     const healthyIdx = choice>=0 ? choice : Combat.getFirstHealthyPartyIndex(state.party);
@@ -19443,8 +19464,10 @@
         if(defender.mon.hp<=0)activeBattle.finishingMove=type;
       }
     }
-    for(const mark of changes)PokeEco.battleMotion.feedback(mark,mark.unit===activeBattle.playerUnit,fx.drain&&mark.unit===attacker);
-    if(fx.category)activeBattle.pendingImpact=PokeEco.battleMotion.attack(attacker===activeBattle.playerUnit,fx);
+    for(const mark of changes){
+      if(PokeEco.battleMotion.feedback(mark,mark.unit===activeBattle.playerUnit,fx.drain&&mark.unit===attacker))fx.hasFeedback=true;
+    }
+    if(fx.category||fx.stoppedBy)activeBattle.pendingImpact=PokeEco.battleMotion.attack(attacker===activeBattle.playerUnit,fx);
     return logs;
   }
 

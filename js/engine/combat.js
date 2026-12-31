@@ -384,11 +384,11 @@
 
     if (moveSlot?.id==='struggle' && actionSlots(attacker)[0]?.id!=='struggle') return logs;
     if(attacker.disabled&&attacker.disabled===moveSlot?.id)return ['That move is disabled.'];
-    const stop=A.before(attacker,moveSlot,logs);
+    const stop=A.before(attacker,moveSlot,logs,fx);
     if(stop)return logs.concat(attacker.name+' '+stop);
     if (moveSlot?.id!=='struggle' && moveSlot?.pp===0) return logs;
     if (attacker.mon.status === 'FRZ') {
-      if (Math.random() >= 0.2) return [attacker.name + ' is frozen solid!'];
+      if (Math.random() >= 0.2) {fx.stoppedBy='frz';return [attacker.name + ' is frozen solid!'];}
       attacker.mon.status = null;
       logs.push(attacker.name + ' thawed out!');
     }
@@ -396,6 +396,7 @@
     if (attacker.mon.status === 'SLP') {
       if (attacker.sleepTurns > 0) {
         attacker.sleepTurns -= A.has(attacker,'Early Bird')?2:1;
+        fx.stoppedBy='slp';
         logs.push(attacker.name + ' is fast asleep!');
         return logs;
       }
@@ -405,6 +406,7 @@
 
     // Paralysis 25% full-para check
     if (attacker.mon.status === 'PAR' && Math.random() < 0.25) {
+      fx.stoppedBy='par';
       logs.push(attacker.name + ' is paralyzed and can\'t move!');
       return logs;
     }
@@ -414,12 +416,13 @@
     logs.push(attacker.name + ' used ' + mv.name + '!');
     fx.category=mv.cat || 'status';
     fx.type=mv.type;
+    const block=()=>{fx.blocked=true;return logs;};
 
     if(mv.id==='reflect'){
       attacker.screen=5;return logs.concat('Reflect softened physical attacks!');
     }
     if(mv.id==='explosion'){
-      if(A.has(attacker,'Damp')||A.guard(defender,attacker,'Damp'))return logs.concat('Damp prevented the explosion!');
+      if(A.has(attacker,'Damp')||A.guard(defender,attacker,'Damp'))return block().concat('Damp prevented the explosion!');
       attacker.mon.hp=0;
     }
     if (mv.splash) {
@@ -436,21 +439,22 @@
     }
 
     if(!isSelfTarget&&mv.cat==='status'&&A.guard(defender,attacker,'Magic Bounce')){
+      fx.reflected=true;
       logs.push('Magic Bounce reflected the move!');
       [attacker,defender]=[defender,attacker];
     }
     if(!isSelfTarget){
       if(mv.id==='roar'){
-        if(A.guard(defender,attacker,'Suction Cups','Soundproof'))return logs.concat(A.raw(defender)+' kept '+defender.name+' in place!');
+        if(A.guard(defender,attacker,'Suction Cups','Soundproof'))return block().concat(A.raw(defender)+' kept '+defender.name+' in place!');
         fx.roar=true;
         return logs;
       }
       if(['growl','sing'].includes(mv.id)&&A.guard(defender,attacker,'Soundproof')||
-        mv.id.endsWith('_powder')&&A.guard(defender,attacker,'Overcoat'))return logs.concat(A.raw(defender)+' blocked it!');
+        mv.id.endsWith('_powder')&&A.guard(defender,attacker,'Overcoat'))return block().concat(A.raw(defender)+' blocked it!');
       if(['gust','silver_wind'].includes(mv.id)&&A.guard(defender,attacker,'Wind Rider')){
-        A.change(defender,'atk',1,null,logs);return logs;
+        A.change(defender,'atk',1,null,logs);return block();
       }
-      if(A.absorbs(defender,attacker,mv.type,logs))return logs;
+      if(A.absorbs(defender,attacker,mv.type,logs))return block();
     }
     if(mv.selfSleep&&A.protectedStatus(attacker,'SLP'))return logs.concat('But it failed!');
     // Healing move (Recover / Rest)
@@ -470,13 +474,16 @@
     // Pure Stat Change move
     if (mv.statChange) {
       const tgt = mv.statChange.target === 'self' ? attacker : defender;
-      A.change(tgt,mv.statChange.stat,mv.statChange.delta,attacker,logs);
+      if(A.change(tgt,mv.statChange.stat,mv.statChange.delta,attacker,logs)===false)return block();
       if(mv.id==='calm_mind')A.change(tgt,'spd',1,attacker,logs);
       return logs;
     }
     if (mv.cat==='status'&&mv.status){
       if(mv.id==='thunder_wave'&&defender.species.types.includes('Ground')||
-        !A.status(defender,mv.status,attacker,logs))logs.push('It had no effect!');
+        !A.status(defender,mv.status,attacker,logs)){
+        if(!defender.mon.status)fx.blocked=true;
+        logs.push('It had no effect!');
+      }
       else if(mv.id==='toxic')defender.toxicTurn=1;
       return logs;
     }
@@ -484,6 +491,7 @@
     // Damaging Move (Official Gen 3/4 Damage Formula!)
     const eff = attackEffect(mv.type, defender,attacker);
     if (eff === 0) {
+      fx.blocked=true;
       logs.push(defender.species.id===292 ? 'Wonder Guard protected ' + defender.name + '!' : 'It doesn’t affect ' + defender.name + '...');
       return logs;
     }

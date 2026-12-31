@@ -21,7 +21,7 @@
   function change(u,k,n,a,logs){
     const enemy=a&&a!==u;
     if(enemy&&n<0&&(guard(u,a,'Clear Body','White Smoke')||k==='atk'&&guard(u,a,'Hyper Cutter')||k==='def'&&guard(u,a,'Big Pecks')||k==='acc'&&guard(u,a,'Keen Eye'))){
-      logs.push(raw(u)+' prevented the drop!');return;
+      logs.push(raw(u)+' prevented the drop!');return false;
     }
     if(guard(u,enemy?a:null,'Contrary'))n=-n;
     if(guard(u,enemy?a:null,'Simple'))n*=2;
@@ -91,12 +91,12 @@
     return u.mon.status==='PAR' ? 0.5:1;
   }
   function priority(u,m){return (m.priority||0)+(m.cat==='status'&&has(u,'Prankster')?1:0)-(has(u,'Stall') ? 0.1:0);}
-  function before(a,m,logs){
+  function before(a,m,logs,fx={}){
     a.acted=true;
     if(a.flinch){a.flinch=false;if(!has(a,'Inner Focus')){if(has(a,'Steadfast'))change(a,'spe',1,null,logs);return 'flinched!';}}
     if(has(a,'Truant')&&(a.loaf=!a.loaf)===false)return 'is loafing around!';
     if(a.infatuated&&Math.random()<.5)return 'is immobilized by love!';
-    if(a.confusion>0&&--a.confusion>0&&Math.random()<1/3){a.mon.hp=Math.max(0,a.mon.hp-hp(a,8));return 'hurt itself in confusion!';}
+    if(a.confusion>0&&--a.confusion>0&&Math.random()<1/3){fx.stoppedBy='confusion';a.mon.hp=Math.max(0,a.mon.hp-hp(a,8));return 'hurt itself in confusion!';}
   }
   function move(a,m){
     if(!m.type)return m;

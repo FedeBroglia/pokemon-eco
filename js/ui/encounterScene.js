@@ -400,7 +400,7 @@
     function clearView(){
       const s=current;
       if(!s?.observing||s.leaving)return;
-      const ids=s.tufts?[]:s.fishing?['cast-ring','fishing-float','fishing-alert']:['move-target','move-ring','move-partner','move-drop'];
+      const ids=s.tufts?[]:s.fishing?['cast-ring','fishing-float','fishing-alert','fishing-drop']:['move-target','move-ring','move-partner','move-drop'];
       const rects=ids.map(id=>document.getElementById(id)?.getBoundingClientRect()).filter(b=>b?.width&&b.height);
       const viewport=field.getBoundingClientRect();
       if(s.tufts){

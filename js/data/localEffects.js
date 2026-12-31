@@ -12,6 +12,7 @@ window.PokeEco.localEffects = {
   confusion: 'assets/audio/effects/confusion.wav',
   up: 'assets/audio/effects/up.wav',
   down: 'assets/audio/effects/down.wav',
+  block: 'assets/audio/effects/block.wav',
   shield: 'assets/audio/effects/shield.wav',
   heal_move: 'assets/audio/effects/heal_move.wav',
   stroke: 'assets/audio/effects/stroke.wav',

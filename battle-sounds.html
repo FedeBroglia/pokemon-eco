@@ -10,7 +10,7 @@ h1{font-size:36px;margin:0 0 6px}p{margin:2px 0 14px}
 article{grid-template-columns:1fr 1.1fr;gap:16px}
 .preview{position:sticky;top:10px;z-index:1;min-width:0;background:#fffdf2;border:2px solid #245563;border-radius:14px;overflow:hidden;box-shadow:0 4px #adc7bd}
 #enc-stage{position:relative;overflow:hidden;height:clamp(215px,39vh,350px);background:linear-gradient(#70caff,#c3efff 43%,#a1ee9c 43%,#61d69d)}
-.actor,.move-overlay,.hp{position:absolute}
+.actor,.move-overlay,.hp,.status-motes{position:absolute}
 .actor{display:flex;align-items:center;justify-content:center}
 .actor img{max-width:100%;max-height:100%;image-rendering:pixelated;object-fit:contain}
 #enc-partner-observer{left:7%;bottom:6%;width:34%;height:52%}
@@ -25,6 +25,10 @@ article{grid-template-columns:1fr 1.1fr;gap:16px}
 #caption b,#caption output{display:block}#caption output{color:#95e3f1;font-size:18px}
 .controls{display:flex;align-items:center;gap:7px;padding:8px}.controls>*{flex:1;min-width:0;padding:6px 0}label{display:flex;align-items:center;gap:5px;justify-content:center}
 label input#impact{width:17px;height:17px;margin:0}
+#conditions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 4px 15px}
+#conditions button{font-size:19px;padding:8px;background:#fffdf3;color:#153b48}
+#conditions button:is(.active,:hover){background:#145f61;color:white}
+h2{font-size:24px;margin:10px 5px}
 table{border-spacing:5px;width:100%;font-size:21px;table-layout:fixed}th{color:#153b48}th:first-child{width:22%;text-align:left}
 td button{background:#fffdf3;color:#153b48;box-shadow:0 3px #a3c0b5;border:1px solid #a3c0b5;min-height:43px;padding:4px}
 button:hover,button.active{color:white;background:#145f61}
@@ -36,7 +40,7 @@ button:hover,button.active{color:white;background:#145f61}
 <h1>Battle Studio</h1>
 <p>Choose a move to play the animation and sound together. Each type has a physical and a special effect.</p>
 <article>
-<div class="preview">
+<div class="preview" id="encounter-box">
 <div id="enc-stage">
 <div class="actor" id="enc-partner-observer"><img id="enc-partner-back" alt="Pikachu" src="assets/battle/back/25.gif"></div>
 <div class="actor" id="enc-wild-center"><img id="enc-wild-sprite" alt="Rattata" src="assets/battle/19.gif"></div>
@@ -50,12 +54,14 @@ button:hover,button.active{color:white;background:#145f61}
 <label><input type="checkbox" id="impact" checked>Hit sound</label>
 </div>
 </div>
-<table><thead><tr><th>Type</th><th>Physical</th><th>Special</th></tr></thead><tbody></tbody></table>
+<div><h2>Status and defense</h2>
+<div id="conditions"></div>
+<h2>Attacks</h2><table><thead><tr><th>Type</th><th>Physical</th><th>Special</th></tr></thead><tbody></tbody></table></div>
 </article>
 <script>window.PokeEco={};</script>
-<script src="js/data/localEffects.js?v=field11"></script>
+<script src="js/data/localEffects.js?v=field12"></script>
 <script src="js/ui/moveEffects.js?v=field11"></script>
-<script src="js/ui/battleMotion.js?v=field11"></script>
+<script src="js/ui/battleMotion.js?v=field12"></script>
 <script>
 const choices={"Normal":["Tackle","Swift"],"Fire":["Fire Punch","Ember"],"Water":["Waterfall","Water Gun"],"Grass":["Vine Whip","Razor Leaf"],"Electric":["Spark","Thunder Shock"],"Ice":["Ice Punch","Ice Beam"],"Fighting":["Karate Chop","Focus Punch"],"Poison":["Poison Sting","Acid"],"Ground":["Bone Club","Mud Slap"],"Flying":["Wing Attack","Gust"],"Psychic":["Psywave","Confusion"],"Bug":["Fury Cutter","Signal Beam"],"Rock":["Rock Throw","Ancient Power"],"Ghost":["Shadow Punch","Shadow Ball"],"Dragon":["Dragon Claw","Dragon Breath"],"Dark":["Bite","Feint Attack"],"Steel":["Metal Claw","Metal Sound"],"Fairy":["Sweet Kiss","Wish"]};
 const P=window.PokeEco,by=id=>document.getElementById(id);
@@ -76,6 +82,7 @@ async function preview(move){
  const id=++run;
  selected?.button.classList.remove('active');selected=move;move.button.classList.add('active');
  P.battleMotion.clear();
+ document.querySelectorAll('.status-motes').forEach(node=>node.remove());
  for(const src of playing)src.stop();
  for(const anim of by('enc-stage').getAnimations({subtree:true}))anim.cancel();
  for(const bar of document.querySelectorAll('.hp i')){bar.style.transition='none';bar.style.width='100%'}
@@ -85,6 +92,26 @@ async function preview(move){
  try{
   audio??=new AudioContext();
   await audio.resume();
+  if(move.cue){
+   const clip=await decode(move.cue);
+   if(id!==run)return;
+   const receiver=player?'Rattata':'Pikachu';
+   by('name').textContent=receiver+' · '+name;
+   const unit={mon:{hp:1},stages:{},screen:0};
+   const mark=P.battleMotion.snapshot(unit);
+   if(move.cue==='block')P.battleMotion.attack(player,{category:'physical',blocked:true});
+   else{
+    if(move.cue==='shield')unit.screen=5;
+    else if(move.cue==='confusion')unit.confusion=3;
+    else{
+     unit.mon.status=move.cue.toUpperCase();
+     P.moveEffects.condition(by(player?'enc-wild-center':'enc-partner-observer'),unit.mon.status);
+    }
+    P.battleMotion.feedback(mark,!player);
+   }
+   label.textContent='Sound '+Math.round(clip.duration*1000)+' ms · No direct damage';
+   return;
+  }
   const key=drain?'attack_drain':'attack_'+type.toLowerCase()+'_'+category;
   const [clip]=await Promise.all([decode(key),decode('hit')]);
   if(id!==run)return;
@@ -99,6 +126,12 @@ async function preview(move){
    label.textContent='Sound '+clipMs+' ms  ·  Impact + HP at '+Math.round(performance.now()-start)+' ms';
   });
  }catch(e){if(id===run)label.textContent='Audio could not load. Press Replay to retry.';console.error(e)}
+}
+for(const [cue,name] of Object.entries({psn:'Poison',brn:'Burn',par:'Paralysis',slp:'Sleep',frz:'Freeze',confusion:'Confusion',shield:'Reflect',block:'Blocked attack'})){
+ const button=document.createElement('button');
+ button.textContent='▶ '+name;
+ button.onclick=()=>preview({cue,name,button});
+ by('conditions').append(button);
 }
 for(const [type,moves] of Object.entries({...choices,Drain:['Absorb']})){
  const tr=document.createElement('tr'),heading=document.createElement('th');heading.textContent=type;tr.append(heading);

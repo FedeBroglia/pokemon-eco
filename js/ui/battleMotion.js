@@ -89,6 +89,11 @@
     return [enc.shiny && 'It’s shiny!',label && 'It’s '+label+'!'].filter(Boolean);
   }
   function attack(player,fx) {
+    if(fx.stoppedBy){
+      P.SoundFx?.playEffect(fx.stoppedBy,.32);
+      if(fx.stoppedBy==='confusion')P.moveEffects.respond(player,'confusion',0);
+      return null;
+    }
     const source=document.getElementById(player?'enc-partner-observer':'enc-wild-center');
     const target=document.getElementById(player?'enc-wild-center':'enc-partner-observer');
     const still=P.shortMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -101,7 +106,12 @@
     ],{duration:280,easing:'ease-out'});
     const sound=fx.miss?'miss':!fx.effect?'status':fx.effect>1?'strong':fx.effect<1?'weak':'hit';
     const hit=!fx.miss&&fx.effect>0;
-    if(!hit)P.SoundFx?.playEffect(sound,.28);
+    if(fx.blocked||fx.reflected){
+      P.SoundFx?.playEffect('block',.4);
+      P.moveEffects.respond(!player,'shield',0);
+      return null;
+    }
+    if(!hit&&!fx.hasFeedback)P.SoundFx?.playEffect(sound,.28);
     if(still || (!fx.miss && !fx.effect))return hit?sound:null;
     if(!fx.miss && fx.effect){
       const d=(fx.critical?3:physical?2:1)*dx;
@@ -122,10 +132,11 @@
   function feedback(mark,player,absorbed=false){
     const {unit,mon}=mark;
     if(unit.mon!==mon||!mon.hp)return;
-    if(mon.status!==mark.status&&['PAR','PSN','BRN','FRZ','SLP'].includes(mon.status))
+    const applied=mon.status!==mark.status&&['PAR','PSN','BRN','FRZ','SLP'].includes(mon.status);
+    if(applied)
       P.SoundFx?.playEffect(mon.status.toLowerCase(),.32);
     const holder=document.getElementById(player?'enc-partner-observer':'enc-wild-center');
-    if(!holder)return;
+    if(!holder)return applied;
     const effects=new Set();
     if(mon.hp>mark.hp)effects.add('heal');
     if(unit.screen>mark.screen)effects.add('shield');
@@ -139,6 +150,7 @@
       P.SoundFx?.playEffect(name==='heal'?'heal_move':name,.28);
       if(!absorbed||name!=='heal')P.moveEffects.respond(player,name,80+i++*145);
     }
+    return applied||effects.size>0;
   }
   P.battleMotion={snapshot,feedback,attack,traits,spriteScale,update, clear(){P.moveEffects.clear();for(const img of sessions.keys())stop(img);}};
 })(window.PokeEco);

@@ -2028,3 +2028,38 @@ test('Gym Leader medicines are finite, per battle, and restricted to later leade
     assert.notEqual(bag,Combat.leaderSupplies(match));
   }
 });
+
+test('Blocked moves, misses and status interruptions have distinct combat cues',()=>{
+  const unit=id=>Combat.createBattleUnit(Combat.createWildBattleMon({speciesId:id,level:20}),true);
+  const run=(a,d,id)=>{
+    const fx={};
+    Combat.executeSingleAction(a,d,{id,pp:5},fx);
+    return fx;
+  };
+  const random=Math.random;
+  try{
+    Math.random=()=>.1;
+    const a=unit(25),d=unit(27);
+    const hp=d.mon.hp;
+    assert.equal(run(a,d,'thunder_shock').blocked,true);
+    assert.equal(d.mon.hp,hp);
+    d.mon.ability='Soundproof';
+    assert.equal(run(a,d,'growl').blocked,true);
+    d.mon.ability='Clear Body';
+    assert.equal(run(a,d,'growl').blocked,true);
+    assert.equal(run(a,d,'tackle').blocked,undefined);
+    Math.random=()=>.999;
+    const miss=run(a,d,'sing');
+    assert.equal(miss.miss,true);
+    assert.equal(miss.blocked,undefined);
+    a.mon.status='FRZ';
+    assert.equal(run(a,d,'tackle').stoppedBy,'frz');
+    a.mon.status='SLP';a.sleepTurns=2;
+    assert.equal(run(a,d,'tackle').stoppedBy,'slp');
+    Math.random=()=>.1;
+    a.mon.status='PAR';
+    assert.equal(run(a,d,'tackle').stoppedBy,'par');
+    a.mon.status=null;a.confusion=3;
+    assert.equal(run(a,d,'tackle').stoppedBy,'confusion');
+  }finally{Math.random=random}
+});

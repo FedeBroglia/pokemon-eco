@@ -106,12 +106,20 @@
       tip.textContent = 'Tap or hold the ' + ({cut:'tree',rock_smash:'rock',dig:'patch',headbutt:'tree'})[move.key];
       overlay.hidden = false;
       if (!camera.action(asset,biome,overlay)) { close(); return; }
-      target.focus({preventScroll:true});
+      const session=current;
+      if(cutIn){
+        target.disabled=session.intro=true;
+        cutIn(move.key,move.label,()=>{
+          if(current!==session)return;
+          session.intro=target.disabled=false;
+          target.focus({preventScroll:true});
+        },mon);
+      }else target.focus({preventScroll:true});
       return true;
     }
     function strike() {
       const s = current;
-      if (!s || s.done || overlay.classList.contains('enc-arriving') || document.hidden) return;
+      if (!s || s.intro || s.done || overlay.classList.contains('enc-arriving') || document.hidden) return;
       meter.children[s.hits++].classList.add('filled');
       P.SoundFx?.playFieldMove(s.move.key);
       // Field moves use the capture ring to show remaining hits, with no timing penalty.
@@ -151,8 +159,7 @@
       function present(){
         if(current!==s)return;
         object.querySelector('.breaking-frames')?.remove();
-        if(cutIn)cutIn(s.move.key,s.move.label,reveal,s.mon);
-        else reveal();
+        reveal();
       }
       const enc = result.encounter;
       const falling=enc && result.capture && s.move.key==='headbutt' && !reduced();
@@ -191,7 +198,7 @@
 
     }
     target.addEventListener('pointerdown', e => {
-      if (!e.isPrimary || e.button!==0 || !current || current.done) return;
+      if (!e.isPrimary || e.button!==0 || !current || current.intro || current.done) return;
       e.preventDefault();
       target.setPointerCapture(e.pointerId);
       strike();
