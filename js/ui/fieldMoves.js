@@ -190,6 +190,7 @@
           current=null;if(!falling)overlay.hidden=true;
           result.capture();return;
         }
+        if(item||result.type==='coins')P.SoundFx?.playFieldMove('item_pickup');
         drop.hidden=false;
         tip.textContent=enc?'A wild '+enc.species.name+' appeared!':(result.text||'Nothing here this time.');
         timer=setTimeout(close,1250);

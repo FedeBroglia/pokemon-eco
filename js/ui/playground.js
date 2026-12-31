@@ -303,7 +303,9 @@
       note.textContent=items.length?options.remaining():'Look for berries on trees or at the Mart.';
       tray.append(note);
     }
+    P.SoundFx?.primeEffect?.('shutter');
     function photo(){
+      P.PrintMotion.flash();
       // Snapshot the exact press frame. The map must be copied in its next
       // render callback since WebGL does not preserve the drawing buffer.
       const id=++photoId;

@@ -83,3 +83,22 @@ test('Move completion waits for the renderer even when a timer beats the final f
   for(const render of frames.splice(0))render(1100);
   assert.equal(finished,1);
 });
+
+test('Travel stays behind the partner in both directions, with bursts on their recipient',()=>{
+  const planes=[],stage={append(node){planes.push(node.dataset.plane)}};
+  const PokeEco={clock:{performance:{now:()=>0},requestAnimationFrame:()=>1}};
+  const document={getElementById:()=>stage,createElement:()=>({dataset:{},setAttribute(){}})};
+  require('node:vm').runInNewContext(fs.readFileSync(asset('js/ui/moveEffects.js'),'utf8'),{
+    window:{PokeEco},document,matchMedia:()=>({matches:false})
+  });
+  const shot={type:'Electric',category:'special',effect:1};
+  const fx=PokeEco.moveEffects;
+  for(const player of [true,false]){
+    fx.play(player,shot);
+    assert.deepEqual(planes.splice(0),['between',player?'far':'near']);
+    fx.play(player,{...shot,type:'Grass',drain:10});
+    assert.deepEqual(planes.splice(0),['between',player?'near':'far']);
+    fx.play(player,{...shot,category:'physical'});
+    assert.deepEqual(planes.splice(0),[player?'far':'near']);
+  }
+});

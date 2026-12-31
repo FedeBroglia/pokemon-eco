@@ -9,6 +9,7 @@
 <script src="js/engine/gbaAssets.js?v=atlas9"></script>
 <script src="js/ui/trailAtlas.js?v=atlas10"></script>
 <script src="js/data/trailSamples.js?v=atlas9"></script>
+<script src="js/ui/printMotion.js?v=field13"></script>
 <main class="atlas"><h1>Trail & Hike · Map Studio</h1><article>
 <section class="settings">
 <label>Walking route<select id="track"></select></label>
@@ -30,9 +31,10 @@
 <label>Pokémon · <output id="total">6</output><input id="amount" type="range" min="0" max="12" value="6"></label>
 <button id="again">Shuffle discoveries</button><a id="save" hidden>Save PNG</a>
 
-</section><div class="print"><canvas width="960" height="720"></canvas><p id="status" role="status">Loading trail…</p><small>Sample sightings · Map data © OpenStreetMap contributors · OpenFreeMap · Waymarked Trails · ODbL</small></div></article></main>
+</section><div class="print"><button id="replay" disabled style="margin-bottom:10px">Replay paper slide</button><canvas width="960" height="720"></canvas><p id="status" role="status">Loading trail…</p><small>Sample sightings · Map data © OpenStreetMap contributors · OpenFreeMap · Waymarked Trails · ODbL</small></div></article></main>
 <script>
 const $=id=>document.getElementById(id),output=document.querySelector('canvas');
+$('replay').onclick=()=>PokeEco.PrintMotion.slide(output);
 trailSamples.forEach((r,i)=>$('track').add(new Option(r.name,i)));
 const atlas=PokeEco.TrailAtlas;
 for(const [name,color] of Object.entries(atlas.colors)){
@@ -73,6 +75,7 @@ async function paint(){
   const pic=await PokeEco.TrailAtlas.draw({points,elevation,origin:[lon,lat],meters,sightings,place:name,seed,scene},true,opts);
   if(g!==generation)return;
   output.getContext('2d').drawImage(pic,0,0);
+  if($('replay').disabled){$('replay').disabled=false;PokeEco.PrintMotion.slide(output)}
   $('save').download=name+'.png';$('save').href=pic.toDataURL();$('save').hidden=false;
   $('status').textContent=pic.drawn+' of '+sightings.length+' sightings placed · '+(pin?'Area view · ':'')+points.length+' checkpoints · '+(meters/1000).toFixed(2)+' km · '+Math.round(pic.bearing)+'°';
  }catch(e){$('status').textContent=e.message;console.error(e)}

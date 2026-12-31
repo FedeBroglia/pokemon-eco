@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Photo preview · Pokémon Eco</title><link rel="stylesheet" href="styles/studio.css">
+<style>
+body{max-width:650px;padding:20px;margin:auto}h1{margin:10px 0;font-size:35px}
+p{line-height:1.25;margin:12px 0}figure{margin:18px 0;background:#183754;border:6px solid #fffdf5;border-radius:12px;box-shadow:0 4px #759a91;overflow:hidden}
+canvas{width:100%;border-radius:0}nav{display:flex;gap:12px}nav>*{flex:1;min-width:0}
+label{display:flex;align-items:center;gap:8px;margin:15px 0}label input{width:20px;height:20px;margin:0}
+a{color:#105c65}svg{vertical-align:middle;stroke:currentColor;fill:none;stroke-width:2.5;stroke-linejoin:round}
+</style></head>
+<body>
+<h1>Photo preview</h1>
+<p>Try the flash and shutter used in Partner Play and fishing. The sample photo stays on this page.</p>
+<figure><canvas width="1332" height="834" aria-label="Sample fishing photograph"></canvas></figure>
+<nav><button disabled id="snap"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg> Photo</button>
+<button id="reset">Reset scene</button></nav>
+<label><input type="checkbox" checked id="sound">Shutter sound</label>
+<p id="note" role="status">Loading the camera…</p>
+<a href="trail-studio.html">Try the hiking map entrance →</a>
+<script src="js/data/pokeapi_bundle.js"></script><script src="js/data/regions.js"></script>
+<script src="js/data/gen1.js"></script><script src="js/data/fishingPoses.js?v=field4"></script>
+<script src="js/data/localEffects.js?v=field13"></script><script src="js/ui/printMotion.js?v=field13"></script>
+<script src="js/ui/adventure.js?v=field13"></script>
+<script>
+const $=id=>document.getElementById(id),P=window.PokeEco;
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),photo=canvas.cloneNode(),pic=photo.getContext('2d');
+const scene=new Image(),audio=new Audio(P.localEffects.shutter);
+P.SoundFx={playEffect(key,volume){if($('sound').checked){audio.volume=volume;audio.currentTime=0;audio.play().catch(()=>{$('note').textContent='Audio unavailable.'})}}};
+ctx.imageSmoothingEnabled=pic.imageSmoothingEnabled=false;pic.scale(3,3);
+scene.src='assets/fishing-keepsakes/scene-base.png?v=hands3';
+function reset(){ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(scene,0,0,canvas.width,canvas.height)}
+Promise.all([scene.decode(),P.Adventure.portrait(pic,{id:129,height:.9,size:'typical',gender:'boy',date:'Sample catch'},false)]).then(()=>{
+ reset();$('snap').disabled=false;
+ $('note').textContent=matchMedia('(prefers-reduced-motion: reduce)').matches?'Reduced motion is on. The flash is disabled.':'Tap Photo to capture the scene. Tap again to replay.';
+ $('reset').onclick=reset;
+ $('snap').onclick=()=>{P.PrintMotion.flash();ctx.drawImage(photo,0,0)};
+}).catch(e=>{$('note').textContent='Could not load the sample. Reload to retry.';console.error(e)});
+</script></body></html>

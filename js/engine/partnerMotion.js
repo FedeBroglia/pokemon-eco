@@ -3,6 +3,21 @@
   'use strict';
   const M = 111320;
   const catchUpAt = 17, restAt = 10, teleportAt = 70;
+  // Preserve the original total travel time, easing the first and last strides.
+  const easeTravel=t=>t+.72*t*(1-t)*(2*t-1);
+  function stride(leg,remaining,dt,speed){
+    if(!leg||remaining<=0)return speed*dt;
+    if(!leg.duration||Math.abs(leg.left-remaining)>2){
+      leg.duration=remaining/speed;
+      leg.elapsed=0;
+    }
+    const start=easeTravel(leg.elapsed/leg.duration);
+    leg.elapsed=Math.min(leg.duration,leg.elapsed+dt);
+    const finish=easeTravel(leg.elapsed/leg.duration);
+    const step=finish>=1?remaining:remaining*(finish-start)/(1-start);
+    leg.left=remaining-step;
+    return step;
+  }
   function advance(partner, player, elapsedMs, task = null) {
     const lonScale = M * Math.max(0.01, Math.cos(player.lat * Math.PI / 180));
     let x = (partner.lon - player.lon) * lonScale;
@@ -28,7 +43,7 @@
         dx = (task.lon - partner.lon) * lonScale;
         dy = (task.lat - partner.lat) * M;
         speed = 28;
-        stop = task.returning ? 4.8 : 0.5;
+        stop = task.reach??(task.returning ? 4.8 : 0.5);
       } else if (gap < 6) {
         // Step out of the way when the trainer turns back.
         following = false;
@@ -47,7 +62,8 @@
       }
       if (task || following || gap < 6) {
         const distance = Math.hypot(dx, dy);
-        const step = Math.min(Math.max(0, distance - stop), speed * dt);
+        const left=Math.max(0,distance-stop);
+        const step=Math.min(left,stride(task?.leg,left,dt,speed));
         if (step > 0.001) {
           heading = Math.atan2(dx, dy);
           x += dx * step / distance;
@@ -71,5 +87,5 @@
     }
     return {lat:player.lat + y / M, lon:player.lon + x / lonScale, following, heading, moving, teleported};
   }
-  P.PartnerMotion = { advance, teleportAt };
+  P.PartnerMotion = { advance, teleportAt, easeTravel };
 })(window.PokeEco);

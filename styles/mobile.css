@@ -1188,7 +1188,10 @@ body:has(#enc-stage:is(.catch-absorbing,.catch-focus,.catch-result)) #btn-global
 /* Background actors keep their animation clocks. The field tool owns input. */
 .field-observing #map-window .maplibregl-marker,
 .field-observing #map-window .maplibregl-marker *{pointer-events:none!important}
-.field-observing #map-window :is(.field-occluder,.field-object-copy){visibility:hidden!important}
+.field-observing #map-window .field-object-copy{visibility:hidden!important}
+.field-observing #map-window .maplibregl-marker{transition:opacity .24s ease}
+.field-observing #map-window .field-occluder{opacity:.23!important}
+@media(prefers-reduced-motion:reduce){.field-observing #map-window .maplibregl-marker{transition:none}}
 .field-observing:has(#field-move:not([hidden])) #map-window .partner-sprite-pin{visibility:hidden!important}
 .field-observing #map-window .maplibregl-marker.fishing-angler,
 .field-observing #map-window .maplibregl-marker.fishing-spot{visibility:visible!important}
@@ -1266,7 +1269,8 @@ body:has(#enc-stage:is(.catch-absorbing,.catch-focus,.catch-result)) #btn-global
 
 .summary-buttons{display:flex;gap:8px}
 #btn-fishing-photo[hidden]{display:none}
-#btn-fishing-photo:not([hidden]){flex:2;min-width:0;background:#14776b;border-color:#0c514e;color:#fff}
+#btn-fishing-photo svg{width:25px;height:25px;stroke:currentColor;stroke-width:2.5;fill:none;stroke-linejoin:round;stroke-linecap:round}
+#btn-fishing-photo:not([hidden]){display:flex;align-items:center;justify-content:center;gap:5px;flex:2;min-width:0;background:#14776b;border-color:#0c514e;color:#fff}
 #btn-fishing-photo:not([hidden])+#btn-battle-summary-ok{flex:3;min-width:0}
 #battle-summary-body .fishing-measurement{display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:#164363;font-size:18px}
 .fishing-measurement strong{color:#633511;background:#ffdc78;border:2px solid #dc9e38;border-radius:6px;padding:2px 7px}
@@ -1378,4 +1382,23 @@ body:has(#enc-stage:is(.catch-absorbing,.catch-focus,.catch-result)) #btn-global
   42%{transform:translate(-50%,-175%);opacity:1}
   72%,100%{transform:translate(-50%,-100%)}
   87%{transform:translate(-50%,-115%)}
+}
+
+#map-window .maplibregl-marker.speaking-npc{z-index:9000!important;pointer-events:none}
+.speaking-npc :is(.trainer-npc-pin,.nurse-npc-pin){--perspective:1;opacity:1}
+.encounter-modal.speaker-dialogue:not(#trainer-challenge-modal){align-items:flex-end;background:linear-gradient(transparent 30%,#08263575)}
+.encounter-modal.speaker-dialogue:not(#trainer-challenge-modal)>:first-child{max-height:49dvh;overflow-y:auto}
+
+/* Foreground partner sits at 12. Projectiles and distant hit effects pass behind it. */
+.move-overlay:is([data-plane="between"],[data-plane="far"]){z-index:11}
+
+@media(prefers-reduced-motion:no-preference){
+  #map-window .maplibregl-marker.field-nudge{transition:translate .22s ease-out,opacity .24s ease}
+}
+
+/* The trainer has no tap action. Let the partner keep its projected position. */
+#map-window .maplibregl-marker[data-player],#map-window .maplibregl-marker[data-player] *{pointer-events:none}
+#map-window .partner-sprite-pin .sprite-hitbox{
+  min-width:calc(44px / (var(--map-zoom-scale,1) * var(--perspective,1) * .78));
+  min-height:calc(44px / (var(--map-zoom-scale,1) * var(--perspective,1) * .78));
 }

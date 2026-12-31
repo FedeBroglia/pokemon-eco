@@ -660,6 +660,11 @@
   }
 
   function playFieldMove(moveId) {
+    if (moveId === 'fish_land') return playOfficialSfx('fish_land',{volume:.24,pitch:1.25});
+    if (moveId === 'fish_splash') return playOfficialSfx('fish_splash',{volume:.46,pitch:1.16});
+    if (moveId === 'fish_reward') return playOfficialSfx('item_pickup',{volume:.42,delayMs:260});
+    if (moveId === 'devon_scope') return playOfficialSfx('devon_scope',{volume:.42});
+    if (moveId === 'nest_rustle') return playOfficialSfx('spawn_rustle',{volume:.44});
     if (moveId === 'berry_pick') return playOfficialSfx('berry_pick',{volume:.55});
     if (moveId === 'poke_flute') return playFlute();
     if (moveId === 'cut') {
@@ -693,16 +698,15 @@
         });
       });
     } else if (moveId === 'fish_cast') {
-      playTone({ type: 'sine', freq: 420, freqEnd: 180, exp: true, dur: 0.11, vol: 0.11 });
-      playNoise({ filterType: 'bandpass', freq: 1200, freqEnd: 500, delay: 0.07, dur: 0.12, vol: 0.09 });
+      playOfficialSfx('fish_cast',{volume:.38});
     } else if (moveId === 'fish_bite') {
-      playOfficialSfx('sparkle', { volume: 0.60, pitch: 1.15 }, function () {
+      playOfficialSfx('fish_bite', { volume: 0.52, pitch: 1.15 }, function () {
         playTone({ type: 'square', freq: 880, delay: 0.0, dur: 0.07, vol: 0.14 });
         playTone({ type: 'square', freq: 1318.5, delay: 0.075, dur: 0.12, vol: 0.14 });
       });
     } else if (moveId === 'fish_miss') {
-      playTone({ type: 'triangle', freq: 360, freqEnd: 170, exp: true, dur: 0.22, vol: 0.11 });
-    } else if (moveId === 'berry_pick' || moveId === 'item_pickup') {
+      playOfficialSfx('miss',{volume:.32,pitch:.85});
+    } else if (moveId === 'item_pickup') {
       playOfficialSfx('item_pickup', { volume: 0.55 }, function () {
         playTone({ type: 'square', freq: 587.33, delay: 0.0, dur: 0.08, vol: 0.10 });
         playTone({ type: 'square', freq: 880.0, delay: 0.085, dur: 0.15, vol: 0.10 });

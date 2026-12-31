@@ -609,8 +609,8 @@
   let lastPartnerVisualKey = '';
   let lastPartnerHop = 0, partnerExcited = false;
   let partnerFollowing = false;
+  let partnerLeg=null;
   let partnerLastStep = 0;
-  let partnerSide=-1;
   let partnerLat = null;
   let partnerLon = null;
   let partnerTargetLat = null;
@@ -1682,6 +1682,16 @@
       $('dex-detail-modal').hidden = true;
       switchTab('play');
       togglePokenavPopup('inbox');
+    },
+    openMoves(uid) {
+      const mon=[...state.party,...state.box].find(p=>p.uid===uid);
+      if(!mon||activeBattle||isCatchScreenActive())return;
+      inboxUI.close();
+      closeDrawers();
+      switchTab('storage');
+      openStorageMonModal(mon,state.party.includes(mon));
+      selectMemberPage(1);
+      $('move-editor').scrollIntoView({block:'center'});
     },
     openEvolution(uid) {
       const mon = [...state.party,...state.box].find(m => m.uid===uid);
@@ -8315,7 +8325,8 @@
       function step(){
         if(document.hidden||(!back&&!valid()))return resolve();
         const t=duration?Math.min(1,(performance.now()-at)/duration):1;
-        partnerLon=x+dx*t;partnerLat=y+dy*t;
+        const u=PokeEco.PartnerMotion.easeTravel(t);
+        partnerLon=x+dx*u;partnerLat=y+dy*u;
         partnerMarker.setLngLat([partnerLon,partnerLat]);updateSpriteDepthSorting();
         if(t>=1)resolve();else requestAnimationFrame(step);
       }
@@ -8916,7 +8927,11 @@
 
     const phase = partnerPickupAnim?.phase;
     const onErrand = phase === 'going' || phase === 'returning' || partnerAbilityTarget || partnerAutoGatherTarget;
-    const task = onErrand ? {lat:partnerTargetLat, lon:partnerTargetLon, returning:phase === 'returning'} : null;
+    const job=partnerPickupAnim||partnerAbilityTarget||partnerAutoGatherTarget;
+    if(!onErrand)partnerLeg=null;
+    else if(partnerLeg?.job!==job||partnerLeg.phase!==phase)partnerLeg={job,phase};
+    const task=onErrand?{lat:partnerTargetLat,lon:partnerTargetLon,returning:phase==='returning',
+      reach:phase==='returning'?5.18:phase==='going'?2.58:2.38,leg:partnerLeg}:null;
     const elapsed = phase === 'searching' ? 0 : now - partnerLastStep;
     partnerLastStep = now;
     const step = PokeEco.PartnerMotion.advance(
@@ -9718,7 +9733,10 @@
     const learner=findPartyLearnerForMove(move.key);
     if(learner&&Ecology.getPartnerMoStatus(learner,move.key).unlocked)return false;
     const ok=await askGame('No one on your team knows '+move.label+'. Borrow the curator’s trowel to lift just the inscribed fragment?',undefined,undefined,'research_trowel');
-    if(ok&&study===Missions.fieldStudy(state)&&!asset.used&&worldAssets.includes(asset))recoverInscription(asset);
+    if(ok&&study===Missions.fieldStudy(state)&&!asset.used&&worldAssets.includes(asset)){
+      SoundFx?.playFieldMove('dig');
+      recoverInscription(asset);
+    }
     return true;
   }
 
@@ -9812,6 +9830,7 @@
     banner.style.animation = 'none';
     void banner.offsetWidth;
     banner.style.animation = '';
+    if(moveKey==='devon_scope')SoundFx?.playFieldMove(moveKey);
     if (SoundFx && !scope) {
       SoundFx.playFieldMove(moveKey);
       SoundFx.playCry(userMon.speciesId, { delayMs: 200, volume: 0.34, pitchSpread: 0.06 });
@@ -9826,6 +9845,7 @@
 
   function cancelFishingMinigame(msg) {
     if (!fishingSession) return;
+    clearTimeout(fishingSession.landing);
     clearTimeout(fishingSession.timer);
     clearInterval(fishingSession.animation);
     if(fishingSession.asset.expiresAt) fishingSession.asset.expiresAt=Math.max(fishingSession.asset.expiresAt,Date.now()+7000);
@@ -9859,6 +9879,7 @@
       state.opening.fishingTip=true;Storage.save(state);
       return fieldDialogue({},state.contacts?.fisherman||'Fisherman',['An Excellent cast always brings up a Pokémon or treasure if you reel in on time. Watch the float! When you see the exclamation mark, tap to reel in. Pulled too soon? Cast again with the same hook and bait.'],'Cast',()=>startFishingMinigame(asset,rodId));
     }
+    for(const key of ['fish_cast','fish_land','fish_bite','fish_splash','miss'])SoundFx?.primeEffect?.(key);
     faceFishingSpot(asset);
     const session = fishingSession = {
       asset, rodId, water:asset.water || env.biome, surfing:isPlayerOnWaterLive(),
@@ -9953,6 +9974,9 @@
     Storage.save(state);
     syncFieldMoveControls();
     SoundFx?.playFieldMove('fish_cast');
+    session.landing=setTimeout(()=>{
+      if(fishingSession===session&&session.phase==='waiting')SoundFx?.playFieldMove('fish_land');
+    },session.reduce?0:605);
     const pattern=Ecology.fishingPattern(session.rodId,session.castQuality,session.reduce);
     let nibbles = Ecology.fishingNibbles(session.reduce);
     function after(ms, fn) {
@@ -10048,7 +10072,7 @@
       else drop.textContent=item.name;
     }else drop.textContent='+'+reward.coins.toLocaleString()+'₽';
     drop.hidden=false;
-    SoundFx?.playFieldMove('item_pickup');
+    SoundFx?.playFieldMove('fish_reward');
     session.timer=setTimeout(()=>{if(fishingSession===session)cancelFishingMinigame()},1250);
   }
   function handleFishingReelClick() {
@@ -10058,6 +10082,7 @@
       if(performance.now()<session.ignoreUntil)return;
       session.outcome=null;
       session.recast=true;
+      clearTimeout(session.landing);
       clearTimeout(session.timer);
       session.pullAgain=null;
       session.hooked=false;
@@ -10074,6 +10099,8 @@
     if(session.phase!=='bite')return;
     if(session.pullAgain)return session.pullAgain();
     const {asset,rodId,relic,outcome:res}=session;
+    clearTimeout(session.landing);
+    if(res.encounter||['item','coins','treasure'].includes(res.type))SoundFx?.playFieldMove('fish_splash');
     if(['item','coins','treasure'].includes(res.type))showFishingDrop(session,res);
     else cancelFishingMinigame();
     removeWorldAsset(asset);
@@ -10556,6 +10583,7 @@
   function openFossilManiacModal(npc) {
     activeFossilNpc = npc;
     const modal = $('fossil-modal');
+    queueMicrotask(()=>{if(modal&&!modal.hidden)focusNpc(npc,modal)});
     if (npc?.name) $('fossil-modal-title').textContent = npc.name;
     const body = $('fossil-modal-body');
     const grid = $('fossil-choice-grid');
@@ -10734,6 +10762,7 @@
     if (!npc || npc.leaving || npc.helped) return;
     activePokeCenter = npc;
     const modal = $('pokecenter-modal');
+    queueMicrotask(()=>{if(modal&&!modal.hidden)focusNpc(npc,modal)});
     const title = $('pc-modal-title');
     const body = $('pc-modal-body');
     const healBtn = $('btn-pc-heal');
@@ -10859,6 +10888,7 @@
 
   function openChefModal(npc) {
     const modal = $('chef-modal');
+    queueMicrotask(()=>{if(modal&&!modal.hidden)focusNpc(npc,modal)});
     if (npc?.name) $('chef-modal-title').textContent = npc.name;
     const body = $('chef-modal-body');
     const grid = $('chef-recipe-grid');
@@ -11065,6 +11095,7 @@
       Storage.save(state);syncPokenavUnreadBadge();
     }
     const modal = $('caretaker-modal');
+    queueMicrotask(()=>{if(modal&&!modal.hidden)focusNpc(npc,modal)});
     $('caretaker-modal-title').textContent = npc?.name || 'Traveling Caretaker';
     $('caretaker-balance').textContent = '₽'+(state.pokedollars || 0).toLocaleString();
     const body = $('caretaker-modal-body');
@@ -11557,6 +11588,47 @@
     const reference=Math.max(.25,1+(playerY-center)*slope);
     return Math.min(1.38,Math.max(.4,(1+(y-center)*slope)/reference));
   }
+  let nudgedPins=new Set();
+  function spaceFieldPins(){
+    const pins=[],next=new Set();
+    const now=Date.now(),zoom=2**((map.getZoom()-17.5)*.72);
+    function include(marker,radius,fixed=false){
+      const layout=markerLayout.get(marker);
+      if(!layout?.point||layout.version!==viewRevision)return;
+      const {point,ratio,el}=layout;
+      if(el.dataset.inMist==='hidden'||el.hidden||el.style.visibility==='hidden')return;
+      pins.push({el,fixed,x:point.x,y:point.y,r:Math.max(10,Math.min(30,radius*ratio*zoom))});
+    }
+    // Keep staged camera shots, nests, formations and scripted targets at their anchors.
+    if(!encounterScene.active&&!$('playground')?.open&&!nestScene.active){
+      include(mapMarker,17,true);
+      if(!fieldDuel&&!partnerPickupAnim)include(partnerMarker,16,true);
+      for(const npc of trainerNpcs)include(npc?.marker,17,true);
+      for(const pc of pokeCenterMarkers)include(pc?.marker,17,true);
+      for(const s of mapSpawns){
+        const e=s?.encounter;
+        if(!e||s===fieldDuel||s.isOverheadFlock||s.isMigration||s.isStampede||s.isSentinel||
+           s.groupId||s.isLeader||s.paint||s.teleportingOut||s.orbitUntil>now||
+           e.lesson||e.nestId||e.fieldMove||e.fieldSource||e.landmarkId)continue;
+        include(s.marker,16);
+      }
+      for(const a of worldAssets){
+        if(!a||a===partnerAutoGatherTarget||a===partnerAbilityTarget?.asset||a.used||
+           !['item_ball','berry_tree','cut_bush','headbutt_tree','smash_rock','dig_patch'].includes(a.kind))continue;
+        include(a.marker,a.kind==='item_ball'?12:17);
+      }
+      PokeEco.FieldRules.separatePins(pins);
+      for(const {el,fixed,dx,dy} of pins){
+        if(fixed||Math.hypot(dx,dy)<.5)continue;
+        const offset=Math.round(dx)+'px'+(Math.round(dy)?' '+Math.round(dy)+'px':'');
+        if(el.style.translate!==offset)el.style.translate=offset;
+        if(!nudgedPins.has(el))el.classList.add('field-nudge');
+        next.add(el);
+      }
+    }
+    for(const el of nudgedPins)if(!next.has(el))el.style.translate='';
+    nudgedPins=next;
+  }
   function sortVisibleSprites() {
     if (!map || typeof map.project !== 'function') return;
     const canvasEl = map.getCanvas ? map.getCanvas() : null;
@@ -11683,17 +11755,6 @@
     }
     if (partnerMarker && partnerLat !== null && partnerLon !== null){
       sortMarker(partnerMarker,partnerLon,partnerLat,false,true,false);
-      // Keep touch targets apart after projection, even on a tilted, zoomed-out map.
-      const node=partnerMarker.getElement();
-      let shift='';
-      if(walker&&!encounterScene.active&&!$('playground')?.open){
-        const a=map.project([walker.lon,walker.lat]),b=map.project([partnerLon,partnerLat]);
-        const dx=b.x-a.x,dy=b.y-a.y;
-        if(Math.abs(dx)>46)partnerSide=Math.sign(dx);
-        const space=Math.sqrt(Math.max(0,52*52-dy*dy));
-        if(Math.abs(dx)<space)shift=Math.round(partnerSide*space-dx)+'px 0';
-      }
-      if(node.style.translate!==shift)node.style.translate=shift;
     }
     for (let i = 0; i < mapSpawns.length; i++) {
       const s = mapSpawns[i];
@@ -11715,6 +11776,7 @@
       const pc = pokeCenterMarkers[i];
       if (pc && pc.marker && pc.data) sortMarker(pc.marker, pc.data.lon, pc.data.lat, true, false, true, false, !!pc.data.storyVisit);
     }
+    spaceFieldPins();
   }
 
   function updateCameraLockState(recenterNow) {
@@ -18009,6 +18071,11 @@
     return true;
   }
 
+  function focusNpc(npc,modal){
+    if(!npc||careScene||npc.remote||activeBattle)return;
+    const marker=npc.marker||pokeCenterMarkers.find(entry=>entry.data===npc)?.marker;
+    if(marker)encounterScene.speak(marker,modal);
+  }
   function fieldDialogue(npc, title, pages, action, callback) {
     if (!npc || !state.started || isAnyUiOverlayOpen()) return;
     acknowledgeVisitor(npc);
@@ -18056,6 +18123,7 @@
       callback();
     };
     modal.hidden = false;
+    focusNpc(npc,modal);
     syncActiveMusicContext();
     const quote=$('trainer-challenge-quote');
     const accept=btn.onclick;
@@ -18505,7 +18573,8 @@
   function showEncounterSummary(title, lines, buttonText, onContinue, fishingPhoto=null) {
     const photo=$('btn-fishing-photo');
     photo.hidden=!fishingPhoto;
-    photo.onclick=fishingPhoto?()=>PokeEco.Adventure.view(fishingPhoto,state):null;
+    if(fishingPhoto)SoundFx?.primeEffect?.('shutter');
+    photo.onclick=fishingPhoto?()=>PokeEco.Adventure.view(fishingPhoto,state,false,true):null;
     continueSummary = onContinue;
     $('btn-battle-summary-ok').textContent = buttonText;
     if ($('battle-summary-title')) $('battle-summary-title').textContent = title;

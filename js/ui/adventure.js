@@ -738,7 +738,7 @@
     c.restore();
     if(showLocation)photoLocation(c,r,18+width);
   }
-  function view(r,state,startEditing=false){
+  function view(r,state,startEditing=false,takePhoto=false){
     const modal=el('dialog',null,'adventure-dialog'),pic=r.kind==='fish'?canvas(1332,834):r.kind==='trail'?canvas(960,720):canvas(960,600),ctx=pic.getContext('2d');
     const save=el('a','Save PNG','primary-btn'),close=el('button','Close','primary-btn');
     let includePlace;
@@ -760,6 +760,8 @@
     }
     modal.append(save,close);close.onclick=()=>modal.close();save.hidden=true;
     modal.onclose=()=>modal.remove();document.body.append(modal);modal.showModal();
+    if(takePhoto)P.PrintMotion.flash();
+    if(print)pic.style.visibility='hidden';
     ctx.scale(3,3);ctx.imageSmoothingEnabled=false;
     let version=0;
     const edit=el('button','Decorate','primary-btn');
@@ -778,6 +780,7 @@
         if(!modal.open||v!==version||draft)return;
         if(print){
           ctx.drawImage(result,0,0,320,240);waitForPrint(false);
+          if(pic.style.visibility==='hidden'){pic.style.visibility='';P.PrintMotion.slide(pic)}
           const wanted=print.selected().sightings.length;
           if(result.drawn<wanted){
             error.hidden=false;error.textContent=result.drawn+' of '+wanted+' discoveries fit. Try selecting fewer Pokémon.';

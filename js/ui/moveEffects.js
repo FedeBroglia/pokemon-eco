@@ -105,14 +105,16 @@ function hit(name,id,x,y,t,dir){
   if(['Normal','Steel','Fighting','Rock','Dragon','Bug','Dark','Ghost'].includes(name))
     scatter('106',x,y,segment(t,.2,1),7,50,17,'',.5);
 }
-function special(name,id,x,y,X,Y,u){
+// Flight passes behind the near battler. Bursts are painted on the recipient's plane.
+function special(name,id,x,y,X,Y,u,player){
+  const depth=v=>player?1.06-.29*v:.77+.29*v;
   if(name==='Dragon'){
     const q=segment(u,.09,.63);
     for(let i=2;i>=0;i--){
       const v=clamp(q-i*.087);
-      draw(id,mix(x,X,v),mix(y,Y,v)-16*arc(v),65-i*12,0,Math.atan2(Y-y,X-x)+.78,(1-i*.3)*Math.min(1,v*6)*(1-segment(u,.62,.82)),'hue-rotate(255deg)');
+      draw(id,mix(x,X,v),mix(y,Y,v)-16*arc(v),(65-i*12)*depth(v),0,Math.atan2(Y-y,X-x)+.78,(1-i*.3)*Math.min(1,v*6)*(1-segment(u,.62,.82)),'hue-rotate(255deg)');
     }
-    scatter('070',X,Y,segment(u,.52,.91),8,43,24,'',1);return;
+    return;
   }
   const count=['Flying','Ghost','Fighting','Psychic','Dark'].includes(name)?1:name==='Electric'?12:5;
   const dir=X>x?1:-1,slope=Math.atan2(Y-y,X-x);
@@ -121,7 +123,7 @@ function special(name,id,x,y,X,Y,u){
       const a=i/count,b=(i+1)/count;
       const wobble=j=>Math.sin(j*2.6+Math.floor(u*12))*7;
       const y1=mix(y,Y,a)+wobble(i),y2=mix(y,Y,b)+wobble(i+1);
-      draw(id,mix(x,X,(a+b)/2),(y1+y2)/2,26,u*15+i,Math.atan2(y2-y1,(X-x)/count)-Math.PI/2,arc(segment(u,.12+a*.26,.67+a*.09))**.4);
+      draw(id,mix(x,X,(a+b)/2),(y1+y2)/2,26*depth(a),u*15+i,Math.atan2(y2-y1,(X-x)/count)-Math.PI/2,arc(segment(u,.12+a*.26,.67+a*.09))**.4);
       continue;
     }
     const v=segment(u,.12+i*.048,.555+i*.043),wave=arc(v);
@@ -138,15 +140,18 @@ function special(name,id,x,y,X,Y,u){
       case 'Poison':frame=3;py-=wave*(18+i*7);angle=0;size=30;break;
       case 'Dark':case 'Ghost':case 'Psychic':
         angle=v*5;size=24+wave*29;py-=wave*14;if(name==='Psychic')tint='sepia(1) saturate(5) hue-rotate(255deg)';break;
-      case 'Fighting':frame=2*Math.floor(v*2.99);size=34+wave*13;draw(id,px,py,size+12,frame+1,0,wave);break;
+      case 'Fighting':frame=2*Math.floor(v*2.99);size=34+wave*13;draw(id,px,py,(size+12)*depth(v),frame+1,0,wave);break;
       case 'Flying':size=58+v*12;py+=wave*13;break;
       case 'Bug':frame=2;angle=slope+.8;size=26;py+=off*14;break;
       case 'Fairy':py+=off*13;size=37;tint='hue-rotate(180deg)';break;
       case 'Ice':angle=v*4;py+=off*9;break;
       case 'Steel':angle=slope;size=42;py+=off*7;break;
     }
-    draw(id,px,py,size,frame,angle,Math.min(1,wave*4),tint);
+    draw(id,px,py,size*depth(v),frame,angle,Math.min(1,wave*4),tint);
   }
+}
+function impact(name,id,X,Y,u){
+  if(name==='Dragon')return scatter('070',X,Y,segment(u,.52,.91),8,43,24,'',1);
   const t=segment(u,.51,.95);
   if(name==='Electric')draw('036',X,Y,74,t*7,0,arc(t));
   else scatter(name==='Grass'?id:name==='Water'?'028':name==='Fire'?'034':name==='Poison'?'psn':'070',X,Y,t,8,43,24,'',1);
@@ -179,7 +184,7 @@ function shared(name,id,x,y,X,Y,t){
       const v=segment(t,.03+i*.033,.65+i*.032);
       draw('251',mix(X,x,v),mix(Y,y,v)+Math.sin(v*5+i*2)*arc(v)*32,12+(i%3)*3,0,0,arc(v)**.45)
     }
-    const f=segment(t,.54,1);draw('heal',x,y,82,f*7.99,0,arc(f));return
+    return;
   }
   if(id==='heal')draw(id,X,Y,84,t*7.99,0,a);
   else if(id==='shield'){
@@ -255,6 +260,7 @@ function bounds(img,stage){
 function statWave(player,down,delay){
   const aura=document.createElement('div'),img=sprite(player);
   const sheet=load('300-stat');
+  aura.dataset.plane=player?'near':'far';
   add(aura,t=>{
     if(!sheet.naturalWidth||!img.naturalWidth)return;
     const {x,y,w,h}=bounds(img,byId('enc-stage').getBoundingClientRect());
@@ -273,35 +279,52 @@ function play(player,fx){
   const name=type[0],travel=travels(name,category),canvas=document.createElement('canvas');
   const source=sprite(player),target=sprite(!player);
   P.SoundFx?.playEffect(fx.drain?'attack_drain':'attack_'+name.toLowerCase()+'_'+fx.category,.38);
-  add(canvas,t=>{
-    const rect=byId('enc-stage').getBoundingClientRect();
-    if(!rect.width||!rect.height)return;
-    const a=bounds(source,rect),b=bounds(target,rect);
-    const k=Math.min(2,Math.max(1,rect.width/320));
-    const width=Math.ceil(rect.width/k),height=Math.ceil(rect.height/k);
-    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
-    ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.clearRect(0,0,width,height);
-    const x=a.x/k,y=a.y/k,X=b.x/k,Y=b.y/k;
-    const dx=X-x,dy=Y-y,d=Math.hypot(dx,dy);
-    // Projectiles travel from the near edge of one sprite to the other.
-    // Local bursts stay centered on the recipient, including close camera views.
-    const edge=unit=>Math.min(.29,Math.min(unit.w,unit.h)*.32/(k*(d||1)));
-    const start=edge(a),end=1-edge(b);
-    if(fx.drain)shared('Absorption','251',x,y,X,Y,t);
-    else if(travel)special(name,id,x+dx*start,y+dy*start,x+dx*end,y+dy*end,t);
-    else{
-      const radius=Math.min(65,Math.max(18,d*.44),Math.max(32,Math.max(b.w,b.h)*.56/k));
-      ctx.save();ctx.translate(X,Y);ctx.scale(radius/65,radius/65);
-      hit(name,id,0,0,segment(t,.18,.84),player?1:-1);
-      ctx.restore();
-    }
-  },fx.drain?1160:travel?920:640,0,fx.drain?'drain':name+'-'+fx.category);
+  const motion=fx.drain?'drain':name+'-'+fx.category;
+  const duration=fx.drain?1160:travel?920:640;
+  function layer(canvas,plane,burst){
+    canvas.dataset.plane=plane;
+    add(canvas,t=>{
+      if(burst&&t<.5&&!still())return;
+      const rect=byId('enc-stage').getBoundingClientRect();
+      if(!rect.width||!rect.height)return;
+      const a=bounds(source,rect),b=bounds(target,rect);
+      const k=Math.min(2,Math.max(1,rect.width/320));
+      const width=Math.ceil(rect.width/k),height=Math.ceil(rect.height/k);
+      if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
+      ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.clearRect(0,0,width,height);
+      const x=a.x/k,y=a.y/k,X=b.x/k,Y=b.y/k;
+      const dx=X-x,dy=Y-y,d=Math.hypot(dx,dy);
+      // Projectiles travel from the near edge of one sprite to the other.
+      // Local bursts stay centered on the recipient, including close camera views.
+      const edge=unit=>Math.min(.29,Math.min(unit.w,unit.h)*.32/(k*(d||1)));
+      const start=edge(a),end=1-edge(b);
+      if(burst){
+        if(fx.drain){
+          const f=segment(t,.54,1);
+          draw('heal',x,y,82,f*7.99,0,arc(f));
+        }else impact(name,id,X,Y,t);
+      }else if(fx.drain)shared('Absorption','251',x,y,X,Y,t);
+      else if(travel)special(name,id,x+dx*start,y+dy*start,x+dx*end,y+dy*end,t,player);
+      else{
+        const radius=Math.min(65,Math.max(18,d*.44),Math.max(32,Math.max(b.w,b.h)*.56/k));
+        ctx.save();ctx.translate(X,Y);ctx.scale(radius/65,radius/65);
+        hit(name,id,0,0,segment(t,.18,.84),player?1:-1);
+        ctx.restore();
+      }
+    },duration,0,motion);
+  }
+  const recipient=(fx.drain?player:!player)?'near':'far';
+  if(travel||fx.drain){
+    layer(canvas,'between',false);
+    layer(document.createElement('canvas'),recipient,true);
+  }else layer(canvas,recipient,false);
   return fx.drain?160:travel?480:206;
 }
 const responses={heal:'heal',shield:'shield',confusion:'confusion'};
 function respond(player,kind,delay){
   if(kind==='up'||kind==='down')return statWave(player,kind==='down',delay);
   const canvas=document.createElement('canvas'),id=responses[kind];
+  canvas.dataset.plane=player?'near':'far';
   canvas.width=canvas.height=160;
   add(canvas,t=>{
     const stage=byId('enc-stage').getBoundingClientRect(),b=bounds(sprite(player),stage);

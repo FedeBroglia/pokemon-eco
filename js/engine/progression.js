@@ -105,6 +105,16 @@
     global.PokeEco.Combat.ensureCombatState(mon);
     const ids=movesUnlocked(mon,before);
     const waiting=ids.filter(id=>!mon.moves.some(slot=>slot.id===id));
+    if(ids.length&&save.party?.some(member=>member.uid===mon.uid)){
+      const name=mon.nickname||Data.SPECIES_BY_ID[mon.speciesId].name;
+      const list=keys=>new Intl.ListFormat('en').format(keys.map(id=>global.PokeEco.CombatData.MOVES[id].name));
+      const active=ids.filter(id=>!waiting.includes(id));
+      const lines=[];
+      if(active.length)lines.push(name+' learned '+list(active)+'!');
+      if(waiting.length)lines.push('You can now teach '+name+' '+list(waiting)+'. Choose which moves to bring into battle.');
+      addMessage(save,'moves_'+mon.uid+'_'+mon.level,'PokéNav Reports',name+' · Lv. '+mon.level,
+        lines.join(' '),{contact:'reports',moveReport:true,monUid:mon.uid,newMoveIds:ids});
+    }
     const history=save.notificationHistory ||= [];
     history.unshift({ts:Date.now(),variant:'level',msg:levelNews(mon,before,ids),
       monUid:mon.uid,newMoveIds:waiting,pending:true});

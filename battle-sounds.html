@@ -17,7 +17,11 @@ article{grid-template-columns:1fr 1.1fr;gap:16px}
 #enc-wild-center{right:13%;top:18%;width:25%;height:40%}
 .actor img{width:100%;height:100%}
 .move-overlay{inset:0;width:100%;height:100%;pointer-events:none}
-.hp{width:35%;padding:6px 10px 10px;background:#164468;color:white;border-radius:8px}
+#enc-wild-center{z-index:2}
+#enc-partner-observer{z-index:12}
+.move-overlay{z-index:14}
+.move-overlay:is([data-plane="between"],[data-plane="far"]){z-index:11}
+.hp{z-index:16;width:35%;padding:6px 10px 10px;background:#164468;color:white;border-radius:8px}
 #foe{top:6%;left:4%}#ally{right:4%;bottom:7%}
 .hp div{background:#0a243b;border-radius:3px;overflow:hidden}
 .hp i{display:block;background:#83e360;height:6px}
@@ -60,7 +64,7 @@ button:hover,button.active{color:white;background:#145f61}
 </article>
 <script>window.PokeEco={};</script>
 <script src="js/data/localEffects.js?v=field12"></script>
-<script src="js/ui/moveEffects.js?v=field11"></script>
+<script src="js/ui/moveEffects.js?v=field14"></script>
 <script src="js/ui/battleMotion.js?v=field12"></script>
 <script>
 const choices={"Normal":["Tackle","Swift"],"Fire":["Fire Punch","Ember"],"Water":["Waterfall","Water Gun"],"Grass":["Vine Whip","Razor Leaf"],"Electric":["Spark","Thunder Shock"],"Ice":["Ice Punch","Ice Beam"],"Fighting":["Karate Chop","Focus Punch"],"Poison":["Poison Sting","Acid"],"Ground":["Bone Club","Mud Slap"],"Flying":["Wing Attack","Gust"],"Psychic":["Psywave","Confusion"],"Bug":["Fury Cutter","Signal Beam"],"Rock":["Rock Throw","Ancient Power"],"Ghost":["Shadow Punch","Shadow Ball"],"Dragon":["Dragon Claw","Dragon Breath"],"Dark":["Bite","Feint Attack"],"Steel":["Metal Claw","Metal Sound"],"Fairy":["Sweet Kiss","Wish"]};

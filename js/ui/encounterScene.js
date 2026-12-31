@@ -227,6 +227,16 @@
       }
       if(s.fishing && s.projectLine) return fishingFrame(s,duration,drift);
       const {map, battle} = s;
+      if(s.speaker){
+        const card=s.overlay.firstElementChild?.getBoundingClientRect();
+        const reserved=Math.min(field.clientHeight*.48,card?.height||field.clientHeight*.28);
+        const zoom=Math.log2(40075017*Math.cos(s.point[1]*Math.PI/180)*field.clientWidth/(512*23));
+        map.easeTo({center:s.point,zoom:Math.min(21,Math.max(s.home.zoom+.8,zoom)),
+          bearing:s.home.bearing,pitch:Math.min(57,s.home.pitch),
+          padding:{top:Math.min(125,field.clientHeight*.17),bottom:reserved,left:0,right:0},
+          duration:reduced()?0:duration});
+        return;
+      }
       if(s.tufts){
         // Fit the original 17 m patch with space at both sides, including on narrow screens.
         const pixelsPerMetre=Math.min(field.clientWidth/29,field.clientHeight/23);
@@ -303,7 +313,7 @@
       if (current !== s) return;
       clearTimeout(s.exit);
       clearTimeout(s.arc);
-      if (s.leaving && s.action?.id!=='playground' && !s.tufts && !reduced() && !document.hidden) {
+      if (s.leaving && !s.speaker && s.action?.id!=='playground' && !s.tufts && !reduced() && !document.hidden) {
         field.classList.add('enc-restored');
         s.fade = setTimeout(() => field.classList.remove('enc-restored'),300);
       }
@@ -334,7 +344,7 @@
       const point = getReturnPoint() || s.home.center;
       const far = Array.isArray(point) && P.WorldApi.haversineMeters(s.point[1],s.point[0],point[1],point[0]) > 250;
       const duration = reduced() || document.hidden || far ? 0 : 610;
-      if (duration && !s.fishing && !s.tufts && !['wake-scene','playground'].includes(s.action?.id)) field.classList.add('enc-returning');
+      if (duration && !s.speaker && !s.fishing && !s.tufts && !['wake-scene','playground'].includes(s.action?.id)) field.classList.add('enc-returning');
       s.map.once('moveend',s.done);
       s.exit = setTimeout(s.done,duration+160);
       s.map.easeTo({...s.home,center:point,duration});
@@ -448,17 +458,19 @@
         frame(current,520);
         return true;
       }
+      // A conversation may hand the camera directly to a trainer battle or service.
+      const inherited=current?.speaker?current.home:null;
       if (current) {
         const previous = current.home;
         restore(current);
-        map.jumpTo(previous);
+        if(!inherited)map.jumpTo(previous);
       }
       field.classList.remove('enc-restored');
       const point = [target.lon,target.lat];
       map.stop();
-      const home = {center:map.getCenter(),zoom:map.getZoom(),pitch:map.getPitch(),
+      const home = inherited||{center:map.getCenter(),zoom:map.getZoom(),pitch:map.getPitch(),
         bearing:map.getBearing(),padding:map.getPadding()};
-      const s = current = {map,point,home,battle,air:!!target.encounter?.airborne,action,overlay,fishing,paint:!!target.paint||target.encounter?.speciesId===235,focus:false,pinned:false,maxZoom:map.getMaxZoom(),undo:[],marker:target.marker?.getElement()};
+      const s = current = {map,point,home,battle,speaker:!!target.speaker,air:!!target.encounter?.airborne,action,overlay,fishing,paint:!!target.paint||target.encounter?.speciesId===235,focus:false,pinned:false,maxZoom:map.getMaxZoom(),undo:[],marker:target.marker?.getElement()};
       s.done = () => restore(s);
       s.pinBall = () => pinBall(s);
       s.resize = () => { if (current === s && !s.leaving) frame(s,0); };
@@ -467,7 +479,19 @@
         mask(s);
         map.setMaxZoom(Math.max(fishing?22:21,s.maxZoom));
         if (fishing) attachFishing(s);
-        if(target.tufts){
+        if(s.speaker){
+          s.marker.classList.add('speaking-npc');
+          action.classList.add('speaker-dialogue');
+          const watch=new MutationObserver(()=>{
+            if(current===s&&action.hidden)leave();
+          });
+          watch.observe(action,{attributes:true,attributeFilter:['hidden']});
+          s.undo.push(()=>{
+            watch.disconnect();
+            s.marker.classList.remove('speaking-npc');
+            action.classList.remove('speaker-dialogue');
+          });
+        }else if(target.tufts){
           s.tufts=target.tufts;
           const elements=s.tufts.map(({marker})=>marker.getElement());
           const resizeTufts=()=>{
@@ -497,7 +521,7 @@
         }
         map.on('resize',s.resize);
         window.PokeEco.notices?.pump();
-        document.body.classList.add('field-encounter');
+        if(!s.speaker)document.body.classList.add('field-encounter');
         if(fishing||s.tufts||action?.id==='field-move'){
           s.observing=true;
           document.body.classList.add('field-observing');
@@ -508,7 +532,7 @@
           document.body.classList.add('field-playing');
           s.undo.push(()=>document.body.classList.remove('field-playing'));
         }
-        if (!reduced() && !s.air && !fishing && !s.tufts && !['scope-view','wake-scene','playground'].includes(action?.id)) {
+        if (!reduced() && !s.speaker && !s.air && !fishing && !s.tufts && !['scope-view','wake-scene','playground'].includes(action?.id)) {
           const types=target.encounter?.species?.types || [];
           const water=types.includes('Water');
           const accent = !['water','pond'].includes(name) && water ? (biome==='freshwater'?'pond':'water') :
@@ -610,6 +634,12 @@
         return true;
       },
       get approachingNest(){return !!current?.approaching;},
+      speak(marker,overlay){
+        if(!marker?.getElement()?.isConnected||overlay.hidden||current&&!current.speaker)return;
+        if(current?.marker===marker.getElement()&&current.overlay===overlay&&!current.leaving)return;
+        const {lat,lng}=marker.getLngLat();
+        return enter({marker,lat,lon:lng,speaker:true},'park',false,false,overlay);
+      },
       action: (target,biome,overlay,battle=true) => enter(target,biome,battle,false,overlay),
       endAction: () => { if (current?.action) leave(); },
       fish: target => enter(target,'freshwater',false,true), get leaving(){return !!current?.leaving;}, get fishing(){return !!current?.fishing;}, get active(){return !!current;}};

@@ -899,7 +899,7 @@ test('fossil specimens cycle independently from the ancient species notebook',()
   assert.equal(s.fossilLessons,undefined);
 });
 
-test('level notices stay out of mail and offer moves only when replacement is required',()=>{
+test('only move unlocks create mail, with optional replacement when the active set is full',()=>{
   const s=dexSave(1);
   const m={speciesId:19,uid:'party-member',level:19};
   s.party.push(m);
@@ -908,7 +908,10 @@ test('level notices stay out of mail and offer moves only when replacement is re
     m.level=level;
     Progression.reportLevel(s,m,level-1);
   }
-  assert.equal(s.pokenavInbox.length,0);
+  assert.equal(s.pokenavInbox.length,1);
+  assert.equal(s.pokenavInbox[0].moveReport,true);
+  assert.equal(s.pokenavInbox[0].read,false);
+  assert.match(s.pokenavInbox[0].body,/teach Rattata Hyper Fang/);
   const [ordinary,unlocked]=s.notificationHistory;
   assert.match(ordinary.msg,/Lv. 21!/);
   assert.equal(Progression.reviewTarget(s,ordinary),null);
@@ -923,6 +926,7 @@ test('level notices stay out of mail and offer moves only when replacement is re
   small.level=7;
   Progression.reportLevel(s,small,1);
   assert.ok(small.moves.length>before);
+  assert.match(s.pokenavInbox[0].body,/Rattata learned/);
   assert.equal(Progression.reviewTarget(s,s.notificationHistory[0]),null);
 });
 test('offshore supplies respect rod eligibility and the rare tail',t=>{
@@ -2062,4 +2066,34 @@ test('Blocked moves, misses and status interruptions have distinct combat cues',
     a.mon.status=null;a.confusion=3;
     assert.equal(run(a,d,'tackle').stoppedBy,'confusion');
   }finally{Math.random=random}
+});
+
+test('Coincident pins separate without changing projections or moving fixed anchors',()=>{
+  const resolve=PokeEco.FieldRules.separatePins;
+  const a={x:32,y:17,r:16},b={...a},far={x:200,y:20,r:16};
+  resolve([a,far,b]);
+  assert.deepEqual([a.dx,b.dx,far.dx,a.x,b.x],[-16,16,0,32,32]);
+  a.fixed=true;
+  resolve([a,b]);
+  assert.deepEqual([a.dx,b.dx],[0,32]);
+  b.y+=50;
+  resolve([a,b]);
+  assert.equal(b.dx,0);
+  assert.equal(b.dy,0);
+});
+
+test('Partner errands ease into and out of the same one-second run',()=>{
+  const {advance,easeTravel}=PokeEco.PartnerMotion;
+  const player={lat:0,lon:0};
+  let mon={lat:10/111320,lon:0};
+  const task={lat:40.38/111320,lon:0,reach:2.38,leg:{}};
+  const steps=[];
+  for(let n=1;n<=10;n++){
+    const next=advance(mon,player,100,task);
+    steps.push((next.lat-mon.lat)*111320);
+    mon=next;
+    assert.ok(Math.abs(mon.lat*111320-10-28*easeTravel(n/10))<.001);
+  }
+  assert.ok(steps[0]<steps[4]&&steps[9]<steps[5]);
+  assert.ok(Math.abs(mon.lat*111320-38)<.001);
 });

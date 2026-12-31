@@ -296,5 +296,42 @@
     save.rageNext=now+900000;
     return true;
   }
-  P.FieldRules={enragedRoll,calm,paintRoute,nearPaint,paintDestination,reachPaint,followPaint,stepAway,visitors,activityTrainer,propScale,pickupOpacity,paused,eggOnly,blockedInWild,generationOf,matchesGeneration,sites,siteFor,reserved,landmarkMatches,frozenSummit,trainerPool,chooseTrainer};
+  // Resolve only visual overlaps. Never feed an offset back into a GPS coordinate.
+  function separatePins(pins){
+    let maxRadius=0;
+    for(const pin of pins){
+      pin.dx=pin.dy=0;
+      maxRadius=Math.max(maxRadius,pin.r);
+    }
+    const byX=(a,b)=>a.x+a.dx-b.x-b.dx;
+    const shift=(pin,x,y)=>{
+      const dx=pin.dx+x,dy=pin.dy+y;
+      const scale=Math.min(1,Math.min(32,pin.r*2)/(Math.hypot(dx,dy)||1));
+      pin.dx=dx*scale;pin.dy=dy*scale;
+    };
+    for(let pass=0;pass<3;pass++){
+      pins.sort(byX);
+      let moved=false;
+      for(let i=0;i<pins.length;i++){
+        const a=pins[i];
+        for(let j=i+1;j<pins.length;j++){
+          const b=pins[j],gap=a.r+b.r;
+          const x=b.x+b.dx-a.x-a.dx;
+          if(x>a.r+maxRadius)break;
+          const y=b.y+b.dy-a.y-a.dy;
+          if((a.fixed&&b.fixed)||Math.abs(y)>=gap)continue;
+          const d=Math.hypot(x,y);
+          if(d>=gap-.1)continue;
+          const move=(gap-d)/(a.fixed||b.fixed?1:2);
+          // Equal centres need a deterministic push, even if both are stationary.
+          const dx=d?move*x/d:move,dy=d?move*y/d:0;
+          if(!a.fixed)shift(a,-dx,-dy);
+          if(!b.fixed)shift(b,dx,dy);
+          moved=true;
+        }
+      }
+      if(!moved)break;
+    }
+  }
+  P.FieldRules={separatePins,enragedRoll,calm,paintRoute,nearPaint,paintDestination,reachPaint,followPaint,stepAway,visitors,activityTrainer,propScale,pickupOpacity,paused,eggOnly,blockedInWild,generationOf,matchesGeneration,sites,siteFor,reserved,landmarkMatches,frozenSummit,trainerPool,chooseTrainer};
 })(window.PokeEco);

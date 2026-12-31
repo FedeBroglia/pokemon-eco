@@ -32,7 +32,7 @@
     const keep = new Set(recentMessages(state.pokenavInbox, kind));
     // Durable mission receipts and once-only reward IDs live independently of the viewport.
     state.pokenavInbox = state.pokenavInbox.filter(m => contactOf(m)!==kind || keep.has(m) ||
-      m.completed || (!m.exchange && !m.levelReport && !m.evolutionReport && !m.id?.startsWith('oak_money_')));
+      m.completed || (!m.exchange && !m.levelReport && !m.moveReport && !m.evolutionReport && !m.id?.startsWith('oak_money_')));
   }
   function recordExchange(save, kind, sender, question, body, extra = {}) {
     const replies = Array.isArray(body) ? body : [body];
@@ -83,7 +83,7 @@
   P.Mail = { unreadChats, specimen, recentMessages, trimHistory, contactOf, markRead, readThread, fossilLesson, recordExchange };
 
   P.createInbox = function ({ evolutionOptions, itemIconImg, getState, getRows, getEnvironment, getPartner, trainerFrame, updateBadge, refreshProfile,
-      showToast, showIdle, showContacts, showMission, openEvolution }) {
+      showToast, showIdle, showContacts, showMission, openMoves, openEvolution }) {
     const $ = id => document.getElementById(id);
     const grid = $('contact-grid'), thread = $('nav-thread'), log = $('thread-log');
     const search = $('oak-search'), results = $('oak-results');
@@ -433,6 +433,9 @@
         if (branches.childElementCount>1) branchPreview(line,branches);
         else line.append(branches);
         card.append(line,button('View evolution',()=>openEvolution(m.monUid),'primary-btn evolution-ready'));
+      }
+      if(m.moveReport&&[...getState().party,...getState().box].some(p=>p.uid===m.monUid)){
+        card.append(button('View moves',()=>openMoves(m.monUid),'primary-btn move-report'));
       }
       if(["nurse_joy","caretaker"].includes(current)&&m.visitFee!=null && !pending && P.meetContact){
         const answer=yes=>{

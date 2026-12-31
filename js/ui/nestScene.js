@@ -154,12 +154,14 @@
       hint.textContent='';
       const a=toss.getBoundingClientRect(),b=s.marker.getElement().querySelector('i').getBoundingClientRect();
       const x=b.left+b.width/2-a.left-a.width/2,y=b.top+b.height*.66-a.top-a.height/2;
+      P.SoundFx?.playEffect?.('fish_cast',.22);
       toss.classList.add('is-flying');
       function arrive(){
         if(session!==s)return;
         toss.hidden=true;
         s.marker.activate();
         s.activated=true;
+        P.SoundFx?.playFieldMove('nest_rustle');
         scatterLeaves(s.marker);
         hint.textContent='The grass is rustling!';
         s.timer=setTimeout(close,950);
