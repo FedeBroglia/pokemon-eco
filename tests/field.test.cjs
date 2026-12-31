@@ -2005,3 +2005,26 @@ test('Long trails expand capacity and keep a locally eligible rare discovery',()
     assert.equal(found.some(x=>x.trailRare&&x.spawnPercent<=.5),meters>=10000);
   }
 });
+
+test('AI Heal uses a matching medicine before Full Heal, even at full HP',()=>{
+  for(const [status,id] of Object.entries({PSN:'antidote',SLP:'awakening',PAR:'paralyze_heal',BRN:'burn_heal',FRZ:'ice_heal'})){
+    const mon={hp:50,maxHp:50,status},bag={[id]:1,full_heal:1};
+    assert.equal(Combat.chooseAiHealingItem(mon,bag),id);
+    assert.equal(Combat.useMedicine(mon,Data.ITEMS[id],bag),true);
+    assert.equal(mon.status,null);
+    assert.equal(bag[id],0);
+    assert.equal(Combat.chooseAiHealingItem(mon,bag),null);
+    mon.status=status;
+    assert.equal(Combat.chooseAiHealingItem(mon,bag),'full_heal');
+  }
+});
+
+test('Gym Leader medicines are finite, per battle, and restricted to later leaders',()=>{
+  for(const index of [0,1,2,3,4,5,6,7]){
+    assert.deepEqual(Combat.leaderSupplies({index,final:false}),{});
+    const match={index,final:true};
+    const bag=Combat.leaderSupplies(match);
+    assert.deepEqual(bag,index<3?{}:index<6?{super_potion:1}:{hyper_potion:2});
+    assert.notEqual(bag,Combat.leaderSupplies(match));
+  }
+});

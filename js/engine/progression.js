@@ -9,7 +9,7 @@
   const stock = {
     poke_ball: 0, great_ball: 70, ultra_ball: 160,
     razz_berry: 0, pinap_berry: 0, nanab_berry: 0,
-    potion: 'battle', elixir: 'battle', antidote: 20, awakening: 20, paralyze_heal: 20, super_potion: 40,
+    potion: 'battle', elixir: 'battle', antidote: 20, awakening: 20, paralyze_heal: 20, burn_heal: 'battle', ice_heal: 'battle', super_potion: 40,
     full_heal: 115, revive: 'battle', hyper_potion: 135, max_potion: 200,
     fishing_lure: 'rod', fishing_lure_pack: 'rod', repel: 0, super_repel: 85, honey_lure: 100
   };
@@ -292,8 +292,8 @@
     }
     if(last<BOND_BATTLE&&level>=BOND_BATTLE){
       greeting='Have you noticed how '+name+' looks back at you before taking a brave little step forward? That’s what trust looks like.';
-      tips.push(name+' is ready for a field battle! '+(save.fieldBattles===false?'You can turn on Partner field battles in the Pokémon summary. ':'')+
-        'Tap your partner and choose Battle near a weaker Pokémon you’ve caught before. I’ll be cheering for you both!');
+      tips.push(name+' is ready for a field battle! '+
+        'Tap your partner and turn on Battle to train against weaker Pokémon you’ve caught. Tap again to stop.');
     }
     if(last<200&&level>=200){
       greeting='Oh, '+name+' knows your throwing arm so well by now. I wonder how many Poké Balls you two have thrown together!';

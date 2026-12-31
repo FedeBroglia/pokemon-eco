@@ -1340,3 +1340,20 @@ body:has(#enc-stage:is(.catch-absorbing,.catch-focus,.catch-result)) #btn-global
 .map-print .map-choice span{min-width:0;overflow-wrap:anywhere}
 .map-print .map-choice:has(:checked){background:#c9e7ec}
 .map-print .map-choice input:not(:checked)~img{opacity:.45}
+
+#return-copy .reward-row>img{width:46px;height:46px;flex:none;object-fit:contain}
+#enc-stage:not(.in-battle-mode) #enc-wild-sprite{pointer-events:auto;cursor:pointer;touch-action:manipulation}
+#enc-target-outer,#enc-target-ring{pointer-events:none}
+#storage-mon-modal .dex-detail-hero,#st-modal-body,#member-gallery{touch-action:pan-y}
+#storage-mon-modal #st-modal-sprite{-webkit-user-drag:none;user-select:none}
+#member-gallery:not([hidden]),#member-actions{display:flex;align-items:center;justify-content:center;gap:8px}
+#member-gallery button,#member-actions button{border-radius:8px;min-height:40px;border:1px solid #305570;font:19px PokemonBW,sans-serif}
+#member-gallery button{min-width:48px;background:#e3f4ff;color:#16374b;font-size:26px}
+#member-gallery span{min-width:60px;text-align:center}
+#member-actions:empty{display:none}
+#member-actions button{flex:1;background:#176388;color:white;padding:5px}
+
+.duel-icon{display:none;position:absolute;bottom:90px;z-index:10;border:2px solid #15354e;border-radius:11px;background:#fffefa;padding:4px;box-shadow:0 3px #15354e44;pointer-events:auto;cursor:pointer}
+.duel-icon img{width:27px;height:27px;image-rendering:pixelated}
+.in-duel .duel-icon{display:flex}
+.in-duel :is(.partner-emote,.partner-rare-bubble,.bond-heart,.partner-parcel){display:none!important}

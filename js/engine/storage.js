@@ -107,7 +107,8 @@
       party: [],
       box: [],
       partnerUid: null,
-      fieldBattles: true,
+      fieldBattles: true, // Legacy permission only. The active switch belongs to one partner.
+      fieldBattlePartner: null,
       pokedex: {},
       bag: {
         poke_ball: 15,
@@ -148,7 +149,7 @@
         super_potion: 0,
         antidote: 0,
         awakening: 0,
-        paralyze_heal: 0,
+        paralyze_heal: 0, burn_heal: 0, ice_heal: 0,
         super_repel: 0,
         max_potion: 0,
         hyper_potion: 0,

@@ -513,6 +513,8 @@
     super_potion:  { id: 'super_potion',  name: 'Super Potion',  category: 'medicine', price: 600,  healHp: 50,  desc: 'Restores 50 HP to a single Pokémon in battle or Storage.' },
     antidote: { id: 'antidote', name: 'Antidote', category: 'medicine', price: 100, cureStatus: 'PSN', desc: 'Cures poison in one Pokémon.' },
     awakening: { id: 'awakening', name: 'Awakening', category: 'medicine', price: 150, cureStatus: 'SLP', desc: 'Wakes a sleeping Pokémon.' },
+    burn_heal: { id:'burn_heal',name:'Burn Heal',category:'medicine',price:150,cureStatus:'BRN',icon:'assets/items/burn_heal.png',desc:'Cures a burn on one Pokémon.' },
+    ice_heal: { id:'ice_heal',name:'Ice Heal',category:'medicine',price:150,cureStatus:'FRZ',icon:'assets/items/ice_heal.png',desc:'Thaws a frozen Pokémon.' },
     paralyze_heal: { id: 'paralyze_heal', name: 'Paralyze Heal', category: 'medicine', price: 150, cureStatus: 'PAR', desc: 'Cures paralysis in one Pokémon.' },
     max_potion: { id: 'max_potion', name: 'Max Potion', category: 'medicine', price: 2600, healFull: true, desc: 'Fully restores the HP of one conscious Pokémon.' },
     super_repel: { id: 'super_repel', name: 'Super Repel', category: 'field', price: 600, desc: 'Wild Pokémon give you room for two hours. Tap one to meet it.' },

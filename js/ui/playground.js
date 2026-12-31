@@ -843,7 +843,10 @@
             y:mix(dest.y-8,y-lift-hit.height*.35,take),behind:turning<.4||Math.cos(heading)>.05};
         }
         if(back===1){
-          if(visiting){done=true;target=null;visitPath=null;carrying=false;if(holding())say(hint())}
+          if(visiting){done=true;target=null;visitPath=null;carrying=false;if(holding()){
+            if(mon.friendship>=255){const message=field.claim();if(message)say(message)}
+            else say(hint());
+          }}
           else{
             mode='return';started=now;cry(1.16);remember('games');P.SoundFx?.playEffect('fetch_jump',.32);
             say(name+' brought it back!');

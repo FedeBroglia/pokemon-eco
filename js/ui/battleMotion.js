@@ -100,8 +100,9 @@
       {translate:(dx*(physical?22:8))+'px '+(-dx*(physical?15:6))+'px',offset:.47},{translate:'0 0'}
     ],{duration:280,easing:'ease-out'});
     const sound=fx.miss?'miss':!fx.effect?'status':fx.effect>1?'strong':fx.effect<1?'weak':'hit';
-    P.SoundFx?.playEffect(sound,fx.effect ? .54 : .28);
-    if(still || (!fx.miss && !fx.effect)) return;
+    const hit=!fx.miss&&fx.effect>0;
+    if(!hit)P.SoundFx?.playEffect(sound,.28);
+    if(still || (!fx.miss && !fx.effect))return hit?sound:null;
     if(!fx.miss && fx.effect){
       const d=(fx.critical?3:physical?2:1)*dx;
       document.getElementById('enc-stage')?.animate([
@@ -113,6 +114,7 @@
     target.animate([{translate:'0 0',filter:'none'},
       {translate:(kick*dx)+'px '+(-kick*dx/2)+'px',filter:fx.miss?'none':'brightness(2)'},
       {translate:'0 0',filter:'none'}],{delay:impact-25,duration:195});
+    return hit?sound:null;
   }
   function snapshot(unit){
     return {unit,mon:unit.mon,hp:unit.mon.hp,status:unit.mon.status,screen:unit.screen||0,stages:{...unit.stages},confused:!!unit.confusion};

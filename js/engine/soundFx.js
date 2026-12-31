@@ -772,6 +772,9 @@
     isMuted: isMuted,
     setMuted: setMuted,
     toggleMute: toggleMute,
+    primeEffect(key) {
+      if(!idleMuted&&!settings.muted&&settings.sfxVol>.005&&ctx?.state==='running'&&!sfxBufferCache.has(key)&&!sfxFetchInFlight.has(key))loadSfxBuffer(key);
+    },
     playEffect(key,volume=.45) { playOfficialSfx(key,{volume}); },
     setVolume: setVolume,
     getMusicAssignments: getMusicAssignments,

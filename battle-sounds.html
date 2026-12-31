@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Battle Studio · Pokémon Eco</title>
+<link rel="stylesheet" href="styles/studio.css?v=sounds1">
+<style>
+body{max-width:1030px;margin:auto;padding:16px;font-size:21px}
+h1{font-size:36px;margin:0 0 6px}p{margin:2px 0 14px}
+article{grid-template-columns:1fr 1.1fr;gap:16px}
+.preview{position:sticky;top:10px;z-index:1;min-width:0;background:#fffdf2;border:2px solid #245563;border-radius:14px;overflow:hidden;box-shadow:0 4px #adc7bd}
+#enc-stage{position:relative;overflow:hidden;height:clamp(215px,39vh,350px);background:linear-gradient(#70caff,#c3efff 43%,#a1ee9c 43%,#61d69d)}
+.actor,.move-overlay,.hp{position:absolute}
+.actor{display:flex;align-items:center;justify-content:center}
+.actor img{max-width:100%;max-height:100%;image-rendering:pixelated;object-fit:contain}
+#enc-partner-observer{left:7%;bottom:6%;width:34%;height:52%}
+#enc-wild-center{right:13%;top:18%;width:25%;height:40%}
+.actor img{width:100%;height:100%}
+.move-overlay{inset:0;width:100%;height:100%;pointer-events:none}
+.hp{width:35%;padding:6px 10px 10px;background:#164468;color:white;border-radius:8px}
+#foe{top:6%;left:4%}#ally{right:4%;bottom:7%}
+.hp div{background:#0a243b;border-radius:3px;overflow:hidden}
+.hp i{display:block;background:#83e360;height:6px}
+#caption{padding:10px 12px;background:#172c44;color:#fff}
+#caption b,#caption output{display:block}#caption output{color:#95e3f1;font-size:18px}
+.controls{display:flex;align-items:center;gap:7px;padding:8px}.controls>*{flex:1;min-width:0;padding:6px 0}label{display:flex;align-items:center;gap:5px;justify-content:center}
+label input#impact{width:17px;height:17px;margin:0}
+table{border-spacing:5px;width:100%;font-size:21px;table-layout:fixed}th{color:#153b48}th:first-child{width:22%;text-align:left}
+td button{background:#fffdf3;color:#153b48;box-shadow:0 3px #a3c0b5;border:1px solid #a3c0b5;min-height:43px;padding:4px}
+button:hover,button.active{color:white;background:#145f61}
+@media(max-width:760px){body{padding:8px;font-size:18px}article{grid-template-columns:1fr;gap:10px}table{font-size:18px;border-spacing:4px}#enc-stage{height:clamp(165px,28vh,290px)}.preview{top:0}#caption{padding:6px 10px}.controls{padding:5px}h1{font-size:29px}}
+@media(max-height:480px){.preview{position:static}}
+</style>
+</head>
+<body>
+<h1>Battle Studio</h1>
+<p>Choose a move to play the animation and sound together. Each type has a physical and a special effect.</p>
+<article>
+<div class="preview">
+<div id="enc-stage">
+<div class="actor" id="enc-partner-observer"><img id="enc-partner-back" alt="Pikachu" src="assets/battle/back/25.gif"></div>
+<div class="actor" id="enc-wild-center"><img id="enc-wild-sprite" alt="Rattata" src="assets/battle/19.gif"></div>
+<div class="hp" id="foe">Rattata<div><i></i></div></div>
+<div class="hp" id="ally">Pikachu<div><i></i></div></div>
+</div>
+<div id="caption"><b id="name">Thunder Shock</b><output id="timing" aria-live="polite">Choose a move or press Replay.</output></div>
+<div class="controls">
+<button id="replay">↻ Replay</button>
+<button id="reverse" aria-pressed="false">Swap sides</button>
+<label><input type="checkbox" id="impact" checked>Hit sound</label>
+</div>
+</div>
+<table><thead><tr><th>Type</th><th>Physical</th><th>Special</th></tr></thead><tbody></tbody></table>
+</article>
+<script>window.PokeEco={};</script>
+<script src="js/data/localEffects.js?v=field11"></script>
+<script src="js/ui/moveEffects.js?v=field11"></script>
+<script src="js/ui/battleMotion.js?v=field11"></script>
+<script>
+const choices={"Normal":["Tackle","Swift"],"Fire":["Fire Punch","Ember"],"Water":["Waterfall","Water Gun"],"Grass":["Vine Whip","Razor Leaf"],"Electric":["Spark","Thunder Shock"],"Ice":["Ice Punch","Ice Beam"],"Fighting":["Karate Chop","Focus Punch"],"Poison":["Poison Sting","Acid"],"Ground":["Bone Club","Mud Slap"],"Flying":["Wing Attack","Gust"],"Psychic":["Psywave","Confusion"],"Bug":["Fury Cutter","Signal Beam"],"Rock":["Rock Throw","Ancient Power"],"Ghost":["Shadow Punch","Shadow Ball"],"Dragon":["Dragon Claw","Dragon Breath"],"Dark":["Bite","Feint Attack"],"Steel":["Metal Claw","Metal Sound"],"Fairy":["Sweet Kiss","Wish"]};
+const P=window.PokeEco,by=id=>document.getElementById(id);
+const decoded=new Map(),buffers=new Map(),playing=new Set();
+let audio,selected,player=true,run=0;
+P.moveEffects.warm();
+function decode(key){
+ if(!buffers.has(key))buffers.set(key,fetch(P.localEffects[key]).then(r=>r.arrayBuffer()).then(bytes=>audio.decodeAudioData(bytes)).then(clip=>{decoded.set(key,clip);return clip}).catch(e=>{buffers.delete(key);throw e}));
+ return buffers.get(key);
+}
+P.SoundFx={playEffect(key,volume){
+ const src=audio.createBufferSource(),gain=audio.createGain();
+ src.buffer=decoded.get(key);gain.gain.value=volume;
+ src.connect(gain).connect(audio.destination);playing.add(src);
+ src.onended=()=>playing.delete(src);src.start();
+}};
+async function preview(move){
+ const id=++run;
+ selected?.button.classList.remove('active');selected=move;move.button.classList.add('active');
+ P.battleMotion.clear();
+ for(const src of playing)src.stop();
+ for(const anim of by('enc-stage').getAnimations({subtree:true}))anim.cancel();
+ for(const bar of document.querySelectorAll('.hp i')){bar.style.transition='none';bar.style.width='100%'}
+ const {name,type,category,drain}=move;
+ by('name').textContent=(player?'Pikachu':'Rattata')+' used '+name+'!';
+ const label=by('timing');label.textContent='Loading…';
+ try{
+  audio??=new AudioContext();
+  await audio.resume();
+  const key=drain?'attack_drain':'attack_'+type.toLowerCase()+'_'+category;
+  const [clip]=await Promise.all([decode(key),decode('hit')]);
+  if(id!==run)return;
+  const start=performance.now(),clipMs=Math.round(clip.duration*1000);
+  label.textContent='Playing · '+clipMs+' ms clip';
+  const hit=P.battleMotion.attack(player,{type,category,drain,effect:1});
+  P.moveEffects.afterEffects(580,()=>{
+   if(id!==run)return;
+   if(hit&&by('impact').checked)P.SoundFx.playEffect(hit,.54);
+   const bar=document.querySelector(player?'#foe i':'#ally i');
+   bar.style.transition='width .3s ease-out';bar.style.width='47%';
+   label.textContent='Sound '+clipMs+' ms  ·  Impact + HP at '+Math.round(performance.now()-start)+' ms';
+  });
+ }catch(e){if(id===run)label.textContent='Audio could not load. Press Replay to retry.';console.error(e)}
+}
+for(const [type,moves] of Object.entries({...choices,Drain:['Absorb']})){
+ const tr=document.createElement('tr'),heading=document.createElement('th');heading.textContent=type;tr.append(heading);
+ moves.forEach((name,i)=>{
+  const td=document.createElement('td'),button=document.createElement('button'),drain=type==='Drain';
+  if(drain)td.colSpan=2;
+  const move={button,name,type:drain?'Grass':type,category:i||drain?'special':'physical',drain};
+  button.textContent='▶ '+name;button.onclick=()=>preview(move);
+  if(name==='Thunder Shock'){selected=move;button.classList.add('active')}
+  td.append(button);tr.append(td);
+ });document.querySelector('tbody').append(tr);
+}
+by('replay').onclick=()=>preview(selected);
+by('reverse').onclick=()=>{player=!player;by('reverse').setAttribute('aria-pressed',String(!player));preview(selected)};
+</script>
+</body>
+</html>

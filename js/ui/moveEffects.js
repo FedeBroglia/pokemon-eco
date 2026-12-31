@@ -272,6 +272,7 @@ function play(player,fx){
   const category=Number(fx.category==='special'),id=type[1+category];
   const name=type[0],travel=travels(name,category),canvas=document.createElement('canvas');
   const source=sprite(player),target=sprite(!player);
+  P.SoundFx?.playEffect(fx.drain?'attack_drain':'attack_'+name.toLowerCase()+'_'+fx.category,.38);
   add(canvas,t=>{
     const rect=byId('enc-stage').getBoundingClientRect();
     if(!rect.width||!rect.height)return;
@@ -281,9 +282,19 @@ function play(player,fx){
     if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
     ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.clearRect(0,0,width,height);
     const x=a.x/k,y=a.y/k,X=b.x/k,Y=b.y/k;
+    const dx=X-x,dy=Y-y,d=Math.hypot(dx,dy);
+    // Projectiles travel from the near edge of one sprite to the other.
+    // Local bursts stay centered on the recipient, including close camera views.
+    const edge=unit=>Math.min(.29,Math.min(unit.w,unit.h)*.32/(k*(d||1)));
+    const start=edge(a),end=1-edge(b);
     if(fx.drain)shared('Absorption','251',x,y,X,Y,t);
-    else if(travel)special(name,id,x,y,X,Y,t);
-    else hit(name,id,X,Y,segment(t,.18,.84),player?1:-1);
+    else if(travel)special(name,id,x+dx*start,y+dy*start,x+dx*end,y+dy*end,t);
+    else{
+      const radius=Math.min(65,Math.max(18,d*.44),Math.max(32,Math.max(b.w,b.h)*.56/k));
+      ctx.save();ctx.translate(X,Y);ctx.scale(radius/65,radius/65);
+      hit(name,id,0,0,segment(t,.18,.84),player?1:-1);
+      ctx.restore();
+    }
   },fx.drain?1160:travel?920:640,0,fx.drain?'drain':name+'-'+fx.category);
   return fx.drain?160:travel?480:206;
 }

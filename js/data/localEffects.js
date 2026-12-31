@@ -46,3 +46,11 @@ window.PokeEco.localEffects = {
   release: 'assets/audio/effects/release.mp3'
 };
 window.PokeEco.musicNoteUrl = 'assets/field/note.png';
+
+for(const type of ['normal','fire','water','grass','electric','ice','fighting','poison','ground','flying','psychic','bug','rock','ghost','dragon','dark','steel','fairy']){
+  for(const category of ['physical','special']){
+    const clip=type+'_'+category;
+    window.PokeEco.localEffects['attack_'+clip]='assets/audio/effects/attacks/'+clip+'.wav';
+  }
+}
+window.PokeEco.localEffects.attack_drain='assets/audio/effects/attacks/drain.wav';

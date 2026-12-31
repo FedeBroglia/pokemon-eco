@@ -633,7 +633,7 @@
     return hit;
   }
 
-  function chooseAiSwitch(party, active, foe, forced) {
+  function chooseAiSwitch(party, active, foe, forced, between=false) {
     let best = -1, threshold = -Infinity;
     function matchup(unit, switching) {
       const incoming = likelyHit(foe,unit);
@@ -643,18 +643,18 @@
       const offense = Math.min(1,likelyHit(unit,foe)/Math.max(1,foe.mon.hp));
       return readiness * (.04 + offense) / (.12 + incoming/hp);
     }
-    if(!forced&&A.trapped(active,foe))return -1;
+    if(!forced&&!between&&A.trapped(active,foe))return -1;
     if (!forced) {
       if (getEffectiveSpeed(active) >= getEffectiveSpeed(foe) && likelyHit(active,foe) >= foe.mon.hp &&
           !['SLP','FRZ'].includes(active.mon.status)) return -1;
       // A voluntary switch costs a turn. Require a clear advantage.
-      threshold = matchup(active,false)*1.6;
+      threshold = matchup(active,false)*(between?1.12:1.6);
     }
     party.forEach((mon,i) => {
       if (!mon || mon === active.mon || mon.hp === 0) return;
       const candidate = createBattleUnit(mon,true);
       imposter(candidate,foe);
-      const score = matchup(candidate,!forced);
+      const score = matchup(candidate,!forced&&!between);
       if (score > threshold) { threshold = score; best = i; }
     });
     return best;
@@ -667,9 +667,13 @@
     return eligible.map(mon=>({mon,xp:each}));
   }
 
+  function leaderSupplies(gym){
+    if(!gym?.final||!(gym.index>=3))return {};
+    return gym.index>=6?{hyper_potion:2}:{super_potion:1};
+  }
   function chooseAiHealingItem(mon, bag) {
     if (!mon || !bag || mon.hp <= 0) return null;
-    const cure = { PSN: 'antidote', SLP: 'awakening', PAR: 'paralyze_heal' }[mon.status];
+    const cure = { PSN: 'antidote', SLP: 'awakening', PAR: 'paralyze_heal', BRN:'burn_heal', FRZ:'ice_heal' }[mon.status];
     if (cure && bag[cure] > 0) return cure;
     if (mon.status && (bag.full_heal || 0) > 0) return 'full_heal';
     const hpFrac = mon.maxHp > 0 ? (mon.hp / mon.maxHp) : 1;
@@ -789,7 +793,7 @@
     chooseAiSwitch, victoryAwards, imposter, battleMoves, gymOpponent,
     chooseAiMove: chooseAiMove,
     attackEffect,
-    chooseAiHealingItem: chooseAiHealingItem,
+    leaderSupplies,chooseAiHealingItem,
     calculateVictoryXp: calculateVictoryXp,
     getFirstHealthyPartyIndex: getFirstHealthyPartyIndex
   };
