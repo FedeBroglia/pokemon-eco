@@ -2097,3 +2097,24 @@ test('Partner errands ease into and out of the same one-second run',()=>{
   assert.ok(steps[0]<steps[4]&&steps[9]<steps[5]);
   assert.ok(Math.abs(mon.lat*111320-38)<.001);
 });
+
+test('Catch combo boosts eligible species progressively up to 20, never creating a missing row',()=>{
+  const opts={badges:3,biome:'city',weather:'clear',time:'day',osmTags:[],lat:45,lon:0};
+  const get=(count,id=19)=>Ecology.computeSpawnTable({...opts,catchCombo:{activeSpeciesId:id,count}},new Date('2026-06-04T12:00Z')).rows;
+  const chance=n=>row(get(n),19).percent;
+  assert.ok(chance(0)<chance(1)&&chance(1)<chance(2)&&chance(2)<chance(20));
+  assert.equal(chance(20),chance(100));
+  assert.equal(Ecology.comboWeight(10),1.5);
+  assert.equal(Ecology.comboWeight(20),2);
+  assert.equal(row(get(20,150),150),undefined);
+  assert.equal(row(get(20,150),19).percent,chance(0));
+});
+
+test('Throw timing preview uses the same capture bonuses, precision berry and caps',()=>{
+  const timing=(scale,berry=null,ball='poke_ball',base=.2)=>
+    Ecology.timedCatchChance(base,ball,berry,Ecology.throwQuality(scale,ball));
+  assert.deepEqual([1,.85,.6,.34].map(x=>Math.round(100*timing(x))),[20,23,28,35]);
+  assert.equal(Math.round(100*timing(.34,'aim_berry')),91);
+  assert.equal(timing(.34,null,'poke_ball',.8),.99);
+  assert.equal(timing(1,null,'master_ball'),1);
+});

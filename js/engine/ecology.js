@@ -1276,6 +1276,16 @@
       }
     }
     if(site)blendHeritage(rows,site,site===museumPool?.23:osmTags.includes('large_ruins')?.64:.4);
+    // Only bias a species which already passed the world's habitat and progression rules.
+    const chain=env.catchCombo;
+    if(chain?.count>0){
+      const match=rows.find(r=>r.species.id===chain.activeSpeciesId);
+      if(match){
+        const boost=comboWeight(chain.count);
+        match.weight*=boost;
+        match.reasons.push('Catch combo · ×'+boost.toFixed(2)+' weight');
+      }
+    }
     if(env.badges!=null)limitSpecies(rows);
     let totalWeight = 0;
     for (let i = 0; i < rows.length; i++) totalWeight += rows[i].weight;
@@ -1692,7 +1702,7 @@
     return null;
   }
 
-  // --- Exact Pokémon: Let's Go Catch Combo / Chaining Table (No Lure / No Shiny Charm) ---
+  const comboWeight=count=>1+Math.min(20,Math.max(0,count||0))/20;
   function getCatchComboBonus(catchCombo, speciesId) {
     const count = (catchCombo && catchCombo.activeSpeciesId === speciesId) ? (catchCombo.count || 0) : 0;
     if (count >= 31) return { count: count, shinyRolls: 12, catchMult: 1.50, xpMult: 2.5, tierLabel: 'Chain 31+ (12× Shiny · +50% Catch · 2.5× XP)' };
@@ -2180,6 +2190,23 @@
 
   // Full 21-Ball Mainline Catch Rate Calculator
   const routeRegulars = new Set([10,13,16,19,21,161,163,165,167,261,263,265,276]);
+  // A throw snapshots the same timing tier shown by the live capture ring.
+  const grades=[
+    {grade:'',mult:1,bonusXp:0},
+    {grade:'NICE!',mult:1.15,bonusXp:20},
+    {grade:'GREAT!',mult:1.4,bonusXp:50},
+    {grade:'EXCELLENT!',mult:1.75,bonusXp:100},
+    {grade:'MASTER BALL ★',mult:100,bonusXp:100}
+  ];
+  function throwQuality(scale,ballId){
+    return grades[ballId==='master_ball'?4:scale<=.34?3:scale<=.6?2:scale<=.85?1:0];
+  }
+  function timedCatchChance(base,ballId,berry,bonus){
+    if(ballId==='master_ball')return 1;
+    const precision=berry==='aim_berry'?(/excellent/i.test(bonus.grade)?2.6:/great/i.test(bonus.grade)?1.7:/nice/i.test(bonus.grade)?1.15:1):1;
+    return Math.min(.99,base*precision*(bonus.mult||1));
+  }
+
   function computeCatchBallInfo(encounter, ballId, berryId, ctx) {
     const ball = PokeEco.Data.ITEMS[ballId] || PokeEco.Data.ITEMS.poke_ball;
     const berry = berryId ? PokeEco.Data.ITEMS[berryId] : null;
@@ -3211,6 +3238,7 @@
     unownLetter, createEncounterFromTable: createEncounterFromTable,
     createSpecialEncounter: createSpecialEncounter,
     createStarterPokemon: createStarterPokemon,
+    throwQuality, timedCatchChance, comboWeight,
     computeCatchBallInfo: computeCatchBallInfo,
     computeCatchChance: computeCatchChance,
     xpForNextLevel: xpForNextLevel,

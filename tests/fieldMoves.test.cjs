@@ -43,3 +43,16 @@ test('a hiding Pokémon takes priority over a disguised tree and preserves its i
   PokeEco.Ecology.createSpecialEncounter = speciesId=>({speciesId});
   assert.equal(resolve({kind:'cut_bush'},state,daily,{},null,()=>true).encounter.speciesId,185);
 });
+
+test('Field rings go from red to green before the last strike or the cast resets',()=>{
+  const pin={style:{}};
+  const paint=(scale,min)=>{
+    PokeEco.FieldMoves.paintRing(pin,scale,min);
+    return pin.style.borderColor.match(/\d+/g).map(Number);
+  };
+  for(const min of [.16,...Object.values(moves).map(m=>1/m.hits)]){
+    const [r,g]=paint(1,min),[red,green]=paint(min,min);
+    assert.ok(r>g&&red<green);
+    assert.deepEqual(paint(1,min).slice(0,2),[r,g]);
+  }
+});

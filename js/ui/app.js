@@ -9915,7 +9915,7 @@
     const paint = () => {
       const scale=session.reduce?.58:1-Math.floor((performance.now()-session.aimAt)/40)%43*.02;
       session.accuracy=(1-scale)/.84;
-      $('cast-ring-inner').style.transform='scale('+scale+')';
+      PokeEco.FieldMoves.paintRing($('cast-ring-inner'),scale,.16);
       if($('fishing-minigame').classList.contains('on-map')) {
         updateRedSpriteDom(Date.now());
         return;
@@ -13282,6 +13282,10 @@
     const day=Math.floor((+now+WorldApi.getLocalTimeInfo(now,env.utcOffsetSec,env.lon).offsetSec*1000)/86400000);
     return day+'-'+now.toDateString();
   }
+  function refreshWildTable(){
+    lastTableResult=Ecology.computeSpawnTable({...env,catchCombo:state.catchCombo});
+  }
+
   function recomputeAndRender() {
     env.recentActivities=recent();
     if(simulation&&!state.devMode)return resetSimulation();
@@ -13303,7 +13307,7 @@
     env.calendarKey=calendarKey(new Date());
     env.trainerBirthday=state.birthday;
     env.journeyStart=state.startedDate;
-    lastTableResult = Ecology.computeSpawnTable(env);
+    refreshWildTable();
     $('osm-count').textContent = String(env.osmTags.length);
     const mw = $('map-window');
     if (mw) {
@@ -13446,7 +13450,7 @@
     const conditions=[bMeta.name,Ecology.WEATHER_BOOSTS[env.weather]?.label||env.weather,
       fieldReady&&Number.isFinite(env.tempC)&&Math.round(env.tempC)+'°C',env.time,
       env.moonWindowLabel||env.moonName,env.astroEvent&&astroLabel(),
-      combo?.count>1 && Data.SPECIES_BY_ID[combo.activeSpeciesId]?.name+' ×'+combo.count];
+      combo?.count>1 && Data.SPECIES_BY_ID[combo.activeSpeciesId]?.name+' ×'+combo.count+(combo.count>=20?' · Max encounter boost':' · Encounter boost')];
     $('radar-local').textContent=conditions.filter(Boolean).join(' · ');
     const brief=$('radar-brief');
     brief.textContent=PokeEco.Oak.briefing(env,fieldReady);
@@ -13738,6 +13742,23 @@
     return 'poke_ball';
   }
 
+  let ringFeedback;
+  function paintCatchOdds(){
+    const r=ringFeedback;
+    if(!r||r.enc!==activeEncounter)return;
+    const quality=Ecology.throwQuality(pogoRingScale,r.bid);
+    if(quality===r.quality)return;
+    r.quality=quality;
+    const chance=Ecology.timedCatchChance(r.base,r.bid,activeBerry,quality);
+    if(r.ring)r.ring.style.borderColor=activeEncounter.lesson
+      ?(activeBerry?'#22c55e':state.opening.hit?'#f97316':'#a80019'):PokeEco.FieldMoves.ringColour(chance);
+    if(!r.hint||r.armed||!r.qty||!state.devMode)return;
+    const pct=Math.round(chance*100);
+    const diff=pct>=70?'Easy':pct>=45?'Fair':pct>=28?'Moderate':pct>=15?'Hard':'Very Hard';
+    r.hint.textContent=r.bid==='master_ball'?'Tap to throw · 100% Catch':
+      (ENABLE_POGO_FLICK_THROW?'Spin & flick up':'Tap Poké Ball to throw')+' · '+pct+'% ('+diff+')';
+  }
+
   function updatePogoBallCircle() {
     const ballEl = $('enc-throw-ball');
     const ballImg = $('enc-throw-ball-img');
@@ -13779,30 +13800,11 @@
       pityPct: pityPct,
       catchCombo: state.catchCombo
     });
-    const pct = Math.round(info.chance * 100);
-    if (ringEl) {
-      // 5-tier Pokémon GO Catch Difficulty Ring Color (Easy Green -> Lime -> Yellow -> Orange -> Very Hard Red!)
-      const ringColor = activeEncounter.lesson?(activeBerry?"#22c55e":state.opening.hit?"#f97316":"#a80019"):pct >= 70 ? '#22c55e'
-        : pct >= 45 ? '#84cc16'
-        : pct >= 28 ? '#eab308'
-        : pct >= 15 ? '#f97316'
-        : '#dc2626';
-      ringEl.style.borderColor = ringColor;
-    }
-    if (hintEl) {
-      if (isBerryArmed) {
-        hintEl.textContent = 'Tap ' + it.name + ' to toss to ' + activeEncounter.species.name + '!';
-      } else {
-        const diffLabel = pct >= 70 ? 'Easy' : pct >= 45 ? 'Fair' : pct >= 28 ? 'Moderate' : pct >= 15 ? 'Hard' : 'Very Hard';
-        hintEl.textContent = qty>0&&!state.devMode ? '' : qty > 0
-          ? (bid === 'master_ball'
-            ? 'Tap to throw · 100% Catch'
-            : (ENABLE_POGO_FLICK_THROW
-              ? ('Spin & flick up · ' + pct + '% (' + diffLabel + ')')
-              : ('Tap Poké Ball to throw · ' + pct + '% (' + diffLabel + ')')))
-          : 'Out of Balls! Tap Poké Ball to buy more';
-      }
-    }
+    if(hintEl)hintEl.textContent=isBerryArmed
+      ?'Tap '+it.name+' to toss to '+activeEncounter.species.name+'!'
+      :qty>0?'':'Out of Balls! Tap Poké Ball to buy more';
+    ringFeedback={enc:activeEncounter,base:info.chance,ring:ringEl,hint:hintEl,bid,armed:isBerryArmed,qty};
+    paintCatchOdds();
   }
 
   function isEncounterFlyingSpecies(sp) {
@@ -14083,6 +14085,9 @@
   function startPogoRingLoop() {
     stopPogoRingLoop();
     pogoRingScale = 1.0;
+    const ringEl=$('enc-target-ring');
+    if(ringEl)ringEl.style.transform='scale(1)';
+    paintCatchOdds();
     let pause = Combat.ringPause(activeEncounter?.combatState?.status), heldUntil = 0;
     resetCatchMoveState(performance.now());
     const ringOuter = $('enc-target-outer');
@@ -14114,7 +14119,7 @@
         pogoRingScale = 1.0;
         pause = Combat.ringPause(activeEncounter.combatState?.status);
       }
-      const ringEl = $('enc-target-ring');
+      paintCatchOdds();
       if (ringEl) ringEl.style.transform = 'scale(' + pogoRingScale.toFixed(3) + ')';
     }, 40);
     scheduleNextWildAttack();
@@ -14418,15 +14423,7 @@
             if (SoundFx) SoundFx.playBallBounceOff();
           } else {
             hitDone = true;
-            let grade = '';
-            let mult = 1.0;
-            let bonusXp = 0;
-            if (dist <= innerRingRadius || bid === 'master_ball') {
-              if (bid==='master_ball') { grade='MASTER BALL ★'; mult=100; bonusXp=100; }
-              else if (throwGrade(snapRingScale)==='EXCELLENT!') { grade = 'EXCELLENT!'; mult = 1.75; bonusXp = 100; }
-              else if (throwGrade(snapRingScale)==='GREAT!') { grade = 'GREAT!'; mult = 1.40; bonusXp = 50; }
-              else if (throwGrade(snapRingScale)==='NICE!') { grade = 'NICE!'; mult = 1.15; bonusXp = 20; }
-            }
+            let {grade,mult,bonusXp}=Ecology.throwQuality(dist<=innerRingRadius?snapRingScale:1,bid);
             if (isCurveball) {
               mult = +(mult * 1.70).toFixed(2);
               bonusXp += 20;
@@ -14746,13 +14743,7 @@
         return;
       }
 
-      let grade = '';
-      let mult = 1.0;
-      let bonusXp = 0;
-      if (bid==='master_ball') { grade='MASTER BALL ★'; mult=100; bonusXp=100; }
-      else if (throwGrade(snapRingScale)==='EXCELLENT!') { grade = 'EXCELLENT!'; mult = 1.75; bonusXp = 100; }
-      else if (throwGrade(snapRingScale)==='GREAT!') { grade = 'GREAT!'; mult = 1.40; bonusXp = 50; }
-      else if (throwGrade(snapRingScale)==='NICE!') { grade = 'NICE!'; mult = 1.15; bonusXp = 20; }
+      const {grade,mult,bonusXp}=Ecology.throwQuality(snapRingScale,bid);
       if (gradeEl && grade) {
         impactText(grade + (state.devMode ? ' (×' + mult.toFixed(2) + ')' : ''));
       }
@@ -15211,7 +15202,7 @@
     const detailRows = [
       ['Species / Types', sp.name + ' (' + sp.types.join(' / ') + ')' + genderTag + ' · Catch Rate: ' + sp.catchRate + ' · Throw #' + ((enc.throwsMade || 0) + 1)],
       ['Observed Behavior', (enc.wildBehavior || 'wandering') + ' in ' + (env.areaName || 'the wild') + (enc.calmTurnsLeft > 0 ? (' · Poffin Calm (' + enc.calmTurnsLeft + ' turns left)') : '')],
-      ['Familiarity & Combo', (pityHereD > 0 ? ('Species Familiarity +' + pityHereD + '% catch') : 'Familiarity +0%') + (comboInfoD.count > 0 ? (' · Let\'s Go Chain ×' + comboInfoD.count + ' (' + comboInfoD.tier + ')') : '')],
+      ['Familiarity & Combo', (pityHereD > 0 ? ('Species Familiarity +' + pityHereD + '% catch') : 'Familiarity +0%') + (comboInfoD.count > 0 ? (' · '+comboInfoD.tierLabel+' · More likely in its usual habitat'+(comboInfoD.count>=20?' (max boost)':'')) : '')],
       ['Ability / Weight (PokéAPI)', enc.ability + ' · Weight: ' + weightText + (sp.genus ? ' · ' + sp.genus : '')],
       ['Spawn Probability', enc.spawnPercent.toFixed(2) + '% (Weight ' + enc.spawnWeight.toFixed(2) + ') · ' + enc.reasons.join(' · ')],
       ['Height & Size Roll', sizeText],
@@ -15367,8 +15358,7 @@
       pityPct: pityThrow,
       catchCombo: state.catchCombo
     });
-    const precision=activeBerry==='aim_berry'?(/excellent/i.test(bonus.grade)?2.6:/great/i.test(bonus.grade)?1.7:/nice/i.test(bonus.grade)?1.15:1):1;
-    const chance = ballId === 'master_ball' ? 1 : Math.min(0.99, ballInfo.chance * precision * (bonus.mult || 1));
+    const chance=Ecology.timedCatchChance(ballInfo.chance,ballId,activeBerry,bonus);
     enc.throwsMade = (enc.throwsMade || 0) + 1;
 
     // Mainline 3-Shake Roll: each individual wobble passes with probability p^(1/3) so total 3-shake catch rate === chance!
@@ -15548,6 +15538,7 @@
       // Exact Let's Go rule: wild Pokémon fleeing breaks the active Species Catch Combo! (Voluntary Run preserves it!)
       if (state.catchCombo && state.catchCombo.count > 0) {
         state.catchCombo = { activeSpeciesId: null, count: 0 };
+        refreshWildTable();
       }
       Storage.save(state);
       const fleeMsg = fleeInfo.behavior === 'teleport'
@@ -15720,6 +15711,7 @@
     } else {
       state.catchCombo = { activeSpeciesId: finalSp.id, count: 1 };
     }
+    refreshWildTable();
 
     const baseFriend = typeof finalSp.baseHappiness === 'number' ? finalSp.baseHappiness : 70;
     const startFriend = ballId === 'luxury_ball' ? Math.min(255, baseFriend + 50) : baseFriend;
@@ -18602,7 +18594,7 @@
   }
 
   const impacts = new Map();
-  function throwGrade(scale){return scale<=.34?'EXCELLENT!':scale<=.6?'GREAT!':scale<=.85?'NICE!':'';}
+  function throwGrade(scale){return Ecology.throwQuality(scale).grade;}
   function impactText(text,target,fish=false){
     const stage=$(fish?'fishing-minigame':'enc-stage');
     const base=fish?document.createElement('div'):$('hit-feedback');

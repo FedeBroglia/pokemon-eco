@@ -1402,3 +1402,5 @@ body:has(#enc-stage:is(.catch-absorbing,.catch-focus,.catch-result)) #btn-global
   min-width:calc(44px / (var(--map-zoom-scale,1) * var(--perspective,1) * .78));
   min-height:calc(44px / (var(--map-zoom-scale,1) * var(--perspective,1) * .78));
 }
+
+#enc-target-ring{transition:border-color 90ms ease-out}

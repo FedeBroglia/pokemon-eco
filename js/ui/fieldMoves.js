@@ -2,6 +2,19 @@
 (function (P) {
   'use strict';
   const {setTimeout,clearTimeout}=window.PokeEco?.clock || window;
+  // Interpolate the familiar difficulty colours. Change only when the odds change.
+  const ringStops=[[0,173,13,35],[.15,249,115,22],[.28,234,179,8],[.45,132,204,22],[.70,34,197,94],[1,16,236,159]];
+  function ringColour(p){
+    const i=Math.max(1,ringStops.findIndex(row=>p<=row[0]));
+    const a=ringStops[i-1],b=ringStops[i],t=(p-a[0])/(b[0]-a[0]);
+    return 'rgb('+[1,2,3].map(k=>Math.round(a[k]+(b[k]-a[k])*t)).join(',')+')';
+  }
+  // Use the smallest *visible* ring for the green endpoint. At zero the object is gone.
+  function paintRing(el,scale,minimum){
+    const progress=Math.max(0,Math.min(1,(1-scale)/(1-minimum)));
+    el.style.transform='scale('+scale+')';
+    el.style.borderColor=ringColour(.035+.8*progress**1.55);
+  }
   const moves = {
     cut_bush:      {key:'cut', label:'Cut', dailyField:'cutsUsed', hits:4},
     smash_rock:    {key:'rock_smash', label:'Rock Smash', dailyField:'rockSmashesUsed', hits:6},
@@ -101,7 +114,7 @@
       sprite.src = P.Data.getGen5AnimatedUrl(mon.speciesId,!!mon.shiny,true,mon.form);
       $('move-name').textContent = move.label;
       meter.replaceChildren(...Array.from({length:move.hits},()=>document.createElement('span')));
-      ring.firstElementChild.style.transform='scale(1)';
+      paintRing(ring.firstElementChild,1,1/move.hits);
       target.setAttribute('aria-label',move.label + ' with ' + sprite.alt);
       tip.textContent = 'Tap or hold the ' + ({cut:'tree',rock_smash:'rock',dig:'patch',headbutt:'tree'})[move.key];
       overlay.hidden = false;
@@ -123,7 +136,7 @@
       meter.children[s.hits++].classList.add('filled');
       P.SoundFx?.playFieldMove(s.move.key);
       // Field moves use the capture ring to show remaining hits, with no timing penalty.
-      ring.firstElementChild.style.transform='scale('+(1-s.hits/s.move.hits)+')';
+      paintRing(ring.firstElementChild,1-s.hits/s.move.hits,1/s.move.hits);
       if (!reduced()) {
         const heavy = s.move.key==='rock_smash' || s.move.key==='dig';
         const shake = heavy ? 'translate(6px,-3px)' : 'rotate(10deg)';
@@ -221,5 +234,5 @@
     document.addEventListener('visibilitychange',()=>{if(document.hidden) {stopHold(); if(current?.done) close();}});
     return {begin,cancel,get active(){return !!current;},get asset(){return current?.asset;}};
   }
-  P.FieldMoves = {moves,check,resolve,create,pick,remaining,spend};
+  P.FieldMoves = {ringColour,paintRing,moves,check,resolve,create,pick,remaining,spend};
 })(window.PokeEco);

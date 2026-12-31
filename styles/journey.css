@@ -8,7 +8,7 @@ body button:is(.primary-btn,.evolution-ready):enabled:not(.new-content),.review-
 .wild-alert:has(img) {width:32px;height:32px}
 .wild-alert img {width:32px;height:32px;object-fit:contain;flex:none;image-rendering:pixelated}
 #btn-enc-switch-battle:disabled {filter:grayscale(1);opacity:.45}
-#cast-ring-inner {border-color:#67ec86}
+#cast-ring-inner {border-color:#c42523;transition:border-color 40ms linear}
 
 /* Each map marker holds one tuft. The berry scene frames all seven. */
 .nest-patch {
@@ -59,9 +59,9 @@ button.nest-patch:is(:hover,:focus,:active) {background:transparent!important;fi
 }
 #field-move[data-kind=dig_patch] #move-ring { top:66%; width:58%; height:58% }
 #move-target:disabled #move-ring { display:none }
-#move-ring .pogo-target-ring { border-color:#67ec86; border-width:3px }
+#move-ring .pogo-target-ring { border-color:#c42523; border-width:3px }
 @media(prefers-reduced-motion:no-preference) {
-  #move-ring .pogo-target-ring { transition:transform 130ms ease-out }
+  #move-ring .pogo-target-ring { transition:transform 130ms ease-out,border-color 100ms ease-out }
 }
 @media(max-height:480px){
   #nest-bag { max-height:38dvh }
