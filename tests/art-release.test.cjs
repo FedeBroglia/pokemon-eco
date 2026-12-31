@@ -102,3 +102,45 @@ test('Travel stays behind the partner in both directions, with bursts on their r
     assert.deepEqual(planes.splice(0),[player?'far':'near']);
   }
 });
+
+
+test('Stat changes wait for impact, group matching directions and stop when battle ends',()=>{
+  const history=[],timers=[];
+  const PokeEco={
+    clock:{setTimeout:(fn,ms)=>timers.push({fn,ms})},
+    SoundFx:{playEffect:k=>history.push('audio '+k)},
+    moveEffects:{
+      respond:(player,k)=>history.push((player?'near ':'far ')+k),
+      afterEffects:(ms,fn)=>timers.push({fn,ms})
+    }
+  };
+  require('node:vm').runInNewContext(fs.readFileSync(asset('js/ui/battleMotion.js'),'utf8'),{
+    window:{PokeEco},matchMedia:()=>({matches:false})
+  });
+  const motion=PokeEco.battleMotion,unit={mon:{hp:10},stages:{def:0,spe:0,spa:0}};
+  const before=motion.snapshot(unit),queue=[];
+  motion.collectStats(before,false,queue);
+  assert.equal(queue.length,0);
+  Object.assign(unit.stages,{def:-1,spe:2,spa:1});
+  motion.collectStats(before,false,queue);
+  assert.deepEqual(queue.map(c=>c.kind),['down','up']);
+  assert.deepEqual(history,[]);
+  let active=true;
+  motion.impactThenStats('hit',queue,()=>active,()=>history.push('done'));
+  assert.deepEqual(history,['audio hit']);
+  assert.ok(timers[0].ms>350);
+  timers.shift().fn();
+  assert.deepEqual(history.slice(1),['far down','audio down']);
+  timers.shift().fn();
+  assert.deepEqual(history.slice(-2),['far up','audio up']);
+  timers.shift().fn();
+  assert.equal(history.at(-1),'done');
+  motion.impactThenStats('hit',queue,()=>active,()=>history.push('stale'));
+  active=false;
+  timers.shift().fn();
+  assert.equal(history.at(-1),'audio hit');
+  unit.mon.hp=0;
+  const fainted=[];
+  motion.collectStats(before,false,fainted);
+  assert.equal(fainted.length,0);
+});

@@ -455,6 +455,24 @@
     const vol = Math.max(0.02, Math.min(0.95, (o.volume != null ? o.volume : 0.55) * settings.sfxVol));
     const pitch = o.pitch != null ? o.pitch : 1.0;
 
+    // A battle cue can have a fixed slot. Fade long clips and discard a
+    // late decode rather than starting it over the following move.
+    const deadline=o.maxMs?performance.now()+o.maxMs:Infinity;
+    function playBuffer(ac,buf){
+      const seconds=(deadline-performance.now())/1000;
+      if(seconds<.04)return;
+      const src=ac.createBufferSource(),gain=ac.createGain();
+      src.buffer=buf;src.playbackRate.value=pitch;
+      gain.gain.value=vol;
+      src.connect(gain);gain.connect(masterGain);
+      if(seconds<buf.duration/pitch){
+        gain.gain.setValueAtTime(vol,ac.currentTime+Math.max(0,seconds-.08));
+        gain.gain.linearRampToValueAtTime(0,ac.currentTime+seconds);
+      }
+      src.start();
+      if(seconds<buf.duration/pitch)src.stop(ac.currentTime+seconds);
+      if(key==='heal')softenForHealing(buf.duration);
+    }
     const trigger = function () {
       if (idleMuted || settings.muted || settings.sfxVol <= 0.005) return;
       const ac = getContext();
@@ -463,15 +481,7 @@
         const cached = sfxBufferCache.get(key);
         if (cached && cached !== 'failed') {
           try {
-            const src = ac.createBufferSource();
-            const gain = ac.createGain();
-            src.buffer = cached;
-            src.playbackRate.value = pitch;
-            gain.gain.value = vol;
-            src.connect(gain);
-            gain.connect(masterGain);
-            src.start();
-            if(key==='heal') softenForHealing(cached.duration);
+            playBuffer(ac,cached);
             return;
           } catch (e) { /* fall through */ }
         }
@@ -479,15 +489,7 @@
           if (idleMuted || settings.muted || settings.sfxVol <= 0.005) return;
           if (buf) {
             try {
-              const src = ac.createBufferSource();
-              const gain = ac.createGain();
-              src.buffer = buf;
-              src.playbackRate.value = pitch;
-              gain.gain.value = vol;
-              src.connect(gain);
-              gain.connect(masterGain);
-              src.start();
-              if(key==='heal') softenForHealing(buf.duration);
+              playBuffer(ac,buf);
               return;
             } catch (e) { /* fall through */ }
           }
@@ -501,6 +503,7 @@
         routeAudio(audio,vol);
         if ('preservesPitch' in audio) audio.preservesPitch = false;
         audio.playbackRate = pitch;
+        if(o.maxMs)setTimeout(()=>audio.pause(),Math.max(0,deadline-performance.now()));
         audio.play().then(()=>{ if(key==='heal') softenForHealing(audio.duration || 2); }).catch(function () {
           if (typeof fallbackFn === 'function') fallbackFn();
         });
@@ -779,7 +782,7 @@
     primeEffect(key) {
       if(!idleMuted&&!settings.muted&&settings.sfxVol>.005&&ctx?.state==='running'&&!sfxBufferCache.has(key)&&!sfxFetchInFlight.has(key))loadSfxBuffer(key);
     },
-    playEffect(key,volume=.45) { playOfficialSfx(key,{volume}); },
+    playEffect(key,volume=.45,maxMs) { playOfficialSfx(key,{volume,maxMs}); },
     setVolume: setVolume,
     getMusicAssignments: getMusicAssignments,
     setMusicAssignment: setMusicAssignment,

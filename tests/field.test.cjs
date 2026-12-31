@@ -2118,3 +2118,21 @@ test('Throw timing preview uses the same capture bonuses, precision berry and ca
   assert.equal(timing(.34,null,'poke_ball',.8),.99);
   assert.equal(timing(1,null,'master_ball'),1);
 });
+
+test('A charging Pokémon stays inside challenge range but off the player after GPS overlap',()=>{
+  const {charge,keepChargeGap}=PokeEco.FieldRules;
+  const player={lat:40.77,lon:-73.97},s={...player,headingRad:Math.PI/2};
+  const distance=()=>WorldApi.haversineMeters(s.lat,s.lon,player.lat,player.lon);
+  assert.ok(keepChargeGap(s,player));
+  assert.ok(s.lon<player.lon);
+  assert.ok(Math.abs(distance()-charge.stop)<.02);
+  assert.ok(distance()<charge.range);
+  assert.equal(keepChargeGap(s,player),false);
+  s.lat=player.lat+0.0001;
+  assert.equal(keepChargeGap(s,player),false);
+  assert.ok(distance()>charge.range);
+  s.lat=player.lat+1/111320;s.lon=player.lon;
+  assert.ok(keepChargeGap(s,player));
+  assert.ok(s.lat>player.lat);
+  assert.ok(Math.abs(distance()-charge.stop)<.02);
+});

@@ -333,5 +333,19 @@
       if(!moved)break;
     }
   }
-  P.FieldRules={separatePins,enragedRoll,calm,paintRoute,nearPaint,paintDestination,reachPaint,followPaint,stepAway,visitors,activityTrainer,propScale,pickupOpacity,paused,eggOnly,blockedInWild,generationOf,matchesGeneration,sites,siteFor,reserved,landmarkMatches,frozenSummit,trainerPool,chooseTrainer};
+  // A charge can reach battle range without ever targeting the trainer's feet.
+  const charge={stop:4,range:6};
+  function keepChargeGap(s,player){
+    const east=111320*Math.max(.2,Math.cos(player.lat*Math.PI/180));
+    const x=(s.lon-player.lon)*east,y=(s.lat-player.lat)*111320;
+    const distance=Math.hypot(x,y);
+    if(distance>=charge.stop-.0001)return false;
+    // A GPS update can drop the player exactly on a chaser. Back it up
+    // along its last approach rather than choosing a new direction each tick.
+    const angle=distance>.01?Math.atan2(x,y):(s.headingRad||0)+Math.PI;
+    s.lon=player.lon+Math.sin(angle)*charge.stop/east;
+    s.lat=player.lat+Math.cos(angle)*charge.stop/111320;
+    return true;
+  }
+  P.FieldRules={charge,keepChargeGap,separatePins,enragedRoll,calm,paintRoute,nearPaint,paintDestination,reachPaint,followPaint,stepAway,visitors,activityTrainer,propScale,pickupOpacity,paused,eggOnly,blockedInWild,generationOf,matchesGeneration,sites,siteFor,reserved,landmarkMatches,frozenSummit,trainerPool,chooseTrainer};
 })(window.PokeEco);

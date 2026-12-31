@@ -312,7 +312,14 @@
     await font;
     pic.bearing=camera.bearing;
     pic.drawn=overlays(pic,entry,show,camera.pins,await Promise.all(imgs),opts);
-    return pic;
+    // Print the border into the saved PNG as well as the sliding preview.
+    // Fit the whole sheet inside it so attribution and corner labels stay intact.
+    const paper=document.createElement('canvas');
+    paper.width=W;paper.height=H;
+    const frame=paper.getContext('2d');
+    frame.fillStyle='#fff';frame.fillRect(0,0,W,H);
+    frame.drawImage(pic,12,9,W-24,H-18);
+    return Object.assign(paper,{bearing:pic.bearing,drawn:pic.drawn,spriteSizes:pic.spriteSizes});
   }
   async function background(entry,{center,zoom,bearing}){
     if(!window.maplibregl)throw Error('The map library is unavailable.');

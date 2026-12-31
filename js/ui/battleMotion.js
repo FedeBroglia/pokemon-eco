@@ -129,7 +129,41 @@
   function snapshot(unit){
     return {unit,mon:unit.mon,hp:unit.mon.hp,status:unit.mon.status,screen:unit.screen||0,stages:{...unit.stages},confused:!!unit.confusion};
   }
-  function feedback(mark,player,absorbed=false){
+  // One wave per direction and battler, even if two stats rise together.
+  function collectStats(mark,player,queue){
+    const {unit,mon}=mark;
+    if(unit.mon!==mon||!mon.hp)return;
+    const directions=new Set();
+    for(const [key,n] of Object.entries(unit.stages)){
+      const delta=n-(mark.stages[key]||0);
+      if(delta)directions.add(delta>0?'up':'down');
+    }
+    for(const kind of directions)queue.push({kind,player,mon});
+    return directions.size;
+  }
+  function playStats(queue,valid,done){
+    let i=0;
+    function step(){
+      if(!valid())return;
+      const event=queue[i++];
+      if(!event)return done();
+      if(!event.mon.hp)return step();
+      const ms=P.shortMotion||matchMedia('(prefers-reduced-motion: reduce)').matches?420:865;
+      P.moveEffects.respond(event.player,event.kind,0);
+      P.SoundFx?.playEffect(event.kind,.34,ms-15);
+      P.moveEffects.afterEffects(ms,step);
+    }
+    step();
+  }
+  // Let the health bar finish its 350 ms slide before the stat wave begins.
+  function impactThenStats(hit,queue,valid,done){
+    const pause=hit?480:0;
+    if(hit)P.SoundFx?.playEffect(hit,.54,queue.length?pause-20:undefined);
+    if(!queue.length)return done();
+    if(pause)setTimeout(()=>playStats(queue,valid,done),pause);
+    else playStats(queue,valid,done);
+  }
+  function feedback(mark,player,absorbed=false,queue){
     const {unit,mon}=mark;
     if(unit.mon!==mon||!mon.hp)return;
     const applied=mon.status!==mark.status&&['PAR','PSN','BRN','FRZ','SLP'].includes(mon.status);
@@ -141,16 +175,15 @@
     if(mon.hp>mark.hp)effects.add('heal');
     if(unit.screen>mark.screen)effects.add('shield');
     if(unit.confusion&&!mark.confused)effects.add('confusion');
-    for(const [key,n] of Object.entries(unit.stages)){
-      const delta=n-(mark.stages[key]||0);
-      if(delta)effects.add(delta>0?'up':'down');
-    }
+    const stats=queue||[];
+    const changed=collectStats(mark,player,stats);
+    if(!queue&&changed)playStats(stats,()=>unit.mon===mon,()=>{});
     let i=0;
     for(const name of effects){
       P.SoundFx?.playEffect(name==='heal'?'heal_move':name,.28);
       if(!absorbed||name!=='heal')P.moveEffects.respond(player,name,80+i++*145);
     }
-    return applied||effects.size>0;
+    return applied||changed>0||effects.size>0;
   }
-  P.battleMotion={snapshot,feedback,attack,traits,spriteScale,update, clear(){P.moveEffects.clear();for(const img of sessions.keys())stop(img);}};
+  P.battleMotion={collectStats,playStats,impactThenStats,snapshot,feedback,attack,traits,spriteScale,update, clear(){P.moveEffects.clear();for(const img of sessions.keys())stop(img);}};
 })(window.PokeEco);

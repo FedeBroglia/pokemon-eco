@@ -58,14 +58,14 @@ button:hover,button.active{color:white;background:#145f61}
 <label><input type="checkbox" id="impact" checked>Hit sound</label>
 </div>
 </div>
-<div><h2>Status and defense</h2>
-<div id="conditions"></div>
+<div><h2>Stats, status and defense</h2>
+<div id="conditions"></div><p>Try Rock Tomb for a Speed drop or Bite against Justified for an Attack boost. These previews always show the stat change.</p>
 <h2>Attacks</h2><table><thead><tr><th>Type</th><th>Physical</th><th>Special</th></tr></thead><tbody></tbody></table></div>
 </article>
 <script>window.PokeEco={};</script>
 <script src="js/data/localEffects.js?v=field12"></script>
-<script src="js/ui/moveEffects.js?v=field14"></script>
-<script src="js/ui/battleMotion.js?v=field12"></script>
+<script src="js/ui/moveEffects.js?v=field17"></script>
+<script src="js/ui/battleMotion.js?v=field17"></script>
 <script>
 const choices={"Normal":["Tackle","Swift"],"Fire":["Fire Punch","Ember"],"Water":["Waterfall","Water Gun"],"Grass":["Vine Whip","Razor Leaf"],"Electric":["Spark","Thunder Shock"],"Ice":["Ice Punch","Ice Beam"],"Fighting":["Karate Chop","Focus Punch"],"Poison":["Poison Sting","Acid"],"Ground":["Bone Club","Mud Slap"],"Flying":["Wing Attack","Gust"],"Psychic":["Psywave","Confusion"],"Bug":["Fury Cutter","Signal Beam"],"Rock":["Rock Throw","Ancient Power"],"Ghost":["Shadow Punch","Shadow Ball"],"Dragon":["Dragon Claw","Dragon Breath"],"Dark":["Bite","Feint Attack"],"Steel":["Metal Claw","Metal Sound"],"Fairy":["Sweet Kiss","Wish"]};
 const P=window.PokeEco,by=id=>document.getElementById(id);
@@ -76,11 +76,17 @@ function decode(key){
  if(!buffers.has(key))buffers.set(key,fetch(P.localEffects[key]).then(r=>r.arrayBuffer()).then(bytes=>audio.decodeAudioData(bytes)).then(clip=>{decoded.set(key,clip);return clip}).catch(e=>{buffers.delete(key);throw e}));
  return buffers.get(key);
 }
-P.SoundFx={playEffect(key,volume){
+P.SoundFx={playEffect(key,volume,maxMs){
  const src=audio.createBufferSource(),gain=audio.createGain();
+ if(key==='hit'&&!by('impact').checked)return;
+ if(key==='up'||key==='down')by('timing').textContent=key==='up'?'Attack rose!':'Speed fell!';
  src.buffer=decoded.get(key);gain.gain.value=volume;
  src.connect(gain).connect(audio.destination);playing.add(src);
  src.onended=()=>playing.delete(src);src.start();
+ if(maxMs&&src.buffer.duration>maxMs/1000){
+   const end=audio.currentTime+maxMs/1000;
+   gain.gain.setValueAtTime(volume,end-.08);gain.gain.linearRampToValueAtTime(0,end);src.stop(end);
+ }
 }};
 async function preview(move){
  const id=++run;
@@ -103,6 +109,12 @@ async function preview(move){
    by('name').textContent=receiver+' · '+name;
    const unit={mon:{hp:1},stages:{},screen:0};
    const mark=P.battleMotion.snapshot(unit);
+   if(['up','down'].includes(move.cue)){
+    unit.stages.atk=move.cue==='up'?1:-1;
+    P.battleMotion.feedback(mark,!player);
+    label.textContent='Attack '+(move.cue==='up'?'rose!':'fell!');
+    return;
+   }
    if(move.cue==='block')P.battleMotion.attack(player,{category:'physical',blocked:true});
    else{
     if(move.cue==='shield')unit.screen=5;
@@ -117,24 +129,31 @@ async function preview(move){
    return;
   }
   const key=drain?'attack_drain':'attack_'+type.toLowerCase()+'_'+category;
-  const [clip]=await Promise.all([decode(key),decode('hit')]);
+  const [clip]=await Promise.all([decode(key),decode('hit'),...(move.follow?[decode(move.follow)]:[])]);
   if(id!==run)return;
   const start=performance.now(),clipMs=Math.round(clip.duration*1000);
   label.textContent='Playing · '+clipMs+' ms clip';
   const hit=P.battleMotion.attack(player,{type,category,drain,effect:1});
   P.moveEffects.afterEffects(580,()=>{
    if(id!==run)return;
-   if(hit&&by('impact').checked)P.SoundFx.playEffect(hit,.54);
+   const stats=move.follow?[{player:!player,kind:move.follow,mon:{hp:1}}]:[];
+   P.battleMotion.impactThenStats(hit,stats,()=>id===run,()=>{});
    const bar=document.querySelector(player?'#foe i':'#ally i');
    bar.style.transition='width .3s ease-out';bar.style.width='47%';
    label.textContent='Sound '+clipMs+' ms  ·  Impact + HP at '+Math.round(performance.now()-start)+' ms';
   });
  }catch(e){if(id===run)label.textContent='Audio could not load. Press Replay to retry.';console.error(e)}
 }
-for(const [cue,name] of Object.entries({psn:'Poison',brn:'Burn',par:'Paralysis',slp:'Sleep',frz:'Freeze',confusion:'Confusion',shield:'Reflect',block:'Blocked attack'})){
+for(const [cue,name] of Object.entries({up:'Stat Up',down:'Stat Down',psn:'Poison',brn:'Burn',par:'Paralysis',slp:'Sleep',frz:'Freeze',confusion:'Confusion',shield:'Reflect',block:'Blocked attack'})){
  const button=document.createElement('button');
  button.textContent='▶ '+name;
  button.onclick=()=>preview({cue,name,button});
+ by('conditions').append(button);
+}
+for(const move of [{name:'Rock Tomb',type:'Rock',follow:'down'},{name:'Bite + Justified',type:'Dark',follow:'up'}]){
+ const button=document.createElement('button');
+ button.textContent='▶ '+move.name+' '+(move.follow==='up'?'↑':'↓');
+ button.onclick=()=>preview({...move,category:'physical',button});
  by('conditions').append(button);
 }
 for(const [type,moves] of Object.entries({...choices,Drain:['Absorb']})){

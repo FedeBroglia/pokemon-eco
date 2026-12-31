@@ -6652,7 +6652,7 @@
           continue;
         }
 
-        // 4. Territorial / Aggressive Chasers (ONLY aggressive Pokémon actively chase into Red to trigger encounters!)
+        // 4. Territorial chasers stop within challenge range.
         if (!inPlay && walker && s.isTerritorial && s.moveState !== 'sleeping' && !(now < (state.repelUntil || 0))) {
           if ((s.encounter.fieldMove || distToRed <= 46) && redSpd < 4.5) {
             if (s.moveState !== 'chasing') {
@@ -6680,7 +6680,7 @@
             }
             if(!steering)s.skirtSide=0;
             const chaseSpd = Math.max(4.0, (s.speedMs || 2.2) * 1.45);
-            const stepM=Math.min(distToRed,chaseSpd*dtSec);
+            const stepM=Math.min(Math.max(0,distToRed-PokeEco.FieldRules.charge.stop),chaseSpd*dtSec);
             s.lat += Math.cos(s.headingRad)*stepM/111320;
             s.lon += Math.sin(s.headingRad)*stepM/(111320*cosLatS);
             if (s.marker) s.marker.setLngLat([s.lon, s.lat]);
@@ -6856,8 +6856,16 @@
         }
       }
 
+      // Resolve the minimum gap after pair separation and player GPS changes.
+      // Keep polling a stationary challenge through its 300 ms warning hop.
+      let nearbyChaser=false;
+      if(walker&&!inPlay)for(const s of mapSpawns){
+        if(!s?.isTerritorial||s.moveState!=='chasing'||s.isOverheadFlock||s===fieldDuel||s.encounter.fieldMove)continue;
+        nearbyChaser=true;
+        if(PokeEco.FieldRules.keepChargeGap(s,walker))s.marker?.setLngLat([s.lon,s.lat]);
+      }
       collisionCheckAccum += dtSec;
-      if (!playing && anyMoved && walker && collisionCheckAccum >= 0.22) {
+      if (!playing && (anyMoved||nearbyChaser) && walker && collisionCheckAccum >= 0.22) {
         collisionCheckAccum = 0;
         checkMapSpawnCollisions(walker.lat, walker.lon);
       }
@@ -7527,14 +7535,20 @@
       if (s.paint || now < (s.cooldownUntil || 0)) continue;
       if (now - (s.createdAt || 0) < 2200) continue; // Brief spawn grace so newly appeared Pokémon never ambush instantly!
       const dist = WorldApi.haversineMeters(lat, lon, s.lat, s.lon);
+      const charging=s.isTerritorial&&s.moveState!=='sleeping'&&s.moveState!=='fleeing';
+      if(charging&&dist>PokeEco.FieldRules.charge.range){
+        delete s.challengeAt;
+        continue;
+      }
       if (dist <= hitR) {
-        if(s.isTerritorial&&!s.challengeAt){
+        if(charging&&PokeEco.FieldRules.keepChargeGap(s,{lat,lon}))s.marker?.setLngLat([s.lon,s.lat]);
+        if(charging&&!s.challengeAt){
           s.challengeAt=now+300;
           s.marker?.getElement().querySelector('canvas')?.animate([{translate:'0 0'},{translate:'0 -9px'},{translate:'0 0'}],280);
           continue;
         }
         if(s.challengeAt>now)continue;
-        triggerMapSpawnEncounter(s, 'walked within ' + Math.round(dist) + 'm');
+        triggerMapSpawnEncounter(s, charging?'challenged by a territorial Pokémon':'walked within ' + Math.round(dist) + 'm',false,false,charging);
         return;
       }
     }
@@ -7728,7 +7742,7 @@
     }
   }
 
-  function triggerMapSpawnEncounter(spawnObj, triggerReason, awake=false,scopeHandoff=false) {
+  function triggerMapSpawnEncounter(spawnObj, triggerReason, awake=false,scopeHandoff=false,challenge=false) {
     if (!isGameStarted() || scopeBusy || isAnyUiOverlayOpen()) return;
     if(fieldDuel||hmCutInTimerId||encounterScene.observing)return;
     if(!$('partner-actions').hidden){
@@ -7818,7 +7832,7 @@
     if (!awake && SoundFx && !immobile()) SoundFx.playCry(enc.speciesId, { volume: 0.40, pitchSpread: 0.06 });
     renderActiveEncounter(arrival, 'Choose a Berry or throw a Poké Ball!');
     if(!scopeHandoff)encounterScene.enter(spawnObj,enc.lockedBiome);
-    const preferBattle=state.wildDefault==='battle'&&!enc.calmed&&!enc.lesson&&!awake&&Combat.getFirstHealthyPartyIndex(state.party)>=0;
+    const preferBattle=(challenge||state.wildDefault==='battle')&&!enc.calmed&&!enc.lesson&&!awake&&Combat.getFirstHealthyPartyIndex(state.party)>=0;
     if(enc.lesson)coachCatch();
     else spotlightWild(enc,(awake&&enc.speciesId!==143)||preferBattle?startWildBattleFromCatch:null);
     setStatus('Map Encounter (' + triggerReason + '): ' + arrival);
@@ -18913,13 +18927,27 @@
     return transformOnEntry(b,side,duration);
   }
 
+  function entryAbilities(b,entrant){
+    const before=[b.playerUnit,b.foeUnit].map(PokeEco.battleMotion.snapshot);
+    const messages=PokeEco.Abilities.enter(b,env,entrant);
+    b.entryStats=[];
+    for(const mark of before)PokeEco.battleMotion.collectStats(mark,mark.unit===b.playerUnit,b.entryStats);
+    return messages;
+  }
+  function afterSendOut(b,done){
+    const changes=b.entryStats||[];
+    delete b.entryStats;
+    PokeEco.battleMotion.playStats(changes,()=>activeBattle===b&&!b.ended,done);
+  }
   function finishSendOut(b,duration){
     const ready=()=>{
       if(activeBattle!==b||b.ended)return;
-      setTurnBusy(b,false);
-      maybeScheduleAutoBattleTurn();
+      afterSendOut(b,()=>{
+        setTurnBusy(b,false);
+        maybeScheduleAutoBattleTurn();
+      });
     };
-    if(duration){
+    if(duration||b.entryStats?.length){
       setTurnBusy(b,true);
       setTimeout(ready,duration);
     }else ready();
@@ -18927,7 +18955,7 @@
 
   function openBattleSession(cfg) {
     PokeEco.moveEffects.warm();
-    for(const key of ['block','shield','frz','par','psn','brn','slp','confusion'])SoundFx?.primeEffect?.(key);
+    for(const key of ['up','down','block','shield','frz','par','psn','brn','slp','confusion'])SoundFx?.primeEffect?.(key);
     if (!Combat || !CombatData || !state || !state.started) return;
     const choice = cfg.mode==='wild' ? state.party.findIndex(m=>m.uid===cfg.wildEncounter?.leadUid && m.hp>0) : -1;
     const healthyIdx = choice>=0 ? choice : Combat.getFirstHealthyPartyIndex(state.party);
@@ -18973,7 +19001,7 @@
     }
     const transformed=enterImposter(activeBattle.playerUnit,activeBattle.foeUnit);
     enterImposter(activeBattle.foeUnit,activeBattle.playerUnit);
-    const openingEffects=PokeEco.Abilities.enter(activeBattle,env);
+    const openingEffects=entryAbilities(activeBattle);
     if(isTrainer)syncActiveMusicContext(true);
     $('btn-bat-run').textContent=isTrainer?'FORFEIT':'RUN';
     const encBox = $('encounter-box');
@@ -19032,7 +19060,7 @@
       finishSendOut(activeBattle,Math.max(sendBattleMon(activeBattle,'foe',delay),sendBattleMon(activeBattle,'player',delay+235)));
     }else if(activeBattle.playerUnit.showDitto||activeBattle.foeUnit.showDitto){
       finishSendOut(activeBattle,Math.max(transformOnEntry(activeBattle,'player',530),transformOnEntry(activeBattle,'foe',530)));
-    }
+    }else if(activeBattle.entryStats.length)finishSendOut(activeBattle,720);
     alignFeet($('enc-wild-sprite'));
     alignFeet($('enc-partner-back'));
     // Trigger smooth CSS transition: deck slides UP, wild mon shrinks & glides slightly up-right, partner slides in slowly (0.72s)!
@@ -19289,7 +19317,7 @@
       b.foeUnit=Combat.createBattleUnit(b.foeTeam[next],false);
       if(switching)enterImposter(b.playerUnit,b.foeUnit);
       if(b.playerUnit.mon.hp>0)enterImposter(b.foeUnit,b.playerUnit);
-      const messages=PokeEco.Abilities.enter(b,env,switching?undefined:b.foeUnit);
+      const messages=entryAbilities(b,switching?undefined:b.foeUnit);
       setBattleLog([b.trainerName+' sent out '+b.foeUnit.name+'!',switching?'Go, '+b.playerUnit.name+'!':'',...messages].join(' '));
       updateBattleHudDom();
       const duration=Math.max(sendBattleMon(b,'foe')||0,switching?sendBattleMon(b,'player',180)||0:0);
@@ -19488,7 +19516,7 @@
   function finishBattleTurn(p,f){
     const before=[p,f].map(PokeEco.battleMotion.snapshot);
     const logs=Combat.finishTurn(p,f);
-    for(const mark of before)PokeEco.battleMotion.feedback(mark,mark.unit===p);
+    for(const mark of before)PokeEco.battleMotion.feedback(mark,mark.unit===p,false,activeBattle.pendingStats??=[]);
     return logs;
   }
 
@@ -19526,7 +19554,7 @@
       }
     }
     for(const mark of changes){
-      if(PokeEco.battleMotion.feedback(mark,mark.unit===activeBattle.playerUnit,fx.drain&&mark.unit===attacker))fx.hasFeedback=true;
+      if(PokeEco.battleMotion.feedback(mark,mark.unit===activeBattle.playerUnit,fx.drain&&mark.unit===attacker,activeBattle.pendingStats??=[]))fx.hasFeedback=true;
     }
     if(fx.category||fx.stoppedBy)activeBattle.pendingImpact=PokeEco.battleMotion.attack(attacker===activeBattle.playerUnit,fx);
     return logs;
@@ -19536,14 +19564,25 @@
   // and both sprites on screen until the last frame of the move is gone.
   function presentBattleAction(b,logs,target,minimum,next){
     const impact=b.pendingImpact;delete b.pendingImpact;
+    const stats=b.pendingStats||[];delete b.pendingStats;
+    const valid=()=>activeBattle===b&&!b.ended;
+    // A pure stat move has no damaging strike to wait for.
+    if(!impact&&stats.length&&!PokeEco.moveEffects.remaining(0)){
+      setBattleLog(logs.join(' '),target);
+      updateBattleHudDom();
+      return PokeEco.battleMotion.playStats(stats,valid,next);
+    }
     b.presentingMove=true;
     $('battle-log').textContent=logs.find(line=>line.includes(' used '))||'';
     PokeEco.moveEffects.afterEffects(minimum,()=>{
       if(activeBattle!==b||b.ended)return;
       b.presentingMove=false;
-      if(impact)SoundFx?.playEffect(impact,.54);
+      PokeEco.battleMotion.impactThenStats(impact,stats,valid,()=>{
+        if(stats.length)next();
+      });
       setBattleLog(logs.join(' '),target);
       updateBattleHudDom();
+      if(stats.length)return;
       const fainted=b.playerUnit.mon.hp<=0||b.foeUnit.mon.hp<=0;
       // Allow the 260 ms faint animation to finish before a switch or summary.
       const quick=PokeEco.shortMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -19571,7 +19610,7 @@
       if(moveSlot)return finishWithAttack(b,p,f,moveSlot);
       const logs=finishBattleTurn(p,f);
       Storage.save(state);
-      if(logs.length)presentBattleAction(b,logs,f,300,checkBattleOutcomeAfterTurn);
+      if(logs.length||b.pendingStats?.length)presentBattleAction(b,logs,f,300,checkBattleOutcomeAfterTurn);
       else checkBattleOutcomeAfterTurn();
     });
     return true;
@@ -19671,12 +19710,13 @@
       b.playerUnit=Combat.createBattleUnit(state.party[newIdx],true);
       const copied=enterImposter(b.playerUnit,b.foeUnit);
       if(wasForced)enterImposter(b.foeUnit,b.playerUnit);
-      PokeEco.Abilities.enter(b,env,b.playerUnit);
+      entryAbilities(b,b.playerUnit);
       updateBattleHudDom();
       setBattleLog(copied&&!b.playerUnit.showDitto?b.playerUnit.name+' transformed into '+b.playerUnit.species.name+'!':'Go, '+b.playerUnit.name+'!');
       const duration=sendBattleMon(b,'player');
       if(wasForced)return finishSendOut(b,Math.max(duration,transformOnEntry(b,'foe',duration)));
-      if(copied&&duration>580)setTimeout(respond,duration-580);
+      if(b.entryStats?.length)setTimeout(()=>afterSendOut(b,respond),duration);
+      else if(copied&&duration>580)setTimeout(respond,duration-580);
       else respond();
     }
 

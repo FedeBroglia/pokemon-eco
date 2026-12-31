@@ -278,9 +278,9 @@ function play(player,fx){
   const category=Number(fx.category==='special'),id=type[1+category];
   const name=type[0],travel=travels(name,category),canvas=document.createElement('canvas');
   const source=sprite(player),target=sprite(!player);
-  P.SoundFx?.playEffect(fx.drain?'attack_drain':'attack_'+name.toLowerCase()+'_'+fx.category,.38);
   const motion=fx.drain?'drain':name+'-'+fx.category;
   const duration=fx.drain?1160:travel?920:640;
+  P.SoundFx?.playEffect(fx.drain?'attack_drain':'attack_'+name.toLowerCase()+'_'+fx.category,.38,still()?330:duration);
   function layer(canvas,plane,burst){
     canvas.dataset.plane=plane;
     add(canvas,t=>{
