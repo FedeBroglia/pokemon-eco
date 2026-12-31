@@ -504,7 +504,9 @@
     leaf_stone:    { id: 'leaf_stone',    name: 'Leaf Stone',    category: 'stone', stone: 'leaf',    price: 2100, desc: 'Evolves Gloom, Weepinbell, Exeggcute, or Nuzleaf.' },
     moon_stone:    { id: 'moon_stone',    name: 'Moon Stone',    category: 'stone', stone: 'moon',    price: 2400, desc: 'Evolves Nidorina, Nidorino, Clefairy, Jigglypuff or Skitty.' },
     linking_cord:  { id: 'linking_cord',  name: 'Linking Cord',  category: 'trade', price: 2500, desc: 'Evolves certain Pokémon. Some must hold a special item when you use the cord.' },
-    honey_lure:    { id: 'honey_lure',    name: 'Honey Lure',    category: 'lure',     price: 900,  desc: 'Draws extra encounters in your habitat.' },
+    honey_lure:    { id: 'honey_lure',    name: 'Honey Lure',    category: 'lure',     price: 900,  desc: 'For 10 minutes, wild Pokémon appear more often and two more can gather nearby.' },
+    magnet_hook: {id:'magnet_hook',name:'Magnet Hook',category:'field',price:320,icon:'assets/items/magnet.png',desc:'Switch hooks beside Cast to fish for items only. Uses one per cast instead of a Fishing Hook. Cannot take bait.'},
+    sealed_find: {id:'sealed_find',name:'Encrusted Find',category:'field',icon:'assets/items/red_shard.png',desc:'A curious object buried in grit. Clean it to reveal a treasure you can sell at the Mart.'},
     fishing_lure:  { id: 'fishing_lure',  name: 'Fishing Hook',  category: 'field',    price: 120,  desc: 'One hook consumed (1× per cast) when fishing at Water Ripples.' },
     repel:         { id: 'repel',         name: 'Repel',         category: 'field',    price: 350,  desc: 'Wild Pokémon give you room for 30 minutes. Tap one to meet it.' },
     potion:        { id: 'potion',        name: 'Potion',        category: 'medicine', price: 200,  healHp: 20,  desc: 'Restores 20 HP to a single Pokémon in battle or Storage.' },
@@ -580,6 +582,7 @@
     { id: 'stardust',      name: 'Stardust',        sell: 500, biomes: ['mountain','cave','beach'], icon: 'stardust' },
     { id: 'mineral',       name: 'Glittering Ore',  sell: 550,  biomes: ['mountain','cave'], icon: 'mineral' },
     { id: 'nugget',        name: 'Gold Nugget',     sell: 900, biomes: ['mountain','cave','city','park'], icon: 'nugget' },
+    { id:'ancient_scale', name:'Ancient Scale', sell:900, biomes:['ruins'], icon:'heart_scale', hiddenFind:true },
     { id: 'relic_coin',    name: 'Old Coin',        sell: 400,  biomes: ['city','park','grassland'], icon: 'relic_coin' }
   ];
 

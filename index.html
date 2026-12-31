@@ -19,7 +19,7 @@
   <link rel="preload" href="assets/ball-fx/poke.png" as="image" />
   <link rel="preload" href="assets/ball-fx/light.png" as="image" />
   <link rel="preload" href="assets/ball-fx/gold.png" as="image" />
-  <link rel="stylesheet" href="styles/training.css?v=field4">
+  <link rel="stylesheet" href="styles/training.css?v=field18">
   <link rel="stylesheet" href="styles/interface.css?v=field4">
   <link rel="stylesheet" href="styles/playground.css?v=review7">
   <link rel="stylesheet" href="styles/living.css?v=field4">
@@ -1225,6 +1225,7 @@
     <div class="fishing-controls">
       <div id="fishing-status-text" role="status"></div>
       <div class="fishing-actions">
+        <button id="switch-hook" type="button" hidden>Magnet</button>
         <button id="add-bait" type="button" hidden></button>
         <button type="button" id="btn-fishing-reel">Cast</button>
       </div>
@@ -1533,9 +1534,9 @@
   <script defer src="js/data/red_sprites_bundle.js?v=field4"></script>
   <script defer src="js/data/firered_assets_bundle.js"></script>
   <script defer src="js/data/keepsakes.js?v=field4"></script>
-  <script defer src="js/data/localItems.js?v=field4"></script>
+  <script defer src="js/data/localItems.js?v=field18"></script>
   <script defer src="js/data/regions.js?v=field4"></script>
-  <script defer src="js/data/gen1.js?v=field11"></script>
+  <script defer src="js/data/gen1.js?v=field18"></script>
   <script defer src="js/data/combatData.js?v=field4"></script>
   <script defer src="js/engine/gameClock.js?v=field4"></script>
   <script defer src="js/engine/storage.js?v=field11"></script>
@@ -1546,7 +1547,7 @@
   <script defer src="js/data/skyCalendar.js?v=review7"></script>
   <script defer src="js/engine/conditions.js?v=field4"></script>
   <script defer src="js/engine/worldApi.js?v=field4"></script>
-  <script defer src="js/engine/walker.js?v=field4"></script>
+  <script defer src="js/engine/walker.js?v=field18"></script>
   <script defer src="js/engine/grass.js?v=field4"></script>
   <script defer src="js/data/desertAreas.js?v=field4"></script>
   <script defer src="js/engine/gbaAssets.js?v=atlas9"></script>
@@ -1568,13 +1569,13 @@
   <script defer src="js/engine/nursery.js?v=review7"></script>
   <script defer src="js/ui/nursery.js?v=review7"></script>
   <script defer src="js/engine/journey.js?v=review7"></script>
-  <script defer src="js/engine/ecology.js?v=field16"></script>
+  <script defer src="js/engine/ecology.js?v=field18"></script>
   <script defer src="js/engine/trail.js"></script>
   <script defer src="js/engine/idleModes.js?v=idle6"></script>
   <script defer src="js/engine/oak.js?v=field4"></script>
   <script defer src="js/engine/fieldJobs.js?v=idle6"></script>
   <script defer src="js/engine/opening.js?v=field4"></script>
-  <script defer src="js/engine/progression.js?v=field15"></script>
+  <script defer src="js/engine/progression.js?v=field18"></script>
   <script defer src="js/engine/landscape.js?v=field4"></script>
   <script defer src="js/vendor/earcut/dist/earcut.min.js"></script>
   <script defer src="js/engine/fieldScenery.js?v=field4"></script>
@@ -1582,15 +1583,16 @@
   <script defer src="js/ui/battleMotion.js?v=field17"></script>
   <script defer src="js/ui/ballFx.js?v=idle6"></script>
   <script defer src="js/ui/typeIcons.js?v=field4"></script>
-  <script defer src="js/ui/moveEditor.js?v=field4"></script>
+  <script defer src="js/data/moveDescriptions.js?v=field18"></script>
+  <script defer src="js/ui/moveEditor.js?v=field18"></script>
   <script defer src="js/engine/missionLog.js?v=review7"></script>
   <script defer src="js/ui/inscription.js?v=field4"></script>
   <script defer src="js/ui/missions.js?v=review7"></script>
-  <script defer src="js/ui/inbox.js?v=field15"></script>
+  <script defer src="js/ui/inbox.js?v=field18"></script>
   <script defer src="js/data/encounterTerrain.js?v=field4"></script>
   <script defer src="js/ui/paintTrail.js?v=field4"></script>
   <script defer src="js/ui/encounterScene.js?v=field15"></script>
-  <script defer src="js/ui/fieldMoves.js?v=field16"></script>
+  <script defer src="js/ui/fieldMoves.js?v=field18"></script>
   <script defer src="js/engine/fieldReturn.js?v=field4"></script>
   <script defer src="js/engine/nests.js?v=field4"></script>
   <script defer src="js/ui/nestScene.js?v=field15"></script>
@@ -1602,8 +1604,10 @@
   <script defer src="js/engine/living.js?v=field4"></script>
   <script defer src="js/data/fishingPoses.js?v=field4"></script>
   <script defer src="js/ui/trailAtlas.js?v=field17"></script>
-  <script defer src="js/ui/adventure.js?v=field15"></script>
-  <script defer src="js/ui/app.js?v=field17"></script>
+  <script defer src="js/ui/adventure.js?v=field18"></script>
+  <script defer src="js/engine/discoveries.js?v=field18"></script>
+  <script defer src="js/engine/walks.js?v=field18"></script>
+  <script defer src="js/ui/app.js?v=field18"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

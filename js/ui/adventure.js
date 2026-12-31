@@ -5,10 +5,16 @@
   const catalog=s=>s.adventure??={recent:[],records:{}};
   function add(s,entry){
     const a=catalog(s);
-    a.recent.unshift({...entry,date:day()});
+    a.recent.unshift({date:day(),...entry});
+    // Keep maps available when photos or garden pages push them out of Recent.
+    const archive=r=>{
+      (a.atlas??=[]).unshift({...r});
+    };
+    if(a.recent[48]?.points)archive(a.recent[48]);
     a.recent.length=Math.min(a.recent.length,48);
     let maps=0;
-    for(const r of a.recent)if(r.points&&++maps>12){delete r.points;delete r.origin}
+    for(const r of a.recent)if(r.points&&++maps>12){archive(r);delete r.points;delete r.origin}
+    if(a.atlas)a.atlas.length=Math.min(a.atlas.length,48-Math.min(maps,12));
   }
   function fishingSize(id,height,code){
     if(code==='M')return 'typical';
@@ -63,6 +69,11 @@
     const entry={kind:'trail',meters:t.meters,minutes:Math.floor(t.elapsed/60000),
       sightings:res.manualEncounters.map(e=>({id:e.speciesId,index:e.routeIndex,shiny:e.shiny}))};
     if(t.points?.length>1){
+      entry.season=env?.season;
+      if(t.walkId){
+        entry.walkId=t.walkId;entry.date=t.date;
+        entry.sightings.forEach((m,i)=>m.caught=res.manualEncounters[i].caught);
+      }
       entry.scene=catchScene(env||{});
       entry.place=entry.scene.place;delete entry.scene.place;
       if(skies?.length){
@@ -804,7 +815,55 @@
     }
     redraw();
   }
-  function journal(s,host){
+  function maps(s){
+    const a=catalog(s);
+    return [...a.recent.filter(r=>r.points),...(a.atlas||[])];
+  }
+  function exploration(s,host,onClear){
+    const drawer=el('details',null,'eco-fold exploration-atlas');
+    const entries=maps(s),groups=new Map();
+    for(const r of entries){
+      const key=r.place||'Local walks';
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(r);
+    }
+    drawer.append(el('summary','Exploration atlas · '+entries.length+(entries.length===1?' map':' maps')));
+    const label=el('label'),toggle=el('input');
+    toggle.type='checkbox';toggle.checked=s.autoWalks!==false;
+    toggle.onchange=()=>{
+      if(toggle.checked)s.autoWalks=true;
+      else P.Walks.disable(s);
+      P.Storage.save(s);
+    };
+    label.append(toggle,' Map my walks while I play');
+    drawer.append(label,el('p','PokéNav picks one walk from yesterday. Walk for at least 15 minutes and 1 km with GPS. Turning this off clears pending routes. The latest 48 maps stay in your save.'));
+    for(const [name,rows] of groups){
+      const section=el('details',null,'eco-fold'),ids=new Set(rows.flatMap(r=>r.sightings.map(m=>m.id)));
+      section.append(el('summary',name+' · '+rows.length+(rows.length===1?' visit · ':' visits · ')+ids.size+' species'));
+      for(const r of rows){
+        const row=el('button', [r.date,r.season?.replace(/^./,c=>c.toUpperCase()),r.walkId?'Walk':'Hike',(r.meters/1000).toFixed(2)+' km  ›'].filter(Boolean).join(' · '),'journal-entry');
+        const list=r.sightings.map(m=>(m.shiny?'★ ':'')+(P.Data.SPECIES_BY_ID[m.id]?.name||'#'+m.id)+(m.caught?' (caught)':''));
+        if(list.length)row.append(el('small',list.join(' · ')));
+        row.onclick=()=>view(r,s);
+        section.append(row);
+      }
+      drawer.append(section);
+    }
+    if(entries.length){
+      const clear=el('button','Clear saved maps');
+      clear.onclick=()=>{
+        if(!confirm('Remove all routes from the atlas and journal? Exported pictures will stay on your device.'))return;
+        const a=catalog(s);
+        a.atlas=[];a.recent=a.recent.filter(r=>!r.points);
+        P.Storage.save(s);
+        if(onClear)onClear();
+        else {host.replaceChildren();journal(s,host)}
+      };
+      drawer.append(clear);
+    }
+    host.append(drawer);
+  }
+  function journal(s,host,onClear){
     const book=catalog(s);
     function group(title,rows){
       const section=el('details',null,'eco-fold');
@@ -812,7 +871,7 @@
       if(!rows.length)section.append(el('p','Your discoveries will appear here.'));
       for(const r of rows){
         const info=r.kind==='fish'?P.Data.SPECIES_BY_ID[r.id].name+' · '+r.height.toFixed(2)+' m'+(r.shiny?' ★':'')+(r.scene?.place?' · '+r.scene.place:''):
-          r.kind==='trail'?'Trail · '+(r.meters/1000).toFixed(2)+' km':r.note;
+          r.kind==='trail'?(r.walkId?'Walk · ':'Trail · ')+(r.meters/1000).toFixed(2)+' km':r.note;
         const page=r.kind==='fish'||r.points;
         const row=el(page?'button':'p',r.date+' · '+info+(page?'  ›':''),'journal-entry');
         if(page)row.onclick=()=>view(r,s);section.append(row);
@@ -825,10 +884,11 @@
       decor.append(el('summary','Decoration sets · '+list.length+'/'+prizes.length),el('p',list.join(' · ')||'Your first decoration arrives after 4 hours away.'));
       host.append(decor);
     }
+    exploration(s,host,onClear);
     group('Fishing records',Object.values(book.records).sort((a,b)=>b.height-a.height));
     group('Adventure journal',book.recent);
     const partner=P.Storage.partner(s);
     if(partner?.playground?.garden?.length)group('Secret Base memories · '+(partner.nickname||P.Data.SPECIES_BY_ID[partner.speciesId].name),partner.playground.garden);
   }
-  P.Adventure={rememberSky,company,fish,fishingSize,portrait,hike,garden,journal,view,gardenPic};
+  P.Adventure={catchScene,maps,rememberSky,company,fish,fishingSize,portrait,hike,garden,journal,view,gardenPic};
 })(window.PokeEco);

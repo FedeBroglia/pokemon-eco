@@ -15,3 +15,27 @@
 #move-editor .tm-library button strong {color:#14624d}
 #move-editor .tm-library button:disabled {background:#eaeef0;border-color:#b4c3c6;color:#49616c;opacity:1}
 #move-editor .tm-library button:disabled strong {color:#53676c;font-weight:normal}
+
+#move-editor .move-tile { align-content:start; grid-template-columns:minmax(0,1fr); padding:7px 4px }
+#move-editor .move-note { color:#335369; font-size:15px; line-height:1.12; white-space:normal; font-weight:400 }
+#move-editor .tm-library .move-note {grid-column:2/-1}
+dialog.bag-inspect {width:min(335px,88vw);box-sizing:border-box;max-height:75dvh;overflow:auto;
+  border:3px solid #184863;box-shadow:0 4px 0 #133346,inset 0 0 0 3px #a6dcec;
+  padding:16px;border-radius:16px;background:#f5fcff;color:#163949;font:inherit;font-size:19px;text-align:center}
+dialog.bag-inspect::backdrop {background:#0a223874}
+.bag-inspect header {display:flex;gap:9px;align-items:center;text-align:left}
+.bag-inspect header strong {flex:1;font-size:21px}
+.bag-inspect p {line-height:1.2;text-align:left;padding:11px;background:#e2f2fa;border-radius:8px;margin:10px 0}
+.bag-inspect button {display:block;width:100%;margin:7px 0;min-height:42px;font:inherit;border-radius:10px}
+.bag-inspect button:not(.primary-btn) {color:#244e66;background:#fff;border:2px solid #89b4c7}
+#fishing-minigame #switch-hook:not([hidden]) {display:block;pointer-events:auto;position:absolute;left:calc(100% + 10px);
+  margin:0;min-height:48px;width:clamp(72px,23vw,96px);border:2px solid var(--rim);border-radius:11px;box-shadow:0 3px var(--rim);
+  font:inherit;font-size:16px;line-height:1.1;background:#edf7f5;color:var(--ink)}
+#fishing-minigame #switch-hook[aria-pressed=true]{background:#244e66;color:white}
+@media(max-width:360px),(max-height:500px){
+  #fishing-minigame #switch-hook:not([hidden]){position:static;order:3}
+}
+.exploration-atlas .journal-entry small {display:block;white-space:normal;font-size:15px;line-height:1.2;color:#20626e;margin-top:5px}
+.exploration-atlas label {display:flex;align-items:center;gap:8px;padding:10px 0}
+.exploration-atlas input {width:21px;height:21px;accent-color:#15798d}
+.exploration-atlas .eco-fold {margin-bottom:10px}

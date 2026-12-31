@@ -44,6 +44,7 @@ window.PokeEco.LocalItemIcons = {
   "thunder_stone": "assets/items/thunder_stone.png",
   "leaf_stone": "assets/items/leaf_stone.png",
   "moon_stone": "assets/items/moon_stone.png",
+  "ancient_scale": "assets/items/heart_scale.png",
   "honey_lure": "assets/items/honey.png",
   "fishing_lure": "assets/items/poke_ball.png",
   "repel": "assets/items/repel.png",

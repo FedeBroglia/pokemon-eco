@@ -63,7 +63,7 @@
       headbutt: () => P.Ecology.rollHeadbuttOutcome(env),
       dig: () => P.Ecology.rollDigOutcome(env,table,state)
     };
-    const result = asset.linkedEncounter ? {type:'encounter', encounter:asset.linkedEncounter} : roll[move.key]();
+    const result = asset.linkedEncounter ? {type:'encounter', encounter:asset.linkedEncounter} : P.Discoveries.uncover(roll[move.key](),move.key);
     asset.used = true;
     if(!free) spend(mon,move,daily);
     if (move.key === 'rock_smash') P.FieldJobs.record(state,'smash');

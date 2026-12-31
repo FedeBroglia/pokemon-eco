@@ -517,6 +517,7 @@
           source: 'gps-initial'
         });
       }
+      this.cb.onWalkFix?.({lat:rawLat,lon:rawLon,accuracy:acc,speed:nativeSpeedMs,at:now});
       this._emitTelemetry('Live GPS locked (±' + this.lastAccuracyM + 'm) — continuous walk tracking active');
       return;
     }
@@ -577,6 +578,7 @@
       ? rawDistM
       : PokeEco.WorldApi.haversineMeters(this.anchorLat, this.anchorLon, lat, lon);
 
+    if(!isJoystick)this.cb.onWalkFix?.({lat,lon,accuracy:accuracyM,speed:nativeSpeedMs,at:now});
     if (!isJoystick && this.acceptedFixes > 0 && dist > 300) {
       this.anchorLat = lat;
       this.anchorLon = lon;

@@ -11,7 +11,7 @@
     razz_berry: 0, pinap_berry: 0, nanab_berry: 0,
     potion: 'battle', elixir: 'battle', antidote: 20, awakening: 20, paralyze_heal: 20, burn_heal: 'battle', ice_heal: 'battle', super_potion: 40,
     full_heal: 115, revive: 'battle', hyper_potion: 135, max_potion: 200,
-    fishing_lure: 'rod', fishing_lure_pack: 'rod', repel: 0, super_repel: 85, honey_lure: 100
+    magnet_hook: 'rod', fishing_lure: 'rod', fishing_lure_pack: 'rod', repel: 0, super_repel: 85, honey_lure: 100
   };
   const rods = { old_rod: 1, good_rod: 50, super_rod: 100 };
   function caught(save) {
@@ -470,7 +470,7 @@
     addStock(save, 'fishing_lure', 5);
     if(id==='old_rod'&&save.opening){save.fisherIntroPending=false;save.opening.careAt??=save.opening.field+30;}
     if (first&&!save.opening) addMessage(save, 'oak_rod_stock', 'Professor Oak', 'Fishing Hooks unlocked',
-      'Your first rod! The Mart now sells Fishing Hooks individually and in packs of five. Use one hook per cast at ripples.',{attachment:{item:'fishing_lure'}});
+      'Your first rod! The Mart now sells Fishing Hooks individually and in packs of five. Use one hook per cast at ripples. Try a Magnet Hook to fish for items only.',{attachment:{item:'fishing_lure'}});
     return true;
   }
   function claimSurvey(save, id='bug_survey') {

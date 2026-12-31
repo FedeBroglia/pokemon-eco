@@ -284,6 +284,8 @@
   }
 
   function handleUniversalBack() {
+    const inspect=document.querySelector("dialog.bag-inspect[open]");
+    if(inspect){inspect.close();return true;}
     const keepsake=document.querySelector('dialog.adventure-dialog[open]:not(.room)');
     if(keepsake){keepsake.close();return}
     if($('playground')?.open)return $('playground').stepBack();
@@ -3686,6 +3688,10 @@
   function initWalkerAndMap() {
     walker = new PokeEco.WalkerEngine({
       onPositionUpdate: handleWalkerPosition,
+      onWalkFix:fix=>{
+        if(!fieldReady||trip||simulation||document.hidden||Opening.guided(state))return;
+        if(PokeEco.Walks.sample(state,fix,env))Storage.save(state);
+      },
       onSpeedTick: handleWalkerSpeedTick,
       onTelemetry: renderWalkerTelemetry,
       onGpsError: handleInitialGpsFallback,
@@ -5041,8 +5047,11 @@
       if(!simulation)PokeEco.Adventure.rememberSky(state.activeIdleSession,env);
     }
     if(hike)Object.assign(state.activeIdleSession.startEnvSnapshot, Object.fromEntries(
-      ['weather','thunderstorm','tempC','humidity','time','utcOffsetSec','rainHistory','windKmh','soilMoisture','dust','elevationM'].map(k=>[k,env[k]])));
-    if(!Storage.save(state)){if(hike)Trail.remove(hike.id);state.activeIdleSession=null;return showToast('Session could not be saved. Check device storage.')}
+      ['season','weather','thunderstorm','tempC','humidity','time','utcOffsetSec','rainHistory','windKmh','soilMoisture','dust','elevationM'].map(k=>[k,env[k]])));
+    const interruptedWalk=state.currentWalk;
+    if(hike)PokeEco.Walks.cancel(state);
+    else PokeEco.Walks.finish(state);
+    if(!Storage.save(state)){if(hike){Trail.remove(hike.id);state.currentWalk=interruptedWalk;}state.activeIdleSession=null;return showToast('Session could not be saved. Check device storage.')}
     if ($('area-info-popup')) $('area-info-popup').hidden = true;
     syncIdleLockOverlay();
   }
@@ -5340,7 +5349,7 @@
       ['Caught',stats.totalCatches||0],['Species',getCaughtCount()+'/386'],
       ['Battles won',stats.battlesWon||0],['Hooked',stats.hooked??log]
     ].map(([k,v])=>'<span>'+k+'<strong>'+escapeHtml(String(v))+'</strong></span>').join('')+'</div>';
-    PokeEco.Adventure.journal(state,box);
+    PokeEco.Adventure.journal(state,box,renderPokenavJournal);
     if(state.baseVisitor)addBaseVisitorButton(box);
   }
 
@@ -6397,6 +6406,9 @@
       if (!playing&&state?.pendingDiscoveries?.length) { presentDiscoveries(); return; }
       tickDepartures(dtSec);
       if (!playing&&now>=fieldCheckAt) {
+        if(!simulation&&!trip&&PokeEco.Walks.update(state,Date.now())){
+          Storage.save(state);syncPokenavUnreadBadge();
+        }
         updateVisitors();
         const history=recent();
         const key=['fish','wins','harvest','cut','smash','running','cycling','night','climb','still','explore','bond'].filter(x=>history[x]>now-180000).join('.');
@@ -7806,6 +7818,7 @@
       spawnObj.animStartedAt = Date.now();
     }
 
+    if(!simulation&&!trip)PokeEco.Walks.sight(state,enc.speciesId,enc.shiny);
     if(enc.speciesId===351)enc.species=Data.weatherSpecies(351,env);
     activeEncounter = enc;
     activeBerry=enc.lesson&&state.opening.fed?'razz_berry':null;
@@ -9881,10 +9894,16 @@
     $('fishing-minigame').dataset.phase = phase;
     $('fishing-status-text').textContent = text;
     $('btn-fishing-reel').textContent = button;
-    $('add-bait').hidden = phase !== 'ready' || session.fixed || session.offer || !(state.bag.chef_bait>0);
+    const toggle=$('switch-hook');
+    toggle.hidden=phase!=='ready'||session.fixed||session.recast||session.offer||!state.bag.magnet_hook;
+    toggle.textContent=session.magnet?'Regular':'Magnet ×'+(state.bag.magnet_hook||0);
+    toggle.setAttribute('aria-pressed',String(!!session.magnet));
+    $('add-bait').hidden = session.magnet || phase !== 'ready' || session.fixed || session.offer || !(state.bag.chef_bait>0);
     $('btn-fishing-reel').disabled = false;
     $('btn-fishing-reel').classList.toggle('wide-action',button.length>9);
-    $('fishing-stock').textContent = state.bag.fishing_lure || 0;
+    const hook=session.magnet?'magnet_hook':'fishing_lure';
+    $('fishing-bait').src=GbaAssets.getItemIconUrl(hook);
+    $('fishing-stock').textContent = state.bag[hook] || 0;
   }
 
   function startFishingMinigame(asset, rodId) {
@@ -9912,6 +9931,15 @@
     bait.setAttribute('aria-pressed','false');
     const fixed=asset.linkedEncounter||(state.relicanthSurvey&&Missions.canMeetRelicanth(state)&&rodId==='super_rod'&&['beach','saltwater'].includes(session.water));
     session.fixed=!!fixed;
+    $('switch-hook').onclick=ev=>{
+      ev.stopPropagation();
+      if(session.phase!=='ready'||fixed||session.recast||session.offer||!state.bag.magnet_hook)return;
+      session.magnet=!session.magnet;
+      session.bait=false;
+      bait.setAttribute('aria-pressed','false');
+      bait.textContent=label();
+      fishingPhase('ready',session.magnet?'Magnet Hook · Items only':'Fishing Hook','Cast');
+    };
     const label=()=>'Bait ×'+(state.bag.chef_bait||0);
     bait.textContent=label();
     bait.onclick=ev=>{
@@ -9949,7 +9977,8 @@
   function castFishingLine(session) {
     if (session !== fishingSession || session.phase !== 'ready') return;
     if(!state.bag[session.rodId]) return cancelFishingMinigame('Check your rod.');
-    if (!session.recast && !(state.bag.fishing_lure>0)) {
+    if(session.magnet&&!session.recast&&!state.bag.magnet_hook)return cancelFishingMinigame('Out of Magnet Hooks.');
+    if (!session.magnet && !session.recast && !(state.bag.fishing_lure>0)) {
       const price=Data.ITEMS.fishing_lure.price;
       if(!session.offer) {
         session.offer=true;
@@ -9975,7 +10004,7 @@
     const size=1-session.castQuality*.84;
     const grade=throwGrade(size);
     // A retry uses the same hook. Award cast credit at most once per grade threshold.
-    if(!session.recast)state.bag.fishing_lure--;
+    if(!session.recast)state.bag[session.magnet?'magnet_hook':'fishing_lure']--;
     if(grade==='EXCELLENT!'&&!session.excellentCredit){
       Journey.record(state,'excellentCast');session.excellentCredit=true;
     }
@@ -10013,6 +10042,7 @@
         session.relic=state.relicanthSurvey&&Missions.canMeetRelicanth(state)&&!asset.linkedEncounter&&rodId==='super_rod'&&['beach','saltwater'].includes(session.water);
         session.outcome=asset.linkedEncounter?{encounter:asset.linkedEncounter}:session.relic
           ? {encounter:Ecology.createSpecialEncounter(369,env,'A living fossil!')}
+          : session.magnet?PokeEco.Discoveries.magnet(session.castQuality)
           : Ecology.rollFishingOutcome(rodId,{...env,biome:session.water,chefBait:session.bait,lockRelicanth:!Missions.canMeetRelicanth(state)},session.castQuality);
       }
       $('fishing-minigame').dataset.strong=String(!!session.outcome.encounter);
@@ -12606,6 +12636,7 @@
     const isTeleportGlide = pos.source === 'teleport-glide';
     const isTeleportArrive = pos.source === 'teleport-arrive';
     const isAnyTeleport = pos.source === 'teleport' || isTeleportGlide || isTeleportArrive;
+    if(isAnyTeleport||pos.source==='joystick')PokeEco.Walks.finish(state);
 
     // Accumulate walked distance & steps into local save
     const actualMovedM = pos.rawMovedM || pos.movedM || 0;
@@ -15700,6 +15731,7 @@
     }
 
     const isNew = !(state.pokedex[finalSp.id] && state.pokedex[finalSp.id].caught);
+    if(!simulation&&!trip)PokeEco.Walks.sight(state,finalSp.id,finalShiny,true);
     let fishingPhoto=null;
     if(enc.fromFishing){
       PokeEco.Adventure.fish(state,finalSp.id,finalSize,finalShiny,env);
@@ -16497,33 +16529,17 @@
       bagItemTile('meteorite_fragment','Meteorite Fragment',state.bag.meteorite_fragment),
       bagItemTile('chef_bait','Chef’s Bait',state.bag.chef_bait),
 
-      state.bag.poke_flute ? '<div class="bag-item-tile">' + itemIconImg('poke_flute',38) + '<strong>Poké Flute</strong>Inspect Snorlax, then tap the flute</div>' : '',
-      bagItemTile('fishing_lure', 'Fishing Hook', state.bag.fishing_lure || 0),
-      ...['repel','super_repel'].filter(id => state.bag[id] > 0).map(id =>
-        '<button type="button" class="bag-item-tile" data-repel="' + id + '">' + itemIconImg(id, 38) +
-        Data.ITEMS[id].name + ' ×' + state.bag[id] + '<strong>Use · ' + (id === 'repel' ? '30 min' : '2 h') + '</strong></button>'),
-      state.bag.honey_lure > 0 ? '<button type="button" class="bag-item-tile" id="use-honey-lure">' +
-        itemIconImg('honey_lure', 38) + 'Honey Lure ×' + state.bag.honey_lure + '<strong>' +
-        (Date.now() < state.lureUntil ? 'Active' : 'Use · 10 min') + '</strong></button>' : '',
+      ...['poke_flute','devon_scope','fishing_lure','magnet_hook','sealed_find','repel','super_repel','honey_lure']
+        .map(id=>bagItemTile(id,Data.ITEMS[id].name,state.bag[id])),
       ...RODS.filter(id => state.bag[id] > 0).map(id => {
         const active = id === equippedRod();
-        return '<div class="bag-item-tile rod-slot">' + itemIconImg(id, 38) + '<span>' + Data.ITEMS[id].name +
+        return '<div class="bag-item-tile rod-slot" data-item="'+id+'">' + itemIconImg(id, 38) + '<span>' + Data.ITEMS[id].name +
           '</span>' + (active ? '<strong>In use</strong>' : '') + '</div>';
       })
     ].join('');
 
     const baitIds = ['floral_bait', 'tidal_bait', 'lunar_incense'];
-    const baitCards = baitIds.map(function (id) {
-      const qty = state.bag[id] || 0;
-      if (!qty) return '';
-      const it = Data.ITEMS[id];
-      return '<div class="bag-item-tile" title="' + escapeHtml(it.desc) + '">' +
-        '<div class="bag-item-icon">' + itemIconImg(id, 36) + '</div>' +
-        '<div class="bag-item-name">' + escapeHtml(it.name) + '</div>' +
-        '<div class="bag-item-qty">×' + qty + '</div>' +
-        (qty > 0 ? '<button type="button" class="primary-btn" data-use-bait="' + id + '" style="margin-top:4px; padding:2px 6px; font-size:0.75rem;">Use (20m)</button>' : '') +
-      '</div>';
-    }).join('');
+    const baitCards = baitIds.map(id=>bagItemTile(id,Data.ITEMS[id]?.name,state.bag[id])).join('');
 
     const heldCards = (Data.HELD_ITEM_IDS || []).map(function (id) {
       const it = Data.ITEMS[id];
@@ -16534,7 +16550,7 @@
       .map(it=>bagItemTile(it.id,it.name,state.bag[it.id]||0)).join('');
 
     const fossilCards = Data.FOSSILS.filter(it=>state.bag[it.id]>0)
-      .map(it=>'<div class="fossil-choice-card bag-fossil">'+fossilDetails(it,state.bag[it.id])+'</div>').join('');
+      .map(it=>'<div class="fossil-choice-card bag-fossil" data-item="'+it.id+'">'+fossilDetails(it,state.bag[it.id])+'</div>').join('');
 
     const medCards = Object.values(Data.ITEMS).filter(item => item.category === 'medicine')
       .map(it => bagItemTile(it.id, it.name, state.bag[it.id])).join('');
@@ -16557,23 +16573,74 @@
         escapeHtml(label) + '</div><div class="bag-tiles-row">' + cards + '</div></section>')
       .join('') || '<p>This pocket is empty.</p>';
     const bag=$('bag-summary');
-    const details=document.createElement('p');
-    details.className='item-details';details.hidden=true;
-    bag.prepend(details);
-    for(const tile of bag.querySelectorAll('.bag-item-tile')){
-      const item=Data.ITEMS[tile.dataset.item]||Object.values(Data.ITEMS).find(it=>tile.textContent.includes(it.name));
-      const treasure=Data.TREASURES.find(t=>t.id===tile.dataset.item);
-      const desc=tile.title||item?.desc||treasure?.name;
-      if(!desc)continue;
+    for(const tile of bag.querySelectorAll('[data-item]')){
+      const id=tile.dataset.item;
+      const item=Data.ITEMS[id];
+      const treasure=Data.TREASURES_BY_ID[id], fossil=Data.FOSSILS.find(f=>f.id===id);
+      const name=(item||treasure||fossil)?.name||tile.title;
+      const tm=PokeEco.Training.machine(id);
+      const desc=treasure?'A collectible find. Sell it at the Mart for ₽'+treasure.sell+'.':
+        fossil?'The Fossil Maniac can restore the ancient Pokémon preserved inside.':
+        (item?.desc||tile.title)+(tm?' '+PokeEco.CombatData.MOVES[tm.move].description:'');
       if(tile.tagName!=='BUTTON'){
         tile.tabIndex=0;tile.setAttribute('role','button');
         tile.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();tile.click();}};
       }
+      tile.setAttribute('aria-haspopup','dialog');
       tile.addEventListener('click',()=>{
-        details.textContent=desc;details.hidden=false;tile.after(details);
+        if(document.querySelector('.bag-inspect'))return;
+        const details=document.createElement('dialog');
+        details.className='bag-inspect';
+        details.setAttribute('aria-label',name);
+        details.innerHTML='<header>'+itemIconImg(id,48)+'<strong>'+escapeHtml(name)+'</strong><span>×'+
+          (treasure?state.treasures:state.bag)[id]+'</span></header><p>'+escapeHtml(desc)+'</p>';
+        const close=document.createElement('button');
+        close.type='button';close.textContent='Close';close.autofocus=true;
+        close.onclick=()=>details.close();
+        details.append(close);
+        details.onclose=()=>details.remove();
+        document.body.append(details);
+        details.showModal();
         const action=(label,fn)=>{
-          const b=document.createElement('button');b.textContent=label;b.type='button';b.onclick=fn;details.append(b);
+          const b=document.createElement('button');b.textContent=label;b.type='button';b.className='primary-btn';
+          b.onclick=()=>{
+            if(!details.open)return;
+            details.close();
+            if((treasure?state.treasures:state.bag)[id]>0)fn();
+          };
+          details.insertBefore(b,close);
         };
+        if(item?.category==='medicine')action('Choose Pokémon',()=>pickMedicineTarget(id));
+        if(id==='repel'||id==='super_repel'){
+          if(state.repelUntil>Date.now())details.append('Repel is already active.');
+          else action('Use '+name,()=>{handleUseRepel(id);renderItemBag();});
+        }
+        if(id==='honey_lure'){
+          if(state.lureUntil>Date.now())details.append('Honey Lure is already active.');
+          else if(!fieldReady)details.append('Wait for your location before using this.');
+          else action('Use Honey Lure',()=>{
+            if(!fieldReady||Date.now()<state.lureUntil)return;
+            state.bag[id]--;
+            state.lureUntil=Date.now()+600000;
+            Storage.save(state);
+            spawnWildOnMap(false);spawnWildOnMap(false);
+            renderItemBag();showToast('Honey Lure active for 10 minutes.');
+          });
+        }
+        if(baitIds.includes(id))action('Use '+name,()=>{
+          if(!state.started)return;
+          state.bag[id]--;
+          const minutes=item.durationMin||20;
+          state.activeAttraction={itemId:id,name,types:item.attractTypes||[],expiresAt:Date.now()+minutes*60000};
+          Storage.save(state);recomputeAndRender();renderStorage();renderItemBag();
+          showToast(name+' active for '+minutes+' minutes.','partner',id);
+        });
+        if(id==='sealed_find')action('Clean the find',()=>{
+          const find=PokeEco.Discoveries.clean(state);
+          if(!find)return;
+          Storage.save(state);renderItemBag();
+          showToast('Under the crust you found a '+find.name+'!',null,find.id);
+        });
         if(item&&(item.category==='tm'||PokeEco.Training.holdable.includes(item.id))){
           const tm=item.category==='tm';
           const targets=state.party.filter(m=>!tm||PokeEco.Training.canLearn(m,item.id));
@@ -16614,48 +16681,11 @@
     }
 
 
-    $('bag-summary').querySelectorAll('[data-medicine]').forEach(btn => {
-      btn.onclick = () => pickMedicineTarget(btn.dataset.medicine);
-    });
     if (Date.now() < state.repelUntil && ['field','all'].includes(activeBagCat)) {
       const timer = document.createElement('p');
       timer.textContent = 'Repel active · ' + Math.ceil((state.repelUntil-Date.now())/60000) + ' min remaining';
       $('bag-summary').prepend(timer);
     }
-    $('bag-summary').querySelectorAll('[data-repel]').forEach(btn => {
-      btn.disabled = Date.now() < state.repelUntil;
-      btn.onclick = () => { handleUseRepel(btn.dataset.repel); renderItemBag(); };
-    });
-    if ($('use-honey-lure')) $('use-honey-lure').onclick = () => {
-      if (!state.bag.honey_lure || Date.now() < state.lureUntil || !fieldReady) return;
-      state.bag.honey_lure--;
-      state.lureUntil = Date.now() + 600000;
-      Storage.save(state);
-      spawnWildOnMap(false);
-      spawnWildOnMap(false);
-      renderItemBag();
-      showToast('Honey Lure active for 10 minutes.');
-    };
-    $('bag-summary').querySelectorAll('[data-use-bait]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        const bid = btn.getAttribute('data-use-bait');
-        const it = Data.ITEMS[bid];
-        if (!state.started || !it || (state.bag[bid] || 0) <= 0) return;
-        state.bag[bid] -= 1;
-        const durMin = it.durationMin || 20;
-        state.activeAttraction = {
-          itemId: bid,
-          name: it.name,
-          types: it.attractTypes || [],
-          expiresAt: Date.now() + durMin * 60000
-        };
-        Storage.save(state);
-        recomputeAndRender();
-        renderStorage();
-        showToast('Activated ' + it.name + ' for ' + durMin + ' min! Check PokéNav to see boosted spawns!', 'partner', bid);
-      });
-    });
-
     const souvEl = $('souvenirs-summary');
     if (souvEl) {
       souvEl.hidden = activeBagCat !== 'all';
@@ -17431,7 +17461,7 @@
     if (env.onWater || ['freshwater','saltwater'].includes(env.biome)) return setFieldLog('Head back to dry land to use Dig.');
     const partner = getLeadPartner();
     state.stats.digsTotal = (state.stats.digsTotal || 0) + 1;
-    const res = Ecology.rollDigOutcome(env, lastTableResult,state);
+    const res = PokeEco.Discoveries.uncover(Ecology.rollDigOutcome(env,lastTableResult,state),'dig');
     Storage.save(state);
     renderProfileUI();
     syncFieldMoveControls();

@@ -437,7 +437,8 @@ test('specialized cures require the right status and Max Potion never revives', 
 
 test('new biome finds are sell-only and no treasure sells for over 900', () => {
   const save = dexSave(151);
-  assert.equal(Data.TREASURES.length, 12);
+  assert.equal(Data.TREASURES.filter(t=>!t.hiddenFind).length, 12);
+  assert.equal(Data.TREASURES_BY_ID.ancient_scale.hiddenFind,true);
   for (const item of Data.TREASURES) {
     assert.ok(item.sell > 0 && item.sell <= 900);
     assert.ok(item.biomes.length);

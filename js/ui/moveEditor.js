@@ -62,7 +62,7 @@
         const btn=el('button',''),img=el('img','');
         img.src=tm.icon;img.alt='';
         btn.type='button';btn.dataset.tm=tm.id;btn.disabled=label!=='Teach';
-        btn.append(img,el('span',tm.code+' · '+m.name),el('strong',label));
+        btn.append(img,el('span',tm.code+' · '+m.name),el('strong',label),el('small',m.description,'move-note'));
         btn.onclick=()=>{
           if(!canEdit()||!P.Training.teach(state,mon,tm.id))return;
           P.Storage.save(state);
@@ -121,7 +121,7 @@
       b.setAttribute('aria-pressed','false');
       const stats=el('small','');
       stats.append(P.TypeIcons.icon(m.type),' · '+slot.pp+'/'+m.pp+' PP');
-      b.append(el('strong',m.name),stats);
+      b.append(el('strong',m.name),stats,el('small',m.description,'move-note'));
       b.onclick=e=>{ if (!e.detail || !b.suppressClick) select(b); };
       b.onpointerdown=e=>{
         if(!e.isPrimary || e.button!==0) return;

@@ -434,6 +434,10 @@
         else line.append(branches);
         card.append(line,button('View evolution',()=>openEvolution(m.monUid),'primary-btn evolution-ready'));
       }
+      if(m.walkId){
+        const entry=P.Adventure.maps(getState()).find(r=>r.walkId===m.walkId);
+        if(entry?.points)card.append(button('Open walking map',()=>P.Adventure.view(entry,getState()),'primary-btn'));
+      }
       if(m.moveReport&&[...getState().party,...getState().box].some(p=>p.uid===m.monUid)){
         card.append(button('View moves',()=>openMoves(m.monUid),'primary-btn move-report'));
       }

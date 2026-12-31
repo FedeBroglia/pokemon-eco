@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 global.window = global;
 global.PokeEco = {Ecology:{},FieldJobs:{}};
+require('../js/engine/discoveries.js');
 require('../js/ui/fieldMoves.js');
 const {moves,check,resolve} = PokeEco.FieldMoves;
 const save = () => ({stats:{}, bag:{}, treasures:{}, pokedollars:5});

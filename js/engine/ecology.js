@@ -2549,10 +2549,11 @@
     if (roll < 0.60) {
       if (Math.random() < 0.55) {
         const matching = PokeEco.Data.TREASURES.filter(function (t) {
+          if(t.hiddenFind)return false;
           if (biome === 'freshwater' || biome === 'saltwater') return t.biomes.indexOf('water') !== -1 || t.biomes.indexOf('beach') !== -1;
           return t.biomes.indexOf(biome) !== -1;
         });
-        const pool = matching.length ? matching : PokeEco.Data.TREASURES;
+        const pool = matching.length ? matching : PokeEco.Data.TREASURES.filter(t=>!t.hiddenFind);
         const treasure = pool[Math.floor(Math.random() * pool.length)];
         return { type: 'treasure', coins: 0, treasure: treasure, text: 'Unearthed a ' + treasure.name + '!' };
       }
@@ -2979,7 +2980,8 @@
       const st = stones[Math.floor((u3 / 0.16) * stones.length) % stones.length];
       reward = { kind: 'item', item: PokeEco.Data.ITEMS[st], qty: 1 };
     } else if (u3 < 0.45) {
-      const tr = PokeEco.Data.TREASURES[Math.floor(((u3 - 0.16) / 0.29) * PokeEco.Data.TREASURES.length) % PokeEco.Data.TREASURES.length];
+      const pool=PokeEco.Data.TREASURES.filter(t=>!t.hiddenFind);
+      const tr = pool[Math.floor(((u3 - 0.16) / 0.29) * pool.length) % pool.length];
       reward = { kind: 'treasure', treasure: tr, coins: 200 };
     } else {
       const balls = ['ultra_ball', 'quick_ball', 'heavy_ball', 'moon_ball', 'lure_ball', 'fast_ball', 'luxury_ball', 'great_ball'];
